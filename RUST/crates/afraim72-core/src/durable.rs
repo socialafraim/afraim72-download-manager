@@ -71,7 +71,7 @@ pub(crate) fn sync_dir(dir: &Path) -> Result<(), String> {
 /// Windows has no directory flush through std; the NTFS journal orders the rename after
 /// the data flush above (see the module comment — stated, not implied).
 #[cfg(not(unix))]
-fn sync_dir(_dir: &Path) -> Result<(), String> {
+pub(crate) fn sync_dir(_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 

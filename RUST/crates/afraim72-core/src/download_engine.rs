@@ -2251,7 +2251,7 @@ impl DownloadEngine {
         if with_files {
             std::fs::remove_file(crate::paths::for_io(&path)).ok();
             for p in parts {
-                std::fs::remove_file(crate::paths::for_io(&p)).ok();
+                std::fs::remove_file(crate::paths::for_io(std::path::Path::new(&p))).ok();
             }
             // R5-TR-C (item 6): the snapshot must tell the truth about the bytes —
             // they were deleted, so an undo restores the RECORD and names the loss.
