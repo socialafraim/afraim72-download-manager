@@ -206,6 +206,10 @@ pub struct TorrentMeta {
     pub infohash: String,
     pub trackers: Vec<String>,
     pub private: bool,
+    /// BEP 19 web seeds: the http(s) roots from the document's `url-list`, already
+    /// filtered (ftp roots and anything past the cap are dropped at parse and counted
+    /// in `torrent_webseed::web_seeds_from_root`'s report). Empty = no web source.
+    pub web_seeds: Vec<String>,
 }
 
 /// Slices the raw bytes of the `info` dict out of the document so the infohash can be
@@ -356,6 +360,7 @@ pub fn from_bytes(input: &[u8]) -> Result<TorrentMeta, String> {
     hasher.update(&info_bytes);
     let infohash = hex::encode(hasher.finalize());
     let trackers = announce_list(&root);
+    let web_seeds = crate::torrent_webseed::web_seeds_from_root(&root).accepted;
     let private = info
         .dict_get("private")
         .and_then(|v| v.as_int())
@@ -371,6 +376,7 @@ pub fn from_bytes(input: &[u8]) -> Result<TorrentMeta, String> {
         infohash,
         trackers,
         private,
+        web_seeds,
     })
 }
 
