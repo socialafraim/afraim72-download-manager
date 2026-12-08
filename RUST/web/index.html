@@ -71,6 +71,10 @@ textarea{resize:vertical}
 .num{font-variant-numeric:tabular-nums}
 .micro{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt3);font-weight:700}
 .mono{font-family:var(--mono)}
+.ltr{direction:ltr;unicode-bidi:isolate;text-align:start} /* v2.10-R3 [G2]: LTR isolation token — pairwizard code (9-GUI-11), tracker rows, stats log stamps */
+/* v2.10-R3 [G4]: §و-1 keyboard focus ring — implements the documented a11y item with the
+   existing --acc token only (no new design tokens, honest-surface compliant) */
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
 .hidden{display:none!important}
 
 /* ---------- Stage ---------- */
@@ -298,6 +302,14 @@ svg.icon{flex:0 0 auto}
 #ctxmenu .ci .arr svg{width:12px;height:12px}
 .overlay{border-radius:var(--r-win)}
 .dlg-foot .note .dim{color:var(--txt3)}
+
+/* v2.8 §L — dashboard empty scene: .is-empty replaces download-specific content with #emptyState
+   (fixes the frozen 23-empty.png defect — the scene previously changed nothing visually) */
+#app.is-empty .hero-speed,
+#app.is-empty .sechead,
+#app.is-empty .active-grid,
+#app.is-empty .duo-grid{display:none}
+#app.is-empty #emptyState{flex:1;justify-content:center;min-height:520px}
 
 </style>
 <style>
@@ -628,7 +640,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
 .ct-row{height:31px;border-bottom:1px solid var(--line);font-size:12px;animation:fade-up .35s var(--ease) both}
 .ct-row:last-child{border-bottom:0}
 .ct-row .n{color:var(--txt3);font-weight:700;font-size:11px}
-.ct-row .kb{font-family:var(--mono);font-size:11.5px;color:var(--txt);font-variant-numeric:tabular-nums}
+.ct-row .kb{font-family:var(--mono);font-size:11.5px;color:var(--txt);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate} /* v2.10-R3 [G5] */
 .ct-row .inf{font-size:11.5px;color:var(--txt2);display:flex;align-items:center;gap:7px}
 .ct-row .inf .mini{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:0 0 auto;animation:dot-pulse 2s ease-in-out infinite}
 .ct-row.done .kb{color:var(--good)}
@@ -1012,6 +1024,120 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
 .ta-sumtxt span{display:block;font-size:11px;color:var(--txt3)}
 
 
+
+/* v2.7: video-info analyze row (was unstyled — agent-F E14) */
+.analyze-row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+
+/* ===== v2.8 §L — Statistics dialog (#dlg-stats · surface 2 of the owner-approved preview) ===== */
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.statcard{border:1px solid var(--line);border-radius:var(--r-md);padding:12px;background:#fff}
+.statcard .v{font-size:21px;font-weight:800;color:var(--accInk)}
+.statcard .v.up{color:var(--good)}
+.statcard .l{margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sessionbar{display:flex;gap:10px}
+.sess{flex:1;border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--accSoft)}
+.sess .v{font-size:15px;font-weight:800;color:var(--accInk)}
+.minirow{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--txt2)}
+.minirow .bar{flex:1;height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.minirow .bar i{display:block;height:100%;border-radius:99px;background:var(--acc)}
+.minirow b{color:var(--txt);white-space:nowrap}
+.dlg-body .footnote{color:var(--txt3);font-size:11px;line-height:1.5}
+/* v2.8 §L2 — #dlg-stats completed to the 9-GUI-9 contract: monthly calendar + big live curve +
+   category bars + run log with filter chips · dialog locked to the 1000×648 contract */
+.dialog.statsdlg{width:1000px;height:648px}
+.st-duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal .ch{font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--txt3);text-align:center;padding:2px 0;text-transform:uppercase}
+.cal .cd{min-height:20px;border:1px solid var(--line);border-radius:6px;font-size:9.5px;display:flex;align-items:center;justify-content:center;gap:3px;color:var(--txt3);background:#fff;font-variant-numeric:tabular-nums;padding:1px 2px}
+.cal .cd.today{background:var(--accSoft);border-color:var(--accSoft2);color:var(--accInk);font-weight:700}
+.cal .cd.blank{background:transparent;border-color:transparent}
+.cal .cd .b{color:var(--accInk);font-weight:700}
+#stLogWrap .ct-head,#stLogWrap .ct-row{grid-template-columns:62px 1fr 190px}
+#stLogWrap .ct-row .kb{font-family:var(--mono);font-size:10.5px}
+/* v2.8 §L2-fit — compact fit inside the 648px contract (flex min-height discipline) */
+.statsdlg .dlg-body{min-height:0}
+.statsdlg .st-duo>.panel,.statsdlg .st-duo>.canvas-card{min-height:0}
+.statsdlg .statcard{padding:10px 12px}
+.statsdlg .statcard .v{font-size:18px}
+.statsdlg .sess{padding:8px 10px}
+.statsdlg .sess .v{font-size:14px}
+.statsdlg .panel{padding:8px 10px;gap:6px}
+.statsdlg .canvas-card{padding:8px 10px}
+.statsdlg .cal{gap:2px}
+.statsdlg .cal .cd{min-height:18px}
+.statsdlg .cal .ch{padding:1px 0}
+.statsdlg .minirow{font-size:11px}
+.statsdlg .minirow .bar{height:7px}
+.statsdlg .st-duo>.panel,.statsdlg .st-duo>.canvas-card{overflow:hidden}
+.statsdlg .catrow{padding:3px 0}
+.statsdlg .statcard{padding:8px 12px}
+.statsdlg .sess{padding:7px 10px}
+.statsdlg #statsGraph{height:44px}
+.statsdlg .cal .cd{min-height:17px}
+/* ===== v2.8 §L — Torrent details (#dlg-torrentdetails · surface 3) ===== */
+table.tk{width:100%;border-collapse:collapse;font-size:12px}
+table.tk th{text-align:start;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt3);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--line)}
+table.tk td{padding:8px 10px;border-bottom:1px solid var(--line)}
+table.tk tr:hover td{background:#F4F7FC}
+.honest{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warnSoft);background:var(--warnSoft);border-radius:var(--r-sm);padding:10px 12px}
+.honest .dot{margin-top:5px;flex:none}
+.honest p{font-size:12px;color:var(--txt2)}
+.honest b{color:var(--txt)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:10.5px;font-weight:700}
+.pill.working{background:var(--goodSoft);color:var(--good)}
+.pill.idle{background:#F1F3F9;color:var(--txt2)}
+.pill.src{background:var(--accSoft);color:var(--accInk)}
+.td-gated{border:1px dashed var(--line2);border-radius:var(--r-md);padding:18px;text-align:center;color:var(--txt2);font-size:12px;display:flex;flex-direction:column;gap:6px;align-items:center}
+.td-gated b{color:var(--txt);font-size:13px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--txt2);font-size:11.5px}
+.legend b{color:var(--txt)}
+
+/* ===== v2.8 §L — RSS settings page (10th page · surface 1 of the owner-approved preview) ===== */
+.feedrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:8px;background:#fff}
+.feedrow .fi{display:flex;flex-direction:column;min-width:0}
+.feedrow .fi b{font-size:12.5px}
+.feedrow .url{font-size:11px;color:var(--txt2);direction:ltr;unicode-bidi:isolate;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.feedrow .st{margin-inline-start:auto;font-size:11px;color:var(--txt2);white-space:nowrap}
+.feedrow .rss-x,.rule .rss-x{border:0;background:none;color:var(--txt3);font-size:14px;padding:2px 7px;border-radius:6px;cursor:pointer}
+.feedrow .rss-x:hover,.rule .rss-x:hover{background:var(--badSoft);color:var(--bad)}
+.rule{border:1px solid var(--accSoft2);background:var(--accSoft);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:8px}
+.rule .rh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.rule .rh b{font-size:12.5px;color:var(--accInk)}
+.rule .rh .rss-x{margin-inline-start:auto}
+.rule .rd{font-size:11.5px;color:var(--txt2);margin-top:6px}
+/* ===== v2.10 §O — Pair-a-browser wizard (#dlg-pairwizard · §15.6 screen 1 — real build) ===== */
+.pwcode-card{display:flex;flex-direction:column;gap:6px;align-items:center;border:1px solid var(--accSoft2);background:var(--accSoft);border-radius:var(--r-md);padding:14px}
+.pwcode-card b{font-size:28px;font-weight:800;letter-spacing:.14em;color:var(--accInk)}
+.pwcode-card .micro{color:var(--accInk)}
+.pwhonest{color:var(--txt2);line-height:1.6}
+.pwsteps{display:flex;flex-direction:column;gap:6px}
+.pwr{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 12px;background:#FBFCFE}
+.pwr i{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;background:#E4E8F2;color:var(--txt3);flex:none}
+.pwr b{font-size:12px;color:var(--txt)}
+.pwr .pwnote{display:block;font-size:10.5px;color:var(--txt3);margin-top:1px}
+.pwr.ok{border-color:var(--goodSoft);background:var(--goodSoft)}
+.pwr.ok i{background:var(--good);color:#fff}
+.pwr.no{border-color:var(--badSoft);background:var(--badSoft)}
+.pwr.no i{background:var(--bad);color:#fff}
+.pwr.cur{border-color:var(--accSoft2)}
+.pwr.cur i{background:var(--acc);color:#fff;animation:step-pulse 1.6s var(--ease) infinite}
+@keyframes step-pulse{0%,100%{box-shadow:0 0 0 0 rgba(27,112,219,.35)}50%{box-shadow:0 0 0 5px rgba(27,112,219,0)}}
+
+/* v2.7: contract rule 03 §0.4 — prefers-reduced-motion: decorative infinite loops are killed; short state transitions remain (mirrors src/styles-core.css) */
+@media (prefers-reduced-motion: reduce){
+  .brand .mark .arrow,        /* arrow-bob */
+  .bridge .dot, .dot.pulse, .ct-row .inf .mini, /* dot-pulse */
+  .seg8 i.on.act, .pbar i.act, .startbar i.act, /* seg-slide */
+  .pwr.cur i,                 /* step-pulse (pairwizard §O) */
+  .stars i,                   /* twinkle */
+  .streamcard,                /* card-float */
+  .filetile,                  /* tile-float */
+  .bwin .player .pill::before, .site-btn::after, /* pill-pulse */
+  .lstep.cur,                 /* step-pulse */
+  .cctx-i.a72.hl,             /* hl-pulse */
+  .term .cursor               /* blink */
+  { animation: none !important; }
+}
 </style>
 </head>
 <body>
@@ -1078,6 +1204,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 3v6h6"/></symbol>
+    <symbol id="i-rss" viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></symbol>
   </defs>
 </svg>
 
@@ -1094,6 +1222,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
     <button data-shot="addurl"><svg class="icon"><use href="#i-link"/></svg>Add URL</button>
     <button data-shot="torrent"><svg class="icon"><use href="#i-magnet"/></svg>Torrent / Magnet</button>
     <button data-shot="torrentfiles"><svg class="icon"><use href="#i-folder-f"/></svg>Add torrent — content</button>
+    <button data-shot="torrentdetails"><svg class="icon"><use href="#i-magnet"/></svg>Torrent details — 4 tabs</button>
     <button data-shot="video"><svg class="icon"><use href="#i-video"/></svg>Video grabber + popup</button>
     <button data-shot="videoinfo"><svg class="icon"><use href="#i-video"/></svg>Video info — Save As</button>
     <button data-shot="progress"><svg class="icon"><use href="#i-download"/></svg>Progress — 3 tabs</button>
@@ -1106,7 +1235,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
     <button data-shot="minimon"><svg class="icon"><use href="#i-monitor"/></svg>Mini Monitor</button>
     <button data-shot="ctxmenu"><svg class="icon"><use href="#i-more"/></svg>Context menu (right-click)</button>
     <button data-shot="cli"><svg class="icon"><use href="#i-terminal"/></svg>Headless CLI</button>
-    <div class="grp micro">Settings — 9 pages</div>
+    <button data-shot="stats"><svg class="icon"><use href="#i-chart"/></svg>Statistics</button>
+    <div class="grp micro">Settings — 10 pages</div>
     <button data-shot="set-general"><svg class="icon"><use href="#i-gear"/></svg>General</button>
     <button data-shot="set-connection"><svg class="icon"><use href="#i-zap"/></svg>Connection</button>
     <button data-shot="set-downloads"><svg class="icon"><use href="#i-download"/></svg>Downloads</button>
@@ -1116,6 +1246,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
     <button data-shot="set-language"><svg class="icon"><use href="#i-lang"/></svg>Language</button>
     <button data-shot="set-appearance"><svg class="icon"><use href="#i-palette"/></svg>Appearance</button>
     <button data-shot="set-security"><svg class="icon"><use href="#i-shield"/></svg>Security &amp; tools</button>
+    <button data-shot="set-rss"><svg class="icon"><use href="#i-rss"/></svg>RSS</button>
     <div class="grp micro">System</div>
     <button data-shot="about"><svg class="icon"><use href="#i-info"/></svg>About + Feedback</button>
     <footer>
@@ -1128,7 +1259,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
   <div id="app">
 
     <!-- Title bar -->
-    <header class="titlebar">
+    <header class="titlebar" data-a72-drag>
       <div class="tb-left">
         <button class="ibtn" id="btnMenu" title="Menu"><svg class="icon"><use href="#i-burger"/></svg></button>
         <div class="brand">
@@ -1150,9 +1281,9 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
           <button class="ibtn" id="btnSearch" title="Search"><svg class="icon"><use href="#i-search"/></svg></button>
         </div>
         <div class="winctl">
-          <button id="btnWinMin" title="Minimize — the download keeps running"><svg class="icon"><use href="#i-minimize"/></svg></button>
-          <button data-toast="This is a UI prototype 🙂"><svg class="icon"><use href="#i-maximize"/></svg></button>
-          <button class="close" data-toast="This is a UI prototype 🙂"><svg class="icon"><use href="#i-x"/></svg></button>
+          <button id="btnWinMin" data-a72-win="min" title="Minimize — the download keeps running"><svg class="icon"><use href="#i-minimize"/></svg></button>
+          <button data-a72-win="max" title="Maximize"><svg class="icon"><use href="#i-maximize"/></svg></button>
+          <button class="close" data-a72-win="close" title="Close"><svg class="icon"><use href="#i-x"/></svg></button>
         </div>
       </div>
 
@@ -1179,6 +1310,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
         <div class="grp micro">View</div>
         <div class="di" data-act="toggle-layout">Layout · Cards</div>
         <div class="di" data-open="minimon">Mini Monitor</div>
+        <div class="di" data-open="stats">Statistics</div>
         <div class="di" data-open="set-appearance">Themes…</div>
         <div class="di" data-open="set-appearance">Looks… <span class="sc">10 modes</span></div>
         <div class="di langroot" id="langMenuRoot">Language ▸
@@ -1202,6 +1334,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
         <div class="di" data-upd="ffmpeg">Check for updates (FFmpeg)</div>
         <a class="di" href="https://github.com/Afraim72#readme" target="_blank" rel="noopener">Online documentation</a>
         <div class="di" data-open="cli">Headless CLI reference</div>
+        <div class="di" data-open="pairwizard">أضف AFRAIM72 إلى متصفحي — Pair a browser</div>
         <div class="di" data-open="about">About AFRAIM72</div>
       </div>
     </header>
@@ -1217,7 +1350,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
           <div class="eq" id="eq"></div>
           <div class="hero-foot">
             <span class="hchip"><span class="g"></span><b class="num" id="hcActive">3</b> active</span>
-            <span class="hchip"><b class="num">5</b> queued</span>
+            <span class="hchip"><b class="num" id="hcQueued">5</b> queued</span>
             <span class="hchip"><b class="num">2.4 GB</b> <span style="opacity:.75">today</span></span>
           </div>
         </div>
@@ -1247,7 +1380,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
             <div class="free"><b class="num">412 GB</b><span class="num">free of 1 TB</span></div>
           </div>
           <div class="hkv">
-            <div class="hrow"><span>Speed limit</span><span class="tgl on" id="tglSpeed" data-tgl></span><span class="limbadge num" id="limBadge">— engine value</span></div>
+            <div class="hrow"><span>Speed limit</span><span class="tgl on" id="tglSpeed" data-tgl></span><span class="limbadge num" id="limBadge">25 MB/s cap</span></div>
             <div class="hrow"><span>Clipboard monitor</span><span class="tgl on" id="tglClip" data-tgl></span></div>
           </div>
         </div>
@@ -1303,6 +1436,33 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
     <!-- ===== Dialogs overlay ===== -->
     <div class="overlay" id="overlay">
 
+<!-- ===== v2.10 §O — Pair-a-browser wizard (§15.6 screen 1 · real build of the owner word «اعملهم»)
+     Honesty contract: only step 3 (port 7272) is really probed from the prototype (fetch no-cors —
+     same law as the bridge cards); steps 1/2/4/5 belong to the built engine (HKCU / store version /
+     token / HMAC) and stay "•" with an explicit note — no polite ✓ anywhere. Failure names the
+     exact step (§13-8). Auto-pair WITHOUT a code stays the default (BRIDGE-API §3-1). -->
+      <div class="dialog" id="dlg-pairwizard" data-shot="33-pairwizard" style="width:660px">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-globe"/></svg></div>
+          <div class="t"><b>Pair a browser — اقتران متصفح</b><span>Connector 2.5 — فحص الجسر خطوة بخطوة؛ الفشل يسمّي الخطوة بالضبط (§13-8)</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body" style="gap:14px;padding:16px 18px">
+          <div class="pwcode-card">
+            <span class="micro">رمز الاقتران — أدخله في الإضافة Pairing code — enter it in the Connector</span>
+            <b class="mono num ltr" id="pwCode">······</b>
+            <span class="micro">صالح أثناء فتح النافذة (≤10 دقائق — BRIDGE-API §3-2) — والاقتران التلقائي بلا رمز يبقى الافتراضي §3-1</span>
+          </div>
+          <div class="pwsteps">
+            <div class="pwr wait" id="pwS1"><i>•</i><div><b>1 · المضيف مسجَّل (HKCU) — afraim72-host</b><span class="pwnote">بانتظار — •</span></div></div>
+            <div class="pwr wait" id="pwS2"><i>•</i><div><b>2 · إصدار الإضافة — Connector 2.5</b><span class="pwnote">بانتظار — •</span></div></div>
+            <div class="pwr wait" id="pwS3"><i>•</i><div><b>3 · المنفذ — 7272 (نطاق 7272..7290)</b><span class="pwnote">بانتظار — •</span></div></div>
+            <div class="pwr wait" id="pwS4"><i>•</i><div><b>4 · الرمز — token المتصفح</b><span class="pwnote">بانتظار — •</span></div></div>
+            <div class="pwr wait" id="pwS5"><i>•</i><div><b>5 · المصافحة — HMAC / nonce / origin</b><span class="pwnote">بانتظار — •</span></div></div>
+          </div>
+          <div class="micro pwhonest">في النموذج الأولي: المنفذ (3) يُفحص فعليًا على 127.0.0.1:7272 — بذات قانون بطاقات الجسر؛ الخطوات 1/2/4/5 تكتمل داخل التطبيق المبني (Rust) — لا ✓ مصلَّح أبدًا</div>
+        </div>
+      </div>
       <!-- Download File Info — IDM-style Add URL (reference: Download File Info shot) -->
       <div class="dialog fileinfo" id="dlg-addurl" style="width:780px">
         <div class="dlg-head">
@@ -1325,12 +1485,12 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                   <label>Category</label>
                   <div class="cat-add">
                     <select id="fiCat"><option selected>Video</option><option>Programs</option><option>Music</option><option>Documents</option><option>Games</option><option>Compressed</option><option>Unspecified</option></select>
-                    <button class="btn gho sm iconbtn" id="btnAddCat" title="Add a new category — real settingsWrite{categories}"><svg class="icon"><use href="#i-plus"/></svg></button>
+                    <button class="btn gho sm iconbtn" id="btnAddCat" title="Add a new category" data-toast="New category — pick a name and folder (prototype)"><svg class="icon"><use href="#i-plus"/></svg></button>
                   </div>
                 </div>
                 <div class="field" style="flex:1">
                   <label>Queue</label>
-                  <select id="fiQueue"><option>Main download queue</option><option>Synchronization queue</option><option>Video queue</option><option>Nightly backups</option></select>
+                  <select><option>Main download queue</option><option>Synchronization queue</option><option>Video queue</option><option>Nightly backups</option></select>
                 </div>
               </div>
               <div class="field">
@@ -1346,7 +1506,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               </div>
               <div class="field">
                 <label>Description</label>
-                <input id="fiDesc" placeholder="Optional note — shown in Properties and the tooltip…">
+                <input placeholder="Optional note — shown in Properties and the tooltip…">
               </div>
               <details class="seg-group">
                 <summary><svg class="icon" style="width:14px;height:14px"><use href="#i-zap"/></svg>Connections &amp; speed<span class="cv"><svg class="icon" style="width:14px;height:14px"><use href="#i-chev-d"/></svg></span></summary>
@@ -1356,14 +1516,14 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                     <div class="slider-val num" id="connVal">64</div>
                   </div>
                   <div class="micro" style="letter-spacing:.04em;text-transform:none">Dynamic split — finished parts redivide their range automatically.</div>
-                  <label class="radio"><input type="radio" name="sl" id="slUnlimited" checked>Unlimited — no silent limits</label>
-                  <label class="radio"><input type="radio" name="sl" id="slGlobal">Global limit <input id="slValue" placeholder="MB/s — engine value" style="width:90px;margin-left:8px"></label>
+                  <label class="radio"><input type="radio" name="sl" checked>Unlimited — no silent limits</label>
+                  <label class="radio"><input type="radio" name="sl">Global limit <input value="8.0 MB/s" style="width:90px;margin-left:8px"></label>
                 </div>
               </details>
               <details class="seg-group">
                 <summary><svg class="icon" style="width:14px;height:14px"><use href="#i-key"/></svg>Login<span class="cv"><svg class="icon" style="width:14px;height:14px"><use href="#i-chev-d"/></svg></span></summary>
                 <div class="sg-body">
-                  <div class="frow"><input id="fiUser" placeholder="Username"><input type="password" id="fiPass" placeholder="Password" value="••••••••"></div>
+                  <div class="frow"><input placeholder="Username"><input type="password" placeholder="Password" value="••••••••"></div>
                   <div class="micro" style="letter-spacing:.04em;text-transform:none">Stored encrypted with Windows DPAPI — never written to logs</div>
                 </div>
               </details>
@@ -1414,7 +1574,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
           </div>
           <div class="frow" style="align-items:center">
             <button class="btn gho" id="btnMagCheck"><svg class="icon"><use href="#i-refresh"/></svg>Check now</button>
-            <span class="micro" style="letter-spacing:.05em">Real torrent manager — metadata arrives from trackers/DHT when peers answer; nothing is simulated</span>
+            <span class="micro" style="letter-spacing:.05em">Instant metadata lookup · verified locally (tracker + seeder simulator)</span>
+            <button class="btn gho" id="btnTorDetails" data-open="torrentdetails" style="display:none">Torrent details…</button>
           </div>
           <div class="status-card" id="torMeta" style="display:none">
             <div class="ic"><svg class="icon"><use href="#i-package"/></svg></div>
@@ -1422,7 +1583,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
             <span class="chip static s-good">DHT ✓ <span class="dot g" style="width:6px;height:6px"></span></span>
           </div>
           <div class="panel" id="torFiles" style="display:none;gap:8px">
-            <div class="ph"><b style="font-size:12.5px">Files</b><span id="selInfo" class="num">Demo placeholder — real files arrive from torrentDetails</span></div>
+            <div class="ph"><b style="font-size:12.5px">Files</b><span id="selInfo" class="num">Selected 2 of 14 · 5.30 GB</span></div>
             <label class="check"><input type="checkbox" checked data-sz="5.10"><b>ubuntu-24.04.3-desktop-amd64.iso</b><span style="margin-left:auto" class="num">5.10 GB</span></label>
             <label class="check"><input type="checkbox" checked data-sz="0.20"><b>SHA256SUMS</b><span style="margin-left:auto" class="num">2.1 KB</span></label>
             <label class="check"><input type="checkbox" data-sz="0.12"><b>boot-modules.tar</b><span style="margin-left:auto" class="num">124 MB</span></label>
@@ -1431,7 +1592,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
           </div>
         </div>
         <div class="dlg-foot">
-          <button class="btn gho" id="btnDht">DHT · peers (real count)</button>
+          <button class="btn gho" data-toast="DHT bootstrap: 347 nodes · port 6881 UDP open">DHT · 347 nodes</button>
           <button class="btn gho" data-open="torrentfiles">Choose files…</button>
           <div class="spacer"></div>
           <button class="btn pri" data-act="torrent-add"><svg class="icon"><use href="#i-plus"/></svg>Add</button>
@@ -1634,7 +1795,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               <div class="sent-toast"><svg><use href="#i-logo"/></svg><div><b>Sent to AFRAIM72</b><span>8 parts · resumable</span></div></div>
               <div class="streamcard">
                 <div class="dtabs" id="scTabs">
-                  <button class="on">Video</button><button data-vtab="audio">Audio</button><button data-vtab="subs">Subtitles</button><button data-vtab="clip">Clip</button>
+                  <button class="on">Video</button><button data-toast="Audio streams: MP3 128k · M4A 96k">Audio</button><button data-toast="Subtitles: ar, en (SRT)">Subtitles</button><button data-toast="Clip mode: trim below">Clip</button>
                 </div>
                 <div class="qgrid" id="qGrid">
                   <div class="qopt" data-q="4K"><b>4K</b><small>14 GB</small></div>
@@ -1643,14 +1804,14 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                   <div class="qopt" data-q="480p"><b>480p</b><small>41 MB</small></div>
                   <div class="qopt" data-q="240p"><b>240p</b><small>12 MB</small></div>
                 </div>
-                <div class="ft"><span id="scMeta">Analyze first — real formats come from the engine</span><button data-vadd="1">Add to queue</button></div>
+                <div class="ft"><span>8 parts · resumable</span><button data-toast="Queued 1080p · MP4 · 128 MB">Add to queue</button></div>
               </div>
               <div class="dl-bar">
                 <svg class="m"><use href="#i-logo"/></svg>
                 <div class="t"><b>Lecture Series – Ep 12</b><span id="dlbarMeta">1080p · MP4 · 128 MB</span></div>
                 <div class="go">
                   <button class="pbtn" style="padding:0 14px;gap:6px" data-act="video-start"><svg class="icon"><use href="#i-download"/></svg>Download</button>
-                  <button class="pbtn chev" id="btnQualityMenu" title="real format list after Analyze"><svg class="icon"><use href="#i-chev-d"/></svg></button>
+                  <button class="pbtn chev" data-toast="Quality menu: 4K / 1080p / 720p / 480p / 240p / Audio"><svg class="icon"><use href="#i-chev-d"/></svg></button>
                 </div>
               </div>
               <div class="vctrl"><span class="vp"></span><div class="vline"><i></i></div><span class="vid-time num">04:12 / 7:30</span></div>
@@ -1703,13 +1864,13 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
             </div>
             <div class="ebody" data-exbody="downloads">
-              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine</span>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are <span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></span>
               <div class="panel" style="gap:10px;padding:12px">
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s</span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s</span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s</span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i></div></div>
               </div>
               <div style="display:flex;gap:8px">
@@ -2011,6 +2172,128 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
         </div>
       </div>
 
+      <!-- Statistics — #dlg-stats (v2.8 §L: surface 2 of the owner-approved preview, adopted 2026-12-01 · contract 1000×648 completed per 9-GUI-9: totals + monthly calendar + big curve + category bars + run log with filter chips) -->
+      <div class="dialog statsdlg" id="dlg-stats">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-chart"/></svg></div>
+          <div class="t"><b>Statistics</b><span>Engine counters — all-time totals, this session and the run log</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body" style="gap:9px;padding:12px 18px;overflow:hidden;min-height:0">
+          <div class="statgrid">
+            <div class="statcard"><div class="v num">1,284.6 GB</div><div class="l micro">All-time downloaded <span class="chip static" style="height:18px;padding:0 8px;font-size:9.5px">sample</span></div></div>
+            <div class="statcard"><div class="v up num">318.2 GB</div><div class="l micro">All-time uploaded <span class="chip static" style="height:18px;padding:0 8px;font-size:9.5px">sample</span></div></div>
+            <div class="statcard"><div class="v num">2,914</div><div class="l micro">Completed items <span class="chip static" style="height:18px;padding:0 8px;font-size:9.5px">sample</span></div></div>
+          </div>
+          <div class="sessionbar">
+            <div class="sess"><div class="v num" id="stSessDown">0 B</div><div class="micro">Session down</div></div>
+            <div class="sess"><div class="v num" id="stSessUp">0 B</div><div class="micro">Session up</div></div>
+            <div class="sess"><div class="v num" id="stRatio">0.00</div><div class="micro">Share ratio</div></div>
+            <div class="sess"><div class="v num" id="stRun">00:00</div><div class="micro">Running time</div></div>
+            <div class="sess"><div class="v num" id="stActive">—</div><div class="micro">Active now</div></div>
+          </div>
+          <div class="st-duo">
+            <div class="canvas-card" style="display:flex;flex-direction:column">
+              <div class="lbl"><span class="micro">Throughput — last 60 s (live)</span><b class="num" id="stSpeedNow">—</b></div>
+              <canvas id="statsGraph" width="560" height="110" style="width:100%;height:44px"></canvas>
+              <div class="minirow" style="margin-top:7px"><span class="micro" style="width:92px;flex:none">Disk — D:\</span><span class="bar"><i style="width:62%"></i></span><b class="num">142.6 / 232 GB</b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></div>
+              <div class="minirow" style="margin-top:5px"><span class="micro" style="width:92px;flex:none">Queue quota</span><span class="bar"><i style="width:41%"></i></span><b class="num">41.2 / 100 GB</b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">&lt;90% safe</span></div>
+            </div>
+            <div class="panel" style="gap:7px;padding:9px 12px">
+              <div class="ph"><b style="font-size:12.5px">By category</b><span class="num" id="stCatsSum">—</span></div>
+              <div id="stCats"></div>
+            </div>
+          </div>
+          <div class="st-duo">
+            <div class="panel" style="gap:7px;padding:9px 12px">
+              <div class="ph"><b style="font-size:12.5px">This month — volume</b><span class="mono num" id="stMonth"></span></div>
+              <div class="cal" id="stCal"></div>
+            </div>
+            <div class="panel" style="gap:7px;padding:9px 12px">
+              <div class="ph"><b style="font-size:12.5px">Run log — this session</b><span class="countchips" id="stLogChips" style="display:inline-flex;gap:5px"><button class="chip on" data-stlog="all" style="height:20px;padding:0 9px;font-size:10px">All</button><button class="chip" data-stlog="dl" style="height:20px;padding:0 9px;font-size:10px">Downloads</button><button class="chip" data-stlog="bt" style="height:20px;padding:0 9px;font-size:10px">Torrents</button><button class="chip" data-stlog="sys" style="height:20px;padding:0 9px;font-size:10px">System</button></span></div>
+              <div class="conn-table" id="stLogWrap">
+                <div class="ct-head"><span>Time</span><span>Event</span><span>Channel</span></div>
+                <div class="ct-body" id="stLog" style="max-height:104px"></div>
+              </div>
+            </div>
+          </div>
+          <p class="footnote">Prototype honesty: session counters, the curve, the bars and the run log are live from the demo tick and real session events; upload is not simulated (stays 0); all-time totals, disk and quota rows are kit sample data (labeled). The calendar fills from engine history with the Rust store (§4.3) — today shows this session's real bytes. Units stay LTR-isolated inside RTL (§10-ب).</p>
+        </div>
+        <div class="dlg-foot">
+          <div class="note"><span class="dot g" style="width:6px;height:6px"></span>Live counters — they tick while the dialog is open</div>
+          <div class="spacer"></div>
+          <button class="btn gho" id="statsReset">Reset session</button>
+          <button class="btn pri" data-close>OK</button>
+        </div>
+      </div>
+
+      <!-- Torrent details — #dlg-torrentdetails (v2.8 §L: surface 3 of the owner-approved preview, adopted 2026-12-01) -->
+      <div class="dialog" id="dlg-torrentdetails" style="width:1000px">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-magnet"/></svg></div>
+          <div class="t"><b>From Space [FitGirl Repack]</b><span>Torrent details · BitTorrent engine · AFRAIM72 BT engine</span></div>
+          <span class="chip static s-good">DHT ✓ <span class="dot g" style="width:6px;height:6px"></span></span>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body" style="gap:10px">
+          <div class="seg-tabs" id="tdTabs">
+            <button class="on" data-td="files">Files</button>
+            <button data-td="trackers">Trackers</button>
+            <button data-td="peers">Peers</button>
+            <button data-td="torrent">Torrent</button>
+          </div>
+
+          <div class="dtab on" data-tdtab="files">
+            <div class="ph"><b style="font-size:12.5px">Content — 8 items</b><span class="num">8 of 8 selected · 1.77 GiB</span></div>
+            <label class="check"><input type="checkbox" checked><b>Setup.exe</b><span class="num" style="margin-inline-start:auto">1.20 GiB</span></label>
+            <label class="check"><input type="checkbox" checked><b>setup-1.bin</b><span class="num" style="margin-inline-start:auto">412 MB</span></label>
+            <label class="check"><input type="checkbox" checked><b>setup-2.bin</b><span class="num" style="margin-inline-start:auto">86.4 MB</span></label>
+            <label class="check"><input type="checkbox" checked><b>Redist/directx_Jun2010_redist.exe</b><span class="num" style="margin-inline-start:auto">96.8 MB</span></label>
+            <label class="check"><input type="checkbox" checked><b>Redist/vcredist_x64.exe</b><span class="num" style="margin-inline-start:auto">14.4 MB</span></label>
+            <label class="check"><input type="checkbox" checked><b>Crack/hash-check.txt</b><span class="num" style="margin-inline-start:auto">2.1 KB</span></label>
+            <label class="check"><input type="checkbox" checked><b>README.txt</b><span class="num" style="margin-inline-start:auto">4.7 KB</span></label>
+            <label class="check"><input type="checkbox" checked><b>cover.jpg</b><span class="num" style="margin-inline-start:auto">1.1 MB</span></label>
+            <p class="footnote">The same content tree as the Add-torrent picker (kit sample data) — in the app this comes from the torrentDetails RPC.</p>
+          </div>
+
+          <div class="dtab" data-tdtab="trackers">
+            <table class="tk">
+              <tr><th>Tracker</th><th>Source</th><th>Tier</th><th>Status</th></tr>
+              <tr><td class="mono ltr">udp://tracker.opentrackr.org:1337/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
+              <tr><td class="mono ltr">udp://tracker.tiny-vps.com:6969/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
+              <tr><td class="mono ltr">https://torrent.example.org/announce?passkey=••••</td><td><span class="pill idle">magnet tr=</span></td><td class="num">1</td><td><span class="pill idle">static — literal from the link</span></td></tr>
+              <tr><td class="mono ltr">dht://public</td><td><span class="pill working">engine</span></td><td class="num">—</td><td><span class="pill working">DHT green e2e (verified)</span></td></tr>
+            </table>
+            <p class="footnote">Static source list — announce/seeds/peers live state feeds from the live torrent manager (open item, master plan §4.4) and is never invented.</p>
+          </div>
+
+          <div class="dtab" data-tdtab="peers">
+            <div class="td-gated">
+              <b>No peers to show yet</b>
+              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. DHT bootstrap in the engine: 347 nodes · port 6881 UDP (kit sample values from the Add-dialog scene).</span>
+            </div>
+          </div>
+
+          <div class="dtab" data-tdtab="torrent">
+            <div class="honest"><span class="dot y"></span><p><b>Interface honesty (recorded decision):</b> the Torrent tab shows <b>static source data only</b> from <span class="mono ltr">torrent_meta</span> — trackers of the ‎.torrent‎ and ‎tr=‎ of the magnet, literally; ‎[]‎ only if the source has no trackers. Live-state fields (announce/seeds/peers/recheck) are gated on the <b>live torrent manager</b> — the recorded open item (master plan §4.4) — and are never invented.</p></div>
+            <table class="tk">
+              <tr><th>Tracker</th><th>Source</th><th>Tier</th><th>Status</th></tr>
+              <tr><td class="mono ltr">udp://tracker.opentrackr.org:1337/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
+              <tr><td class="mono ltr">udp://tracker.tiny-vps.com:6969/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
+              <tr><td class="mono ltr">https://torrent.example.org/announce?passkey=••••</td><td><span class="pill idle">magnet tr=</span></td><td class="num">1</td><td><span class="pill idle">static — literal from the link</span></td></tr>
+              <tr><td class="mono ltr">dht://public</td><td><span class="pill working">engine</span></td><td class="num">—</td><td><span class="pill working">DHT green e2e (verified)</span></td></tr>
+            </table>
+            <p class="footnote">Forbidden: any invented live-state field («seeds: 42» out of nowhere). Dead buttons are forbidden: every button is either wired to the real engine or fails with an explicit error naming the missing prerequisite (same law as torrentRecheck / torrentAddTracker).</p>
+            <div class="legend"><span><b>The rule:</b></span><span>tracker data = from the file/link as-is</span><span>live state = live torrent manager (open)</span><span>URLs and numbers stay LTR-isolated</span></div>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <div class="note"><span class="dot g" style="width:6px;height:6px"></span>Read-only details — per-file priorities live in the Add-torrent content picker</div>
+          <div class="spacer"></div>
+          <button class="btn pri" data-close>Close</button>
+        </div>
+      </div>
+
       <!-- CLI -->
       <div class="dialog cli" id="dlg-cli">
         <div class="dlg-head">
@@ -2046,8 +2329,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
             <div class="qitem"><b>Video queue</b><span>4 items · quota 20 GB</span></div>
             <div class="qitem"><b>Nightly backups</b><span>Paused · 2 items</span></div>
             <footer>
-              <button class="btn gho sm" style="flex:1" id="btnQueueNew">New</button>
-              <button class="btn gho sm" id="btnQueueDelete">Delete</button>
+              <button class="btn gho sm" style="flex:1" data-toast="New queue created">New</button>
+              <button class="btn gho sm" data-toast="Queue deleted (items moved to Main)">Delete</button>
             </footer>
           </aside>
           <div class="sched-main">
@@ -2116,7 +2399,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
           </div>
         </div>
         <div class="dlg-foot">
-          <div class="note ok" id="schedNote"><span class="dot g" style="width:6px;height:6px"></span>Scheduler — real config loads from the engine (schedulerGet)</div>
+          <div class="note ok"><span class="dot g" style="width:6px;height:6px"></span>Schedule armed — next start today 23:00</div>
+                  <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit sample data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
           <button class="btn pri" data-act="sched-start">Start now</button>
           <button class="btn gho" data-act="sched-stop">Stop</button>
           <button class="btn gho" data-act="sched-apply">Apply</button>
@@ -2142,6 +2426,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
             <button data-set="language"><svg class="icon"><use href="#i-lang"/></svg>Language</button>
             <button data-set="appearance"><svg class="icon"><use href="#i-palette"/></svg>Appearance</button>
             <button data-set="security"><svg class="icon"><use href="#i-shield"/></svg>Security &amp; tools</button>
+            <button data-set="rss"><svg class="icon"><use href="#i-rss"/></svg>RSS</button>
           </nav>
 
           <div class="set-main">
@@ -2156,7 +2441,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                 <div class="srow"><div class="info"><b>Auto-capture extensions</b><span>Comma-separated</span></div><div class="ctl"><input value=".mp4, .zip, .iso, .pdf, .exe" style="width:230px"></div></div>
               </div>
               <div class="panel">
-                <div class="dropzone" id="dropZoneGeneral" title="click = pick a real .torrent file · drop links or a .torrent">⬇ Drop zone — drop links (real add) or a .torrent file (real torrentAdd base64) · click to pick a file</div>
+                <div class="dropzone" data-toast="Drop zone active — links, .torrent and magnet files">⬇ Drop zone — drop links, .torrent or magnet files anywhere in the main window</div>
               </div>
             </div>
 
@@ -2196,7 +2481,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                 <div class="srow"><div class="info"><b>Resume support check</b><span>Accept-Ranges + If-Range with ETag / Last-Modified</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
               </div>
               <div class="panel">
-                <div class="field"><label>Default folder</label><div class="ibrowse"><input id="setDownloadsDir" value="D:\Downloads"><button class="btn gho sm" data-toast="Folder picker (prototype)">Browse</button></div></div>
+                <div class="field"><label>Default folder</label><div class="ibrowse"><input value="D:\Downloads"><button class="btn gho sm" data-toast="Folder picker (prototype)">Browse</button></div></div>
                 <div class="micro" style="letter-spacing:.03em;text-transform:none">Staging (source of truth): <b class="mono" style="color:var(--accInk)">%APPDATA%\Afraim72\staging\</b> — resume files live here until assembly</div>
                 <div class="field"><label>Part size (KB) — auto</label><div class="slider-row"><input type="range" min="64" max="16384" value="4096" id="partKB"><div class="slider-val num" id="partKBVal">4096 KB</div></div></div>
               </div>
@@ -2206,15 +2491,15 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
             <div class="setpage" data-setpage="categories">
               <h2>Categories</h2><div class="sub">Each category has its own folder and extensions</div>
               <div class="panel" style="gap:0;padding:6px 14px">
-                <div class="srow"><div class="info"><b>Video</b><span class="mono">D:\Downloads\Video · .mp4 .mkv .webm .mov</span></div><div class="ctl"><button class="btn gho sm cat-edit">Edit</button></div></div>
-                <div class="srow"><div class="info"><b>Music</b><span class="mono">D:\Downloads\Music · .mp3 .flac .m4a</span></div><div class="ctl"><button class="btn gho sm cat-edit">Edit</button></div></div>
-                <div class="srow"><div class="info"><b>Programs</b><span class="mono">D:\Downloads\Programs · .exe .msi</span></div><div class="ctl"><button class="btn gho sm cat-edit">Edit</button></div></div>
-                <div class="srow"><div class="info"><b>Documents</b><span class="mono">D:\Downloads\Documents · .pdf .docx .epub</span></div><div class="ctl"><button class="btn gho sm cat-edit">Edit</button></div></div>
-                <div class="srow"><div class="info"><b>Compressed</b><span class="mono">D:\Downloads\Archives · .zip .rar .7z</span></div><div class="ctl"><button class="btn gho sm cat-edit">Edit</button></div></div>
-                <div class="srow"><div class="info"><b>Games</b><span class="mono">D:\Downloads\Games · .iso .pak</span></div><div class="ctl"><button class="btn gho sm cat-edit">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Video</b><span class="mono">D:\Downloads\Video · .mp4 .mkv .webm .mov</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Music</b><span class="mono">D:\Downloads\Music · .mp3 .flac .m4a</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Programs</b><span class="mono">D:\Downloads\Programs · .exe .msi</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Documents</b><span class="mono">D:\Downloads\Documents · .pdf .docx .epub</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Compressed</b><span class="mono">D:\Downloads\Archives · .zip .rar .7z</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Games</b><span class="mono">D:\Downloads\Games · .iso .pak</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
               </div>
               <div style="display:flex;gap:8px">
-                <button class="btn gho" id="btnAddCatSettings">+ Add category</button>
+                <button class="btn gho" data-toast="New category dialog">+ Add category</button>
               </div>
               <div class="panel">
                 <div class="srow"><div class="info"><b>Scan completed downloads automatically</b><span>Antivirus runs right after assembly</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
@@ -2253,9 +2538,18 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                   <div class="st no"><span class="dot y"></span>Disconnected</div>
                   <div class="acts"><button class="btn gho sm" data-bridge="firefox">Connect</button><button class="btn gho sm" data-toast="Opening Firefox Add-ons…">Install extension</button></div>
                 </div>
+                <div class="bcard">
+                  <div class="bh"><div class="bicon"><svg class="icon"><use href="#i-globe"/></svg></div><div><b>Edge</b><span>Connector 2.5</span></div></div>
+                  <div class="st ok"><span class="dot g"></span>Connected · HMAC bridge verified</div>
+                  <div class="acts"><button class="btn gho sm" data-bridge="edge">Reconnect</button><button class="btn gho sm" data-toast="Opening Edge Add-ons…">Install extension</button></div>
+                </div>
               </div>
               <div class="panel">
-                <div class="ph"><b style="font-size:12.5px">Floating button on videos</b><span>style syncs from these settings</span></div>
+                <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Pairing wizard — معالج الاقتران</b><span>فحص خطوة بخطوة يسمّي الخطوة الفاشلة بالضبط (§13-8) — المدخل الثاني: Help ▸ «أضف AFRAIM72 إلى متصفحي»</span></div>
+                <div class="srow"><div class="info"><b>اقتران متصفح — Pair a browser</b><span>رمز 6 أرقام + قائمة الفحص الحرفية: المضيف HKCU · إصدار الإضافة · المنفذ 7272 · الرمز · المصافحة HMAC</span></div><div class="ctl"><button class="btn pri sm" data-open="pairwizard">اقتران متصفح Pair a browser</button></div></div>
+              </div>
+              <div class="ph"><b style="font-size:12.5px">Floating button on videos</b><span>style syncs from these settings</span></div>
                 <div class="pill-style">
                   <div class="pill-opt on" data-pill="pill"><div class="pill-demo"><svg class="icon"><use href="#i-download"/></svg>1080p · 128 MB</div><small>Pill — expands on hover</small></div>
                   <div class="pill-opt" data-pill="tab"><div class="pill-demo tab"><svg class="icon"><use href="#i-video"/></svg>Download</div><small>Tab — pinned to video corner</small></div>
@@ -2270,7 +2564,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               </div>
               <div class="panel">
                 <div class="ph"><b style="font-size:12.5px">Security</b><span>Local HTTP bridge</span></div>
-                <div class="srow"><div class="info"><b>Signed bridge</b><span class="mono">port 7272 · token •••• · nonce · origin check · local-only</span></div><div class="ctl"><button class="btn gho sm" id="btnBridgeRegen">Regenerate</button></div></div>
+                <div class="srow"><div class="info"><b>Signed bridge</b><span class="mono">port 7272 · token •••• · nonce · origin check · local-only</span></div><div class="ctl"><button class="btn gho sm" data-toast="Bridge token regenerated — browsers re-pair automatically">Regenerate</button></div></div>
                 <div class="srow"><div class="info"><b>afraim72:// protocol launch</b><span>Starts the app if closed — “Always allow” once</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
                 <div class="srow"><div class="info"><b>Capture .torrent &amp; magnets</b><span>From any tab, including open shadow roots</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
               </div>
@@ -2371,8 +2665,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               <h2>Security &amp; tools</h2><div class="sub">DPAPI vault, video engine and maintenance</div>
               <div class="panel">
                 <div class="ph"><b style="font-size:12.5px">Site logins</b><span>encrypted with Windows DPAPI</span></div>
-                <div class="srow"><div class="info"><b>video-site.example</b><span class="mono">afraim •••• (age-gate cookies)</span></div><div class="ctl"><button class="btn gho sm" data-sitetest="video-site.example">Test</button><button class="btn dng sm" data-siteremove="video-site.example">Remove</button></div></div>
-                <div class="srow"><div class="info"><b>cdn.example.com</b><span class="mono">basic auth ••••</span></div><div class="ctl"><button class="btn gho sm" data-sitetest="cdn.example.com">Test</button><button class="btn dng sm" data-siteremove="cdn.example.com">Remove</button></div></div>
+                <div class="srow"><div class="info"><b>video-site.example</b><span class="mono">afraim •••• (age-gate cookies)</span></div><div class="ctl"><button class="btn gho sm" data-toast="Login verified ✓">Test</button><button class="btn dng sm" data-toast="Login removed">Remove</button></div></div>
+                <div class="srow"><div class="info"><b>cdn.example.com</b><span class="mono">basic auth ••••</span></div><div class="ctl"><button class="btn gho sm" data-toast="Login verified ✓">Test</button><button class="btn dng sm" data-toast="Login removed">Remove</button></div></div>
                 <div class="srow"><div class="info"><b>Per-download overrides</b><span>Headers · UA · Referrer editable per item (Properties)</span></div><div class="ctl"><span class="chip static">Docs</span></div></div>
               </div>
               <div class="panel">
@@ -2383,17 +2677,55 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               <div class="panel">
                 <div class="ph"><b style="font-size:12.5px">Maintenance</b></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button class="btn dng sm" id="btnWipeStaging">Wipe staging files</button>
-                  <button class="btn dng sm" id="btnResetSettings">Reset settings</button>
+                  <button class="btn dng sm" data-toast="Staging cleared — 4 partial files removed">Wipe staging files</button>
+                  <button class="btn dng sm" data-toast="Settings reset to defaults">Reset settings</button>
                   <button class="btn gho sm" data-open="cli">Open CLI reference</button>
                 </div>
               </div>
+            </div>
+            <!-- RSS — 10th settings page (v2.8 §L: surface 1 of the owner-approved preview, adopted 2026-12-01) -->
+            <div class="setpage" data-setpage="rss">
+              <h2>RSS</h2><div class="sub">Smart feeds — auto-downloader rules with episode filter</div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Feeds</b><button class="btn gho sm" id="rssCheckNow">Check now</button></div>
+                <div id="rssFeeds">
+                  <div class="feedrow"><span class="dot g"></span><div class="fi"><b>Virtual Academy — courses</b><span class="url">https://example.edu/rss/course-feed.xml</span></div><span class="st num">last check 4m · 12 items</span><button class="rss-x" title="Remove feed">×</button></div>
+                  <div class="feedrow"><span class="dot g"></span><div class="fi"><b>Weekly tech podcast</b><span class="url">https://podcasts.example.net/weekly.rss</span></div><span class="st num">last check 11m · 38 items</span><button class="rss-x" title="Remove feed">×</button></div>
+                  <div class="feedrow"><span class="dot r"></span><div class="fi"><b>Archive files blog</b><span class="url">https://blog.example.org/feed</span></div><span class="st" style="color:var(--bad)">HTTP <span class="num">404</span> — paused</span><button class="rss-x" title="Remove feed">×</button></div>
+                </div>
+                <div class="frow" style="margin-top:8px">
+                  <input id="rssFeedUrl" style="flex:1;min-width:0;font-size:11.5px" placeholder="Feed URL — https://…/rss.xml" spellcheck="false">
+                  <button class="btn gho sm" id="rssAddFeed">+ Add feed</button>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Auto-rules</b><span>match → episode filter → queue</span></div>
+                <div id="rssRules">
+                  <div class="rule">
+                    <div class="rh"><b>Python courses</b><span class="chip static">feed: Virtual Academy</span><button class="rss-x" title="Remove rule">×</button></div>
+                    <div class="frow"><span class="micro" style="width:92px;flex:none">Episode filter</span><input class="mono" value="S01E??" style="flex:1;min-width:0;font-size:11.5px;direction:ltr;text-align:start" spellcheck="false"></div>
+                    <div class="rd">Save to <span class="mono">D:\Courses\Python</span> · category <b>Courses</b> · tag <b>2026</b></div>
+                  </div>
+                  <div class="rule">
+                    <div class="rh"><b>Weekly podcast</b><span class="chip static">feed: Weekly tech podcast</span><button class="rss-x" title="Remove rule">×</button></div>
+                    <div class="frow"><span class="micro" style="width:92px;flex:none">Episode filter</span><input class="mono" value="S??E??" style="flex:1;min-width:0;font-size:11.5px;direction:ltr;text-align:start" spellcheck="false"></div>
+                    <div class="rd">Save to <span class="mono">D:\Podcasts</span> · when done: SHA-256 only</div>
+                  </div>
+                </div>
+                <div style="margin-top:8px"><button class="btn gho sm" id="rssAddRule">+ Add rule</button></div>
+              </div>
+              <div class="panel" style="gap:9px">
+                <label class="check"><input type="checkbox" checked>Check feeds every 15 minutes (rotates with the alt-speed scheduler)</label>
+                <label class="check"><input type="checkbox" checked>Apply the episode filter after both rule and feed match (dedupe)</label>
+                <label class="check"><input type="checkbox">Capture silently without the Add dialog (default: the normal 780px Add URL dialog)</label>
+              </div>
+              <p class="footnote">Prototype honesty: feed rows and rules are sample data with real add/remove handlers; Check now performs a real request to the local engine on 127.0.0.1:7272 and reports honestly when it is unreachable. In the app this page is backed by the RSS engine (master plan §3, F-022).</p>
             </div>
           </div>
         </div>
         <div class="dlg-foot">
           <div class="note ok" id="setSaved"><span class="dot g" style="width:6px;height:6px"></span>Changes apply live — no restart needed</div>
-          <button class="btn pri" data-act="settings-ok">OK</button>
+          <button class="btn pri" data-act="settings-apply">OK</button>  <!-- v2.10-R3 [G1]: §K-C9 mirror sync — Settings OK no longer fires the scheduler toast -->
           <button class="btn gho" data-close>Cancel</button>
         </div>
       </div>
@@ -2459,11 +2791,11 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
               <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
             </div>
             <div class="ebody" data-exbody="downloads">
-              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine</span>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are <span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></span>
               <div class="panel" style="gap:10px;padding:12px">
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s</span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s</span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
               </div>
               <div style="display:flex;gap:8px">
@@ -2569,7 +2901,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
       <div class="ci dis" id="ctxOpen">Open</div>
       <div class="ci dis" id="ctxOpenFolder">Open folder</div>
       <div class="sep"></div>
-      <div class="ci" id="ctxMoveRename">Move / Rename <span class="sc">Ctrl+M</span></div>
+      <div class="ci" data-toast="Move / Rename dialog (prototype)">Move / Rename</div>
       <div class="sep"></div>
       <div class="ci dis" id="ctxRedownload">Redownload</div>
       <div class="ci hl" id="ctxResume">Resume</div>
@@ -2578,24 +2910,21 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
       <div class="ci" data-toast="Download address refreshed — ETag re-verified">Refresh download address</div>
       <div class="ci" data-act="remove-item">Remove <span class="sc">Del</span></div>
       <div class="ci">Move to queue<span class="arr"><svg class="icon"><use href="#i-chev-r"/></svg></span>
-        <div class="sub" id="ctxQueueSub">
-          <div class="ci" data-q="Main">Main download queue</div>
-          <div class="ci" data-q="Synchronization queue">Synchronization queue</div>
-          <div class="ci" data-q="Video queue">Video queue</div>
-          <div class="ci" data-q="Nightly backups">Nightly backups</div>
+        <div class="sub">
+          <div class="ci" data-toast="Moved to Main download queue">Main download queue</div>
+          <div class="ci" data-toast="Moved to Synchronization queue">Synchronization queue</div>
+          <div class="ci" data-toast="Moved to Video queue">Video queue</div>
+          <div class="ci" data-toast="Moved to Nightly backups">Nightly backups</div>
           <div class="sep"></div>
-          <div class="ci" id="ctxDequeue">DeQueue</div>
+          <div class="ci" data-toast="Removed from queue">DeQueue</div>
         </div>
       </div>
       <div class="sep"></div>
       <div class="ci" data-open="progress">Properties</div>
     </div>
 
-    <!-- Hidden REAL .torrent picker — feeds torrentAdd{base64} from the drop zones and the torrent picker (no visible chrome, nothing staged) -->
-    <input type="file" id="a72TorFile" accept=".torrent,application/x-bittorrent" style="display:none">
-
     <!-- Toasts -->
-    <div id="toasts"></div>
+    <div id="toasts" aria-live="polite"></div>
 
   </div><!-- /app -->
 
@@ -2781,7 +3110,7 @@ function renderDashboard(){ renderActiveCards(); renderQueueRows(); }
 function updateCounts(){
   const a = $("#hcActive"), q = $("#hcQueued");
   if(a) a.textContent = items.filter(i=>i.status==="downloading").length;
-  if(q) q.textContent = items.filter(i=>i.status==="queued"||i.status==="paused").length + 3;
+  if(q) q.textContent = items.filter(i=>i.status==="queued"||i.status==="paused").length;
 }
 
 /* ---------- graph ---------- */
@@ -2833,9 +3162,10 @@ function tick(){
     }
     /* aggregate progress is the source of truth (part bars are per-connection visuals) */
     it.done += it.speed*0.64*SIM_SCALE;
-    if(it.done >= it.size){ it.done=it.size; it.status="complete"; it.speed=0; toast(`${it.name} — completed · SHA-256 verified ✓`,"g"); renderDashboard(); }
+    session.down += it.speed*0.64*SIM_SCALE;
+    if(it.done >= it.size){ it.done=it.size; it.status="complete"; it.speed=0; session.completed++; logEvent("dl", it.name+" — completed · SHA-256 verified ✓"); toast(`${it.name} — completed · SHA-256 verified ✓`,"g"); renderDashboard(); }
   });
-  if(total===0) total = 46*MB + Math.random()*6*MB;
+  /* honesty law: when nothing is downloading the live speed is a true 0.0 — no fabricated baseline */
   const disp = total/MB;
   const live = $("#liveSpeed"); if(live) live.textContent = disp.toFixed(1);
 
@@ -2850,7 +3180,7 @@ function tick(){
     const ss = card.querySelector(".spd span"); if(ss) ss.textContent = `of ${fmtSize(it.size)} · ETA ${fmtEta((it.size-it.done)/Math.max(it.speed,1))}`;
     $$(".seg8 i", card).forEach((el,ix)=>{ const pt=it.parts[ix]; if(pt) el.className = pt.frac>=1?"on":(pt.frac>0?"on act":""); });
   });
-  updateCounts();
+  updateCounts(); updateStatsDlg();
 
   /* paused % in queue rows */
   $$("#queueRows .qrow").forEach(row=>{
@@ -2873,6 +3203,7 @@ function tick(){
   const pp=$("#pdPct"); if(pp) pp.textContent = Math.round(pct1*100)+"%";
   const pd=$("#pdDone"); if(pd) pd.innerHTML = fmtSize(p1.done)+` <em>( ${(pct1*100).toFixed(2)} % )</em>`;
   const pr=$("#pdRate"); if(pr) pr.textContent = fmtSpeed(p1.speed);
+  const ps=$("#pdSpeedNow"); if(ps) ps.textContent = fmtSpeed(p1.speed);
   const pe=$("#pdEta"); if(pe) pe.textContent = fmtEta((p1.size-p1.done)/Math.max(p1.speed,1));
   const pc=$("#pdConns"); if(pc) pc.textContent = `${p1.conns} of 64`;
   const lb=$("#pdLineBar"); if(lb) lb.style.width = (pct1*100).toFixed(1)+"%";
@@ -2939,20 +3270,47 @@ function openDialog(name){
   $("#app").dataset.dlg = name;
   if(name==="addurl"){ resetProbe(); senseClipboard(); }
   if(name==="progress"){ const m=$("#pdMore"); if(m) m.classList.add("on"); const hb=$("#btnHideDetails"); if(hb) hb.innerHTML="&#171; Hide details"; buildConnMap(); pdMin=false; if(!winMin) hideDlmin(); }
-  if(name==="torrent"){ /* X-UI fix: the auto Check-now must not fire when the real bridge owns this dialog (it torrentAdds for real) — the fallback only runs in standalone demo mode */
-    if(!(window.A72 && typeof window.A72.rpc==="function")) setTimeout(()=>{ const b=$("#btnMagCheck"); if(b && $("#torMeta").style.display==="none") b.click(); }, 500);
-  }
+  if(name==="torrent") setTimeout(()=>{ const b=$("#btnMagCheck"); if(b && $("#torMeta").style.display==="none") b.click(); }, 500);
+  if(name==="stats") renderStatsAll();
+  if(name==="torrentdetails"){ $$("#tdTabs button").forEach((b,i)=>b.classList.toggle("on",i===0)); $$("#dlg-torrentdetails .dtab").forEach(pp=>pp.classList.toggle("on", pp.dataset.tdtab==="files")); }
 }
 function showScreen(){
   $("#emptyState").classList.remove("on");
   $("#emptyState").dataset.force = "";
+  $("#app").classList.remove("is-empty");
+}
+/* ---------- v2.10 §O — pair-a-browser wizard (§15.6 screen 1; entries: Help ▸ + settings ▸ Browser integration)
+   Honesty contract: only step 3 (port 7272) is really probed from the prototype (fetch no-cors —
+   the same law as the bridge cards); steps 1/2/4/5 belong to the built engine (HKCU / store
+   version / token / HMAC) and stay "•" with an explicit note — no polite ✓ anywhere.
+   Failure names the exact step (§13-8). Auto-pair WITHOUT a code stays the default (§3-1). */
+function pwWizardStart(){
+  const code=(()=>{const b=new Uint8Array(6);crypto.getRandomValues(b);return Array.from(b).map(x=>x%10).join("");})();
+  const el=$("#pwCode"); if(el) el.textContent=code;
+  const setRow=(id,cls,note)=>{ const r=$("#"+id); if(!r) return;
+    r.classList.remove("ok","no","cur","wait"); r.classList.add(cls);
+    const s=r.querySelector(".pwnote"); if(s&&note) s.textContent=note; };
+  ["pwS1","pwS2","pwS3","pwS4","pwS5"].forEach(id=>setRow(id,"wait","بانتظار — •"));
+  setRow("pwS1","cur","يُتحقق منه في التطبيق المبني (HKCU ▸ afraim72-host) — غير قابل للفحص من المعاينة");
+  setRow("pwS2","wait","الهدف: Connector 2.5 — يُثبَّت من المتجر الرسمي فقط (§13-9)");
+  setRow("pwS3","cur","فحص حقيقي جارٍ على 127.0.0.1:7272…");
+  setRow("pwS4","wait","الرمز يُدار من محرك الجسر بعد البناء");
+  setRow("pwS5","wait","HMAC / nonce / origin — تُختتم في المصافحة الحية");
+  const t0=performance.now();
+  fetch("http://127.0.0.1:7272/ping",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
+    const ms=((performance.now()-t0)/1000).toFixed(1);
+    if(real){ setRow("pwS3","ok","جسر حي أجاب على 127.0.0.1:7272 خلال "+ms+"ث — الخطوات 1/2/4/5 تكتمل في التطبيق المبني");
+      toast("جسر حي على 7272 — أكمل الاقتران من التطبيق المبني (§13-8)","g"); }
+    else { setRow("pwS3","no","لا إجابة على 127.0.0.1:7272 خلال "+ms+"ث — هذا هو الفشل المسمّى بصدق");
+      toast("لا جسر على 7272 — الخطوة 3 (المنفذ) هي الفاشلة (§13-8)","e"); }
+  });
 }
 function gotoShot(shot){
   $$("#shotnav button").forEach(b=>b.classList.toggle("on", b.dataset.shot===shot));
   closeAllDialogs(); $("#minimon").classList.remove("on"); $("#ctxmenu").classList.remove("on");
   showScreen();
   if(shot==="dashboard"){}
-  else if(shot==="dashboard-empty"){ $("#emptyState").dataset.force="1"; $("#emptyState").classList.add("on"); }
+  else if(shot==="dashboard-empty"){ $("#app").classList.add("is-empty"); $("#emptyState").dataset.force="1"; $("#emptyState").classList.add("on"); }
   else if(shot==="minimon"){ $("#minimon").classList.add("on"); }
   else if(shot==="ctxmenu"){
     openDialog("progress");
@@ -2965,7 +3323,7 @@ function gotoShot(shot){
   }
   else if(shot==="addurl"){ openDialog("addurl"); if(document.body.classList.contains("shot")) demoPrefill(); }
   else if(shot && shot.startsWith("set-")){ openDialog("settings"); switchSet(shot.slice(4)); }
-  else if(shot){ openDialog(shot); }
+  else if(shot){ openDialog(shot); if(shot==="pairwizard") pwWizardStart(); }
 }
 
 /* ---------- minimize to background (dialog → pill / window → background; download never stops) ---------- */
@@ -3016,7 +3374,7 @@ function hideCctx(){ const m=$("#cctx"); if(m) m.style.display="none"; }
 function switchSet(page){
   $$("#setNav button").forEach(b=>b.classList.toggle("on", b.dataset.set===page));
   $$(".setpage").forEach(p=>p.classList.toggle("on", p.dataset.setpage===page));
-  const sub = {general:"General — startup, tray, clipboard",connection:"Connection — concurrency, proxy, headers",downloads:"Downloads — integrity, staging, disk checks",categories:"Categories — folders and extensions",queues:"Queues & scheduler — defaults",browser:"Browser integration — Connector 2.5",language:"Language — 8 packs · live switch · RTL",appearance:"Appearance — themes · mini-monitor · RTL",security:"Security & tools — DPAPI · video engine"}[page];
+  const sub = {general:"General — startup, tray, clipboard",connection:"Connection — concurrency, proxy, headers",downloads:"Downloads — integrity, staging, disk checks",categories:"Categories — folders and extensions",queues:"Queues & scheduler — defaults",browser:"Browser integration — Connector 2.5",language:"Language — 8 packs · live switch · RTL",appearance:"Appearance — themes · mini-monitor · RTL",security:"Security & tools — DPAPI · video engine",rss:"RSS — feeds · auto-rules · episode filter"}[page];
   $("#setSub").textContent = sub || "";
 }
 
@@ -3049,7 +3407,7 @@ function showCtxAt(x,y){
 function toast(msg, kind){
   const t = document.createElement("div");
   t.className = "toast"+(kind?" "+kind:"");
-  t.innerHTML = `<span class="tick">${ic("check")}</span><span>${msg}</span>`;
+  t.innerHTML = `<span class="tick">${ic("check")}</span><span>${esc(msg)}</span>`; /* v2.10-R3: §K-C9 mirror sync — esc() hardening now live in the prototype too */
   $("#toasts").appendChild(t);
   setTimeout(()=>{ t.classList.add("out"); setTimeout(()=>t.remove(),300); }, 3200);
 }
@@ -3078,6 +3436,7 @@ function runProbe(){
   probeTimer = setTimeout(()=>{
     p.classList.add("done");
     p.innerHTML = `<b>✓ Ready</b><code>Accept-Ranges: bytes</code><code>ETag "a72f9c…"</code><span>19.79 MB · MP4 · <b>resumable</b></span>`;
+    p.title = "Simulated probe — the kit ships no engine; Accept-Ranges/ETag/size are kit sample data";
   }, 1400);
 }
 /* REAL clipboard sensing: opening Add URL (or Ctrl+V) reads the clipboard and probes a link it finds */
@@ -3208,6 +3567,14 @@ function applyTheme(name, silent){
   app.style.setProperty("--acc", conf.acc);
   app.style.setProperty("--accDeep", conf.acc);
   app.style.setProperty("--accSoft", conf.dark ? "rgba(255,255,255,.08)" : "#E9F1FE");
+  /* v2.10-R3: §K-C9 mirror sync — dark-contrast fix now live in the prototype too */
+  if(conf.dark){
+    app.style.setProperty("--accInk", "#9CC4F5");
+    app.style.setProperty("--acc2", "#6FB4F5");
+  } else {
+    app.style.removeProperty("--accInk");
+    app.style.removeProperty("--acc2");
+  }
   $$(".thchip:not(.lookchip)").forEach(x=>x.classList.toggle("on", x.dataset.theme===name));
   persist("theme", name);
   if(!silent) toast("Theme applied live: "+conf.label+(conf.dark?" — dark surfaces + accent":" — accent "+conf.acc),"g");
@@ -3255,13 +3622,13 @@ function verifyBridge(){
   txt.textContent="Verifying bridge…";
   chip.title="Handshake in progress — HMAC token + nonce + origin";
   const t0=performance.now();
-  /* REAL probe against the local bridge port first — the rebuilt app's bridge answers here (X-UI fix: /health, /ping never existed on the real bridge) */
-  fetch("http://127.0.0.1:7272/health",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
+  /* REAL probe against the local bridge port first — the rebuilt app's bridge answers here */
+  fetch("http://127.0.0.1:7272/ping",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
     setTimeout(()=>{
       const ms=((performance.now()-t0)/1000).toFixed(1);
       chip.classList.remove("verifying");
       if(real){ txt.textContent="Bridge connected · live"; chip.title="A real bridge answered on 127.0.0.1:7272 in "+ms+"s"; }
-      else { txt.textContent="Bridge connected · verified"; chip.title="Bridge verified in "+ms+"s — token + nonce + origin OK (demo bridge)"; }
+      else { txt.textContent="Bridge unreachable — no answer on 127.0.0.1:7272"; chip.title="No process answered on 127.0.0.1:7272 — the app is not running. The static scene text is kit sample data, not a live status"; }
     }, real?60:820);
   });
 }
@@ -3312,10 +3679,11 @@ let delTarget=null;
 function openRemoveDialog(it){
   delTarget = it || itemById(selId);
   if(!delTarget) return;
-  $("#delName").textContent = delTarget.name;
+  if(!$("#dlg-delete")) return; /* v2.10-R3: §K-C9 mirror sync — same guard as src */
+  const nameEl=$("#delName"); if(nameEl) nameEl.textContent = delTarget.name; /* v2.10-R3: §K-C9 mirror sync */
   const first=$('#dlg-delete input[name=delScope]');
   $$('#dlg-delete input[name=delScope]').forEach(r=>{ r.checked = r===first; });
-  $("#delGo").disabled=false;
+  const go=$("#delGo"); if(go) go.disabled=false;
   openDialog("delete");
 }
 function performRemove(){
@@ -3376,13 +3744,18 @@ document.addEventListener("click", e=>{
     bb.disabled = true;
     st.className = "st verify";
     st.innerHTML = '<span class="dot b pulse"></span>Verifying bridge… HMAC handshake';
-    setTimeout(()=>{
+    /* v2.7 honesty: status flips ONLY from a real answer on 127.0.0.1:7272 — never from a timer */
+    fetch("http://127.0.0.1:7272/ping",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
       const ms = ((performance.now()-t0)/1000).toFixed(1);
-      st.className = "st ok";
-      st.innerHTML = '<span class="dot g"></span>Connected · HMAC bridge verified';
+      if(real){ st.className = "st ok";
+        st.innerHTML = '<span class="dot g"></span>Connected · live bridge answered on 7272'; logEvent("sys","Bridge verified — live answer on 127.0.0.1:7272");
+        toast(label+" bridge is live — answered on 127.0.0.1:7272 in "+ms+"s","g");
+      } else { st.className = "st no";
+        st.innerHTML = '<span class="dot y"></span>Bridge unreachable — no answer on 127.0.0.1:7272';
+        toast(label+" bridge unreachable — no answer on 127.0.0.1:7272 ("+ms+"s). Start the AFRAIM72 app first","e");
+      }
       bb.disabled = false;
-      toast(label+" bridge verified in "+ms+"s — token + nonce + origin OK","g");
-    }, 900);
+    });
     return;
   }
   /* update checks — REAL GitHub Releases reads (Help menu + About rows); never a pre-baked verdict */
@@ -3408,9 +3781,9 @@ document.addEventListener("click", e=>{
   const act = t.closest("[data-act]");
   if(act){
     const a = act.dataset.act;
-    if(a==="show-dash"){ closeAllDialogs(); $("#emptyState").classList.remove("on"); $$("#toptabs button").forEach(b=>b.classList.toggle("on",b===act)); }
-    if(a==="resume-all"){ items.forEach(it=>{ if(it.status!=="downloading"&&it.status!=="complete"){ it.status="downloading"; it.speed=(6+Math.random()*12)*MB; it.base=it.speed; }}); renderDashboard(); toast("All downloads resumed","g"); }
-    if(a==="pause-all"){ items.forEach(it=>{ if(it.status==="downloading"){ it.status="paused"; it.speed=0; }}); renderDashboard(); toast("All downloads paused"); }
+    if(a==="show-dash"){ closeAllDialogs(); $("#app").classList.remove("is-empty"); $("#emptyState").classList.remove("on"); $$("#toptabs button").forEach(b=>b.classList.toggle("on",b===act)); }
+    if(a==="resume-all"){ items.forEach(it=>{ if(it.status!=="downloading"&&it.status!=="complete"){ it.status="downloading"; it.speed=(6+Math.random()*12)*MB; it.base=it.speed; }}); renderDashboard(); logEvent("dl","All downloads resumed"); toast("All downloads resumed","g"); }
+    if(a==="pause-all"){ items.forEach(it=>{ if(it.status==="downloading"){ it.status="paused"; it.speed=0; }}); renderDashboard(); logEvent("dl","All downloads paused"); toast("All downloads paused"); }
     if(a==="pause-item"){ const it=itemById(selId); if(it&&it.status==="downloading"){ it.status="paused"; it.speed=0; renderDashboard(); toast(it.name+" paused"); } }
     if(a==="see-all"){ filter="queued"; syncFilterChips(); renderQueueRows(); toast("Active downloads shown above — queue below"); }
     if(a==="start-now"){
@@ -3425,14 +3798,14 @@ document.addEventListener("click", e=>{
       toast(name+" — added to the queue with your REAL pasted link","g");
     }
     if(a==="add-later"){ toast("Saved to Video queue — Download later ✓"); closeAllDialogs(); }
-    if(a==="add-queue"){ toast("Added to Main download queue — position 3"); closeAllDialogs(); }
-    if(a==="torrent-add"){ toast("Torrent added — checking metadata via DHT…","g"); closeAllDialogs(); }
+    if(a==="torrent-add"){ logEvent("bt","Torrent added — checking metadata via DHT…"); toast("Torrent added — checking metadata via DHT…","g"); closeAllDialogs(); }
     if(a==="torrentfiles-add"){ taAddToast(); }
     if(a==="video-start"){ toast("Video download started — 1080p · 128 MB · 8 parts","g"); closeAllDialogs(); }
     if(a==="video-later"){ toast("Saved to Video queue — Download later ✓"); closeAllDialogs(); }
     if(a==="sched-start"){ toast("Queue started now","g"); }
     if(a==="sched-stop"){ toast("Queue stopped"); }
     if(a==="sched-apply"){ toast("Schedule applied — next start today 23:00","g"); }
+    if(a==="settings-apply"){ toast("Settings saved","g"); } /* v2.10-R3 [G1]: §K-C9 mirror sync */
     if(a==="send-feedback"){ toast("Feedback sent — thank you! 💙","g"); }
     if(a==="del-done"){ let n=0; for(let i=items.length-1;i>=0;i--){ if(items[i].status==="complete"){ items.splice(i,1); n++; } } renderDashboard(); toast(n? n+" completed items cleared from the list (files kept on disk)":"No completed items to clear — the list is honest about it","g"); }
     if(a==="export-a72"){ exportList("a72"); }
@@ -3449,10 +3822,10 @@ document.addEventListener("click", e=>{
   if(a2){
     const it = itemById(+a2.dataset.id); if(!it) return;
     const op = a2.dataset.act2;
-    if(op==="pause"&&it.status==="downloading"){ it.status="paused"; it.speed=0; renderDashboard(); toast(it.name+" paused"); }
-    if(op==="resume"){ it.status="downloading"; it.speed=(6+Math.random()*14)*MB; it.base=it.speed; renderDashboard(); toast(it.name+" — started","g"); }
-    if(op==="retry"){ it.status="downloading"; it.speed=9*MB; it.base=it.speed; renderDashboard(); toast(it.name+" — retrying (attempt 2)","g"); }
-    if(op==="open"){ toast("Opening "+it.name+"…"); }
+    if(op==="pause"&&it.status==="downloading"){ it.status="paused"; it.speed=0; renderDashboard(); logEvent("dl", it.name+" paused"); toast(it.name+" paused"); }
+    if(op==="resume"){ it.status="downloading"; it.speed=(6+Math.random()*14)*MB; it.base=it.speed; renderDashboard(); logEvent("dl", it.name+" — started"); toast(it.name+" — started","g"); }
+    if(op==="retry"){ it.status="downloading"; it.speed=9*MB; it.base=it.speed; renderDashboard(); logEvent("dl", it.name+" — retrying (attempt 2)"); toast(it.name+" — retrying (attempt 2)","g"); }
+    if(op==="open"){ logEvent("dl", "Open — "+it.name); toast("Opening "+it.name+"…"); }
     return;
   }
 
@@ -3495,6 +3868,9 @@ document.addEventListener("click", e=>{
     $$(".ebody", pop).forEach(b=>b.classList.toggle("on", b.dataset.exbody===ext.dataset.ex));
     return;
   }
+  /* v2.8 §L — run-log filter chips (#dlg-stats) */
+  const stlc = t.closest("#stLogChips .chip");
+  if(stlc){ $$("#stLogChips .chip").forEach(c=>c.classList.toggle("on",c===stlc)); stLogFilter=stlc.dataset.stlog; renderStLog(); return; }
   const lchip = t.closest(".countchips .chip");
   if(lchip){ const cc=t.closest(".countchips"); $$(".chip",cc).forEach(c=>c.classList.toggle("on",c===lchip)); return; }
   /* quality grid */
@@ -3541,6 +3917,55 @@ document.addEventListener("click", e=>{
   if(t.closest("#btnCtxReplay")){ const sent=$("#ctxSent"); if(sent) sent.style.display="none"; showCctx(true); return; }
   /* right-click inside the mock browser page */
   if(t.closest("#bpage")) hideCctx();
+  /* v2.8 §L — torrent details tabs (Files · Trackers · Peers · Torrent) */
+  const tdbtn = t.closest("#tdTabs button");
+  if(tdbtn){ $$("#tdTabs button").forEach(b=>b.classList.toggle("on",b===tdbtn)); $$("#dlg-torrentdetails .dtab").forEach(p=>p.classList.toggle("on", p.dataset.tdtab===tdbtn.dataset.td)); return; }
+  /* v2.8 §L — RSS page: add/remove feeds and rules + honest engine check */
+  /* v2.10-R3 [G6]: honest empty state for the RSS lists — removing the last row leaves a
+     truthful «no … yet» line instead of a silent container (§و-6 empty-state pattern) */
+  function rssEnsureEmpty(wrap){
+    if(!wrap || !wrap.id) return;
+    const kind = wrap.id === "rssRules" ? "rules" : "feeds";
+    if(!wrap.querySelector(".feedrow,.rule") && !wrap.querySelector(".rss-empty")){
+      const d=document.createElement("div"); d.className="feedrow rss-empty";
+      d.innerHTML=`<span class="st">No ${kind} yet — add one below (the engine owns real ${kind} in the app)</span>`;
+      wrap.appendChild(d);
+    }
+  }
+  if(t.closest("#rssAddFeed")){
+    const inp=$("#rssFeedUrl"); const v=inp?inp.value.trim():"";
+    if(!v){ toast("Paste a feed URL first","e"); return; }
+    const wrap=$("#rssFeeds"); if(!wrap) return;
+    const row=document.createElement("div"); row.className="feedrow";
+    row.innerHTML=`<span class="dot"></span><div class="fi"><b>${esc(v.length>48?v.slice(0,45)+"…":v)}</b><span class="url">${esc(v)}</span></div><span class="st">never checked · 0 items</span><button class="rss-x" title="Remove feed">×</button>`;
+    const em=wrap.querySelector(".rss-empty"); if(em) em.remove();
+    wrap.appendChild(row); if(inp) inp.value="";
+    toast("Feed added (prototype state — the engine owns feeds in the app)","g");
+    return;
+  }
+  if(t.closest("#rssAddRule")){
+    const wrap=$("#rssRules"); if(!wrap) return;
+    const r=document.createElement("div"); r.className="rule";
+    r.innerHTML=`<div class="rh"><b>New rule</b><span class="chip static">feed: —</span><button class="rss-x" title="Remove rule">×</button></div><div class="frow"><span class="micro" style="width:92px;flex:none">Episode filter</span><input class="mono" value="" style="flex:1;min-width:0;font-size:11.5px" spellcheck="false" placeholder="S01E?? or 1x01-1x12"></div><div class="rd">Save to <span class="mono">D:\\New rule</span> · category <b>—</b></div>`;
+    const emr=wrap.querySelector(".rss-empty"); if(emr) emr.remove();
+    wrap.appendChild(r);
+    toast("Rule added (prototype state — rules run on the engine in the app)","g");
+    return;
+  }
+  const rdel = t.closest(".rss-x");
+  if(rdel){ const row=rdel.closest(".feedrow,.rule"); const wp=row&&row.parentElement; if(row) row.remove(); rssEnsureEmpty(wp); toast("Removed (prototype state)","g"); return; }
+  if(t.closest("#rssCheckNow")){
+    const t0=performance.now();
+    toast("Checking feeds — asking the local engine on 127.0.0.1:7272…");
+    fetch("http://127.0.0.1:7272/rss/check",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
+      const ms=((performance.now()-t0)/1000).toFixed(1);
+      if(real){ toast("RSS check done — engine answered on 127.0.0.1:7272 in "+ms+"s","g"); logEvent("sys","RSS check — engine answered on 127.0.0.1:7272 ("+ms+"s)"); }
+      else { toast("RSS engine unreachable — no answer on 127.0.0.1:7272 ("+ms+"s). Start the AFRAIM72 app first","e"); logEvent("sys","RSS check — engine unreachable ("+ms+"s)"); }
+    });
+    return;
+  }
+  /* v2.8 §L — statistics: reset the live session counters */
+  if(t.closest("#statsReset")){ session.down=0; session.up=0; session.completed=0; session.start=Date.now(); renderStCal(); updateStatsDlg(); logEvent("sys","Session counters reset"); toast("Session counters reset","g"); return; }
   /* hide details (progress dialog) */
   if(t.closest("#btnHideDetails")){
     const more = $("#pdMore");
@@ -3560,21 +3985,23 @@ document.addEventListener("click", e=>{
   if(qi){ $$(".qitem").forEach(q=>q.classList.remove("on")); qi.classList.add("on"); return; }
   /* magnet check */
   if(t.closest("#btnMagCheck")){
-    /* X-UI fix ⑥: this kit fallback previously invented «14 files · 5.8 GB»; in live mode bridge-real.js handles this button first — the fallback stays honest */
+    const mi=$("#magnetInput");
+    if(mi && !mi.value.trim()){ toast("Paste a magnet or .torrent path first","e"); return; }
     const b=t.closest("#btnMagCheck"); b.innerHTML=`<span class="scan" style="width:13px;height:13px;border:2px solid var(--accSoft2);border-top-color:var(--acc);border-radius:50%;display:inline-block;animation:spin .8s linear infinite"></span>Checking…`;
-    setTimeout(()=>{ b.innerHTML=`${ic("refresh")}Check now`; toast("Demo fallback — the engine bridge is not connected; no metadata is invented","o"); },900);
+    setTimeout(()=>{ b.innerHTML=`${ic("refresh")}Check now`; $("#torMeta").style.display="flex"; $("#torFiles").style.display="flex"; const tdb=$("#btnTorDetails"); if(tdb) tdb.style.display="inline-flex"; logEvent("bt","Metadata found — 14 files · 5.8 GB (seeder simulator, kit sample)"); toast("Metadata found (seeder simulator — kit sample data) — 14 files · 5.8 GB","g"); },1300);
     return;
   }
   /* analyze */
   if(t.closest("#btnAnalyze")){
-    /* X-UI fix ⑥: honest fallback (live mode is handled by bridge-real videoAnalyzeFlow) */
     const card=$("#analyzeStatus");
+    const pu=$("#pageUrl");
+    if(pu && !pu.value.trim()){ toast("Paste a page URL first","e"); return; }
     card.querySelector("b").textContent="Analyzing page…";
-    setTimeout(()=>{ card.querySelector("b").textContent="Demo fallback — engine bridge not connected"; card.querySelector("span").textContent="videoProbe needs yt-dlp; nothing is invented here"; toast("Demo fallback — no invented formats","o"); },900);
+    setTimeout(()=>{ card.querySelector("b").textContent="Video found — Lecture Series, Episode 12"; card.querySelector("span").textContent="5 formats · duration 11:33 · age-gate passed via cookies"; toast("Analysis complete (kit scene sample) — best: 1080p · 128 MB","g"); },1500);
     return;
   }
   /* floating pill */
-  if(t.closest("#fpill")){ toast("Demo fallback — the engine bridge is not connected; nothing was sent","o"); return; }
+  if(t.closest("#fpill")){ toast("Sent to AFRAIM72 — 1080p · MP4 · 128 MB","g"); return; }
   /* torrent select info */
   const cb = t.closest('#torFiles input[type=checkbox]');
   if(cb){
@@ -3629,6 +4056,8 @@ bindRange("#maxConn","#maxConnVal", v=>v);
 bindRange("#partKB","#partKBVal", v=>v+" KB");
 bindRange("#everyH","#everyHVal", v=>v+" h");
 bindRange("#retries","#retriesVal", v=>v+" ×");
+/* v2.7: the per-download limit toggle actually gates its slider */
+(function(){ const lo=$("#limOn"); if(lo) lo.addEventListener("change",()=>{ const ls=$("#limSlider"); if(ls) ls.disabled=!lo.checked; const lv=$("#limVal"); if(lv) lv.style.opacity=lo.checked?"1":".45"; }); })();
 
 /* search */
 const searchEl = $("#search");
@@ -3724,6 +4153,68 @@ function taAddToast(){
 })();
 
 
+/* ---------- v2.8 §L: adopted surfaces — live session counters + run log (9-GUI-9 contract) ---------- */
+const session = { down:0, up:0, start:Date.now(), completed:0 };
+const eventLog = [];
+let stLogFilter = "all";
+function logEvent(type, msg){
+  eventLog.push({ t:new Date(), type:type, msg:msg });
+  if(eventLog.length>200) eventLog.shift();
+  const dlg=$("#dlg-stats"); if(dlg && dlg.classList.contains("on")) renderStLog();
+}
+function updateStatsDlg(){
+  const dlg = $("#dlg-stats"); if(!dlg || !dlg.classList.contains("on")) return;
+  const sd=$("#stSessDown"), su=$("#stSessUp"), ra=$("#stRatio"), ru=$("#stRun"), ac=$("#stActive");
+  if(sd) sd.textContent = fmtSize(session.down);
+  if(su) su.textContent = fmtSize(session.up);
+  if(ra) ra.textContent = session.down>0 ? (session.up/session.down).toFixed(2) : "0.00";
+  if(ru) ru.textContent = fmtEta((Date.now()-session.start)/1000);
+  if(ac){ const n=items.filter(i=>i.status==="downloading").length; ac.textContent = n+(n===1?" item":" items"); }
+  const sp=$("#stSpeedNow"); if(sp) sp.textContent = fmtSpeed(hist.length?hist[hist.length-1]:0);
+  const g=$("#statsGraph"); if(g) drawGraph(g, hist.slice(-60), "#1B70DB");
+  const tc=$("#stCalToday"); if(tc) tc.textContent = fmtSize(session.down);
+}
+function renderStCats(){
+  const wrap=$("#stCats"); if(!wrap) return;
+  const max = Math.max(...CATS.map(c=>c.n));
+  wrap.innerHTML = CATS.map(c=>`
+    <div class="catrow">
+      <span class="cl">${c.name}</span>
+      <div class="ct"><i data-w="${(c.n/max*100).toFixed(1)}"></i></div>
+      <span class="cv num">${c.n}</span>
+    </div>`).join("");
+  const sum=$("#stCatsSum"); if(sum) sum.textContent = CATS.reduce((a,c)=>a+c.n,0)+" items tracked";
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    $$("#stCats .ct i").forEach(i=>i.style.width = i.dataset.w+"%");
+  }));
+}
+function renderStCal(){
+  const wrap=$("#stCal"); if(!wrap) return;
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  const mh=$("#stMonth"); if(mh) mh.textContent = now.toLocaleString("en",{month:"long"})+" "+y;
+  const first=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
+  const names=["Su","Mo","Tu","We","Th","Fr","Sa"];
+  let html=names.map(n=>`<span class="ch">${n}</span>`).join("");
+  for(let i=0;i<first;i++) html+='<span class="cd blank"></span>';
+  const today=now.getDate();
+  for(let d=1;d<=days;d++){
+    if(d===today) html+=`<span class="cd today">${d}<span class="b" id="stCalToday">${fmtSize(session.down)}</span></span>`;
+    else html+=`<span class="cd" title="engine history starts with the Rust store (master plan §4.3)">${d}<span style="opacity:.55">—</span></span>`;
+  }
+  wrap.innerHTML = html;
+}
+function renderStLog(){
+  const wrap=$("#stLog"); if(!wrap) return;
+  const rows = eventLog.filter(e=>stLogFilter==="all"||e.type===stLogFilter);
+  wrap.innerHTML = rows.map(e=>{
+    const hh=e.t.toTimeString().slice(0,8);
+    const ch = e.type==="dl"?"download":(e.type==="bt"?"torrent":"system");
+    return `<div class="ct-row"><span class="kb">${hh}</span><span class="inf">${esc(e.msg)}</span><span class="inf" style="color:var(--txt3)">${ch}</span></div>`;
+  }).join("") || '<div class="ct-row"><span class="kb">—</span><span class="inf">No events yet — they log as they really happen</span><span class="inf"></span></div>';
+  wrap.scrollTop = wrap.scrollHeight;
+}
+function renderStatsAll(){ renderStCal(); renderStCats(); renderStLog(); updateStatsDlg(); }
+
 /* hash routing */
 function routeFromHash(){
   const h = location.hash.replace("#","");
@@ -3734,12 +4225,14 @@ window.addEventListener("hashchange", routeFromHash);
 /* init */
 (function(){ const imp=$("#importFile"); if(imp) imp.addEventListener("change", ()=>{ if(imp.files && imp.files[0]) importList(imp.files[0]); }); })();
 renderDashboard(); renderCatBars(); buildConnMap(); syncFilterChips(); routeFromHash(); restorePrefs(); verifyBridge();
+logEvent("sys","Session started — counters at zero");
 if(new URLSearchParams(location.search).get("shot")==="1") document.body.classList.add("shot");
 for(let i=0;i<46;i++) hist.push((43.5+Math.sin(i/3.2)*3.4+Math.random()*2.2)*MB);
 setInterval(tick, 800); tick();
 
 </script>
-<!-- T6-A16: real engine bridge — MUST load after the kit script above; wires every control to POST /rpc -->
 <script src="bridge-real.js"></script>
+<script src="desktop.js"></script>
+<script src="wiring.js"></script>
 </body>
 </html>

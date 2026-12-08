@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 /// Environment variable that overrides the data folder.
 pub const DATA_DIR_ENV: &str = "AFRAIM72_DATA_DIR";
+/// Environment variable that overrides the web kit folder.
+pub const WEB_DIR_ENV: &str = "AFRAIM72_WEB_DIR";
 /// Folder name used for a portable copy and as the last-resort default.
 pub const PORTABLE_DIR: &str = ".afraim72-data";
 
@@ -80,6 +82,30 @@ pub fn default_data_dir() -> PathBuf {
     default_data_dir_for(&exe_dir())
 }
 
+/// Web kit folder for a given executable folder: `<exe dir>\web` when it holds an
+/// `index.html`, otherwise a plain `web` (the historical cwd-relative answer).
+pub fn default_web_dir_for(exe_dir: &Path) -> PathBuf {
+    let beside_exe = exe_dir.join("web");
+    if beside_exe.join("index.html").is_file() {
+        return beside_exe;
+    }
+    PathBuf::from("web")
+}
+
+/// The web kit folder for this process: the override when set and non-empty, otherwise
+/// the kit next to the executable.
+pub fn web_dir() -> PathBuf {
+    resolve_web_dir(&exe_dir(), std::env::var_os(WEB_DIR_ENV))
+}
+
+/// Pure web-dir resolver: `override_dir` is what `AFRAIM72_WEB_DIR` held, if anything.
+pub fn resolve_web_dir(exe_dir: &Path, override_dir: Option<OsString>) -> PathBuf {
+    match override_dir {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => default_web_dir_for(exe_dir),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +155,23 @@ mod tests {
         assert!(
             d.is_absolute() || d == PathBuf::from(PORTABLE_DIR),
             "{d:?} must be absolute"
+        );
+        std::fs::remove_dir_all(&exe).ok();
+    }
+
+    #[test]
+    fn the_web_kit_is_found_next_to_the_exe_not_the_cwd() {
+        // The CLI spawns the server without setting a working directory, so a
+        // cwd-relative "web" made the page 404 whenever the user started the app from
+        // anywhere but its own folder.
+        let exe = temp_dir("webdir");
+        assert_eq!(default_web_dir_for(&exe), PathBuf::from("web"));
+        std::fs::create_dir_all(exe.join("web")).unwrap();
+        std::fs::write(exe.join("web").join("index.html"), b"<html></html>").unwrap();
+        assert_eq!(default_web_dir_for(&exe), exe.join("web"));
+        assert_eq!(
+            resolve_web_dir(&exe, Some(OsString::from("D:\\kit"))),
+            PathBuf::from("D:\\kit")
         );
         std::fs::remove_dir_all(&exe).ok();
     }

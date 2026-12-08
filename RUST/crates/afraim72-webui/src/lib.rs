@@ -461,9 +461,10 @@ impl Options {
             })
             .unwrap_or(8080);
         let data_dir = afraim72_core::paths::data_dir();
-        let web_dir = std::env::var_os("AFRAIM72_WEB_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("web"));
+        // Next to the executable when the installer put the kit there: the CLI spawns this
+        // server without setting a working directory, so a cwd-relative "web" made the
+        // page 404 for anyone who started AFRAIM72 from another folder.
+        let web_dir = afraim72_core::paths::web_dir();
         let bridge = std::env::var("AFRAIM72_BRIDGE").unwrap_or_else(|_| "1".into()) == "1";
         Options {
             hidden,
