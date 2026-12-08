@@ -339,7 +339,7 @@ fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
 /// every odd offset; requiring half of them to be NUL keeps a UTF-8 file with a stray
 /// NUL from being mistaken for UTF-16.
 fn looks_like_utf16le(bytes: &[u8]) -> bool {
-    if bytes.len() < 4 || bytes.len() % 2 != 0 {
+    if bytes.len() < 4 || !bytes.len().is_multiple_of(2) {
         return false;
     }
     let odd = bytes.len() / 2;
