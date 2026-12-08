@@ -1,11 +1,7 @@
-/* ================= AFRAIM72 — bridge-real.js (T6-A16 + R2-06 wiring) =================
+/* ================= AFRAIM72 — bridge-real.js (T6-A16) =================
    Real engine adapter: every visible control either
      A) calls the REAL engine over POST /rpc (methods: list/state/add/pause/
-        resume/retry/remove/probe/probeLinks/settings/openFile/openFolder +
-        R2: moveRename/queueMove/itemMeta/settingsWrite/schedulerGet/schedulerSet/
-        rssAdd/rssList/rssRemove/rssRefresh/videoProbe/videoDownload/
-        bridgeRegenerate/feedbackSend + torrentAdd/torrentList/torrentDetails/
-        torrentPause/torrentResume/torrentRecheck/torrentRemove),
+        resume/retry/remove/probe/probeLinks/settings/openFile/openFolder),
      B) keeps working as REAL kit-local UI state (theme/language/search/filter/
         layout/clipboard/minimize), or
      C) reports honestly that the engine/desktop function is not available in
@@ -43,19 +39,17 @@ function isAr(){
 var shotMode = false;
 try { shotMode = new URLSearchParams(location.search).get("shot")==="1"; } catch(e){}
 
-/* ---------- honest message catalog (AR/EN twins) — R2-06: rewritten for the
-   RPCs that NOW EXIST. A message stays only where a capability is genuinely
-   absent (native dialogs, pack install, per-file torrent selection, reset RPC). ---------- */
+/* ---------- honest message catalog (AR/EN twins) ---------- */
 var MSG = {
-  torrent:      { ar:"لا يوجد مصدر تورنت حقيقي (مغناطيس أو ملف ‎.torrent) هنا — لن يُختلق شيء؛ ألصق مغناطيسًا أو اختر ملفًا حقيقيًا", en:"No real torrent source (magnet or .torrent file) is present here — nothing will be invented; paste a magnet or pick a real file." },
-  ytdlp:        { ar:"شغّل «تحليل» أولًا — المحرك يعيد جواب yt-dlp الحقيقي أو خطأه الصادق (مثل: yt-dlp غير مثبّت في هذه البيئة)", en:"Run Analyze first — the engine returns yt-dlp's real answer or its honest error (e.g. yt-dlp is not installed in this environment)." },
-  scheduler:    { ar:"المحرك يخزّن نوافذ الوقت فقط (schedulerSet) — «كل ساعة/إعادة المحاولة/الحصة» حقول واجهة لا تُحفظ في المحرك، لن تُزيَّف", en:"The engine stores time windows only (schedulerSet) — every-h/retries/quota are UI fields the engine does not persist; nothing is invented." },
-  settings:     { ar:"الكتابة متاحة الآن عبر settingsWrite — المفاتيح المسموحة فقط: downloads_dir · user_agent · speed_limit_enabled · speed_limit_bps · categories · queues · scheduler · saved_sites · language — والرد بالإعدادات الكاملة الفعّالة", en:"Writing is now real via settingsWrite — whitelisted keys only: downloads_dir · user_agent · speed_limit_enabled · speed_limit_bps · categories · queues · scheduler · saved_sites · language — the reply is the full effective settings." },
-  feedback:     { ar:"الإرسال حقيقي — السطر يُكتب في feedback.log داخل مجلد بيانات المحرك", en:"Sending is real — the line lands in feedback.log inside the engine's data dir." },
+  torrent:      { ar:"هذه الوظيفة تحتاج محرك التورنت — غير متاحة في هذه الجلسة", en:"This feature needs the torrent engine — not available in this session." },
+  ytdlp:        { ar:"هذه الوظيفة تحتاج أداة yt-dlp — غير متاحة في هذه الجلسة", en:"This feature needs yt-dlp — not available in this session." },
+  scheduler:    { ar:"تعديل المجدول يحتاج دعم كتابة في المحرك — غير متاح في هذه الجلسة", en:"Scheduler editing needs engine write support — not available in this session." },
+  settings:     { ar:"الإعدادات تُقرأ من المحرك (قراءة فقط) — الحفظ عبر RPC غير متاح في هذه الجلسة", en:"Settings are read live from the engine (read-only) — saving via RPC is not available in this session." },
+  feedback:     { ar:"إرسال الملاحظات يحتاج خدمة خلفية — غير متاحة في هذه الجلسة", en:"Sending feedback needs a backend service — not available in this session." },
   native:       { ar:"هذه الوظيفة تحتاج تطبيق سطح المكتب (حوارات النظام الأصلية) — غير متاحة في هذه الجلسة", en:"This needs the desktop app (native OS dialogs) — not available in this session." },
   packs:        { ar:"تثبيت حزم اللغات يحتاج تطبيق سطح المكتب — اللغات الثمانية المدمجة تعمل الآن بشكل حي", en:"Language-pack install needs the desktop app — the 8 built-in languages already switch live." },
-  "engine-write":{ ar:"المحرك لا يوفر RPC لهذه الوظيفة — لن تُزيَّف النتيجة", en:"The engine has no RPC for this — the result will not be faked." },
-  bridge:       { ar:"لا رابط حقيقي في سياق هذه الصفحة — لن يُختلق تحميل (قائمة المتصفح هنا مشهد عرض فقط)", en:"No real link exists in this page context — no download will be invented (this browser menu is a display scene)." },
+  "engine-write":{ ar:"المحرك لا يوفر RPC لهذه الوظيفة بعد — لن تُزيَّف النتيجة", en:"The engine has no RPC for this yet — the result will not be faked." },
+  bridge:       { ar:"جسر المتصفح يحتاج التطبيق الأصلي — هذه الجلسة تعمل عبر RPC فقط؛ صفحة العرض لا تحمل رابطًا حقيقيًا", en:"The browser bridge needs the native app — this session works via engine RPC only; the demo page carries no real link." },
   generic:      { ar:"لا يوجد RPC للمحرك لهذه الوظيفة — لن تُزيَّف النتيجة", en:"No engine RPC exists for this — the result will not be faked." },
   offline:      { ar:"المحرك غير متصل — الأزرار ستبلغ بالخطأ بدل تزييف النجاح", en:"Engine offline — buttons will report errors instead of pretending success." }
 };
@@ -604,8 +598,17 @@ document.addEventListener("paste", function(e){
   if (shotMode) return;
   if (e.target && e.target.id==="addurlUrl"){ e.stopPropagation(); setTimeout(realProbe,0); }
 }, true);
-/* R2-06: the add-dialog optional fields (queue/description/user/password/limitBps)
-   are NOW REAL add() params — the old "deferred note" change-handler is gone. */
+/* add-dialog fields the engine's add() cannot carry yet — honest note instead of silent ignore */
+var deferredNotes = {};
+function noteDeferredOnce(key){ if (deferredNotes[key]) return; deferredNotes[key]=true; toastWarn(msg(key)); }
+document.addEventListener("change", function(e){
+  if (shotMode) return;
+  var el = e.target;
+  if (!el || !el.closest || !el.closest("#dlg-addurl")) return;
+  if ((el.tagName==="SELECT" && !el.id) || el.name==="sl" || (el.type==="password") || (el.type==="text" && el.placeholder && el.placeholder.indexOf("Optional note")===0)){
+    noteDeferredOnce("engine-write");   /* queue select / speed-limit radio / login / description: no add() param */
+  }
+}, true);
 /* verifyBridge — REAL rpc status (kit's version claimed success even when the ping failed) */
 window.verifyBridge = engineChipCheck;
 /* openDialog wrapper — repaint real values when dialogs open */
@@ -675,9 +678,6 @@ function addFlow(autoStart){
   if (!url){ toastErr(isAr()?"ألصق رابطًا أولًا — لا يوجد شيء لإضافته":"Paste a link first — there is nothing to add"); if (uEl) uEl.focus(); return; }
   var p = { url: url, autoStart: !!autoStart };
   var cat = q("#fiCat"); if (cat && cat.value) p.category = cat.value;
-  /* R2-06: queue — real add() param; the value comes from the repainted real settings.queues options */
-  var qq = q("#fiQueue");
-  if (qq){ var qv = (qq.options[qq.selectedIndex] && (qq.options[qq.selectedIndex].value || qq.options[qq.selectedIndex].textContent)) || ""; if (qv && qv.trim()) p.queue = qv.trim(); }
   var sv = q("#fiSaveAs"); var v = sv && sv.value ? sv.value.trim().replace(/[\\/]+$/,"") : "";
   if (v){
     var segs = v.split(/[\\/]/); var fn = segs.pop();
@@ -685,43 +685,24 @@ function addFlow(autoStart){
     if (segs.length) p.folder = segs.join("\\");
   }
   var seg = q("#connSlider"); if (seg && +seg.value>0) p.segments = +seg.value;
-  /* R2-06: description — real add() param */
-  var ds = q("#fiDesc"); if (ds && ds.value.trim()) p.description = ds.value.trim();
-  /* R2-06: per-download speed limit — real add() param (bytes/sec, engine validates >= 0) */
-  var slG = q("#slGlobal");
-  if (slG && slG.checked){
-    var sval = (q("#slValue") && q("#slValue").value || "").trim();
-    var mb = parseFloat(sval);
-    if (!isNaN(mb) && mb > 0) p.limitBps = Math.round(mb * MB);
-    else {
-      var kbps = lastSettings && +lastSettings.speed_limit_kbps || 0;
-      if (kbps > 0) p.limitBps = kbps * 1024;
-      else { toastErr(isAr()?"حدد قيمة الحد (ميغابايت/ث) أو ابقَ على «بلا حد»":"Enter a limit value (MB/s) or keep \"Unlimited\""); return; }
-    }
-  }
-  /* R2-06: login — real add() params (the seeded bullet-only demo password is NOT sent) */
-  var uu = q("#fiUser"), pp = q("#fiPass");
-  if (uu && uu.value.trim()) p.user = uu.value.trim();
-  if (pp && pp.value && !/^[•\u2022\*]+$/.test(pp.value)) p.password = pp.value;
   var ck = q("#dlg-addurl .sg-body textarea"); if (ck && ck.value.trim()) p.cookies = ck.value.trim();
   var rf = ck && ck.parentElement ? q("input", ck.parentElement) : null;
   if (rf && rf.value.trim() && rf.value.indexOf("video-site.example")<0) p.referer = rf.value.trim(); /* skip the seeded demo value */
   rpc("add", p).then(function(res){
     var nm = p.fileName || url.split("?")[0].split("/").pop() || "download";
-    toastOk((isAr()?"أُضيف إلى المحرك":"Added to the engine")+": "+nm+((res&&res.id)?(" · id "+res.id):"")+(autoStart?" · downloading":" · queued")+(p.queue?(" · queue "+p.queue):"")+(p.limitBps?(" · limit "+fmtSpeed(p.limitBps)):""));
+    toastOk((isAr()?"أُضيف إلى المحرك":"Added to the engine")+": "+nm+((res&&res.id)?(" · id "+res.id):"")+(autoStart?" · downloading":" · queued"));
     if (window.closeAllDialogs) window.closeAllDialogs();
     refresh();
   }).catch(function(err){ toastErr((isAr()?"رفض المحرك الطلب — ":"Engine refused the download — ")+err.message); /* dialog stays open */ });
 }
 
-/* R2-06: settings note — writes are REAL now (settingsWrite whitelist); the old
-   "read-only" honest banner text is replaced by the real whitelist statement. */
+/* honest settings support (settings rpc is read-only on this engine) */
 function honestSettingsNote(){
   var d = q("#dlg-settings"); if (!d) return;
   var body = q(".dlg-body", d) || d;
   if (!body.querySelector(".a72-honest[data-a72-reason='settings']")){
     var b = document.createElement("div"); b.className="a72-honest"; b.setAttribute("data-a72-reason","settings");
-    b.textContent = msg("settings");
+    b.textContent = "⚠ " + msg("settings");
     body.insertBefore(b, body.firstChild);
   }
   if (!q("#a72EngSet")){
@@ -760,91 +741,15 @@ function paintSettings(s){
       if (sp2) sp2.textContent = "engine: "+(s.ffmpeg_enabled?"enabled":"disabled")+(s.ffmpeg_path?(" · "+s.ffmpeg_path):" · no path set");
     }
   });
-  /* real engine settings JSON — live read + real writes via settingsWrite */
+  /* real engine settings JSON — live read */
   var d = q("#dlg-settings");
   var host = d && (q(".dlg-body", d)||d);
   if (host && !q("#a72EngSet", host)){
     var det = document.createElement("details"); det.id="a72EngSet"; det.className="seg-group";
-    det.innerHTML = '<summary>Engine settings — live (reads via settings · writes via settingsWrite whitelist)</summary><div class="sg-body"><pre class="mono" style="font-size:10.5px;max-height:180px;overflow:auto;margin:0">'+
+    det.innerHTML = '<summary>Engine settings — live read (read-only)</summary><div class="sg-body"><pre class="mono" style="font-size:10.5px;max-height:180px;overflow:auto;margin:0">'+
       esc(JSON.stringify(s, null, 2))+'</pre></div>';
     host.appendChild(det);
-  } else if (host){
-    var pre = q("#a72EngSet pre", host); if (pre) pre.textContent = JSON.stringify(s, null, 2);
   }
-  /* R2-06: repaint the REAL writable surfaces */
-  paintSpeedLimitFromSettings(s);
-  paintCategoriesFromSettings(s);
-  paintQueuesFromSettings(s);
-  paintSavedSitesFromSettings(s);
-  var uaInp = q("#dlg-settings input[value^='AFRAIM72/']");
-  if (uaInp && s.user_agent){ uaInp.value = s.user_agent; }
-  var ddInp = q("#setDownloadsDir"); if (ddInp && s.downloads_dir) ddInp.value = s.downloads_dir;
-}
-/* R2-06: global speed limit — real values from the engine settings */
-function paintSpeedLimitFromSettings(s){
-  var on = !!s.speed_limit_enabled;
-  var tg = q("#tglSpeed"); if (tg) tg.classList.toggle("on", on);
-  var kbps = +s.speed_limit_kbps||0;
-  var badge = q("#limBadge");
-  if (badge) badge.textContent = on ? (kbps>0 ? ("cap "+(kbps/1024).toFixed(kbps%1024?1:0)+" MB/s") : "cap (limit value 0)") : "uncapped";
-  var slv = q("#slValue"); if (slv && kbps>0 && !slv.value) slv.value = (Math.round(kbps/1024*10)/10)+" MB/s";
-  var g = q("#slGlobal"), u = q("#slUnlimited");
-  if (g && u && !g.checked && !u.checked){ (on?g:u).checked = true; }
-}
-/* R2-06: categories — real rows in settings + real options in the add dialog */
-function paintCategoriesFromSettings(s){
-  var cats = Array.isArray(s.categories) ? s.categories : null;
-  if (!cats) return;
-  qa('#dlg-settings [data-setpage="categories"] .srow').forEach(function(row, ix){
-    var c = cats[ix]; if (!c) return;
-    var b = q(".info b", row), sp = q(".info span", row);
-    if (b) b.textContent = c.name;
-    if (sp) sp.textContent = (c.folder||"\u2014")+" · "+((c.extensions||[]).map(function(e){ return e.charAt(0)==="."?e:"."+e; }).join(" ") || "no extensions");
-    row.dataset.catname = c.name;
-  });
-  var sel = q("#fiCat");
-  if (sel){
-    var cur = sel.value;
-    sel.innerHTML = cats.map(function(c){ return '<option'+(c.name===cur?" selected":"")+">"+esc(c.name)+"</option>"; }).join("")+'<option>Unspecified</option>';
-  }
-}
-/* R2-06: queues — real names into the add-dialog select + the row ctx submenu + scheduler sidebar */
-function paintQueuesFromSettings(s){
-  var qs = Array.isArray(s.queues) ? s.queues : null;
-  if (!qs || !qs.length) return;
-  var sel = q("#fiQueue");
-  if (sel){
-    var cur = sel.selectedIndex;
-    sel.innerHTML = qs.map(function(qq){ return '<option value="'+esc(qq.name)+'"'+(qq.speed_limit_kbps>0?" data-limitk="+qq.speed_limit_kbps:"")+">"+esc(qq.name)+(qq.speed_limit_kbps>0?" · "+(qq.speed_limit_kbps/1024).toFixed(qq.speed_limit_kbps%1024?1:0)+" MB/s":"")+"</option>"; }).join("");
-    if (cur >= 0 && cur < sel.options.length) sel.selectedIndex = cur;
-  }
-  var sub = q("#ctxQueueSub");
-  if (sub){
-    var sep = sub.querySelector(".sep"), dq = q("#ctxDequeue", sub);
-    qa(".ci[data-q]", sub).forEach(function(el){ if (el.parentNode) el.parentNode.removeChild(el); });
-    qs.forEach(function(qq){
-      var el = document.createElement("div"); el.className="ci"; el.setAttribute("data-q", qq.name);
-      el.textContent = qq.name + (qq.speed_limit_kbps>0 ? " · "+(qq.speed_limit_kbps/1024).toFixed(qq.speed_limit_kbps%1024?1:0)+" MB/s" : "");
-      sub.insertBefore(el, sep||dq||null);
-    });
-  }
-  qa("#dlg-scheduler .qitem").forEach(function(item, ix){
-    var qq = qs[ix]; if (!qq) return;
-    var b = q("b", item), sp = q("span", item);
-    if (b) b.textContent = qq.name;
-    if (sp) sp.textContent = qq.enabled ? ("engine queue · max "+qq.max_concurrent+(qq.speed_limit_kbps>0?" · "+(qq.speed_limit_kbps/1024).toFixed(qq.speed_limit_kbps%1024?1:0)+" MB/s":"")) : "engine queue · disabled";
-  });
-}
-/* R2-06: saved sites — real rows from settings.saved_sites */
-function paintSavedSitesFromSettings(s){
-  var sites = Array.isArray(s.saved_sites) ? s.saved_sites : null;
-  if (!sites) return;
-  qa("#dlg-settings [data-siteremove]").forEach(function(btn){
-    var host = btn.getAttribute("data-siteremove");
-    var row = btn.closest(".srow"); if (!row) return;
-    var sp = q(".info .mono", row);
-    if (sp) sp.textContent = sites.indexOf(host)>=0 ? "saved in the engine (settingsWrite saved_sites)" : "not saved — Test/Remove writes via settingsWrite";
-  });
 }
 function honestDiskNote(){
   var n = q("#dlg-addurl .note.ok"); if (!n) return;
@@ -884,40 +789,14 @@ var HANDLED_ACT = {
     Gset("delTarget = null");
     if (window.openRemoveDialog) window.openRemoveDialog(it);
   },
-  /* R2-06: torrent — REAL torrentAdd{uri} (the engine's torrent manager is live) */
-  "torrent-add":     function(act){ torrentAddFromDialog(act); },
-  /* R2-06: picker OK — REAL torrentAdd{base64} of the actually-loaded .torrent; honest banner when none was loaded */
-  "torrentfiles-add":function(act){
-    if (window.__A72_TORRENT_B64__){
-      rpc("torrentAdd", { base64: window.__A72_TORRENT_B64__ }).then(function(r){
-        lastTorId = r && r.id || lastTorId;
-        if (window.closeAllDialogs) window.closeAllDialogs();
-        refresh();
-        toastOk("torrentAdd{base64} — the engine accepted the loaded .torrent"+(r&&r.name?(" · "+r.name):"")+(r&&r.id?(" · job "+r.id):""));
-      }).catch(function(err){ honestBannerIn("dlg-torrentfiles","torrent"); toastErr("torrentAdd error — "+err.message); });
-    } else {
-      honestBannerIn("dlg-torrentfiles","torrent");
-    }
-  },
-  /* R2-06: video — REAL videoDownload (yt-dlp) with the honest engine reply/error verbatim */
-  "video-start":     function(act){ videoDownloadFlow(act.closest(".dialog"), false); },
-  "video-later":     function(act){ videoDownloadFlow(act.closest(".dialog"), true); },
-  /* R2-06: scheduler — REAL schedulerSet/settingsWrite; no invented "next start" predictions */
-  "sched-start":     function(act){ schedulerApply("start"); },
-  "sched-stop":      function(act){ schedulerApply("stop"); },
-  "sched-apply":     function(act){ schedulerApply("apply"); },
-  /* R2-06: settings footer OK — REAL settingsWrite of the changed whitelisted fields (or an empty patch = real re-read) */
-  "settings-ok":     function(){ settingsOkFlow(); },
-  /* R2-06: feedback — REAL feedbackSend (real log line; reply saved:true,path) */
-  "send-feedback":   function(act){
-    var ta = q("#dlg-about .feedback textarea");
-    var text = ta && ta.value ? ta.value.trim() : "";
-    if (!text){ toastErr(isAr()?"اكتب نص الملاحظات أولًا — المحرك يرفض النص الفارغ":"Write the feedback text first — the engine refuses an empty text"); return; }
-    rpc("feedbackSend", { text: text }).then(function(r){
-      if (ta) ta.value = "";
-      toastOk((isAr()?"حُفظت الملاحظة فعليًا في ":"Feedback really saved to ")+(r&&r.path?r.path:"feedback.log"));
-    }).catch(function(err){ toastErr("feedbackSend error — "+err.message); });
-  }
+  "torrent-add":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-torrent","torrent"); },
+  "torrentfiles-add":function(act){ honestBannerIn(act.closest(".dialog")||"dlg-torrentfiles","torrent"); },
+  "video-start":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-video","ytdlp"); },
+  "video-later":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-video","ytdlp"); },
+  "sched-start":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-scheduler","scheduler"); },
+  "sched-stop":      function(act){ honestBannerIn(act.closest(".dialog")||"dlg-scheduler","scheduler"); },
+  "sched-apply":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-scheduler","scheduler"); if (q("#dlg-settings")) { honestSettingsNote(); refresh(); } },
+  "send-feedback":   function(act){ honestBannerIn(act.closest(".dialog")||"dlg-about","feedback"); }
 };
 var CTX_ACT = {
   ctxOpen:        "open",        /* openFile */
@@ -929,10 +808,10 @@ var CTX_ACT = {
 function classifyToast(t){
   t = String(t||"");
   if (/prototype 🙂/.test(t)) return "keep";            /* honest statement as-is */
-  if (/torrent|DHT|magnet|Tag picker|\.torrent/i.test(t)) return "torrent";
-  if (/Save-As|Folder picker|Browse for folder|Disk Cleanup|Choose folder|Restarting from byte|Keep partial|new tab|new window|incognito|Save link as|DevTools/i.test(t)) return "native";
+  if (/torrent|DHT|magnet/i.test(t)) return "torrent";
+  if (/Save-As|Folder picker|Browse for folder|Disk Cleanup|new tab|new window|incognito|Save link as/i.test(t)) return "native";
   if (/a72_|pack|italiano/i.test(t)) return "packs";
-  if (/Subtitles|Audio streams|Quality menu|Clip mode|Queued 1080p/i.test(t)) return "ytdlp";
+  if (/Subtitles|Audio streams|Quality menu|Clip mode|Tag picker|Queued 1080p/i.test(t)) return "ytdlp";
   if (/category|Settings reset|Staging|Bridge token|queue/i.test(t)) return "engine-write";
   return "generic";
 }
@@ -1005,11 +884,10 @@ function onClickCapture(e){
       return;
     }
   }
-  /* R2-06 REAL handlers for the old honest-deferred controls */
-  if (t.closest("#btnMagCheck")){ e.stopPropagation(); e.preventDefault(); torrentCheckNow(t); return; }
-  if (t.closest("#btnDht")){ e.stopPropagation(); e.preventDefault(); torrentDhtReal(t); return; }
-  if (t.closest("#btnAnalyze")){ e.stopPropagation(); e.preventDefault(); videoAnalyzeFlow(t); return; }
-  if (t.closest("#cctxA72")){ e.stopPropagation(); e.preventDefault(); cctxA72Real(t); return; }
+  /* honest-deferred kit controls */
+  if (t.closest("#btnMagCheck")){ e.stopPropagation(); e.preventDefault(); honestBannerIn(t.closest(".dialog")||"dlg-torrent","torrent"); return; }
+  if (t.closest("#btnAnalyze")){ e.stopPropagation(); e.preventDefault(); honestBannerIn(t.closest(".dialog")||"dlg-video","ytdlp"); return; }
+  if (t.closest("#cctxA72")){ e.stopPropagation(); e.preventDefault(); honestBannerIn(t.closest(".dialog")||"dlg-browserctx","bridge"); return; }
   if (t.closest("#fpill")){
     e.stopPropagation(); e.preventDefault();
     var pop = t.closest(".extpop") || document;
@@ -1062,32 +940,11 @@ function onClickCapture(e){
                   :"Simulation permanently off — every number now comes from the engine (or fails honestly)");
     return;
   }
-  /* R2-06: speed-limit toggle — REAL settingsWrite{speed_limit_enabled,speed_limit_bps}; reply = full effective settings */
+  /* speed-limit toggle — the engine owns the real limit; no write RPC exists */
   if (t.closest("#tglSpeed")){
     e.stopPropagation(); e.preventDefault();
-    var tg = t.closest("#tglSpeed");
-    var on = !tg.classList.contains("on");
-    var kbps = lastSettings && +lastSettings.speed_limit_kbps || 0;
-    var patch = { speed_limit_enabled: on };
-    if (on && kbps<=0){
-      var sv = (q("#slValue") && q("#slValue").value || "").trim();
-      var mb = parseFloat(sv);
-      if (isNaN(mb) || mb<=0){
-        tg.classList.remove("on");
-        toastErr(isAr()?"حدّد «الحد العام» أولًا (حقل ميغابايت/ث) — المحرك يرفض حدًا بقيمة صفر":"Set a global limit first (MB/s field) — the engine refuses a zero limit");
-        return;
-      }
-      patch.speed_limit_bps = Math.round(mb*MB);
-    }
-    var wantOn = on;
-    rpc("settingsWrite", { patch: patch }).then(function(s){
-      lastSettings = s; paintSettings(s);
-      toastOk((isAr()?"حُفظ فعليًا في المحرك — الحد العام ":"Really saved in the engine — global limit ")+(s.speed_limit_enabled?("ON · "+(+s.speed_limit_kbps/1024).toFixed(1)+" MB/s"):"OFF")+" · reply = full effective settings");
-    }).catch(function(err){
-      tg.classList.toggle("on", !wantOn);           /* revert to the engine's real state */
-      toastErr("settingsWrite error — "+err.message);
-    });
-    tg.classList.toggle("on", on);                  /* optimistic flip; reverted on error */
+    var tg = t.closest("#tglSpeed"); tg.classList.remove("on");
+    honestToast("engine-write");
     return;
   }
   /* every remaining data-toast button is a fake toast by design — intercept ALL of them */
@@ -1136,28 +993,6 @@ window.A72 = {
   openFolder: function(id){ return rpc("openFolder", { id:id }); },
   probe: function(url){ return rpc("probe", { url:url }); },
   probeLinks: function(urls){ return rpc("probeLinks", { urls: urls }); },
-  /* R2-06: the full new surface — every method here is really dispatched by the engine */
-  moveRename: function(id, folder, name){ var p={ id:id }; if (folder) p.folder=folder; if (name) p.name=name; return rpc("moveRename", p); },
-  queueMove: function(id, queue){ return rpc("queueMove", { id:id, queue:queue }); },
-  itemMeta: function(id, meta){ var p={ id:id }; if (meta && meta.description!==undefined) p.description=meta.description; if (meta && meta.limitBps!==undefined) p.limitBps=meta.limitBps; return rpc("itemMeta", p); },
-  settingsWrite: function(patch){ return rpc("settingsWrite", { patch: patch||{} }); },
-  schedulerGet: function(){ return rpc("schedulerGet", {}); },
-  schedulerSet: function(config){ return rpc("schedulerSet", { config: config }); },
-  rssAdd: function(url, name){ var p={ url:url }; if (name) p.name=name; return rpc("rssAdd", p); },
-  rssList: function(){ return rpc("rssList", {}); },
-  rssRemove: function(url){ return rpc("rssRemove", { url:url }); },
-  rssRefresh: function(url){ return url ? rpc("rssRefresh", { url:url }) : rpc("rssRefresh", {}); },
-  videoProbe: function(url){ return rpc("videoProbe", { url:url }); },
-  videoDownload: function(url, format){ var p={ url:url }; if (format) p.format=format; return rpc("videoDownload", p); },
-  bridgeRegenerate: function(){ return rpc("bridgeRegenerate", {}); },
-  feedbackSend: function(text){ return rpc("feedbackSend", { text:text }); },
-  torrentAdd: function(p){ return rpc("torrentAdd", p||{}); },
-  torrentList: function(){ return rpc("torrentList", {}); },
-  torrentDetails: function(id){ return rpc("torrentDetails", { id:id }); },
-  torrentPause: function(id){ return rpc("torrentPause", { id:id }); },
-  torrentResume: function(id){ return rpc("torrentResume", { id:id }); },
-  torrentRecheck: function(id){ return rpc("torrentRecheck", { id:id }); },
-  torrentRemove: function(id){ return rpc("torrentRemove", { id:id }); },
   onState: function(fn){ if (typeof fn==="function") hooks.push(fn); },
   offState: function(fn){ var i = hooks.indexOf(fn); if (i>-1) hooks.splice(i,1); },
   refresh: refresh,
@@ -1168,562 +1003,6 @@ window.A72 = {
   live: live
 };
 
-/* ================= R2-06 wiring — the previously honest-deferred controls ================= */
-var lastTorId = null;          /* the real torrent job id from the last torrentAdd */
-var lastVideoProbe = null;     /* the REAL VideoInfo from the last videoProbe */
-
-/* ---- torrent: real torrentAdd{uri} + torrentDetails painted verbatim ---- */
-function torrentAddFromDialog(act){
-  var ta = q("#magnetInput");
-  var uri = (ta && ta.value || "").trim();
-  if (!uri){ honestBannerIn("dlg-torrent","torrent"); return; }
-  rpc("torrentAdd", { uri: uri }).then(function(r){
-    lastTorId = r && r.id || null;
-    if (window.closeAllDialogs) window.closeAllDialogs();
-    refresh();
-    toastOk((isAr()?"قبل محرك التورنت الطلب فعليًا — ":"torrentAdd accepted by the real engine — ")+(r&&r.name?r.name+" · ":"")+(r&&r.infohash?("infohash "+r.infohash+" · "):"")+(r&&r.id?("job "+r.id):""));
-  }).catch(function(err){
-    honestBannerIn("dlg-torrent","torrent");
-    toastErr("torrentAdd error — "+err.message);
-  });
-}
-function torrentCheckNow(btn){
-  var ta = q("#magnetInput");
-  var uri = (ta && ta.value || "").trim();
-  if (!uri){ honestBannerIn("dlg-torrent","torrent"); return; }
-  btn.innerHTML = '<span class="scan" style="width:13px;height:13px;border:2px solid var(--accSoft2);border-top-color:var(--acc);border-radius:50%;display:inline-block;animation:spin .8s linear infinite"></span>Checking…';
-  rpc("torrentAdd", { uri: uri }).then(function(r){
-    lastTorId = r && r.id || lastTorId;
-    btn.innerHTML = ic("refresh")+"Check now";
-    return rpc("torrentDetails", { id: lastTorId }).then(function(d){ paintTorrentReal(d, uri); });
-  }).catch(function(err){
-    btn.innerHTML = ic("refresh")+"Check now";
-    honestBannerIn("dlg-torrent","torrent");
-    toastErr("torrent error — "+err.message);
-  });
-}
-/* paint REAL TorrentJobState fields — no invented file lists, no invented seeder counts */
-function paintTorrentReal(d, uri){
-  var meta = q("#torMeta"), files = q("#torFiles");
-  if (!meta) return;
-  meta.style.display = "flex";
-  var sizeTxt = d.total_size>0 ? fmtSize(+d.total_size) : "size unknown until metadata arrives";
-  meta.innerHTML =
-    '<div class="ic"><svg class="icon"><use href="#i-package"/></svg></div>'+
-    '<div style="flex:1;min-width:0"><b>'+esc(d.name||uri.slice(0,42))+'</b>'+
-    '<span>'+sizeTxt+' · pieces '+d.pieces_done+"/"+d.pieces_total+' · peers known '+d.peers_known+
-    (d.trackers && d.trackers.length ? " · trackers "+d.trackers.length : "")+
-    ' · state '+esc(d.state||"?")+(d.error?(" · "+esc(d.error)):"")+'</span></div>'+
-    '<span class="chip static'+(d.state==="Completed"?" s-good":"")+'">'+esc(d.source_kind||"")+' · '+esc(d.state||"")+'</span>';
-  if (files){
-    files.style.display = "flex";
-    files.innerHTML =
-      '<div class="ph"><b style="font-size:12.5px">Torrent job — REAL engine fields</b><span class="num">'+(d.id||"")+'</span></div>'+
-      '<div class="ta-info"><span>Info hash v1</span><b class="mono" style="font-size:10.5px">'+esc(d.infohash||"—")+'</b></div>'+
-      '<div class="ta-info"><span>Downloaded</span><b class="num">'+fmtSize(+d.downloaded_bytes||0)+'</b></div>'+
-      '<div class="ta-info"><span>Folder</span><b class="mono" style="font-size:10.5px">'+esc(d.folder||"—")+'</b></div>'+
-      '<div class="ta-info"><span>Peers known</span><b class="num">'+(d.peers_known!=null?d.peers_known:"—")+' <i>(real torrentDetails field — per-file selection is not exposed by this engine build)</i></b></div>'+
-      (d.last_activity?'<div class="ta-info"><span>Last activity</span><b>'+esc(d.last_activity)+'</b></div>':"");
-  }
-  var okState = d.state && d.state.toLowerCase()!=="fetchingmetadata";
-  toastOk(okState
-    ? ("torrentDetails — real engine answer: "+d.state+(d.total_size>0?(" · "+fmtSize(+d.total_size)):""))
-    : ("torrentDetails — real engine answer: "+d.state+" (peers have not answered yet — no metadata is invented)"));
-}
-function torrentDhtReal(){
-  if (!lastTorId){ honestBannerIn("dlg-torrent","torrent"); return; }
-  rpc("torrentDetails", { id: lastTorId }).then(function(d){
-    toastOk("DHT — real peers_known from torrentDetails: "+d.peers_known+" · state "+d.state+(d.error?(" · "+d.error):""));
-    paintTorrentReal(d, "");
-  }).catch(function(err){ toastErr("torrentDetails error — "+err.message); });
-}
-
-/* ---- video: real videoProbe / videoDownload with the engine's own words ---- */
-function videoUrlFor(dlg){
-  if (!dlg) return "";
-  var inp = q("#pageUrl", dlg);
-  if (inp && inp.value.trim()) return inp.value.trim();
-  var cp = q("[data-copy]", dlg);                          /* real link listed in the popup */
-  return cp && /^https?:/i.test(cp.dataset.copy||"") ? cp.dataset.copy : "";
-}
-function videoAnalyzeFlow(){
-  var dlg = q("#dlg-videoinfo") || q("#dlg-video");
-  var url = videoUrlFor(dlg);
-  if (!url){ honestToast("ytdlp"); return; }
-  var st = q("#analyzeStatus");
-  if (st) st.innerHTML = '<div class="ic"><svg class="icon"><use href="#i-zap"/></svg></div><div style="flex:1"><b>videoProbe — asking yt-dlp via the engine…</b><span>'+esc(url.slice(0,52))+'</span></div>';
-  rpc("videoProbe", { url: url }).then(function(info){
-    lastVideoProbe = info;
-    if (st) st.innerHTML = '<div class="ic"><svg class="icon"><use href="#i-zap"/></svg></div><div style="flex:1"><b>'+esc(info.title||"—")+'</b><span>'+(info.formats?info.formats.length:0)+" formats · "+(info.duration_secs!=null?Math.round(info.duration_secs/60)+":"+("0"+Math.round(info.duration_secs%60)).slice(-2):"duration ?")+' · extractor '+esc(info.extractor||"—")+'</span></div>';
-    paintVideoFormatsReal(info);
-    toastOk("videoProbe — real yt-dlp answer: "+(info.formats?info.formats.length:0)+" format(s)");
-  }).catch(function(err){
-    lastVideoProbe = null;
-    /* the engine's own honest message, verbatim — e.g. "yt-dlp is not installed in this environment" */
-    if (st) st.innerHTML = '<div class="ic"><svg class="icon"><use href="#i-zap"/></svg></div><div style="flex:1"><b style="color:var(--bad)">videoProbe failed — real engine result</b><span>'+esc(err.message)+'</span></div>';
-    toastErr("videoProbe — "+err.message);
-  });
-}
-/* rebuild the quality grid / format cards from REAL probe fields only */
-function paintVideoFormatsReal(info){
-  var dl = q("#dlg-video");
-  var vids = (info.formats||[]).filter(function(f){ return f.vcodec && f.vcodec!=="none"; });
-  vids = vids.sort(function(a,b){ return (b.height||0)-(a.height||0); }).slice(0,5);
-  var grid = q("#qGrid", dl);
-  if (grid && vids.length){
-    grid.innerHTML = vids.map(function(f,i){
-      var lbl = f.height ? f.height+"p" : (f.id||"?");
-      var sz = f.filesize ? fmtSize(+f.filesize) : (f.tbr ? Math.round(f.tbr)+" kbps" : "size ?");
-      return '<div class="qopt'+(i===0?" on":"")+'" data-q="'+esc(f.id||lbl)+'"><b>'+esc(lbl)+'</b><small>'+esc(sz)+' · '+esc(f.ext)+'</small></div>';
-    }).join("");
-    var meta = q("#scMeta", dl); if (meta) meta.textContent = "REAL formats from videoProbe — pick one and download";
-    var bar = q("#dlbarMeta", dl); if (bar && vids[0]) bar.textContent = (vids[0].height?vids[0].height+"p":vids[0].id)+" · "+vids[0].ext+(vids[0].filesize?(" · "+fmtSize(vids[0].filesize)):"");
-  }
-  var cards = q("#fmtCards", dl);
-  if (cards){
-    var all = (info.formats||[]).slice(0,4);
-    if (all.length){
-      cards.innerHTML = all.map(function(f,i){
-        var lbl = (f.height?f.height+"p":"audio/other")+" · "+f.ext;
-        var sub = f.filesize?fmtSize(+f.filesize):(f.tbr?Math.round(f.tbr)+" kbps":"size ?");
-        return '<div class="fmt'+(i===0?" on":"")+'"><div><b>'+esc(lbl)+'</b><span>'+esc(sub)+' · id '+esc(f.id)+'</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>';
-      }).join("");
-    }
-  }
-}
-function videoDownloadFlow(dlg, later){
-  var url = videoUrlFor(dlg);
-  if (!url){ honestBannerIn(dlg||"dlg-video","ytdlp"); return; }
-  var format = "";
-  if (lastVideoProbe){
-    var on = q(".qopt.on", q("#dlg-video")) || q(".fmt.on", q("#dlg-video"));
-    if (on && on.dataset.q) format = on.dataset.q;
-  }
-  rpc("videoDownload", { url: url, format: format }).then(function(r){
-    refresh();
-    toastOk((isAr()?"بدأ التحميل فعليًا في ": "videoDownload started — ")+"yt-dlp → "+(r&&r.folder||"downloads dir")+(format?(" · format "+format):"")+" · "+(r&&r.note||""));
-    if (later) toastWarn(isAr()?"المحرك لا يوفر تأجيلًا — التحميل الحقيقي بدأ الآن":"the engine has no defer RPC — the real download started now");
-    if (window.closeAllDialogs && dlg && dlg.id==="dlg-videoinfo") window.closeAllDialogs();
-  }).catch(function(err){
-    /* the engine's own honest error, verbatim — e.g. "yt-dlp is not installed in this environment" */
-    honestBannerIn(dlg||"dlg-video","ytdlp");
-    toastErr("videoDownload — "+err.message);
-  });
-}
-/* stream-card Audio / Subtitles / Clip tabs — REAL probe fields or an honest no-data note */
-function videoTabReal(kind){
-  var dl = q("#dlg-video"); if (!dl) return;
-  var meta = q("#scMeta", dl);
-  if (!lastVideoProbe){
-    if (meta) meta.textContent = isAr()?"شغّل «تحليل» في حوار حفظ الفيديو أولًا — عندها تُعرض الحقول الحقيقية فقط":"Run Analyze (video Save-As dialog) first — only real fields are shown after it";
-    return;
-  }
-  var fs = lastVideoProbe.formats||[];
-  if (kind==="audio"){
-    var au = fs.filter(function(f){ return f.vcodec==="none"; });
-    if (meta) meta.textContent = au.length ? ("REAL audio formats: "+au.slice(0,3).map(function(f){ return f.ext+(f.tbr?(" "+Math.round(f.tbr)+" kbps"):""); }).join(" · ")) : "no audio-only formats in the real probe";
-  } else if (kind==="subs"){
-    if (meta) meta.textContent = isAr()?"مخطط videoProbe لا يبلّغ عن مسارات الترجمة — لا تُختلق قوائم":"the videoProbe schema reports formats only — subtitle lists are not invented";
-  } else if (kind==="clip"){
-    if (meta) meta.textContent = isAr()?"videoDownload لا يحمل معامل قصّ — القص غير مدعوم في هذا المحرك بصدق":"videoDownload carries no trim parameter — clipping is honestly not supported by this engine";
-  }
-}
-
-/* ---- chrome-menu “Download with AFRAIM72” — real add() of the page-context link ---- */
-function cctxA72Real(){
-  var bst = q("#bstatus");
-  var url = bst ? (bst.textContent||"").trim() : "";
-  if (!/^https?:/i.test(url)){ honestToast("bridge"); return; }
-  rpc("add", { url: url, autoStart: false }).then(function(res){
-    var sent = q("#ctxSent");
-    if (sent){
-      sent.style.display = "flex"; sent.style.animation = "none"; void sent.offsetWidth; sent.style.animation = "";
-      var name = decodeURIComponent((url.split("?")[0].split("/").pop()||"file"));
-      sent.innerHTML = '<svg style="color:var(--good)"><use href="#i-check"/></svg><div><b>Sent to AFRAIM72 — real add()</b><span>'+esc(name)+' · queued by the engine'+(res&&res.id?(" · id "+res.id):"")+'</span></div>';
-    }
-    refresh();
-    toastOk("add() accepted the real page link"+(res&&res.id?(" — engine id "+res.id):""));
-  }).catch(function(err){
-    honestBannerIn("dlg-browserctx","bridge");
-    toastErr("add error — "+err.message);
-  });
-}
-
-/* ---- scheduler: REAL schedulerGet paint + schedulerSet / settingsWrite{scheduler_enabled} ---- */
-function schedulerDayIndices(){
-  var days = [];
-  qa("#dayChips .daychip").forEach(function(c, ix){ if (c.classList.contains("on")) days.push(ix); });
-  return days.length ? days : [0,1,2,3,4,5,6];   /* no chip selected = every day (the engine validates 0..=6) */
-}
-function schedulerConfigFromDialog(){
-  var times = qa('#dlg-scheduler input[type="time"]');
-  var start = times[0] && times[0].value || "23:00";
-  var end = times[1] && times[1].value || "07:30";
-  return { windows: [{ start_hm: start, end_hm: end, days: schedulerDayIndices(), speed_limit_kbps: 0 }] };
-}
-function paintSchedulerReal(){
-  rpc("schedulerGet", {}).then(function(cfg){
-    var note = q("#schedNote");
-    var w = cfg.scheduler && cfg.scheduler.windows || [];
-    if (w.length){
-      var times = qa('#dlg-scheduler input[type="time"]');
-      if (times[0] && !times[0].dataset.a72real){ times[0].value = w[0].start_hm; }
-      if (times[1] && !times[1].dataset.a72real){ times[1].value = w[0].end_hm; }
-      qa("#dayChips .daychip").forEach(function(c, ix){ if (w[0].days && w[0].days.length) c.classList.toggle("on", w[0].days.indexOf(ix)>=0); });
-    }
-    if (note) note.innerHTML = '<span class="dot g" style="width:6px;height:6px"></span>' +
-      esc("Real engine config — scheduler "+(cfg.enabled?"enabled":"disabled")+" · "+w.length+" window(s)")+
-      (w.length? " · "+esc(w.map(function(x){ return x.start_hm+"–"+x.end_hm+" ["+(x.days||[]).join(",")+"]"+(x.speed_limit_kbps?(" "+x.speed_limit_kbps+" kbps"):""); }).join(" ; ")) : "") +
-      (w.length?"":" — no windows stored (schedulerSet writes them)")+
-      " · no next-start prediction is invented";
-  }).catch(function(err){
-    var note = q("#schedNote");
-    if (note) note.textContent = "⚠ schedulerGet — "+err.message;
-  });
-}
-function schedulerApply(mode){
-  var honest = function(){ honestBannerIn("dlg-scheduler","scheduler"); };
-  if (mode==="apply" || mode==="start"){
-    var cfg = schedulerConfigFromDialog();
-    rpc("schedulerSet", { config: cfg }).then(function(s){
-      lastSettings = s; paintSettings(s);
-      var after = (mode==="start") ? rpc("settingsWrite", { patch: { scheduler_enabled: true } }) : Promise.resolve(s);
-      after.then(function(s2){
-        if (mode==="start"){ lastSettings = s2; paintSettings(s2); }
-        paintSchedulerReal();
-        var note = q("#schedNote");
-        toastOk((isAr()?"طُبّق فعليًا عبر schedulerSet — الإعدادات الفعّالة من المحرك: ":"Really applied via schedulerSet — effective config: ")+"scheduler "+(s2.scheduler_enabled?"enabled":"disabled")+(note?" · (real config painted in the dialog)":""));
-      });
-    }).catch(function(err){ honest(); toastErr("schedulerSet error — "+err.message); });
-  } else if (mode==="stop"){
-    rpc("settingsWrite", { patch: { scheduler_enabled: false } }).then(function(s){
-      lastSettings = s; paintSettings(s); paintSchedulerReal();
-      toastOk((isAr()?"أُوقف فعليًا — scheduler_enabled=false في المحرك":"Really stopped — scheduler_enabled=false in the engine"));
-    }).catch(function(err){ honest(); toastErr("settingsWrite error — "+err.message); });
-  }
-}
-
-/* ---- settings footer OK: real settingsWrite of the changed whitelisted fields ---- */
-function settingsOkFlow(){
-  var patch = {};
-  var dd = q("#setDownloadsDir");
-  if (dd && dd.value.trim() && lastSettings && dd.value.trim()!==lastSettings.downloads_dir) patch.downloads_dir = dd.value.trim();
-  var ua = q("#dlg-settings input[value^='AFRAIM72/']");
-  if (ua && ua.value.trim() && lastSettings && ua.value.trim()!==lastSettings.user_agent) patch.user_agent = ua.value.trim();
-  var lim = q("#limSlider");
-  if (lim && lastSettings && Math.round(+lastSettings.speed_limit_kbps/1024) !== +lim.value) patch.speed_limit_bps = Math.round(+lim.value*MB);
-  rpc("settingsWrite", { patch: patch }).then(function(s){
-    lastSettings = s; paintSettings(s);
-    var keys = Object.keys(patch);
-    toastOk((keys.length
-      ? ("settingsWrite applied "+keys.join(", ")+" — ")
-      : (isAr()?"لم تتغير حقول قابلة للكتابة — patch فارغ والرد هو الإعدادات الفعّالة الكاملة":"no writable field changed — empty patch, reply = full effective settings")) +
-      (keys.length?(isAr()?"حُفظت في المحرك (settings.json)":"saved in the engine (settings.json)"):""));
-  }).catch(function(err){ toastErr("settingsWrite error — "+err.message); });
-}
-
-/* ---- row ctx menu: REAL moveRename + queueMove ---- */
-function ctxMoveRenameReal(){
-  var it = needSel(); if (!it) return;
-  var folder = window.prompt(isAr()?"المجلد الجديد (اتركه فارغًا لعدم التغيير)":"New folder (leave empty to keep)", it.folder||"");
-  if (folder === null) return;
-  var name = window.prompt(isAr()?"الاسم الجديد (اتركه فارغًا لعدم التغيير)":"New name (leave empty to keep)", it.name||"");
-  if (name === null) return;
-  var p = { id: it.id };
-  if (folder.trim() && folder.trim()!==it.folder) p.folder = folder.trim();
-  if (name.trim() && name.trim()!==it.name) p.name = name.trim();
-  if (!p.folder && !p.name){ toastWarn(isAr()?"لا تغيير مطلوب — لم يُرسل شيء للمحرك":"Nothing to change — nothing was sent to the engine"); return; }
-  rpc("moveRename", p).then(function(r){
-    refresh();
-    toastOk((isAr()?"نُفّذ فعليًا عبر moveRename — ":"moveRename done — ")+"folder "+(r&&r.folder||"?")+" · name "+(r&&r.name||"?"));
-  }).catch(function(err){ toastErr("moveRename error — "+err.message); });
-}
-function ctxQueueMoveReal(queue){
-  var it = needSel(); if (!it) return;
-  rpc("queueMove", { id: it.id, queue: queue }).then(function(r){
-    refresh();
-    toastOk((isAr()?"نُقل فعليًا عبر queueMove إلى طابور ":"queueMove done — queue ")+(r&&r.queue||queue)+" · "+it.name);
-  }).catch(function(err){
-    /* the engine names the configured queues in its error — shown verbatim */
-    toastErr("queueMove error — "+err.message);
-  });
-}
-
-/* ---- categories: REAL settingsWrite{categories} ---- */
-function catWrite(cats, okMsg){
-  rpc("settingsWrite", { patch: { categories: cats } }).then(function(s){
-    lastSettings = s; paintSettings(s);
-    toastOk(okMsg+" — settingsWrite{categories} saved in the engine");
-  }).catch(function(err){ toastErr("settingsWrite{categories} error — "+err.message); });
-}
-function catEditReal(btn){
-  var row = btn.closest(".srow"); if (!row) return;
-  var ix = qa('#dlg-settings [data-setpage="categories"] .srow').indexOf(row);
-  var cats = (lastSettings && lastSettings.categories) || [];
-  var c = cats[ix];
-  if (!c){ toastErr(isAr()?"لا توجد فئة محرك في هذا الصف":"No engine category on this row"); return; }
-  var folder = window.prompt(isAr()?"مجلد الفئة «"+c.name+"»":"Folder for category \""+c.name+"\"", c.folder||"");
-  if (folder === null) return;
-  var exts = window.prompt(isAr()?"الامتدادات مفصولة بمسافات (بدون نقاط)":"Extensions, space-separated (no dots)", (c.extensions||[]).map(function(e){ return e.replace(/^\./,""); }).join(" "));
-  if (exts === null) return;
-  var next = cats.map(function(x,i){ return i===ix ? { name:x.name, folder:folder.trim()||x.folder, extensions: exts.trim()? exts.trim().split(/[\s,]+/):x.extensions, site_pattern:x.site_pattern||"" } : x; });
-  catWrite(next, "category \""+c.name+"\" updated");
-}
-function catAddReal(){
-  var name = window.prompt(isAr()?"اسم الفئة الجديدة":"New category name", "");
-  if (name === null) return;
-  name = name.trim();
-  if (!name){ toastErr(isAr()?"اسم فارغ — المحرك يرفض فئة بلا اسم":"Empty name — the engine refuses a category without a name"); return; }
-  var cats = (lastSettings && lastSettings.categories) || [];
-  if (cats.some(function(c){ return c.name===name; })){ toastErr(isAr()?"الفئة موجودة بالفعل في المحرك":"that category already exists in the engine"); return; }
-  var dd = (lastSettings && lastSettings.downloads_dir) || "";
-  cats = cats.concat([{ name:name, folder:(dd?dd.replace(/[\\/]+$/,"")+(dd.charAt(dd.length-1)==="\\"?"\\":"/"):"")+name, extensions:[], site_pattern:"" }]);
-  catWrite(cats, "category \""+name+"\" added");
-}
-
-/* ---- queues: REAL settingsWrite{queues} ---- */
-function queueNewReal(){
-  var name = window.prompt(isAr()?"اسم الطابور الجديد":"New queue name", "");
-  if (name === null) return;
-  name = name.trim();
-  if (!name){ toastErr(isAr()?"اسم فارغ — المحرك يرفض طابورًا بلا اسم":"Empty name — the engine refuses a queue without a name"); return; }
-  var qs = (lastSettings && lastSettings.queues) || [];
-  if (qs.some(function(x){ return x.name===name; })){ toastErr(isAr()?"الطابور موجود بالفعل في المحرك":"that queue already exists in the engine"); return; }
-  qs = qs.concat([{ name:name, max_concurrent:3, speed_limit_kbps:0, on_finish:"Nothing", enabled:true }]);
-  rpc("settingsWrite", { patch: { queues: qs } }).then(function(s){
-    lastSettings = s; paintSettings(s); paintSchedulerReal();
-    toastOk((isAr()?"أُنشئ الطابور فعليًا في المحرك: ":"queue really created in the engine: ")+name+" — settingsWrite{queues}");
-  }).catch(function(err){ toastErr("settingsWrite{queues} error — "+err.message); });
-}
-function queueDeleteReal(){
-  var sel = q("#dlg-scheduler .qitem.on b");
-  var name = sel ? sel.textContent.trim() : "";
-  if (!name){ toastErr(isAr()?"حدد طابورًا من القائمة أولًا":"Select a queue in the list first"); return; }
-  if (name==="Main"){ toastErr(isAr()?"الطابور الرئيسي Main ثابت في المحرك ولا يُحذف (حفظ بنيوي صادق)":"the Main queue is a structural invariant in the engine and cannot be deleted"); return; }
-  var qs = ((lastSettings && lastSettings.queues) || []).filter(function(x){ return x.name!==name; });
-  if (qs.length === ((lastSettings && lastSettings.queues) || []).length){ toastErr(isAr()?"الطابور غير موجود في إعدادات المحرك":"that queue is not in the engine settings"); return; }
-  rpc("settingsWrite", { patch: { queues: qs } }).then(function(s){
-    lastSettings = s; paintSettings(s);
-    toastOk((isAr()?"حُذف الطابور فعليًا من المحرك: ":"queue really deleted from the engine: ")+name);
-  }).catch(function(err){ toastErr("settingsWrite{queues} error — "+err.message); });
-}
-
-/* ---- site logins: REAL settingsWrite{saved_sites} (+ a real probe for Test) ---- */
-function siteTestReal(host){
-  var sites = ((lastSettings && lastSettings.saved_sites) || []).slice();
-  if (sites.indexOf(host)<0) sites.push(host);
-  rpc("settingsWrite", { patch: { saved_sites: sites } }).then(function(s){
-    lastSettings = s; paintSettings(s);
-    return rpc("probe", { url: "https://"+host+"/" });
-  }).then(function(r){
-    toastOk((isAr()?"اختبار حقيقي: الموقع محفوظ في saved_sites والمحرك وصل إليه — ":"real test: host saved via settingsWrite and the engine reached it — ")+"HTTP "+r.status+" · "+r.latency_ms+" ms"+(r.accept_ranges?" · resumable":" · no ranges")+" (credentials are applied by the engine on downloads)");
-  }).catch(function(err){
-    toastErr((isAr()?"اختبار صادق فشل — ":"honest test failed — ")+err.message);
-  });
-}
-function siteRemoveReal(host){
-  var sites = ((lastSettings && lastSettings.saved_sites) || []).filter(function(x){ return x!==host; });
-  rpc("settingsWrite", { patch: { saved_sites: sites } }).then(function(s){
-    lastSettings = s; paintSettings(s);
-    toastOk((isAr()?"أُزيل فعليًا من saved_sites في المحرك: ":"really removed from the engine's saved_sites: ")+host);
-  }).catch(function(err){ toastErr("settingsWrite{saved_sites} error — "+err.message); });
-}
-
-/* ---- maintenance: honest — no reset/wipe RPC exists (verified in browser_api::settings_rpc) ---- */
-function maintenanceHonest(kind){
-  if (kind==="reset"){
-    /* no reset RPC in the engine — an empty settingsWrite is a REAL re-read of the effective settings, nothing is reset */
-    rpc("settingsWrite", { patch: {} }).then(function(s){
-      lastSettings = s; paintSettings(s);
-      toastWarn((isAr()?"لا يوجد RPC إعادة ضبط في المحرك — لم يُعاد ضبط شيء؛ أُعيدت قراءة الإعدادات الفعّالة فقط (settingsWrite{})":"no reset RPC exists in the engine — nothing was reset; only the effective settings were re-read (settingsWrite{})"));
-    }).catch(function(err){ toastErr("settingsWrite error — "+err.message); });
-  } else {
-    honestBannerIn("dlg-settings","engine-write");
-    toastWarn((isAr()?"مسح ملفات التجميد يحتاج RPC من المحرك غير موجود — لن يُختلق نجاح":"wiping staging files needs an engine RPC that does not exist — no success will be invented"));
-  }
-}
-
-/* ---- bridge token: REAL bridgeRegenerate + the honest old-token note ---- */
-function bridgeRegenReal(){
-  rpc("bridgeRegenerate", {}).then(function(r){
-    toastOk((isAr()?"دُوّر التوكن فعليًا وكُتب في ":"token really rotated and written to ")+(r&&r.tokenFile||"bridge-token.txt"));
-    toastWarn((isAr()?"⚠ الجسر يواصل بالتوكن القديم حتى إعادة التشغيل":"⚠ the bridge keeps serving the old token until restart"));
-  }).catch(function(err){ toastErr("bridgeRegenerate error — "+err.message); });
-}
-
-/* ---- default folder: REAL settingsWrite{downloads_dir} on change ---- */
-function bindDownloadsDirInput(){
-  var inp = q("#setDownloadsDir");
-  if (!inp || inp.dataset.a72wired) return;
-  inp.dataset.a72wired = "1";
-  inp.addEventListener("change", function(){
-    var v = inp.value.trim();
-    if (!v){ toastErr(isAr()?"مسار فارغ — المحرك يرفض downloads_dir فارغ":"empty path — the engine refuses an empty downloads_dir"); return; }
-    rpc("settingsWrite", { patch: { downloads_dir: v } }).then(function(s){
-      lastSettings = s; paintSettings(s);
-      toastOk((isAr()?"حُفظ مجلد التنزيلات فعليًا في المحرك: ":"downloads_dir really saved in the engine: ")+v);
-    }).catch(function(err){ toastErr("settingsWrite{downloads_dir} error — "+err.message); });
-  });
-}
-
-/* ---- per-item limit (progress dialog Speed-limit tab) — REAL itemMeta{limitBps} ---- */
-function itemLimitReal(bps){
-  var it = needSel(); if (!it) return;
-  rpc("itemMeta", { id: it.id, limitBps: bps }).then(function(r){
-    toastOk((isAr()?"حدّ العنصر حُفظ فعليًا عبر itemMeta — ":"per-item limit really saved via itemMeta — ")+it.name+" · "+(bps>0?fmtSpeed(bps):"unlimited"));
-    refresh();
-  }).catch(function(err){ toastErr("itemMeta error — "+err.message); });
-}
-
-/* ---- drop zone: REAL torrentAdd{base64} for .torrent files, real add(url) for links ---- */
-function fileToB64(file, cb){
-  var rd = new FileReader();
-  rd.onload = function(){
-    var bytes = new Uint8Array(rd.result||[]), bin = "", chunk = 0x8000;
-    for (var i=0;i<bytes.length;i+=chunk){ bin += String.fromCharCode.apply(null, bytes.subarray(i,i+chunk)); }
-    cb(btoa(bin));
-  };
-  rd.readAsArrayBuffer(file);
-}
-function handleTorrentFile(file){
-  if (!/\.torrent$/i.test(file.name||"")){ toastErr((isAr()?"ليس ملف ‎.torrent — ":"not a .torrent file — ")+file.name); return; }
-  fileToB64(file, function(b64){
-    window.__A72_TORRENT_B64__ = b64;
-    rpc("torrentAdd", { base64: b64 }).then(function(r){
-      lastTorId = r && r.id || null;
-      refresh();
-      toastOk("torrentAdd{base64} — real engine accept"+(r&&r.name?(" · "+r.name):"")+(r&&r.id?(" · job "+r.id):""));
-    }).catch(function(err){ toastErr("torrentAdd error — "+err.message); });
-  });
-}
-function handleLinkDrop(text){
-  var lines = String(text||"").split(/\r?\n/).map(function(s){ return s.trim(); }).filter(function(u){ return /^https?:\/\//i.test(u) || /^magnet:/i.test(u); });
-  if (!lines.length){ toastErr(isAr()?"لا روابط صالحة في ما أُسقط":"no valid links in what was dropped"); return; }
-  var okN=0, firstErr=null, chain=Promise.resolve();
-  lines.forEach(function(u){
-    chain = chain.then(function(){
-      if (/^magnet:/i.test(u)) return rpc("torrentAdd",{uri:u}).then(function(){ okN++; }, function(e){ if(!firstErr) firstErr=e.message; });
-      return rpc("add",{ url:u, autoStart:false }).then(function(){ okN++; }, function(e){ if(!firstErr) firstErr=e.message; });
-    });
-  });
-  chain.then(function(){
-    refresh();
-    if (okN===lines.length) toastOk((isAr()?"أُضيف ":"really added ")+okN+(isAr()?" عنصرًا إلى المحرك من الإسقاط":" item(s) to the engine from the drop"));
-    else toastErr((isAr()?"أُضيف ":"added ")+okN+"/"+lines.length+" — engine error: "+(firstErr||"unknown"));
-  });
-}
-function bindDropZone(){
-  var dz = q("#dropZoneGeneral");
-  var fileInp = q("#a72TorFile");
-  if (fileInp && !fileInp.dataset.a72wired){
-    fileInp.dataset.a72wired = "1";
-    fileInp.addEventListener("change", function(){ if (fileInp.files && fileInp.files[0]) handleTorrentFile(fileInp.files[0]); fileInp.value=""; });
-  }
-  if (dz && !dz.dataset.a72wired){
-    dz.dataset.a72wired = "1";
-    dz.addEventListener("click", function(){ if (fileInp) fileInp.click(); });
-    ["dragover","dragenter"].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.add("on"); }); });
-    ["dragleave","drop"].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.remove("on"); }); });
-    dz.addEventListener("drop", function(e){
-      var dt = e.dataTransfer; if (!dt) return;
-      if (dt.files && dt.files.length){ handleTorrentFile(dt.files[0]); }
-      else if (dt.getData){ handleLinkDrop(dt.getData("text/uri-list")||dt.getData("text/plain")); }
-    });
-  }
-  /* drop a .torrent straight onto the torrent dialog or the content picker — feeds Picker OK with real bytes */
-  ["#dlg-torrent","#dlg-torrentfiles"].forEach(function(sel){
-    var d = q(sel);
-    if (d && !d.dataset.a72wired){
-      d.dataset.a72wired = "1";
-      d.addEventListener("drop", function(e){
-        e.preventDefault();
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) handleTorrentFile(e.dataTransfer.files[0]);
-        else if (e.dataTransfer) handleLinkDrop(e.dataTransfer.getData("text/uri-list")||e.dataTransfer.getData("text/plain"));
-      });
-      d.addEventListener("dragover", function(e){ e.preventDefault(); });
-    }
-  });
-}
-
-/* ---- progress dialog Speed-limit tab — real itemMeta on real changes ---- */
-function bindPdLimit(){
-  var dlg = q("#dlg-progress"); if (!dlg || dlg.dataset.a72wired) return;
-  dlg.dataset.a72wired = "1";
-  var lim = q("#limSlider"), on = q("#limOn");
-  function send(){
-    if (!on || !on.checked) return;                       /* disabled = no per-item limit write */
-    var radios = qa('#dlg-progress input[name="pdl"]');
-    var perItem = radios[1] && radios[1].checked;
-    var mb = lim ? +lim.value : 0;
-    itemLimitReal(perItem ? Math.round(mb*MB) : 0);       /* global mode → per-item unlimited (0); the global cap is engine-wide */
-  }
-  if (on) on.addEventListener("change", send);
-  if (lim) lim.addEventListener("change", send);
-  qa('#dlg-progress input[name="pdl"]').forEach(function(r){ r.addEventListener("change", send); });
-}
-
-/* ---- video stream-card real handlers ---- */
-function bindVideoReal(){
-  var dl = q("#dlg-video"); if (!dl || dl.dataset.a72wired) return;
-  dl.dataset.a72wired = "1";
-  dl.addEventListener("click", function(e){
-    if (shotMode) return;
-    var vt = e.target.closest("[data-vtab]");
-    if (vt){ videoTabReal(vt.dataset.vtab); return; }
-    var va = e.target.closest("[data-vadd]");
-    if (va){ videoDownloadFlow(dl, false); return; }
-    var qm = e.target.closest("#btnQualityMenu");
-    if (qm){
-      if (lastVideoProbe){
-        var fs = lastVideoProbe.formats||[];
-        toastOk("REAL formats ("+fs.length+"): "+fs.slice(0,6).map(function(f){ return (f.height?f.height+"p":f.id)+"·"+f.ext+(f.filesize?(" "+fmtSize(f.filesize)):""); }).join(" · "));
-      } else toastWarn(msg("ytdlp"));
-      return;
-    }
-  });
-}
-
-/* ---- ctx menu + settings buttons + scheduler buttons + maintenance bindings ---- */
-document.addEventListener("click", function(e){
-  if (shotMode) return;
-  var t = e.target; if (!t || !t.closest) return;
-  if (t.closest("#ctxMoveRename")){ e.preventDefault(); ctxMoveRenameReal(); return; }
-  var qi = t.closest("#ctxQueueSub .ci[data-q]");
-  if (qi){ e.preventDefault(); ctxQueueMoveReal(qi.getAttribute("data-q")); return; }
-  if (t.closest("#ctxDequeue")){ e.preventDefault(); ctxQueueMoveReal("Main"); return; }
-  if (t.closest("#btnQueueNew")){ e.preventDefault(); queueNewReal(); return; }
-  if (t.closest("#btnQueueDelete")){ e.preventDefault(); queueDeleteReal(); return; }
-  var ce = t.closest(".cat-edit"); if (ce){ e.preventDefault(); catEditReal(ce); return; }
-  if (t.closest("#btnAddCatSettings")){ e.preventDefault(); catAddReal(); return; }
-  if (t.closest("#btnAddCat")){ e.preventDefault(); catAddReal(); return; }
-  var stb = t.closest("[data-sitetest]"); if (stb){ e.preventDefault(); siteTestReal(stb.getAttribute("data-sitetest")); return; }
-  var srb = t.closest("[data-siteremove]"); if (srb){ e.preventDefault(); siteRemoveReal(srb.getAttribute("data-siteremove")); return; }
-  if (t.closest("#btnBridgeRegen")){ e.preventDefault(); bridgeRegenReal(); return; }
-  if (t.closest("#btnWipeStaging")){ e.preventDefault(); maintenanceHonest("wipe"); return; }
-  if (t.closest("#btnResetSettings")){ e.preventDefault(); maintenanceHonest("reset"); return; }
-}, false);   /* bubble phase: the capture-phase router above already handled data-act/data-toast first */
-
-/* ---- dialog-open repaints ---- */
-var origOpenDialog2 = window.openDialog;
-window.openDialog = function(name){
-  var r = origOpenDialog2 ? origOpenDialog2.apply(this, arguments) : undefined;
-  try {
-    if (!shotMode){
-      if (name==="scheduler"){ paintSchedulerReal(); }
-      if (name==="settings"){ bindDownloadsDirInput(); }
-      if (name==="progress"){ bindPdLimit(); }
-      if (name==="video"){ bindVideoReal(); }
-    }
-  } catch(e){}
-  return r;
-};
-
-/* prime the real settings once so every repaint has REAL values even before the settings dialog opens */
-function primeSettings(){
-  rpc("settings").then(function(s){ lastSettings = s; paintSettings(s); bindDropZone(); }).catch(function(){});
-}
-
-
 /* ================= boot ================= */
 if (!shotMode){
   Gset("simOn = false");                     /* the kit's fake simulation never runs again */
@@ -1732,9 +1011,7 @@ if (!shotMode){
   if (arr0){ arr0.length = 0; if (window.renderDashboard) window.renderDashboard(); }  /* clear the demo seed immediately */
   setInterval(pollOnce, POLL_MS);
   pollOnce();
-  primeSettings();                           /* R2-06: real settings once — every repaint gets engine values */
-  bindDropZone();                            /* R2-06: drop zone + dialog drops (also bound after settings) */
-  console.log("[A72] bridge-real active — POST /rpc + 800ms state poll; simulation off; kit controls wired to the real engine (R2-06: settingsWrite/scheduler/torrent/video/feedback/moveRename/queueMove/itemMeta live)");
+  console.log("[A72] bridge-real active — POST /rpc + 800ms state poll; simulation off; kit controls wired to the real engine");
 } else {
   console.log("[A72] shot mode (?shot=1) — bridge passive so reference screenshots keep their staged data");
 }

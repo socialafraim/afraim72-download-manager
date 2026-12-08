@@ -52,7 +52,7 @@ cargo build --release -p afraim72-cli -p afraim72-webui -p afraim72-ui
 copy /Y target\release\afraim72.exe      installer\bin\afraim72.exe
 copy /Y target\release\afraim72-cli.exe  installer\bin\afraim72-cli.exe
 copy /Y target\release\afraim72-webui.exe installer\bin\afraim72-webui.exe
-dir installer\bin\web   :: لازم يعرض index.html (271,845B) + bridge-real.js (55,078B) — موجودان في المستودع فعليًا
+dir installer\bin\web   :: لازم يعرض index.html + bridge-real.js + desktop.js + wiring.js (الأحجام في صف G2 أدناه)
 dir installer\license   :: LICENSE (Apache-2.0) موجود فعليًا
 dir installer\assets    :: sidebar.png + sidebar-small.png + afraim72.ico موجودة فعليًا (مولدة بألوان الكِت)
 ```
@@ -103,7 +103,7 @@ Get-FileHash .\AFRAIM72-Setup-2.11.0-win64.exe -Algorithm SHA256 | Format-List
 | البوابة | الشرط | كيف تقيس | فشل؟ |
 |---|---|---|---|
 | **G1** | بناء الأقراط الثلاثة Release exit 0 | سطر `Finished` الأخير | أوقف ولا تكمّل |
-| **G2** | `installer\bin` يحوي الثنائيات الثلاثة + web كِت بحجمي 271,845/55,078 | `dir` + حجم الملفات | انسخ من `target\release` أولًا |
+| **G2** | `installer\bin` يحوي الثنائيات الثلاثة + `web\` كاملًا: `index.html` 315,888 · `bridge-real.js` 55,078 · `desktop.js` 9,132 · `wiring.js` 23,761 | `dir` + أحجام الملفات | انسخ من `target\release` أولًا |
 | **G3** | سطح المكتب = الجسم الحقيقي (وليس stub) | تشغيل afraim72.exe يفتح نافذة فعلًا (الstub يخرج code 3 برسالة) | استعد جسم tao+wry من شجرة المالك قبل أي نشر عام |
 | **G4** | iscc exit 0 — أول تنفيذ فعلي للسكربت | خطوة 5 | سجل نص الخطأ كاملًا في `cache\qa\` وارجع للوكيل R2-04 |
 | **G5** | فحص حي: /api/state + index.html 271,845B + bridge-token.txt 64hex | خطوة 4 | أوقف — لا تُعبّئ ثنائيًا غير متحقق |

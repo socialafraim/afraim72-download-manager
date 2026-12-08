@@ -3080,8 +3080,11 @@ mod tests {
         Arc<TorrentManager>,
         Arc<AppEvents>,
     ) {
-        let d = std::env::temp_dir().join(format!("a72-{}-{}", tag, uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&d).unwrap();
+        let raw = std::env::temp_dir().join(format!("a72-{}-{}", tag, uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&raw).unwrap();
+        // The same long-form spelling the engine stores (see download_engine::plain_verbatim):
+        // a Windows runner's env::temp_dir() can carry an 8.3 short name.
+        let d = crate::download_engine::plain_verbatim(std::fs::canonicalize(&raw).unwrap_or(raw));
         let events = Arc::new(AppEvents::default());
         let engine = Arc::new(Mutex::new(
             DownloadEngine::new(d.clone(), events.clone()).unwrap(),
@@ -5093,8 +5096,10 @@ mod tests {
             "tracker URL verbatim"
         );
         let st = v["result"]["state"].as_str().unwrap_or("");
+        // A 32 KB fixture over loopback can finish before this first details call, so
+        // Completed is an honest answer here too. The point is a REAL state, never "".
         assert!(
-            st == "FetchingMetadata" || st == "Downloading",
+            st == "FetchingMetadata" || st == "Downloading" || st == "Completed",
             "honest live state, got {st}"
         );
 

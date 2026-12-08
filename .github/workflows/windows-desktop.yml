@@ -1,0 +1,82 @@
+name: windows-desktop
+
+# The desktop shell only builds on Windows (tao + wry + WebView2 + rfd are
+# cfg(windows) dependencies), so this is the workflow that proves it. The Linux
+# gate keeps compiling the same crate as its honest stub.
+
+on:
+  push:
+    branches: [feat/desktop-ui, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST
+
+      - name: cargo check (all targets)
+        run: cargo check --workspace --all-targets
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: cargo build --release
+        run: cargo build --release --workspace
+
+      # The installer expects bin\afraim72.exe. The crate builds both bin names from the
+      # same source, so prefer the real one and fall back to afraim72-ui.exe.
+      - name: stage installer\bin
+        shell: pwsh
+        working-directory: .
+        run: |
+          $rel = "RUST\target\release"
+          $bin = "RUST\installer\bin"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          if (Test-Path "$rel\afraim72.exe") {
+            Copy-Item "$rel\afraim72.exe" "$bin\afraim72.exe" -Force
+          } else {
+            Copy-Item "$rel\afraim72-ui.exe" "$bin\afraim72.exe" -Force
+          }
+          Copy-Item "$rel\afraim72-cli.exe"   "$bin\afraim72-cli.exe"   -Force
+          Copy-Item "$rel\afraim72-webui.exe" "$bin\afraim72-webui.exe" -Force
+          # The web kit lives in RUST\web (tracked). installer\bin is build output and
+          # gitignored, so it is copied here instead of assumed to exist.
+          Copy-Item "RUST\web" "$bin\web" -Recurse -Force
+          Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
+          foreach ($f in @("index.html", "bridge-real.js", "desktop.js", "wiring.js")) {
+            if (-not (Test-Path "$bin\web\$f")) { throw "web kit file missing: $bin\web\$f" }
+          }
+          if (-not (Test-Path "$bin\README-first.txt")) { throw "installer input missing: $bin\README-first.txt" }
+          Get-ChildItem $bin | Select-Object Name, Length
+
+      - name: build installer (optional)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $cand = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+            foreach ($c in $cand) { if (Test-Path $c) { $iscc = Get-Item $c } }
+          }
+          if (-not $iscc) { Write-Host "iscc not installed — skipping the installer, the portable binaries are still built"; exit 0 }
+          & $iscc.Source "RUST\installer\AFRAIM72-Setup.iss"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afraim72-win64
+          path: |
+            RUST/installer/bin/**
+            RUST/installer/Output/**
+          if-no-files-found: warn

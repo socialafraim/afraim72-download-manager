@@ -63,7 +63,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
           Copy-Item "RUST\target\release\afraim72-webui.exe" $bin -Force
           Copy-Item "RUST\target\release\afraim72-cli.exe" $bin -Force
-          if (Test-Path "RUST\target\release\afraim72-ui.exe") {
+          if (Test-Path "RUST\target\release\afraim72.exe") {
+            Copy-Item "RUST\target\release\afraim72.exe" "$bin\afraim72.exe" -Force
+          } elseif (Test-Path "RUST\target\release\afraim72-ui.exe") {
             Copy-Item "RUST\target\release\afraim72-ui.exe" "$bin\afraim72.exe" -Force
           }
           Copy-Item "RUST\web" "$bin\web" -Recurse -Force
