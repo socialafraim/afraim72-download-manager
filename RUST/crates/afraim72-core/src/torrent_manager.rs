@@ -643,6 +643,22 @@ impl TorrentManager {
     }
 
     /// Live state of every job (registration order is not guaranteed).
+    /// Session upload/download totals over every live torrent job. Both numbers come
+    /// from the jobs' own counters (`uploaded_bytes` is the real wire counter the seed
+    /// and peer threads bump; `downloaded_bytes` is the payload actually written), so the
+    /// share ratio the statistics screen shows is a measurement, never an estimate.
+    pub fn transfer_totals(&self) -> (u64, u64) {
+        let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut up = 0u64;
+        let mut down = 0u64;
+        for job in jobs.values() {
+            let g = lock_ok(job);
+            up += g.uploaded_bytes.load(Ordering::SeqCst);
+            down += g.downloaded_bytes.max(0) as u64;
+        }
+        (up, down)
+    }
+
     pub fn list(&self) -> Vec<TorrentJobState> {
         lock_ok(&self.jobs).values().map(snapshot).collect()
     }
@@ -3687,5 +3703,18 @@ mod tests {
             "map empty after removals through recovered locks"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod transfer_totals_tests {
+    use super::*;
+
+    /// A fresh manager has moved no bytes: the ratio surface must start from a real zero,
+    /// not from an invented number.
+    #[test]
+    fn a_fresh_manager_reports_zero_transfer_totals() {
+        let m = TorrentManager::new(2);
+        assert_eq!(m.transfer_totals(), (0, 0));
     }
 }

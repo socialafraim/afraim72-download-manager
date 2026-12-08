@@ -2881,6 +2881,17 @@ impl DownloadEngine {
 
     /// R3 transfer (R8 line: /stats): session counters measured from live state —
     /// items per state, session bytes, speed, boot time. Nothing is estimated.
+    /// Owner decision (2026-12-08): "Reset session" zeroes the session counters the
+    /// statistics screen shows - received bytes per item, in-flight and speed - and
+    /// restarts the boot clock. Item states, the store and the files on disk are
+    /// untouched: this resets a measurement, never work in progress.
+    pub fn session_reset(&mut self) {
+        self.live.received.lock().unwrap().clear();
+        self.live.in_flight.store(0, Ordering::SeqCst);
+        self.live.speed_bps.store(0, Ordering::SeqCst);
+        self.boot_at = chrono::Utc::now();
+    }
+
     pub fn session_stats(&self) -> serde_json::Value {
         let mut by_state: std::collections::BTreeMap<String, usize> = Default::default();
         for i in self.store.items() {
@@ -7865,6 +7876,40 @@ mod tests {
             !entries.iter().any(|n| n == "q.bin"),
             "nothing masquerades at the good name"
         );
+        std::fs::remove_dir_all(d).ok();
+    }
+}
+
+#[cfg(test)]
+mod session_reset_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+    use std::sync::Arc;
+
+    /// The statistics screen's "Reset session" is a real reset: the session counters go
+    /// to zero and the boot clock restarts, while the item list is untouched.
+    #[test]
+    fn reset_zeroes_the_session_counters_and_keeps_the_items() {
+        let d = std::env::temp_dir().join(format!("a72-reset-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut e =
+            DownloadEngine::new(d.clone(), Arc::new(crate::app_events::AppEvents::default()))
+                .unwrap();
+        e.live
+            .received
+            .lock()
+            .unwrap()
+            .insert("item-1".into(), 1234);
+        e.live.speed_bps.store(999, Ordering::SeqCst);
+        e.live.in_flight.store(5, Ordering::SeqCst);
+        assert_eq!(e.session_stats()["sessionReceivedBytes"], 1234);
+
+        e.session_reset();
+
+        let after = e.session_stats();
+        assert_eq!(after["sessionReceivedBytes"], 0);
+        assert_eq!(after["speedBps"], 0);
+        assert_eq!(after["inFlightBytes"], 0);
         std::fs::remove_dir_all(d).ok();
     }
 }

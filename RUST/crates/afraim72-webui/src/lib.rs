@@ -1143,8 +1143,40 @@ fn dispatch_rpc(
         | "settingsRestore" | "ytDlpStatus" | "ytDlpInstall" | "videoSubtitles"
         | "thumbnailGet" => afraim72_core::browser_api::settings_rpc(method, &params, engine),
         // R3 transfer: the same R7–R10 reconciliation surface as the bridge, shared verbatim
-        "statsGet" | "listSearch" | "itemSetTags" | "itemSetCategory" | "itemSetUrl"
-        | "itemProxySet" | "a72listExport" | "a72listImport" | "ef2Export" | "ef2Import" => {
+        // Owner decision (2026-12-08): statistics carry REAL torrent transfer totals and
+        // a real share ratio, and "Reset session" is a real engine reset - no placeholder.
+        "statsGet" => {
+            let mut v = afraim72_core::browser_api::r3_rpc("statsGet", &params, engine)?;
+            let (up, down) = torrents.transfer_totals();
+            if let Some(o) = v.as_object_mut() {
+                o.insert("sessionUploadedBytes".into(), serde_json::json!(up));
+                o.insert(
+                    "sessionTorrentDownloadedBytes".into(),
+                    serde_json::json!(down),
+                );
+                // A ratio needs a downloaded byte to divide by; with none the honest
+                // answer is null ("no ratio yet"), not 0 and not infinity.
+                o.insert(
+                    "shareRatio".into(),
+                    if down == 0 {
+                        serde_json::Value::Null
+                    } else {
+                        serde_json::json!(up as f64 / down as f64)
+                    },
+                );
+            }
+            Ok(v)
+        }
+        "statsReset" => {
+            let mut e = engine.lock().unwrap();
+            e.session_reset();
+            Ok(serde_json::json!({
+                "ok": true,
+                "reset": ["sessionReceivedBytes", "inFlightBytes", "speedBps", "bootAt"],
+            }))
+        }
+        "listSearch" | "itemSetTags" | "itemSetCategory" | "itemSetUrl" | "itemProxySet"
+        | "a72listExport" | "a72listImport" | "ef2Export" | "ef2Import" => {
             afraim72_core::browser_api::r3_rpc(method, &params, engine)
         }
         // R4-AR-12: the same RSS-rules surface as the bridge (rss_rules::rss_rules_rpc
@@ -1598,5 +1630,72 @@ mod http_security_tests {
                 "{d:?}"
             );
         }
+    }
+}
+
+/// The statistics surface as the kit sees it: real torrent totals, a real ratio, and a
+/// reset that actually zeroes the counters it claims to reset.
+#[cfg(test)]
+mod statistics_tests {
+    use super::*;
+    use afraim72_core::app_events::AppEvents;
+
+    fn rig(
+        tag: &str,
+    ) -> (
+        std::path::PathBuf,
+        Arc<Mutex<DownloadEngine>>,
+        Arc<TorrentManager>,
+        Arc<AppEvents>,
+    ) {
+        let d = std::env::temp_dir().join(format!("a72-stats-{tag}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let events = Arc::new(AppEvents::default());
+        let engine = Arc::new(Mutex::new(
+            DownloadEngine::new(d.clone(), events.clone()).unwrap(),
+        ));
+        (d, engine, Arc::new(TorrentManager::new(4)), events)
+    }
+
+    #[test]
+    fn stats_get_carries_real_transfer_totals_and_a_ratio_slot() {
+        let (d, engine, torrents, events) = rig("get");
+        let out = dispatch_rpc(
+            r#"{"id":1,"method":"statsGet","params":{}}"#,
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(out.contains("sessionUploadedBytes"), "{out}");
+        assert!(out.contains("sessionTorrentDownloadedBytes"), "{out}");
+        assert!(out.contains("shareRatio"), "{out}");
+        // No torrent has run: the ratio is honestly null, not a made-up number.
+        assert!(out.contains("\"shareRatio\":null"), "{out}");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn stats_reset_zeroes_the_session_and_answers_what_it_reset() {
+        let (d, engine, torrents, events) = rig("reset");
+        {
+            let mut e = engine.lock().unwrap();
+            e.live.received.lock().unwrap().insert("x".into(), 42);
+        }
+        let out = dispatch_rpc(
+            r#"{"id":2,"method":"statsReset","params":{}}"#,
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(out.contains("\"ok\":true"), "{out}");
+        assert!(out.contains("sessionReceivedBytes"), "{out}");
+        let after = dispatch_rpc(
+            r#"{"id":3,"method":"statsGet","params":{}}"#,
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(after.contains("\"sessionReceivedBytes\":0"), "{after}");
+        std::fs::remove_dir_all(d).ok();
     }
 }
