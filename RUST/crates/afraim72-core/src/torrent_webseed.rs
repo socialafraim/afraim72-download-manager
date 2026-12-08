@@ -20,6 +20,9 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// The User-Agent every web-seed request carries.
+pub const WEB_SEED_USER_AGENT: &str = concat!("afraim72/", env!("CARGO_PKG_VERSION"));
+
 /// Upper bound on the roots one document may contribute: a hostile document could
 /// list thousands, and every extra root is another server we would contact.
 pub const MAX_WEB_SEEDS: usize = 32;

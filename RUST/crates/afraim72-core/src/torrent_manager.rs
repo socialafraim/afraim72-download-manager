@@ -1721,6 +1721,72 @@ fn download_phase(
                 g.peers_known = peers.len();
             }
         }
+        // BEP 19 (web seeds): the document's own HTTP roots are a source that needs no
+        // peers at all. When the swarm gives nobody, the roots are tried for the pieces
+        // still missing on disk; every piece is SHA-1 verified before it is written, and
+        // the job completes here without a single peer. Honest scope: web seeds are used
+        // when the swarm is EMPTY — mixing them into a live peer session is not
+        // implemented, and this comment says so instead of implying otherwise.
+        if peer_strs.is_empty() && !meta.web_seeds.is_empty() {
+            let folder_dir = std::path::Path::new(&folder).to_path_buf();
+            let root = if multi {
+                safe_join(&folder_dir, &meta.name).ok()
+            } else {
+                Some(folder_dir.clone())
+            };
+            if let Some(root) = root {
+                if let Err(e) = std::fs::create_dir_all(&root) {
+                    let evs = { lock_ok(job).events.clone() };
+                    if let Some(ev) = evs {
+                        ev.publish(AppEvent::Message {
+                            text: format!("web seed: cannot create {}: {e}", root.display()),
+                        });
+                    }
+                } else {
+                    let missing = missing_pieces_on_disk(&meta, multi, &root);
+                    if missing.is_empty() {
+                        let path = if multi {
+                            root.clone()
+                        } else {
+                            root.join(&meta.name)
+                        };
+                        complete_torrent_job(job, gen, &meta, multi, path, &seen);
+                        return;
+                    }
+                    let report = crate::torrent_webseed::fill_missing(
+                        &meta,
+                        &meta.web_seeds,
+                        &root,
+                        &missing,
+                        crate::torrent_webseed::WEB_SEED_USER_AGENT,
+                        cancel,
+                        |p| on_piece_multi(p as u32),
+                    );
+                    if !report.failed_pieces.is_empty() {
+                        let evs = { lock_ok(job).events.clone() };
+                        if let Some(ev) = evs {
+                            ev.publish(AppEvent::Message {
+                                text: format!(
+                                    "web seed: {} of {} piece(s) unavailable ({})",
+                                    report.failed_pieces.len(),
+                                    missing.len(),
+                                    report.last_error
+                                ),
+                            });
+                        }
+                    }
+                    if missing_pieces_on_disk(&meta, multi, &root).is_empty() {
+                        let path = if multi {
+                            root.clone()
+                        } else {
+                            root.join(&meta.name)
+                        };
+                        complete_torrent_job(job, gen, &meta, multi, path, &seen);
+                        return;
+                    }
+                }
+            }
+        }
         if peer_strs.is_empty() {
             // trackers answered (or none are configured) but nobody holds the swarm
             // yet: honest idle, no invented error; keep asking on the next round
@@ -1763,45 +1829,8 @@ fn download_phase(
         }
         match result {
             Ok(path) => {
-                g.file_path = Some(path.clone());
-                if multi {
-                    let (done, received) = {
-                        let s = lock_ok(&seen);
-                        (
-                            s.len(),
-                            s.iter()
-                                .map(|&i| {
-                                    piece_size(
-                                        i as usize,
-                                        piece_len.max(0) as usize,
-                                        total.max(0) as usize,
-                                    ) as i64
-                                })
-                                .sum::<i64>(),
-                        )
-                    };
-                    g.pieces_done = done;
-                    g.downloaded_bytes = received;
-                } else {
-                    g.pieces_done = meta.pieces.len();
-                    g.downloaded_bytes = total;
-                }
-                g.state = ST_COMPLETED.to_string();
-                g.error = None;
-                g.last_activity = Some(now_rfc3339());
-                let evs = g.events.clone();
-                let id = g.id.clone();
                 drop(g);
-                if let Some(e) = evs {
-                    e.publish(AppEvent::ItemStateChanged {
-                        id: id.clone(),
-                        state: ST_COMPLETED.to_string(),
-                    });
-                    e.publish(AppEvent::ItemFinished {
-                        id,
-                        path: path.to_string_lossy().into_owned(),
-                    });
-                }
+                complete_torrent_job(job, gen, &meta, multi, path, &seen);
                 return;
             }
             Err(e) if e.contains("cancelled by user") => {
@@ -1830,6 +1859,90 @@ fn download_phase(
             }
         }
     }
+}
+
+/// BEP 19: the pieces that are NOT fully on disk yet, from the first piece whose
+/// bytes are missing or do not match its hash onward. A read or layout error counts
+/// every piece as missing (nothing is assumed present without its hash).
+fn missing_pieces_on_disk(meta: &TorrentMeta, multi: bool, root: &std::path::Path) -> Vec<usize> {
+    let all = || (0..meta.pieces.len()).collect::<Vec<usize>>();
+    if multi {
+        match check_pieces_on_disk_multi(meta, root) {
+            Ok(d) => match d.first_bad {
+                Some(i) => (i..meta.pieces.len()).collect(),
+                None => Vec::new(),
+            },
+            Err(_) => all(),
+        }
+    } else {
+        let path = root.join(&meta.name);
+        match std::fs::read(&path) {
+            Ok(data) => match check_pieces_on_disk(meta, &data) {
+                Ok(d) => match d.first_bad {
+                    Some(i) => (i..meta.pieces.len()).collect(),
+                    None => Vec::new(),
+                },
+                Err(_) => all(),
+            },
+            Err(_) => all(),
+        }
+    }
+}
+
+/// The ONE completion path for a torrent job (peer download and BEP 19 web seed
+/// alike): state, honest counters, and the finished event. Returns false when the
+/// run is stale — a stale run never writes state.
+fn complete_torrent_job(
+    job: &Arc<Mutex<JobInner>>,
+    gen: u64,
+    meta: &TorrentMeta,
+    multi: bool,
+    path: std::path::PathBuf,
+    seen: &Arc<Mutex<HashSet<u32>>>,
+) -> bool {
+    let piece_len = meta.piece_length as i64;
+    let total = meta.total_size;
+    let mut g = lock_ok(job);
+    if g.generation != gen {
+        return false;
+    }
+    g.file_path = Some(path.clone());
+    if multi {
+        let (done, received) = {
+            let s = lock_ok(seen);
+            (
+                s.len(),
+                s.iter()
+                    .map(|&i| {
+                        piece_size(i as usize, piece_len.max(0) as usize, total.max(0) as usize)
+                            as i64
+                    })
+                    .sum::<i64>(),
+            )
+        };
+        g.pieces_done = done;
+        g.downloaded_bytes = received;
+    } else {
+        g.pieces_done = meta.pieces.len();
+        g.downloaded_bytes = total;
+    }
+    g.state = ST_COMPLETED.to_string();
+    g.error = None;
+    g.last_activity = Some(now_rfc3339());
+    let evs = g.events.clone();
+    let id = g.id.clone();
+    drop(g);
+    if let Some(e) = evs {
+        e.publish(AppEvent::ItemStateChanged {
+            id: id.clone(),
+            state: ST_COMPLETED.to_string(),
+        });
+        e.publish(AppEvent::ItemFinished {
+            id,
+            path: path.to_string_lossy().into_owned(),
+        });
+    }
+    true
 }
 
 /// The honest size of one piece: `[index·L, min((index+1)·L, total))` — every
