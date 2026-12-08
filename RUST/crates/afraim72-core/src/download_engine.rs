@@ -3593,6 +3593,26 @@ impl DownloadEngine {
                     }
                 }
                 item.in_flight = 0; // received() already aggregates seg bytes
+                                    // Audit item 15 (crash resume): the counters moved, so the on-disk store
+                                    // is now behind the truth. Mark it and let the checkpoint below write it.
+                self.store.touch();
+            }
+        }
+        // Audit item 15 (crash resume): a running download must not fall further behind
+        // the disk than a couple of seconds. One stat per tick, at most one write every
+        // two seconds — enough that a killed process resumes from a real count instead of
+        // from zero, cheap enough to run on every tick.
+        if self.store.is_dirty() {
+            let due = std::fs::metadata(self.store.path())
+                .and_then(|m| m.modified())
+                .map(|t| {
+                    t.elapsed()
+                        .map(|age| age >= std::time::Duration::from_secs(2))
+                        .unwrap_or(true)
+                })
+                .unwrap_or(true);
+            if due {
+                self.persist_store().ok();
             }
         }
         notices
@@ -5787,6 +5807,130 @@ mod tests {
         assert_eq!(
             final_bytes, *payload,
             "the assembled file matches the source byte-for-byte"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// Audit item 15, scenario 2 (crash resume): the running download is checkpointed to
+    /// the disk while it runs, so a FRESH engine on the same data directory reads the
+    /// counted bytes, resumes from them, and never prints "resume plan dropped". Before
+    /// the checkpoint existed the store on disk said `received = 0` until a clean pause,
+    /// so a killed process started the file over.
+    #[test]
+    fn a_fresh_engine_on_the_same_data_dir_resumes_a_running_download_from_the_checkpoint() {
+        let payload: Arc<Vec<u8>> = Arc::new((0..262_144u32).map(|i| (i % 251) as u8).collect());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let payload2 = payload.clone();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write as _};
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let mut range = String::new();
+                loop {
+                    let mut h = String::new();
+                    if reader.read_line(&mut h).is_err() || h.trim_end().is_empty() {
+                        break;
+                    }
+                    if h.to_ascii_lowercase().starts_with("range:") {
+                        range = h.trim_end().to_string();
+                    }
+                }
+                let mut s = stream;
+                let p = payload2.clone();
+                let start: usize = range
+                    .to_ascii_lowercase()
+                    .strip_prefix("range: bytes=")
+                    .and_then(|spec| spec.split_once('-').map(|(a, _)| a.parse().unwrap_or(0)))
+                    .unwrap_or(0);
+                let slice = &p[start.min(p.len())..];
+                let head = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    start,
+                    p.len() - 1,
+                    p.len(),
+                    slice.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                // trickle: 2 KB per 25 ms, so the download is still running when the
+                // checkpoint lands and when the "crash" happens
+                for chunk in slice.chunks(2048) {
+                    if s.write_all(chunk).is_err() {
+                        break;
+                    }
+                    let _ = s.flush();
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+            }
+        });
+        let d = temp_dir("crash-resume");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = format!("http://127.0.0.1:{port}/big.bin");
+        nd.file_name = "big.bin".into();
+        nd.segments_planned = 1;
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.received() > 8192)
+                .unwrap_or(false)
+        }));
+        // no pause, no clean shutdown: the checkpoint has to reach the disk on its own
+        let started = std::time::Instant::now();
+        let mut on_disk = 0i64;
+        while started.elapsed() < Duration::from_secs(8) {
+            e.tick();
+            let probe = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+            on_disk = probe.store.find(id).map(|i| i.received()).unwrap_or(0);
+            if on_disk > 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        assert!(
+            on_disk > 0,
+            "a running download must be checkpointed to the disk, not only to memory"
+        );
+        // the crash: stop the worker (the only way to stop IO in-process) and drop it
+        e.pause(id).ok();
+        drop(e);
+        let mut e2 = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let carried = e2.store.find(id).map(|i| i.received()).unwrap_or(0);
+        assert!(
+            carried > 0,
+            "a fresh engine reads the counted bytes from the disk, not zero"
+        );
+        e2.start(id).unwrap();
+        assert!(wait_until(|| {
+            e2.tick();
+            e2.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e2.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        let got = std::fs::read(item.full_path()).unwrap();
+        assert_eq!(
+            got, *payload,
+            "the resumed file is the source byte for byte"
+        );
+        let log = crate::app_log::recent(400).join("\n");
+        assert!(
+            !log.contains("resume plan dropped"),
+            "the checkpoint must be kept, not dropped: {log}"
         );
         std::fs::remove_dir_all(d).ok();
     }

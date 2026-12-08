@@ -232,6 +232,19 @@ impl Store {
         self.dirty.load(Ordering::SeqCst)
     }
 
+    /// The file this store persists to (`<data_dir>/downloads.json`).
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    /// Audit item 15 (crash resume): mark the store as needing a write without changing
+    /// an item. The engine calls this when a running download's counters move, so the
+    /// periodic checkpoint in `tick` has something to write: a killed process must not
+    /// come back to a store that still says `received = 0`.
+    pub fn touch(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
     /// Persist with atomic replace. Returns whether a write happened.
     pub fn persist(&mut self) -> Result<bool, String> {
         if !self.is_dirty() {
