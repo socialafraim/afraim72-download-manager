@@ -29,6 +29,7 @@ desktop shell to build.
 | `RUST/installer/bin/web/index.html` | `RUST/installer/bin/web/index.html` (replace) |
 | `RUST/installer/bin/web/bridge-real.js` | `RUST/installer/bin/web/bridge-real.js` (replace) |
 | `RUST/installer/bin/web/desktop.js` | new |
+| `RUST/installer/bin/web/wiring.js` | new (the four screens, see §7) |
 | `.github/workflows/windows-desktop.yml` | `.github/workflows/windows-desktop.yml` (new) |
 
 If `RUST/installer/bin/web/` does not exist in the repo, create it. That is the
@@ -103,7 +104,41 @@ same assets run under `afraim72-webui`.
   document than the old shipped copy) and `bridge-real.js` stays 55,078. The
   pinned numbers must be re-measured, not silently kept.
 
-## 6. What is verified and what is not
+## 6. The four screens that had no engine behind them
+
+`wiring.js` loads last and wires them to methods `dispatch_rpc` already answers.
+It stays out of the way in shot mode (`?shot=1`) so the reference screenshots
+keep their staged data, exactly like `bridge-real.js` does.
+
+**Statistics** (`#dlg-stats`) — `statsGet` returns `{bootAt, itemsByState,
+sessionReceivedBytes, speedBps, inFlightBytes}`. Wired: session bytes, speed,
+active/queued, run time, and a per-state bar chart built from `itemsByState`.
+The kit repaints its own staged model every 800 ms, so the real values are
+re-asserted on a 900 ms keeper that stops when the dialog closes.
+Not wired, and said out loud in the UI: **session up / share ratio** (the engine
+has no upload counter) and **Reset session** (there is no `statsReset` method —
+the button explains that instead of pretending).
+
+**Torrent details** (`#dlg-torrentdetails`) — `torrentList` picks the job (the
+selected row if it matches, else the first), then `torrentDetails{id}`. The
+renderer walks the payload it actually receives (files / trackers / peers), and
+the kit's staged rows are hidden so fake and real rows never sit together. File
+priorities are displayed from the payload; editing them back through
+`torrentSetFilesPriority` is **not** wired yet (the control is the kit's).
+
+**RSS, the tenth settings page** (`[data-setpage="rss"]`) — `rssList` renders
+the real feed rows (name, url, enabled dot, last check, new count), `rssAdd`
+backs “+ Add feed”, `rssRemove` backs each ×, `rssRefresh` backs “Check now”, and
+`rssRulesList` / `rssRulesRemove` back the rules list. Every row is an RPC
+response; nothing is a placeholder.
+
+**Pair wizard** (`#dlg-pairwizard`) — there is **no** pairing method anywhere in
+the engine (no `pair*` arm in `dispatch_rpc`), so the wizard does not fake a
+code or a QR. It states that plainly and gives the one real action available:
+`bridgeRegenerate`, which rewrites the bridge token the browser extension
+actually uses, and shows the token file path it returns.
+
+## 7. What is verified and what is not
 
 Verified in the build sandbox (Linux, Rust 1.9x, `x86_64-pc-windows-msvc`
 target):
@@ -113,7 +148,13 @@ target):
   `CreateMutexW`/`CreateEventW` needing the `Win32_Security` feature, and one
   for `HANDLE` not being `Send`).
 * `index.html` renders in headless Chrome at 1680×1000 and reproduces the kit's
-  reference screenshot for the dashboard.
+  reference screenshots (dashboard 5.9 mean pixel delta, RSS settings page 1.8 —
+  the residual is live numbers, not layout).
+* The four wired screens were rendered in headless Chrome against a stub engine
+  answering with the real `dispatch_rpc` response shapes: Statistics fills from
+  `statsGet`, the RSS page lists three feeds and two rules, Torrent details shows
+  the file/tracker/peer tables, and the Pair wizard shows the honest note plus
+  the regenerate button. All four JS files pass `node --check`.
 
 **Not verified, needs a Windows run:**
 
