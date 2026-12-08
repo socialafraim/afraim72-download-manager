@@ -59,7 +59,7 @@ var EMPTY_AR = {
 var EMPTY_EN = {
   active: "No active downloads from the engine yet.",
   queue: "No queue items from the engine yet.",
-  cats: "No categories from the engine yet.",
+  cats: "No state counts from the engine yet.",
   chart: "No speed measurements from the engine yet.",
   feeds: "No RSS feeds from the engine yet.",
   rules: "No RSS auto-rules from the engine yet.",
@@ -159,6 +159,9 @@ function deSeed() {
     var d = document.getElementById(id);
     if (!d) return;
     Array.prototype.forEach.call(d.querySelectorAll(".num, .pct, .v"), function (n) { n.textContent = "—"; });
+    /* v2.18.4: Statistics and Scheduler have no selected item, so "No item selected"
+       was simply wrong in their header. They get their own titles back. */
+    if (id === "dlg-stats" || id === "dlg-scheduler") return;
     var b = d.querySelector(".dlg-head .t b");
     var sp = d.querySelector(".dlg-head .t span");
     if (b) b.textContent = isAr() ? "لا يوجد عنصر محدد" : "No item selected";
@@ -565,6 +568,10 @@ function offlineBar(on){
   if (on && !b){
     b = document.createElement("div"); b.id = "a72-offline"; b.className = "a72-offlinebar";
     b.textContent = "⚠ " + msg("offline");
+    /* v2.18.4: the sentence keeps its own direction, so the full stop stays at its end
+       instead of jumping to the start of an RTL banner. */
+    b.setAttribute("dir", "auto");
+    b.style.unicodeBidi = "plaintext";
     main.insertBefore(b, main.firstChild);
   } else if (!on && b && b.parentNode){ b.parentNode.removeChild(b); }
 }

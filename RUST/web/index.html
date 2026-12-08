@@ -338,6 +338,7 @@ body.shot #stage{padding:0}
 [dir="rtl"] .diskrow,[dir="rtl"] .minirow,[dir="rtl"] .hrow{direction:rtl}
 [dir="rtl"] .catrow .cl{unicode-bidi:plaintext;min-width:104px}
 #limBadge:empty{display:none}
+.ct-row .inf{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [dir="rtl"] .minirow .micro,[dir="rtl"] .minirow b,[dir="rtl"] .minirow .chip,
 [dir="rtl"] .statcard .l .chip,[dir="rtl"] .ct-head span{direction:ltr;unicode-bidi:isolate;text-align:left}
 /* arrows follow the reading direction */
@@ -345,7 +346,7 @@ body.shot #stage{padding:0}
 [dir="rtl"] [data-act="resume-all"] svg{transform:scaleX(-1) !important}
 /* v2.18.4: while the engine has sent nothing, no bar and no ring may show a fill. The
    numbers around them are dashes; the graphics have to agree. */
-#app:not(.a72-live) .ring .val{stroke-opacity:0 !important}
+#app:not(.a72-live) .ring .val,#app:not(.a72-live) .bigring .val{stroke-opacity:0 !important}
 #app:not(.a72-live) #pdLineBar{width:0 !important}
 #app:not(.a72-live) .startbar{visibility:hidden}
 #app:not(.a72-live) .pbar i,#app:not(.a72-live) .bar i{width:0 !important}
@@ -1484,7 +1485,7 @@ table.tk tr:hover td{background:#F4F7FC}
           <div id="queueRows"></div>
         </div>
         <div class="panelcard">
-          <span class="micro">By category</span>
+          <span class="micro">By state</span>
           <div id="catBars"></div>
         </div>
       </div>
@@ -1936,11 +1937,11 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="ebody" data-exbody="downloads">
               <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are sample data.</span>
               <div class="panel" style="gap:10px;padding:12px">
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s</span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s</span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s</span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i></div></div>
               </div>
               <div style="display:flex;gap:8px">
@@ -2267,7 +2268,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <canvas id="statsGraph" width="560" height="110" style="width:100%;height:44px"></canvas>
             </div>
             <div class="panel" style="gap:7px;padding:9px 12px">
-              <div class="ph"><b style="font-size:12.5px">By category</b><span class="num" id="stCatsSum">—</span></div>
+              <div class="ph"><b style="font-size:12.5px">By state</b><span class="num" id="stCatsSum">—</span></div>
               <div id="stCats"></div>
             </div>
           </div>
@@ -2370,12 +2371,7 @@ table.tk tr:hover td{background:#F4F7FC}
         </div>
         <div class="term num">
           <div class="ln"><span class="p">PS D:\&gt;</span> Afraim72.exe --headless -o D:\Videos -q best ""</div>
-          <div class="ln"><span class="tag">[probe]</span>  HEAD  <span class="dim">200 OK</span></div>
-          <div class="ln"><span class="tag">[probe]</span>  Accept-Ranges: bytes · ETag "a72f9c…" · 1.84 GB <span class="dim">→ resumable</span></div>
-          <div class="ln"><span class="tag">[video]</span>  ladder: anonymous ✓ → tv_embedded ✓ → android_vr — → cookies ✓ (age-gate)</div>
-          <div class="ln"><span class="tag">[get]</span>    8 segments · parallel · 8/64 connections · <span class="p">18.2 MB/s</span></div>
-          <div class="ln"><span class="tag">[get]</span>    100% · 1.84 GB in 01:38 · speed-limit: none (opt-in off)</div>
-          <div class="ln"><span class="tag">[done]</span>   SHA-256 <span class="p">9f2c…a41b</span> verified ✓ → D:\Videos\Lecture_Series_Ep12.mp4</div>
+          <div class="ln"><span class="dim">no session output — this console fills from a real run</span></div>
           <div class="ln"><span class="p">PS D:\&gt;</span> <span class="cursor"></span></div>
         </div>
       </div>
@@ -2860,9 +2856,9 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="ebody" data-exbody="downloads">
               <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are sample data.</span>
               <div class="panel" style="gap:10px;padding:12px">
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s</span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s</span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
               </div>
               <div style="display:flex;gap:8px">
@@ -3130,7 +3126,7 @@ function renderActiveCards(){
         <div class="spd"><b class="num">${fmtSpeed(it.speed)}</b><span class="num">of ${fmtSize(it.size)} · ETA ${fmtEta((it.size-it.done)/it.speed)}</span></div>
       </div>
       <div class="achips">
-        <span class="achip acc">resumable · ETag</span>
+        ${(it.etag || it.resumable) ? '<span class="achip acc">resumable · ETag</span>' : ''}
         <span class="achip num">${it.parts.length} parts</span>
       </div>
       ${seg8Html(it.parts)}
@@ -3163,7 +3159,7 @@ function renderQueueRows(){
 function renderCatBars(){
   const wrap = $("#catBars"); if(!wrap) return;
   if(!CATS.length){
-    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext">No categories from the engine yet</span></div>';
+    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext">No state counts from the engine yet</span></div>';
     return;
   }
   const max = Math.max(1, ...CATS.map(c=>c.n));
@@ -3326,7 +3322,7 @@ function buildConnMap(){
      engine reports real connections. */
   if(!(document.getElementById("app")||{classList:{contains:()=>false}}).classList.contains("a72-live")){
     bar.innerHTML = "";
-    rows.innerHTML = '<div class="ct-row"><span class="inf">No connections reported by the engine yet</span></div>';
+    rows.innerHTML = '<div class="ct-row"><span class="inf" style="grid-column:1 / -1;white-space:normal">No connections reported by the engine yet</span></div>';
     const c=$("#pdConnCount"); if(c) c.textContent = "";
     return;
   }
@@ -4297,7 +4293,7 @@ function renderStCats(){
   const wrap=$("#stCats"); if(!wrap) return;
   if(wrap.querySelector(".catrow")) return;
   const sum=$("#stCatsSum"); if(sum) sum.textContent = "\u2014";
-  wrap.innerHTML = '<div class="micro" style="padding:8px 0;line-height:1.5">No categories from the engine yet</div>';
+  wrap.innerHTML = '<div class="micro" style="padding:8px 0;line-height:1.5">No state counts from the engine yet</div>';
 }
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;

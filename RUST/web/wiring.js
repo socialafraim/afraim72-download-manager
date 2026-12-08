@@ -203,8 +203,7 @@
       .catch(function (e) {
         blankStats();
         logLine("statsGet فشل: " + (e && e.message ? e.message : e));
-        logLine("statsGet فشل: " + (e && e.message ? e.message : e));
-            if (!window.__a72StatsToastShown) { window.__a72StatsToastShown = true; toast("تعذّر قراءة الإحصائيات من المحرك", "err"); }
+        if (!window.__a72StatsToastShown) { window.__a72StatsToastShown = true; toast("تعذّر قراءة الإحصائيات من المحرك", "err"); }
       });
   }
 
