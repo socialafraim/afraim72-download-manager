@@ -1714,65 +1714,117 @@ impl DownloadEngine {
                 let mut last_err: Option<String> = None;
                 let mut ok_bytes: Option<i64> = None;
                 if admitted {
+                    // Audit item 15 (scenario 1 — a body cut mid-stream): a cut is usually
+                    // transient, so the SAME url gets at most 2 more tries before the item
+                    // is failed. Each retry resumes from the byte count that is ACTUALLY on
+                    // disk for this part — never from a remembered counter — so the next
+                    // request is Range: bytes=N- and no received byte is skipped or
+                    // fetched twice. Mirror URLs still come after this, unchanged.
+                    const SEGMENT_EXTRA_ATTEMPTS: u32 = 2;
+                    const SEGMENT_RETRY_BACKOFF_MS: u64 = 1000;
                     for u in &worker_urls {
                         if flags.load(Ordering::SeqCst) {
                             break; // cancelled: nothing more is fetched
                         }
-                        let res =
-                            crate::segment_pump::pump_segment(crate::segment_pump::SegmentTask {
-                                id: id_s2.clone(),
-                                index: idx,
-                                url: u.clone(),
-                                start,
-                                end,
-                                already_received: already,
-                                part_path: part.clone().unwrap_or_default(),
-                                referer: referer.clone(),
-                                user_agent: ua.clone(),
-                                cancel: flags.clone(),
-                                paused: pause_gate.clone(),
-                                live: live.clone(),
-                                speed_limit_kbps: speed_limit,
-                                open_ended,
-                                auth_header: worker_auth.clone(),
-                                proxy_url: worker_proxy.clone(),
-                            });
-                        match res {
-                            Ok(bytes) => {
-                                ok_bytes = Some(bytes);
+                        let mut attempt: u32 = 0;
+                        let mut written_total: i64 = 0;
+                        let mut url_err: Option<String> = None;
+                        let mut url_done = false;
+                        while attempt <= SEGMENT_EXTRA_ATTEMPTS {
+                            if flags.load(Ordering::SeqCst) {
                                 break;
                             }
-                            Err(e) => {
-                                // R5-TR-C (items 11+18): the pump error feed — a real
-                                // 429/503/403 in the pump's failure text teaches the
-                                // limiter. Probe errors never reach this arm (they
-                                // carry no uniform status).
-                                // R5-TR-C-F (D10 — misattribution): the penalty goes
-                                // to the RESPONDER we can name, matched by simple
-                                // host equality — through a per-item proxy the
-                                // responder is the PROXY (its 403 with bad proxy
-                                // credentials must not penalize the origin host);
-                                // without a proxy it is the failing URL's own host.
-                                // R5-TR-C-F (D10 — Retry-After): if the feed text
-                                // someday carries Retry-After, the server's own
-                                // seconds (capped 3600) replace the doubling
-                                // schedule — nothing is invented from a header
-                                // nobody sent today (segment_pump.rs:92-95).
-                                if let Some(status) = host_limits::status_from_pump_error(&e) {
-                                    if let Some(h) = host_limits::learning_responder_host(
-                                        worker_proxy.as_deref(),
-                                        u,
-                                    ) {
-                                        learned.observe_hinted(
-                                            &h,
-                                            status,
-                                            host_limits::retry_after_secs(&e),
-                                            Utc::now(),
-                                        );
+                            if attempt > 0 {
+                                // short backoff, in slices so a cancel is not held up
+                                // for the whole pause
+                                for _ in 0..(SEGMENT_RETRY_BACKOFF_MS / 50) {
+                                    if flags.load(Ordering::SeqCst) {
+                                        break;
                                     }
+                                    std::thread::sleep(std::time::Duration::from_millis(50));
                                 }
-                                last_err = Some(format!("{u} -> {e}"));
                             }
+                            // The disk is the truth: the pump syncs every arrived byte
+                            // before it reports a cut, so the part's length is exactly
+                            // what the next request may start after. `min` with the
+                            // worker's own count never asks for bytes we do not hold.
+                            let resume_at = {
+                                let on_disk = part
+                                    .as_ref()
+                                    .and_then(|p| std::fs::metadata(p).ok())
+                                    .map(|m| m.len() as i64)
+                                    .unwrap_or(already);
+                                (already + written_total).min(on_disk).max(already)
+                            };
+                            let res = crate::segment_pump::pump_segment(
+                                crate::segment_pump::SegmentTask {
+                                    id: id_s2.clone(),
+                                    index: idx,
+                                    url: u.clone(),
+                                    start,
+                                    end,
+                                    already_received: resume_at,
+                                    part_path: part.clone().unwrap_or_default(),
+                                    referer: referer.clone(),
+                                    user_agent: ua.clone(),
+                                    cancel: flags.clone(),
+                                    paused: pause_gate.clone(),
+                                    live: live.clone(),
+                                    speed_limit_kbps: speed_limit,
+                                    open_ended,
+                                    auth_header: worker_auth.clone(),
+                                    proxy_url: worker_proxy.clone(),
+                                },
+                            );
+                            match res {
+                                Ok(bytes) => {
+                                    written_total += bytes;
+                                    url_done = true;
+                                    break;
+                                }
+                                Err(e) => {
+                                    // R5-TR-C (items 11+18): the pump error feed — a real
+                                    // 429/503/403 in the pump's failure text teaches the
+                                    // limiter. Probe errors never reach this arm (they
+                                    // carry no uniform status).
+                                    // R5-TR-C-F (D10 — misattribution): the penalty goes
+                                    // to the RESPONDER we can name, matched by simple
+                                    // host equality — through a per-item proxy the
+                                    // responder is the PROXY (its 403 with bad proxy
+                                    // credentials must not penalize the origin host);
+                                    // without a proxy it is the failing URL's own host.
+                                    // R5-TR-C-F (D10 — Retry-After): if the feed text
+                                    // someday carries Retry-After, the server's own
+                                    // seconds (capped 3600) replace the doubling
+                                    // schedule — nothing is invented from a header
+                                    // nobody sent today (segment_pump.rs:92-95).
+                                    if let Some(status) = host_limits::status_from_pump_error(&e) {
+                                        if let Some(h) = host_limits::learning_responder_host(
+                                            worker_proxy.as_deref(),
+                                            u,
+                                        ) {
+                                            learned.observe_hinted(
+                                                &h,
+                                                status,
+                                                host_limits::retry_after_secs(&e),
+                                                Utc::now(),
+                                            );
+                                        }
+                                    }
+                                    url_err = Some(format!("{u} -> {e}"));
+                                }
+                            }
+                            attempt += 1;
+                        }
+                        if url_done {
+                            // every byte this worker wrote counts here, including the
+                            // ones a failed attempt left on disk (in_flight already
+                            // added them chunk by chunk)
+                            ok_bytes = Some(written_total);
+                            break;
+                        }
+                        if let Some(e) = url_err {
+                            last_err = Some(e);
                         }
                     }
                 }
@@ -5975,6 +6027,150 @@ mod tests {
             !log.contains("resume plan dropped"),
             "the checkpoint must be kept, not dropped: {log}"
         );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A loopback fixture whose FIRST full-body ranged request is cut after 4 KB of a
+    /// declared 64 KB; every later request is served honestly from its Range header.
+    fn start_cut_once_fixture() -> (String, Arc<AtomicU64>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let cuts = Arc::new(AtomicU64::new(0));
+        let stop = Arc::new(Mutex::new(false));
+        let (cuts2, stop2) = (cuts.clone(), stop.clone());
+        listener.set_nonblocking(true).unwrap();
+        let body: Vec<u8> = (0..65536u32).map(|i| (i % 251) as u8).collect();
+        std::thread::spawn(move || loop {
+            if *stop2.lock().unwrap() {
+                break;
+            }
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let cuts3 = cuts2.clone();
+                    let body = body.clone();
+                    std::thread::spawn(move || {
+                        use std::io::{BufRead, BufReader, Write as _};
+                        let mut reader = BufReader::new(stream.try_clone().unwrap());
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).is_err() || line.is_empty() {
+                            return;
+                        }
+                        let mut range = String::new();
+                        loop {
+                            let mut h = String::new();
+                            if reader.read_line(&mut h).is_err() {
+                                return;
+                            }
+                            let h = h.trim_end();
+                            if h.is_empty() {
+                                break;
+                            }
+                            if h.to_ascii_lowercase().starts_with("range:") {
+                                range = h[6..].trim().to_string();
+                            }
+                        }
+                        let spec = range.trim_start_matches("bytes=").to_string();
+                        let (a, b) = match spec.split_once('-') {
+                            Some((a, b)) => (a.parse::<u64>().unwrap_or(0), b.parse::<u64>().ok()),
+                            None => (0, None),
+                        };
+                        let total = body.len() as u64;
+                        let mut s = stream.try_clone().unwrap();
+                        // the FIRST full-body ranged request is cut mid-stream
+                        if a == 0 && b.is_none() && cuts3.fetch_add(1, Ordering::SeqCst) == 0 {
+                            let head = format!(
+                                "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes 0-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                total - 1,
+                                total,
+                                total
+                            );
+                            let _ = s.write_all(head.as_bytes());
+                            let _ = s.write_all(&body[..4096]);
+                            return; // socket drops: the body ends 61 KB short
+                        }
+                        let end = b.unwrap_or(total - 1).min(total - 1);
+                        if a > end {
+                            return;
+                        }
+                        let part = &body[a as usize..=end as usize];
+                        let head = format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            a,
+                            end,
+                            total,
+                            part.len()
+                        );
+                        let _ = s.write_all(head.as_bytes());
+                        let _ = s.write_all(part);
+                    });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(_) => break,
+            }
+        });
+        (format!("http://127.0.0.1:{port}/retry.bin"), cuts)
+    }
+
+    fn find_file_named(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return None;
+        };
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                if let Some(f) = find_file_named(&p, name) {
+                    return Some(f);
+                }
+            } else if p.file_name().and_then(|n| n.to_str()) == Some(name) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    /// Audit item 15 (scenario 1, the happy side): a body cut mid-stream is retried from
+    /// the byte count actually on disk, and the download COMPLETES byte-exact instead of
+    /// failing on one transient disconnect.
+    #[test]
+    fn a_body_cut_once_mid_stream_is_retried_from_the_bytes_on_disk_and_completes() {
+        let (url, cuts) = start_cut_once_fixture();
+        let d = temp_dir("cut-retry");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = url;
+        nd.file_name = "retry.bin".into();
+        nd.segments_planned = 1;
+        let id = e.add(nd).unwrap();
+        assert!(
+            wait_until(|| {
+                e.tick();
+                e.store
+                    .find(id)
+                    .map(|i| matches!(i.state, DownloadState::Completed | DownloadState::Failed))
+                    .unwrap_or(false)
+            }),
+            "the item must settle (Completed or Failed), never stay Downloading"
+        );
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "one transient cut must not fail the download: {}",
+            item.error
+        );
+        assert_eq!(
+            cuts.load(Ordering::SeqCst),
+            1,
+            "the fixture must have cut exactly once"
+        );
+        let path = find_file_named(&d, "retry.bin").expect("the finished file must exist");
+        let expected: Vec<u8> = (0..65536u32).map(|i| (i % 251) as u8).collect();
+        let got = std::fs::read(&path).unwrap();
+        assert_eq!(got.len(), expected.len(), "byte-exact length");
+        assert_eq!(got, expected, "the retried download must be byte-exact");
         std::fs::remove_dir_all(d).ok();
     }
 
