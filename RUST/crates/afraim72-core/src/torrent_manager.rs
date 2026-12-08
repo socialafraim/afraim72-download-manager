@@ -2446,6 +2446,119 @@ pub(crate) mod live_fixtures {
         }
     }
 
+    /// A single-file fixture whose document also carries a BEP 19 `url-list`.
+    pub fn build_web_seed_fixture(name: &str, seed: &str) -> FixtureTorrent {
+        let mut fx = build_fixture(name, &[]);
+        let info = crate::torrent_meta::parse(&fx.info_bytes).expect("info dict parses");
+        fx.doc = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (b"info".to_vec(), info),
+            (
+                b"url-list".to_vec(),
+                BValue::Bytes(seed.as_bytes().to_vec()),
+            ),
+        ]));
+        fx.meta = crate::torrent_meta::from_bytes(&fx.doc).expect("web seed document parses");
+        assert_eq!(
+            fx.meta.web_seeds,
+            vec![seed.to_string()],
+            "the parser must carry the url-list root"
+        );
+        fx
+    }
+
+    /// Loopback HTTP file server: serves `/<name>` with real Range support, the
+    /// BEP 19 shape a web seed must answer.
+    fn start_payload_server(name: String, payload: Vec<u8>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let payload = Arc::new(payload);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let payload = payload.clone();
+                let name = name.clone();
+                std::thread::spawn(move || {
+                    use std::io::{BufRead, BufReader, Write as _};
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).is_err() {
+                        return;
+                    }
+                    let path = line.split_whitespace().nth(1).unwrap_or("").to_string();
+                    let mut range = String::new();
+                    loop {
+                        let mut h = String::new();
+                        if reader.read_line(&mut h).is_err() || h.trim_end().is_empty() {
+                            break;
+                        }
+                        if h.to_ascii_lowercase().starts_with("range:") {
+                            range = h[6..].trim().to_string();
+                        }
+                    }
+                    let mut s = stream;
+                    if path != format!("/{name}") {
+                        let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        return;
+                    }
+                    let spec = range.trim_start_matches("bytes=").to_string();
+                    let (a, b) = match spec.split_once('-') {
+                        Some((a, b)) => (a.parse::<u64>().unwrap_or(0), b.parse::<u64>().ok()),
+                        None => (0, None),
+                    };
+                    let total = payload.len() as u64;
+                    let end = b
+                        .unwrap_or(total.saturating_sub(1))
+                        .min(total.saturating_sub(1));
+                    if a > end {
+                        return;
+                    }
+                    let part = &payload[a as usize..=end as usize];
+                    let head = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        a,
+                        end,
+                        total,
+                        part.len()
+                    );
+                    let _ = s.write_all(head.as_bytes());
+                    let _ = s.write_all(part);
+                });
+            }
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// BEP 19 end to end: a torrent carrying `url-list` and NO tracker at all must
+    /// finish from its web seed alone, byte-exact, with zero peers.
+    #[test]
+    fn a_web_seeded_torrent_completes_with_no_peers_and_no_tracker() {
+        let name = "webseed-fixture.bin";
+        let fx0 = build_fixture(name, &[]);
+        let payload = fx0.payload.clone();
+        let base = start_payload_server(name.to_string(), payload.clone());
+        let fx = build_web_seed_fixture(name, &base);
+        let dir = std::env::temp_dir().join(format!("a72-webseed-job-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mgr = TorrentManager::new(4);
+        let id = mgr.add_from_bytes(&fx.doc, &dir.to_string_lossy()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(120);
+        while std::time::Instant::now() < deadline {
+            if let Some(d) = mgr.details(&id) {
+                if d.state == ST_COMPLETED || d.state == ST_FAILED {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let d = mgr.details(&id).unwrap();
+        assert_eq!(d.state, ST_COMPLETED, "error: {:?}", d.error);
+        assert_eq!(d.peers_known, 0, "no peer ever took part");
+        let file = dir.join(name);
+        assert_eq!(std::fs::read(&file).unwrap(), payload, "byte-exact");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     pub struct LoopTracker {
         pub url: String,
     }
