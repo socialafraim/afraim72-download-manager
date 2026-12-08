@@ -1146,26 +1146,27 @@ fn dispatch_rpc(
         // Owner decision (2026-12-08): statistics carry REAL torrent transfer totals and
         // a real share ratio, and "Reset session" is a real engine reset - no placeholder.
         "statsGet" => {
-            let mut v = afraim72_core::browser_api::r3_rpc("statsGet", &params, engine)?;
-            let (up, down) = torrents.transfer_totals();
-            if let Some(o) = v.as_object_mut() {
-                o.insert("sessionUploadedBytes".into(), serde_json::json!(up));
-                o.insert(
-                    "sessionTorrentDownloadedBytes".into(),
-                    serde_json::json!(down),
-                );
-                // A ratio needs a downloaded byte to divide by; with none the honest
-                // answer is null ("no ratio yet"), not 0 and not infinity.
-                o.insert(
-                    "shareRatio".into(),
-                    if down == 0 {
-                        serde_json::Value::Null
-                    } else {
-                        serde_json::json!(up as f64 / down as f64)
-                    },
-                );
-            }
-            Ok(v)
+            afraim72_core::browser_api::r3_rpc("statsGet", &params, engine).map(|mut v| {
+                let (up, down) = torrents.transfer_totals();
+                if let Some(o) = v.as_object_mut() {
+                    o.insert("sessionUploadedBytes".into(), serde_json::json!(up));
+                    o.insert(
+                        "sessionTorrentDownloadedBytes".into(),
+                        serde_json::json!(down),
+                    );
+                    // A ratio needs a downloaded byte to divide by; with none the honest
+                    // answer is null ("no ratio yet"), not 0 and not infinity.
+                    o.insert(
+                        "shareRatio".into(),
+                        if down == 0 {
+                            serde_json::Value::Null
+                        } else {
+                            serde_json::json!(up as f64 / down as f64)
+                        },
+                    );
+                }
+                v
+            })
         }
         "statsReset" => {
             let mut e = engine.lock().unwrap();
