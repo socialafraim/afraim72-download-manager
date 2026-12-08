@@ -1099,63 +1099,7 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         // the LANDED url_list::expand_batch (the 500 cap is enforced by the expander
         // itself — `batch expansion cap 500 exceeded`), then queues every url with
         // auto_start=false. params: template/from/to/step/pad.
-        "addBatch" => {
-            let template = params
-                .get("template")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .to_string();
-            let opts = crate::url_list::BatchOpts {
-                from: params.get("from").and_then(|x| x.as_u64()).unwrap_or(1),
-                to: params.get("to").and_then(|x| x.as_u64()).unwrap_or(0),
-                step: params.get("step").and_then(|x| x.as_u64()).unwrap_or(1),
-                pad: params.get("pad").and_then(|x| x.as_u64()).unwrap_or(0) as usize,
-            };
-            match crate::url_list::expand_batch(&template, &opts) {
-                Err(e) => Err((-32000, e)),
-                Ok(urls) => {
-                    // R5-INT-1 (XR-C-6 closed): the resolved striding is now ECHOED in
-                    // the reply (step/from/to/pad) — the contract is no longer silent:
-                    // the caller sees exactly how * → {n} was resolved, every time.
-                    match crate::url_list::resolved_batch_step(&opts) {
-                        Err(e) => Err((-32000, format!("addBatch: resolved step refused: {e}"))),
-                        Ok(resolved_step) => {
-                            let mut e = engine.lock().unwrap();
-                            let mut added = Vec::new();
-                            let mut failed: Option<(i32, String)> = None;
-                            for u in urls {
-                                match e.add(NewDownload {
-                                    url: u.clone(),
-                                    file_name: crate::download_names::decide(&u, None),
-                                    auto_start: false,
-                                    ..Default::default()
-                                }) {
-                                    Ok(id) => added.push(serde_json::json!(id.to_string())),
-                                    Err(err) => {
-                                        failed = Some((-32000, err));
-                                        break;
-                                    }
-                                }
-                            }
-                            match failed {
-                                Some(e) => Err(e),
-                                None => {
-                                    let count = added.len();
-                                    Ok(serde_json::json!({
-                                        "added": added,
-                                        "count": count,
-                                        "step": resolved_step,
-                                        "from": opts.from,
-                                        "to": opts.to,
-                                        "pad": opts.pad,
-                                    }))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        "addBatch" => add_batch_rpc(&params, engine),
         // TR-A handoff (verifier §13): per-file priority for an ACTIVE torrent job,
         // routed verbatim to the landed TorrentManager::set_files_priority (which owns
         // every refusal + clamping). params: { infohash, priorities: [{index, priority}] }.
@@ -1847,6 +1791,73 @@ impl std::io::Read for CapWriter {
 /// queued, optional `queue:true` forcing the item to LAND Paused (auto_start forced
 /// false — the rejected alternative is add-with-autoStart-then-pause, which wakes real
 /// workers only to stop them, and engine.pause is a no-op for non-Downloading states).
+/// Item 12 (parity): the batch add, in ONE place. The browser bridge and the webui
+/// mirror used to carry separate copies of this; the desktop shell serves the webui, so a
+/// copy that drifted would make "add a numbered range" work for the extension and fail in
+/// the app. TR-F contract: `url_list::expand_batch` expands the placeholder template (the
+/// 500 cap lives in the expander), then every url is queued with auto_start=false, and the
+/// resolved stride is echoed in the reply.
+pub fn add_batch_rpc(
+    params: &serde_json::Value,
+    engine: &Arc<Mutex<DownloadEngine>>,
+) -> Result<serde_json::Value, (i32, String)> {
+    let template = params
+        .get("template")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let opts = crate::url_list::BatchOpts {
+        from: params.get("from").and_then(|x| x.as_u64()).unwrap_or(1),
+        to: params.get("to").and_then(|x| x.as_u64()).unwrap_or(0),
+        step: params.get("step").and_then(|x| x.as_u64()).unwrap_or(1),
+        pad: params.get("pad").and_then(|x| x.as_u64()).unwrap_or(0) as usize,
+    };
+    match crate::url_list::expand_batch(&template, &opts) {
+        Err(e) => Err((-32000, e)),
+        Ok(urls) => {
+            // R5-INT-1 (XR-C-6 closed): the resolved striding is now ECHOED in
+            // the reply (step/from/to/pad) — the contract is no longer silent:
+            // the caller sees exactly how * → {n} was resolved, every time.
+            match crate::url_list::resolved_batch_step(&opts) {
+                Err(e) => Err((-32000, format!("addBatch: resolved step refused: {e}"))),
+                Ok(resolved_step) => {
+                    let mut e = engine.lock().unwrap();
+                    let mut added = Vec::new();
+                    let mut failed: Option<(i32, String)> = None;
+                    for u in urls {
+                        match e.add(NewDownload {
+                            url: u.clone(),
+                            file_name: crate::download_names::decide(&u, None),
+                            auto_start: false,
+                            ..Default::default()
+                        }) {
+                            Ok(id) => added.push(serde_json::json!(id.to_string())),
+                            Err(err) => {
+                                failed = Some((-32000, err));
+                                break;
+                            }
+                        }
+                    }
+                    match failed {
+                        Some(e) => Err(e),
+                        None => {
+                            let count = added.len();
+                            Ok(serde_json::json!({
+                                "added": added,
+                                "count": count,
+                                "step": resolved_step,
+                                "from": opts.from,
+                                "to": opts.to,
+                                "pad": opts.pad,
+                            }))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn add_rpc(
     params: &serde_json::Value,
     ctx: &BridgeCtx,

@@ -1259,6 +1259,41 @@ fn dispatch_rpc(
         "playlistProbe" | "playlistDownload" => {
             afraim72_core::playlist_job::playlist_rpc(method, &params, engine)
         }
+        // ── item 12 (parity): this mirror answers the same methods the browser bridge
+        // answers, through the SAME core functions, because the desktop shell serves
+        // THIS page. A surface that worked for the extension and failed in the app was
+        // the defect: "updateCheck" reached the bridge but came back "unknown method"
+        // here, so the app's own update button could never answer.
+        //
+        // Three bridge methods stay bridge-only on purpose and are named here so the gap
+        // is visible, not silent: "log"/"logQuery" read the bridge's own structured log
+        // ring, "syncGet" reads the bridge's revision tracker, and "bridgeInfo" reports
+        // the bridge token/hidden state. This server has no such layers; answering from
+        // empty ones would be an invented answer.
+        "updateCheck" | "updateDownload" => {
+            afraim72_core::browser_api::settings_rpc(method, &params, engine)
+        }
+        "inspectItem" => afraim72_core::browser_api::inspect_rpc(method, &params, engine),
+        "addBatch" => {
+            afraim72_core::browser_api::add_batch_rpc(&params, engine).map_err(|(_code, e)| e)
+        }
+        "learnedHostLimits" => Ok(serde_json::json!(engine
+            .lock()
+            .unwrap()
+            .learned_host_limits())),
+        "lossReport" => {
+            let Ok(id) = uuid::Uuid::parse_str(&get("id")) else {
+                return rpc_err(Some(id), -32602, "bad id");
+            };
+            engine.lock().unwrap().loss_report(id)
+        }
+        "trashList" | "trashUndo" | "trashPurge" => {
+            let mut merged = params.clone();
+            if let Some(o) = merged.as_object_mut() {
+                o.insert("method".into(), serde_json::json!(method));
+            }
+            afraim72_core::trash::trash_rpc(engine, &merged)
+        }
         _ => Err(format!("unknown method {method}")),
     };
     match result {
@@ -1640,6 +1675,48 @@ mod http_security_tests {
         ] {
             assert!(!host_allowed(bad), "{bad} must be refused");
         }
+    }
+
+    /// Item 12 (parity): the desktop shell serves this page, so a method the browser
+    /// bridge answers must not come back "unknown method" from the mirror. A domain
+    /// error is fine (a fresh engine has no such item, a machine may be offline); an
+    /// unknown-method refusal is the bug this pins.
+    #[test]
+    fn the_webui_mirror_answers_every_bridge_method_that_needs_only_the_engine() {
+        let dir = std::env::temp_dir().join(format!("a72-parity-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), b"<html>ok</html>").unwrap();
+        let token = "cafebabe0123456789";
+        let id = uuid::Uuid::new_v4().to_string();
+        let bodies = vec![
+            r#"{"id":1,"method":"updateDownload","params":{}}"#.to_string(),
+            format!(r#"{{"id":1,"method":"inspectItem","params":{{"id":"{id}"}}}}"#),
+            format!(r#"{{"id":1,"method":"lossReport","params":{{"id":"{id}"}}}}"#),
+            r#"{"id":1,"method":"learnedHostLimits","params":{}}"#.to_string(),
+            r#"{"id":1,"method":"trashList","params":{}}"#.to_string(),
+            format!(r#"{{"id":1,"method":"trashUndo","params":{{"id":"{id}"}}}}"#),
+            r#"{"id":1,"method":"trashPurge","params":{}}"#.to_string(),
+            r#"{"id":1,"method":"addBatch","params":{"template":"https://host.invalid/f{1}.zip","from":1,"to":2,"step":1,"pad":0}}"#.to_string(),
+        ];
+        for body in bodies {
+            let reply = serve_once(
+                &dir,
+                token,
+                "POST",
+                "/rpc",
+                &format!("Cookie: a72={token}\r\n"),
+                &body,
+            );
+            assert!(
+                reply.starts_with("HTTP/1.1 200"),
+                "{body} must be served, not refused: {reply}"
+            );
+            assert!(
+                !reply.contains("unknown method"),
+                "the webui mirror must answer {body}: {reply}"
+            );
+        }
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]
