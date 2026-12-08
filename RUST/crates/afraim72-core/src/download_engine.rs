@@ -1744,18 +1744,16 @@ impl DownloadEngine {
                                     std::thread::sleep(std::time::Duration::from_millis(50));
                                 }
                             }
-                            // The part file length is the truth: the pump syncs every
-                            // arrived byte before it reports a cut. The store count can
-                            // lag the disk (tick syncs it), so it is only the fallback
-                            // when no part file exists yet.
-                            let span = end - start + 1;
-                            let resume_at = match part
-                                .as_ref()
-                                .and_then(|p| std::fs::metadata(p).ok())
-                                .map(|m| m.len() as i64)
-                            {
-                                Some(n) => n.clamp(0, span),
-                                None => already.clamp(0, span),
+                            // Resume where the store counted, but never past what the part
+                            // file actually holds: the disk is the truth and the store
+                            // count can lag it (tick syncs it).
+                            let resume_at = {
+                                let on_disk = part
+                                    .as_ref()
+                                    .and_then(|p| std::fs::metadata(p).ok())
+                                    .map(|m| m.len() as i64)
+                                    .unwrap_or(already);
+                                (already + written_total).min(on_disk).max(already)
                             };
                             let res = crate::segment_pump::pump_segment(
                                 crate::segment_pump::SegmentTask {
@@ -1811,6 +1809,17 @@ impl DownloadEngine {
                                                 Utc::now(),
                                             );
                                         }
+                                    }
+                                    // the bytes a failed attempt left on disk are
+                                    // real: count them so the next attempt resumes
+                                    // after them instead of rewriting from `already`
+                                    if let Some(n) = part
+                                        .as_ref()
+                                        .and_then(|p| std::fs::metadata(p).ok())
+                                        .map(|m| m.len() as i64)
+                                    {
+                                        written_total = written_total
+                                            .max((n - already).clamp(0, end - start + 1));
                                     }
                                     url_err = Some(format!("{u} -> {e}"));
                                 }
