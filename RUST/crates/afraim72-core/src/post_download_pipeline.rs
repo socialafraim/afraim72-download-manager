@@ -66,12 +66,14 @@ pub fn run(item: &DownloadItem, settings: &AppSettings) -> PipelineOutcome {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            let cmd_line = cmd.replace("{file}", &path.to_string_lossy());
-            let mut parts = cmd_line.split_whitespace();
-            let exe = parts.next().unwrap_or_default().to_string();
-            let args: Vec<String> = parts.map(str::to_string).collect();
-            let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-            match process_runner::run(&exe, &arg_refs, 120_000, None) {
+            let file = path.to_string_lossy();
+            let rendered = render_command(cmd, &file, &item.folder);
+            let arg_refs: Vec<&str> = rendered
+                .as_ref()
+                .map(|(_, a)| a.iter().map(String::as_str).collect())
+                .unwrap_or_default();
+            let exe = rendered.as_ref().map(|(e, _)| e.as_str()).unwrap_or("");
+            match process_runner::run(exe, &arg_refs, 120_000, None) {
                 Ok(r) if r.code == 0 => out.steps.push("virus scan clean".into()),
                 Ok(r) => out.failed.push(format!("virus scan exited {}", r.code)),
                 Err(e) => out.failed.push(format!("virus scan failed: {e}")),
@@ -85,11 +87,8 @@ pub fn run(item: &DownloadItem, settings: &AppSettings) -> PipelineOutcome {
     if settings.post_download_script_enabled {
         let script = settings.post_download_script.trim();
         if !script.is_empty() {
-            let rendered = script
-                .replace("{file}", &path.to_string_lossy())
-                .replace("{path}", &path.to_string_lossy())
-                .replace("{folder}", &item.folder);
-            match split_command(&rendered) {
+            let file = path.to_string_lossy();
+            match render_command(script, &file, &item.folder) {
                 Some((exe, args)) => {
                     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
                     match process_runner::run(&exe, &arg_refs, 120_000, None) {
@@ -109,6 +108,24 @@ pub fn run(item: &DownloadItem, settings: &AppSettings) -> PipelineOutcome {
 
 /// Splits a command line on whitespace, honoring double quotes ("a b" stays one
 /// argument; the quotes themselves are dropped). Returns None for an empty line.
+/// Render a command template against a real file path WITHOUT ever letting the path
+/// become command syntax (v2.18.4, audit item 9).
+///
+/// The template is split first, quote-aware, and `{file}`/`{path}`/`{folder}` are
+/// substituted inside each argument afterwards. So a file called `-rf notes.txt` or
+/// `say "hi".mp4` stays exactly ONE argv element: it can add neither flags nor
+/// quoting to the program being run. (Substituting before the split — what this
+/// used to do — let a downloaded file name choose extra arguments.)
+fn render_command(template: &str, file: &str, folder: &str) -> Option<(String, Vec<String>)> {
+    let (exe, args) = split_command(template)?;
+    let sub = |s: &str| {
+        s.replace("{file}", file)
+            .replace("{path}", file)
+            .replace("{folder}", folder)
+    };
+    Some((sub(&exe), args.iter().map(|a| sub(a)).collect()))
+}
+
 fn split_command(line: &str) -> Option<(String, Vec<String>)> {
     let mut parts: Vec<String> = Vec::new();
     let mut cur = String::new();
@@ -195,6 +212,30 @@ mod tests {
         );
         assert!(o.failed.is_empty(), "failed={:?}", o.failed);
         std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn render_command_keeps_a_hostile_file_name_as_one_argument() {
+        // A downloaded file may be called anything at all. The path is substituted AFTER
+        // the template is split, so it can add neither flags nor quoting (audit item 9).
+        let file = "/tmp/dl/-rf notes \"x\".mp4";
+        let (exe, args) = render_command("scan.exe \"{file}\" --deep", file, "/tmp/dl").unwrap();
+        assert_eq!(exe, "scan.exe");
+        assert_eq!(args, vec![file.to_string(), "--deep".to_string()]);
+        let (_, args2) = render_command("scan.exe {file}", file, "/tmp/dl").unwrap();
+        assert_eq!(args2, vec![file.to_string()]);
+        let (_, args3) =
+            render_command("hook.sh --dir {folder} --file {file}", file, "/tmp/dl").unwrap();
+        assert_eq!(
+            args3,
+            vec![
+                "--dir".to_string(),
+                "/tmp/dl".to_string(),
+                "--file".to_string(),
+                file.to_string()
+            ]
+        );
+        assert!(render_command("   ", file, "/tmp/dl").is_none());
     }
 
     #[test]

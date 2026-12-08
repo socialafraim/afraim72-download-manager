@@ -106,8 +106,17 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
         .truncate(false)
         .write(true)
         .read(true)
-        .open(&task.part_path)
+        .open(crate::paths::for_io(&task.part_path))
         .map_err(|e| format!("segment {} open part failed: {e}", task.index))?;
+    // A part may never hold MORE than the store counted: a stale tail past the resume
+    // point would sit between the resumed bytes and the ones written now. Never extend
+    // (set_len to a larger size would zero-fill the exact silent gap this fixes).
+    let on_disk = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let counted = task.already_received.max(0) as u64;
+    if on_disk > counted {
+        file.set_len(counted)
+            .map_err(|e| format!("segment {} clamp part failed: {e}", task.index))?;
+    }
     // the part file holds ONLY this segment's bytes: write at the segment-relative offset
     file.seek(SeekFrom::Start(task.already_received as u64))
         .map_err(|e| e.to_string())?;
@@ -186,6 +195,11 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
             speed_window_start = Instant::now();
         }
         task.live.in_flight.fetch_add(n as u64, Ordering::SeqCst);
+    }
+    // The bytes must be ON the disk before the store counts them: a cut that leaves
+    // received=N over a shorter file is the silent gap this closes (audit item 13).
+    if let Err(e) = file.flush().and_then(|_| file.sync_data()) {
+        return Err(format!("segment {} sync failed: {e}", task.index));
     }
     report_finished(&task.live, &task.id, task.index);
     Ok(written)

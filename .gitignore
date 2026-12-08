@@ -18,6 +18,8 @@ Thumbs.db
 # .afraim72-data/ is still covered.
 bridge-token.txt
 **/bridge-token.txt
+bridge-token.txt.tmp
+**/bridge-token.txt.tmp
 downloads.json
 downloads.json.corrupt-*
 settings.json

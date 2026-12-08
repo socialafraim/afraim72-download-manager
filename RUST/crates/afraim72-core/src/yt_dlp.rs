@@ -151,11 +151,34 @@ pub fn parse_probe_json(text: &str) -> Result<VideoInfo, String> {
     })
 }
 
+/// Only an http(s) URL may reach yt-dlp's argv (v2.18.4, audit item 9). A "URL" that
+/// starts with `-` would otherwise be read by yt-dlp as an option — a downloaded page
+/// or a crafted link could add `--exec` and run a program. Everything is passed after
+/// `--` as well, so nothing after it can be parsed as a flag.
+pub fn checked_url(url: &str) -> Result<&str, String> {
+    let u = url.trim();
+    if u.is_empty() {
+        return Err("empty url".into());
+    }
+    let lower = u.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err(format!(
+            "refused url: only http(s) links are accepted (got {:?})",
+            u.chars().take(16).collect::<String>()
+        ));
+    }
+    if u.chars().any(|c| c == '\n' || c == '\r' || c == '\0') {
+        return Err("refused url: contains a control character".into());
+    }
+    Ok(u)
+}
+
 impl YtDlp {
     pub fn probe(&self, url: &str, timeout_ms: u64) -> Result<VideoInfo, String> {
+        let url = checked_url(url)?;
         let out = process_runner::run(
             &self.binary,
-            &["-J", "--no-playlist", url],
+            &["-J", "--no-playlist", "--", url],
             timeout_ms,
             None,
         )?;
@@ -192,6 +215,7 @@ impl YtDlp {
         on_line: &dyn Fn(&str),
         cancel: &Arc<AtomicBool>,
     ) -> Result<PathBuf, String> {
+        let url = checked_url(url)?;
         std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
         let tmpl = out_dir.join("%(title).180s-%(id)s.%(ext)s");
         let args = vec![
@@ -201,6 +225,7 @@ impl YtDlp {
             "--no-playlist".to_string(),
             "-o".to_string(),
             tmpl.to_string_lossy().into_owned(),
+            "--".to_string(),
             url.to_string(),
         ];
         let mut spawn = std::process::Command::new(&self.binary);
@@ -340,6 +365,21 @@ fn first_line(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checked_url_refuses_a_dash_prefixed_or_non_http_url() {
+        // Only http(s) reaches argv, and everything goes after `--`: a link that starts
+        // with '-' can no longer be read by yt-dlp as an option (audit item 9).
+        assert_eq!(
+            checked_url(" https://a.test/x ").unwrap(),
+            "https://a.test/x"
+        );
+        assert!(checked_url("--exec=calc").is_err());
+        assert!(checked_url("-o/tmp/pwn").is_err());
+        assert!(checked_url("file:///etc/passwd").is_err());
+        assert!(checked_url("   ").is_err());
+        assert!(checked_url("https://a.test/x\n--exec=calc").is_err());
+    }
 
     #[test]
     fn probe_json_parses_formats_and_nulls_are_tolerated() {

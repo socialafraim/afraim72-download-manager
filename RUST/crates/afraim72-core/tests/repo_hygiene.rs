@@ -19,6 +19,9 @@ fn the_bridge_token_and_runtime_data_are_ignored_by_name() {
         "feedstore.json",
         "watched.json",
         "feedback.log",
+        "bridge-token.txt.tmp",
+        "**/bridge-token.txt.tmp",
+        "**/keys/at-rest.key",
     ] {
         assert!(
             GITIGNORE.lines().any(|l| l.trim() == pattern),

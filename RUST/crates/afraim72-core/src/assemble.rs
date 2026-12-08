@@ -12,11 +12,13 @@ pub fn assemble(
     }
     let tmp = final_path.with_extension("a72tmp");
     let io_tmp = crate::paths::for_io(&tmp);
-    let mut writer = BufWriter::new(std::fs::File::create(&io_tmp).map_err(|e| e.to_string())?);
+    let mut writer = BufWriter::new(
+        std::fs::File::create(&io_tmp).map_err(|e| format!("create {}: {e}", tmp.display()))?,
+    );
     let mut total: u64 = 0;
     for p in parts {
-        let mut f =
-            std::fs::File::open(p).map_err(|e| format!("missing part {}: {e}", p.display()))?;
+        let mut f = std::fs::File::open(crate::paths::for_io(p))
+            .map_err(|e| format!("missing part {}: {e}", p.display()))?;
         let mut buf = vec![0u8; 256 * 1024];
         loop {
             let n = f.read(&mut buf).map_err(|e| e.to_string())?;
@@ -28,6 +30,13 @@ pub fn assemble(
         }
     }
     writer.flush().map_err(|e| e.to_string())?;
+    // fsync BEFORE the rename: a rename that lands while the bytes are still in the page
+    // cache hands the user a short or empty file after a cut, even though the rename
+    // itself succeeded (audit item 13, data path).
+    writer
+        .get_ref()
+        .sync_all()
+        .map_err(|e| format!("sync {}: {e}", tmp.display()))?;
     drop(writer);
     if let Some(expected) = expected_total {
         if expected > 0 && total != expected as u64 {

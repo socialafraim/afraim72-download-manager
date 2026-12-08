@@ -180,12 +180,12 @@ fn report_done(live: &LiveCounters, id: &str, index: usize) {
 /// R2-03 helper for move_rename: `fs::rename` first (same volume); a cross-device move
 /// falls back to copy+delete. The error names both paths — never a silent loss.
 fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
-    if std::fs::rename(from, to).is_ok() {
+    if std::fs::rename(crate::paths::for_io(from), crate::paths::for_io(to)).is_ok() {
         return Ok(());
     }
     std::fs::copy(from, to)
         .map_err(|e| format!("move {} -> {} failed: {e}", from.display(), to.display()))?;
-    std::fs::remove_file(from)
+    std::fs::remove_file(crate::paths::for_io(from))
         .map_err(|e| format!("move cleanup of {} failed: {e}", from.display()))
 }
 
@@ -548,7 +548,7 @@ fn parts_digest(paths: &[PathBuf]) -> Option<String> {
         if !p.exists() {
             continue;
         }
-        let Ok(mut f) = std::fs::File::open(p) else {
+        let Ok(mut f) = std::fs::File::open(crate::paths::for_io(p)) else {
             continue;
         };
         let mut buf = vec![0u8; 256 * 1024];
@@ -572,7 +572,7 @@ fn parts_digest(paths: &[PathBuf]) -> Option<String> {
 
 impl DownloadEngine {
     pub fn new(data_dir: std::path::PathBuf, events: Arc<AppEvents>) -> Result<Self, String> {
-        std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(crate::paths::for_io(&data_dir)).map_err(|e| e.to_string())?;
         crate::app_log::init(&data_dir);
         let mut settings = AppSettings::load(&data_dir, false);
         settings.ensure_defaults(&data_dir, false);
@@ -686,7 +686,7 @@ impl DownloadEngine {
         // in its canonical (symlink-resolved) form. What the item stores from here on
         // is the canonical path, so every later write lands where the guard checked.
         let folder = if folder.is_absolute() {
-            std::fs::create_dir_all(&folder)
+            std::fs::create_dir_all(crate::paths::for_io(&folder))
                 .map_err(|e| format!("cannot create folder {}: {e}", folder.display()))?;
             plain_verbatim(
                 std::fs::canonicalize(&folder)
@@ -1316,8 +1316,20 @@ impl DownloadEngine {
         let (persisted_total, total, seg_count, _planned_count, existing_seg) = decision;
         // pure decision (block 2): part-path construction without any item borrow
         let parts_probe = self.part_paths(&folder, &file_name, existing_seg.len().max(1));
+        // Existence is not enough (audit item 13): a part shorter than the bytes the
+        // store counted would be resumed past a hole. Compare the real length, and when
+        // it is short the plan is dropped and the item re-planned from zero — an honest
+        // re-download instead of a file with a silent gap in the middle.
         let parts_present = existing_seg.iter().enumerate().all(|(i, s)| {
-            s.received <= 0 || parts_probe.get(i).map(|p| p.exists()).unwrap_or(false)
+            s.received <= 0
+                || parts_probe
+                    .get(i)
+                    .map(|p| {
+                        std::fs::metadata(crate::paths::for_io(p))
+                            .map(|m| m.len() as i64 >= s.received)
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or(false)
         });
         let keep_plan = !existing_seg.is_empty()
             && persisted_total == total
@@ -1901,7 +1913,7 @@ impl DownloadEngine {
                     .create(true)
                     .write(true)
                     .truncate(true)
-                    .open(&target)
+                    .open(crate::paths::for_io(&target))
                 {
                     Ok(f) => f,
                     Err(e) => {
@@ -2216,9 +2228,9 @@ impl DownloadEngine {
         self.events
             .publish(AppEvent::ItemRemoved { id: id.to_string() });
         if with_files {
-            std::fs::remove_file(&path).ok();
+            std::fs::remove_file(crate::paths::for_io(&path)).ok();
             for p in parts {
-                std::fs::remove_file(p).ok();
+                std::fs::remove_file(crate::paths::for_io(&p)).ok();
             }
             // R5-TR-C (item 6): the snapshot must tell the truth about the bytes —
             // they were deleted, so an undo restores the RECORD and names the loss.
@@ -2304,7 +2316,7 @@ impl DownloadEngine {
                 }
                 let p = std::path::Path::new(t);
                 if p.is_absolute() {
-                    std::fs::create_dir_all(p)
+                    std::fs::create_dir_all(crate::paths::for_io(p))
                         .map_err(|e| format!("cannot create folder {t}: {e}"))?;
                     plain_verbatim(
                         std::fs::canonicalize(p)
@@ -2396,7 +2408,7 @@ impl DownloadEngine {
                     download_names::refuse_symlink_components(std::path::Path::new(&folder), &t)?;
                 }
             }
-            std::fs::create_dir_all(&folder)
+            std::fs::create_dir_all(crate::paths::for_io(&folder))
                 .map_err(|e| format!("cannot create folder {folder}: {e}"))?;
             if old_final.exists() {
                 move_file(&old_final, &std::path::Path::new(&folder).join(&name))?;
@@ -2878,11 +2890,11 @@ impl DownloadEngine {
             }
         };
         let tmp = path.with_extension(format!("json.tmp.{}", uuid::Uuid::new_v4()));
-        if let Err(e) = std::fs::write(&tmp, &bytes) {
+        if let Err(e) = std::fs::write(crate::paths::for_io(&tmp), &bytes) {
             app_log::error(&format!("history write failed: {e}"));
             return;
         }
-        if let Err(e) = std::fs::rename(&tmp, &path) {
+        if let Err(e) = std::fs::rename(crate::paths::for_io(&tmp), crate::paths::for_io(&path)) {
             app_log::error(&format!("history rename failed: {e}"));
         }
     }
@@ -3344,7 +3356,10 @@ impl DownloadEngine {
                                     i += 1;
                                 }
                             }
-                            let quarantined = match std::fs::rename(&final_path, &bad_path) {
+                            let quarantined = match std::fs::rename(
+                                crate::paths::for_io(&final_path),
+                                crate::paths::for_io(&bad_path),
+                            ) {
                                 Ok(()) => true,
                                 Err(e) => {
                                     app_log::error(&format!(
