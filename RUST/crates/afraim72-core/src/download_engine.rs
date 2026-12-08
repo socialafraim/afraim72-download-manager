@@ -1744,17 +1744,18 @@ impl DownloadEngine {
                                     std::thread::sleep(std::time::Duration::from_millis(50));
                                 }
                             }
-                            // The disk is the truth: the pump syncs every arrived byte
-                            // before it reports a cut, so the part's length is exactly
-                            // what the next request may start after. `min` with the
-                            // worker's own count never asks for bytes we do not hold.
-                            let resume_at = {
-                                let on_disk = part
-                                    .as_ref()
-                                    .and_then(|p| std::fs::metadata(p).ok())
-                                    .map(|m| m.len() as i64)
-                                    .unwrap_or(already);
-                                (already + written_total).min(on_disk).max(already)
+                            // The part file length is the truth: the pump syncs every
+                            // arrived byte before it reports a cut. The store count can
+                            // lag the disk (tick syncs it), so it is only the fallback
+                            // when no part file exists yet.
+                            let span = end - start + 1;
+                            let resume_at = match part
+                                .as_ref()
+                                .and_then(|p| std::fs::metadata(p).ok())
+                                .map(|m| m.len() as i64)
+                            {
+                                Some(n) => n.clamp(0, span),
+                                None => already.clamp(0, span),
                             };
                             let res = crate::segment_pump::pump_segment(
                                 crate::segment_pump::SegmentTask {
@@ -6032,12 +6033,13 @@ mod tests {
 
     /// A loopback fixture whose FIRST full-body ranged request is cut after 4 KB of a
     /// declared 64 KB; every later request is served honestly from its Range header.
-    fn start_cut_once_fixture() -> (String, Arc<AtomicU64>) {
+    fn start_cut_once_fixture() -> (String, Arc<AtomicU64>, Arc<Mutex<Vec<String>>>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let cuts = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(Mutex::new(false));
-        let (cuts2, stop2) = (cuts.clone(), stop.clone());
+        let ranges: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let (cuts2, ranges2, stop2) = (cuts.clone(), ranges.clone(), stop.clone());
         listener.set_nonblocking(true).unwrap();
         let body: Vec<u8> = (0..65536u32).map(|i| (i % 251) as u8).collect();
         std::thread::spawn(move || loop {
@@ -6047,7 +6049,7 @@ mod tests {
             match listener.accept() {
                 Ok((stream, _)) => {
                     let _ = stream.set_nonblocking(false);
-                    let cuts3 = cuts2.clone();
+                    let (cuts3, ranges3) = (cuts2.clone(), ranges2.clone());
                     let body = body.clone();
                     std::thread::spawn(move || {
                         use std::io::{BufRead, BufReader, Write as _};
@@ -6056,6 +6058,7 @@ mod tests {
                         if reader.read_line(&mut line).is_err() || line.is_empty() {
                             return;
                         }
+                        let method = line.split_whitespace().next().unwrap_or("").to_string();
                         let mut range = String::new();
                         loop {
                             let mut h = String::new();
@@ -6070,6 +6073,12 @@ mod tests {
                                 range = h[6..].trim().to_string();
                             }
                         }
+                        if method == "HEAD" {
+                            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n", body.len());
+                            let _ = stream.try_clone().unwrap().write_all(head.as_bytes());
+                            return;
+                        }
+                        ranges3.lock().unwrap().push(range.clone());
                         let spec = range.trim_start_matches("bytes=").to_string();
                         let (a, b) = match spec.split_once('-') {
                             Some((a, b)) => (a.parse::<u64>().unwrap_or(0), b.parse::<u64>().ok()),
@@ -6078,7 +6087,12 @@ mod tests {
                         let total = body.len() as u64;
                         let mut s = stream.try_clone().unwrap();
                         // the FIRST full-body ranged request is cut mid-stream
-                        if a == 0 && b.is_none() && cuts3.fetch_add(1, Ordering::SeqCst) == 0 {
+                        let full = a == 0 && b.unwrap_or(total - 1) >= total - 1;
+                        if full
+                            && cuts3
+                                .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+                                .is_ok()
+                        {
                             let head = format!(
                                 "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes 0-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                                 total - 1,
@@ -6111,7 +6125,7 @@ mod tests {
                 Err(_) => break,
             }
         });
-        (format!("http://127.0.0.1:{port}/retry.bin"), cuts)
+        (format!("http://127.0.0.1:{port}/retry.bin"), cuts, ranges)
     }
 
     fn find_file_named(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
@@ -6136,7 +6150,7 @@ mod tests {
     /// failing on one transient disconnect.
     #[test]
     fn a_body_cut_once_mid_stream_is_retried_from_the_bytes_on_disk_and_completes() {
-        let (url, cuts) = start_cut_once_fixture();
+        let (url, cuts, ranges) = start_cut_once_fixture();
         let d = temp_dir("cut-retry");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
         let mut nd = NewDownload::default();
@@ -6166,6 +6180,13 @@ mod tests {
             1,
             "the fixture must have cut exactly once"
         );
+        {
+            let r = ranges.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(
+                r.iter().any(|x| x.starts_with("bytes=4096-")),
+                "the retry must resume at the bytes on disk, got {r:?}"
+            );
+        }
         let path = find_file_named(&d, "retry.bin").expect("the finished file must exist");
         let expected: Vec<u8> = (0..65536u32).map(|i| (i % 251) as u8).collect();
         let got = std::fs::read(&path).unwrap();

@@ -166,6 +166,11 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
                 // next attempt would ask for bytes we already hold and the store would
                 // count bytes that are not in the part file.
                 let _ = file.flush().and_then(|_| file.sync_data());
+                // bytes written here are no longer in flight: subtract them so the live
+                // counter cannot drift upward on every failed attempt
+                task.live
+                    .in_flight
+                    .fetch_sub(written as u64, Ordering::SeqCst);
                 return Err(format!(
                     "segment {} read failed after {written} bytes: {e}",
                     task.index
@@ -203,6 +208,9 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
     // The bytes must be ON the disk before the store counts them: a cut that leaves
     // received=N over a shorter file is the silent gap this closes (audit item 13).
     if let Err(e) = file.flush().and_then(|_| file.sync_data()) {
+        task.live
+            .in_flight
+            .fetch_sub(written as u64, Ordering::SeqCst);
         return Err(format!("segment {} sync failed: {e}", task.index));
     }
     // Audit item 15 (mid-stream disconnect): a body that ended early is NOT a finished
