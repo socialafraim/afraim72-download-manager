@@ -174,7 +174,6 @@
       var sum = byId("stCatsSum");
       if (sum) sum.textContent = String(Object.keys(by).reduce(function (a, k) { return a + (by[k] || 0); }, 0));
     }
-    blankStats();
     logLine("statsGet — " + fmtBytes(d.sessionReceivedBytes) + " هذه الجلسة، " + fmtBytes(d.speedBps) + "/s");
   }
 
@@ -202,8 +201,10 @@
         return d;
       })
       .catch(function (e) {
+        blankStats();
         logLine("statsGet فشل: " + (e && e.message ? e.message : e));
-        toast("تعذّر قراءة الإحصائيات من المحرك", "err");
+        logLine("statsGet فشل: " + (e && e.message ? e.message : e));
+            if (!window.__a72StatsToastShown) { window.__a72StatsToastShown = true; toast("تعذّر قراءة الإحصائيات من المحرك", "err"); }
       });
   }
 

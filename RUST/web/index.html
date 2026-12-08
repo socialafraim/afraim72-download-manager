@@ -336,10 +336,20 @@ body.shot #stage{padding:0}
   direction:ltr; unicode-bidi:isolate;
 }
 [dir="rtl"] .diskrow,[dir="rtl"] .minirow,[dir="rtl"] .hrow{direction:rtl}
+[dir="rtl"] .catrow .cl{unicode-bidi:plaintext;min-width:104px}
+#limBadge:empty{display:none}
 [dir="rtl"] .minirow .micro,[dir="rtl"] .minirow b,[dir="rtl"] .minirow .chip,
 [dir="rtl"] .statcard .l .chip,[dir="rtl"] .ct-head span{direction:ltr;unicode-bidi:isolate;text-align:left}
 /* arrows follow the reading direction */
-[dir="rtl"] .arr svg{transform:scaleX(-1)}
+[dir="rtl"] .arr svg,
+[dir="rtl"] [data-act="resume-all"] svg{transform:scaleX(-1) !important}
+/* v2.18.4: while the engine has sent nothing, no bar and no ring may show a fill. The
+   numbers around them are dashes; the graphics have to agree. */
+#app:not(.a72-live) .ring .val{stroke-opacity:0 !important}
+#app:not(.a72-live) #pdLineBar{width:0 !important}
+#app:not(.a72-live) .startbar{visibility:hidden}
+#app:not(.a72-live) .pbar i,#app:not(.a72-live) .bar i{width:0 !important}
+#app:not(.a72-live) #pdStartBar{visibility:hidden}
 /* v2.18.4: with no engine reading the waveform is flat. An animated graph while the
    engine is offline draws a measurement that never happened. */
 #app:not(.a72-live) .eq i{height:6px !important;opacity:.35;transition:none}
@@ -1222,6 +1232,7 @@ table.tk tr:hover td{background:#F4F7FC}
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M6 15V9a6 6 0 0 1 12 0v6"/><path d="M6 15v4h4v-4M14 15v4h4v-4M6 11h4M14 11h4"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5 19 12 7 19.5Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-play-rtl" viewBox="0 0 24 24"><path d="M17 4.5 5 12 17 19.5Z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></symbol>
@@ -1424,7 +1435,7 @@ table.tk tr:hover td{background:#F4F7FC}
           <div class="micro">Add a download</div>
           <div class="drop2" data-open="addurl">
             <b>Drop a link, magnet or torrent</b>
-            <span>or paste with Ctrl+V</span>
+            <span style="unicode-bidi:plaintext">or paste with Ctrl+V.</span>
           </div>
           <div class="addbtns">
             <button class="btn pri" style="flex:1" data-open="addurl">Paste link</button>
@@ -1923,7 +1934,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
             </div>
             <div class="ebody" data-exbody="downloads">
-              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are</span>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are sample data.</span>
               <div class="panel" style="gap:10px;padding:12px">
                 <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
@@ -2021,15 +2032,15 @@ table.tk tr:hover td{background:#F4F7FC}
                   <circle class="val" id="pdRing" cx="69" cy="69" r="59" fill="none" stroke-width="11"
                           stroke-dasharray="370.7" stroke-dashoffset="122.3"/>
                 </svg>
-                <div class="pct num" id="pdPct">67%</div>
+                <div class="pct num" id="pdPct"></div>
               </div>
               <div class="pstats">
-                <div class="pstat"><div class="k">File size</div><div class="v num">1.84 GB</div></div>
-                <div class="pstat"><div class="k">Downloaded</div><div class="v num" id="pdDone">1.23 GB <em id="pdDonePct">( 66.8 % )</em></div></div>
-                <div class="pstat"><div class="k">Transfer rate</div><div class="v num" id="pdRate">18.2 MB/s</div></div>
-                <div class="pstat"><div class="k">Time left</div><div class="v num" id="pdEta">01:42</div></div>
-                <div class="pstat"><div class="k">Resume capability</div><div class="v small">Yes · ETag verified</div></div>
-                <div class="pstat"><div class="k">Connections</div><div class="v num" id="pdConns">8 of 64</div></div>
+                <div class="pstat"><div class="k">File size</div><div class="v num"></div></div>
+                <div class="pstat"><div class="k">Downloaded</div><div class="v num" id="pdDone"><em id="pdDonePct"></em></div></div>
+                <div class="pstat"><div class="k">Transfer rate</div><div class="v num" id="pdRate"></div></div>
+                <div class="pstat"><div class="k">Time left</div><div class="v num" id="pdEta"></div></div>
+                <div class="pstat"><div class="k">Resume capability</div><div class="v small"></div></div>
+                <div class="pstat"><div class="k">Connections</div><div class="v num" id="pdConns"></div></div>
               </div>
             </div>
             <!-- overall linear progress -->
@@ -2037,7 +2048,7 @@ table.tk tr:hover td{background:#F4F7FC}
             <!-- details: connection map (start positions + per-connection table) + speed graph -->
             <div class="pd-more on" id="pdMore">
               <div class="canvas-card">
-                <div class="lbl"><span class="micro">Start positions &amp; download progress by connections</span><span class="micro num" id="pdConnCount" style="letter-spacing:.04em">8 connections</span></div>
+                <div class="lbl"><span class="micro">Start positions &amp; download progress by connections</span><span class="micro num" id="pdConnCount" style="letter-spacing:.04em"></span></div>
                 <div class="startbar" id="pdStartBar"></div>
                 <div class="conn-table" id="pdConnTable">
                   <div class="ct-head"><span>N.</span><span>Downloaded</span><span>Info</span></div>
@@ -2239,11 +2250,10 @@ table.tk tr:hover td{background:#F4F7FC}
           <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
         </div>
         <div class="dlg-body" style="gap:9px;padding:12px 18px;overflow:hidden;min-height:0">
-          <div class="statgrid">
-            <div class="statcard"><div class="v num" id="stAllDown"></div><div class="l micro">All-time downloaded</div></div>
-            <div class="statcard"><div class="v up num" id="stAllUp"></div><div class="l micro">All-time uploaded</div></div>
-            <div class="statcard"><div class="v num" id="stAllDone"></div><div class="l micro">Completed items</div></div>
-          </div>
+          <!-- v2.18.4: the three all-time cards and the disk/quota rows were removed:
+               statsGet sends no such fields (bootAt, itemsByState, sessionReceivedBytes,
+               speedBps, inFlightBytes), so they could only ever read a dash. A number
+               with no source is not shown. -->
           <div class="sessionbar">
             <div class="sess"><div class="v num" id="stSessDown">0 B</div><div class="micro">Session down</div></div>
             <div class="sess"><div class="v num" id="stSessUp">0 B</div><div class="micro">Session up</div></div>
@@ -2255,8 +2265,6 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="canvas-card" style="display:flex;flex-direction:column">
               <div class="lbl"><span class="micro">Throughput — last 60 s (live)</span><b class="num" id="stSpeedNow">—</b></div>
               <canvas id="statsGraph" width="560" height="110" style="width:100%;height:44px"></canvas>
-              <div class="minirow" style="margin-top:7px"><span class="micro" style="width:92px;flex:none">Disk — D:\</span><span class="bar"><i style="width:0"></i></span><b class="num" id="stDisk"></b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px"></span></div>
-              <div class="minirow" style="margin-top:5px"><span class="micro" style="width:92px;flex:none">Queue quota</span><span class="bar"><i style="width:0"></i></span><b class="num" id="stQuota"></b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">&lt;90% safe</span></div>
             </div>
             <div class="panel" style="gap:7px;padding:9px 12px">
               <div class="ph"><b style="font-size:12.5px">By category</b><span class="num" id="stCatsSum">—</span></div>
@@ -2276,7 +2284,7 @@ table.tk tr:hover td{background:#F4F7FC}
               </div>
             </div>
           </div>
-          <p class="footnote">Every number on this screen comes from the engine's statsGet. When the engine cannot be reached the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself. Units stay LTR-isolated inside RTL (§10-ب).</p>
+          <p class="footnote">Every number on this screen comes from the engine's statsGet. When the engine cannot be reached the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself. Units stay LTR-isolated inside RTL (section 10-b).</p>
         </div>
         <div class="dlg-foot">
           <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>Counters come from the engine — empty until it answers</div>
@@ -2312,7 +2320,7 @@ table.tk tr:hover td{background:#F4F7FC}
             <label class="check"><input type="checkbox" checked><b>Crack/hash-check.txt</b><span class="num" style="margin-inline-start:auto">2.1 KB</span></label>
             <label class="check"><input type="checkbox" checked><b>README.txt</b><span class="num" style="margin-inline-start:auto">4.7 KB</span></label>
             <label class="check"><input type="checkbox" checked><b>cover.jpg</b><span class="num" style="margin-inline-start:auto">1.1 MB</span></label>
-            <p class="footnote">The same content tree as the Add-torrent picker (kit  data) — in the app this comes from the torrentDetails RPC.</p>
+            <p class="footnote">The same content tree as the Add-torrent picker (kit sample data) — in the app this comes from the torrentDetails RPC.</p>
           </div>
 
           <div class="dtab" data-tdtab="trackers">
@@ -2329,7 +2337,7 @@ table.tk tr:hover td{background:#F4F7FC}
           <div class="dtab" data-tdtab="peers">
             <div class="td-gated">
               <b>No peers to show yet</b>
-              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. DHT bootstrap in the engine: 347 nodes · port 6881 UDP (kit  values from the Add-dialog scene).</span>
+              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. DHT bootstrap in the engine: 347 nodes · port 6881 UDP (kit sample values from the Add-dialog scene).</span>
             </div>
           </div>
 
@@ -2458,7 +2466,7 @@ table.tk tr:hover td{background:#F4F7FC}
         </div>
         <div class="dlg-foot">
           <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>لم تُضبط جدولة بعد · No schedule armed yet</div>
-                  <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit  data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
+                  <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit sample data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
           <button class="btn pri" data-act="sched-start">Start now</button>
           <button class="btn gho" data-act="sched-stop">Stop</button>
           <button class="btn gho" data-act="sched-apply">Apply</button>
@@ -2785,7 +2793,7 @@ table.tk tr:hover td{background:#F4F7FC}
                 <label class="check"><input type="checkbox" checked>Apply the episode filter after both rule and feed match (dedupe)</label>
                 <label class="check"><input type="checkbox">Capture silently without the Add dialog (default: the normal 780px Add URL dialog)</label>
               </div>
-              <p class="footnote">Prototype honesty: feed rows and rules are  data with real add/remove handlers; Check now performs a real request to the local engine on 127.0.0.1:7272 and reports honestly when it is unreachable. In the app this page is backed by the RSS engine (master plan §3, F-022).</p>
+              <p class="footnote">Prototype honesty: feed rows and rules are sample data with real add/remove handlers; Check now performs a real request to the local engine on 127.0.0.1:7272 and reports honestly when it is unreachable. In the app this page is backed by the RSS engine (master plan §3, F-022).</p>
             </div>
           </div>
         </div>
@@ -2850,7 +2858,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
             </div>
             <div class="ebody" data-exbody="downloads">
-              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are</span>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are sample data.</span>
               <div class="panel" style="gap:10px;padding:12px">
                 <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
@@ -3066,10 +3074,10 @@ function mkParts(sizes, fracs){
   }
   return out;
 }
-const CATS = [
-  { name:"Video", n:46 }, { name:"Documents", n:33 }, { name:"Music", n:21 },
-  { name:"Programs", n:16 }, { name:"Torrents", n:4 },
-];
+/* v2.18.4: this used to be a fixed array (Video 46, Documents 33, Music 21, Programs 16,
+   Torrents 4) that the dashboard drew as if it were a reading. The panel is filled only
+   by bridge-real from what the engine returns, and it stays empty otherwise. */
+const CATS = [];
 let selId = 1;
 let filter = "queued", searchQ = "";
 const itemById = id => items.find(i=>i.id===id);
@@ -3150,11 +3158,15 @@ function renderQueueRows(){
       <div class="qsize num">${fmtSize(it.size)}</div>
       ${statChip(it)}
       <div class="qact">${rowAction(it)}</div>
-    </div>`).join("") || `<div style="padding:18px 6px;font-size:12px;color:var(--txt3)">Nothing here — try another filter.</div>`;
+    </div>`).join("") || `<div style="padding:18px 6px;font-size:12px;color:var(--txt3);unicode-bidi:plaintext">Nothing here — try another filter.</div>`;
 }
 function renderCatBars(){
   const wrap = $("#catBars"); if(!wrap) return;
-  const max = Math.max(...CATS.map(c=>c.n));
+  if(!CATS.length){
+    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext">No categories from the engine yet</span></div>';
+    return;
+  }
+  const max = Math.max(1, ...CATS.map(c=>c.n));
   wrap.innerHTML = CATS.map(c=>`
     <div class="catrow">
       <span class="cl">${c.name}</span>
@@ -3206,10 +3218,22 @@ const eqWrap = $("#eq");
 if(eqWrap) eqWrap.innerHTML = Array.from({length:26},()=>"<i></i>").join("");
 const eqBars = eqWrap ? $$("#eq i") : [];
 /* v2.18.4: the chevron points the way the panel actually moves, so it flips in RTL. */
+/* v2.18.4: arrows follow the reading direction. Applied inline so it holds wherever the
+   button sits and whoever renders it, and re-applied whenever the language changes. */
+function flipArrows(){
+  var el = document.getElementById("app") || document.documentElement;
+  var rtl = el.getAttribute("dir") === "rtl";
+  document.querySelectorAll('[data-act="resume-all"] svg use').forEach(function(u){
+    u.setAttribute("href", rtl ? "#i-play-rtl" : "#i-play");
+  });
+  document.querySelectorAll('.arr svg').forEach(function(sv){
+    sv.style.transform = rtl ? "scaleX(-1)" : "";
+  });
+}
 function hideDetailsLabel(open){
   var rtl = (document.getElementById("app")||document.documentElement).getAttribute("dir")==="rtl";
-  if(open) return rtl ? "Hide details \u00bb" : "\u00ab Hide details";
-  return rtl ? "\u00ab Show details" : "Show details \u00bb";
+  if(open) return rtl ? '<span dir="ltr">Hide details \u00ab</span>' : "\u00ab Hide details";
+  return rtl ? '<span dir="ltr">\u00bb Show details</span>' : "Show details \u00bb";
 }
 function tick(){
   if(!simOn) return;
@@ -3297,6 +3321,15 @@ function connInfo(p){ return p.frac>=1 ? "Completed" : (p.frac>0 ? "Receiving da
 function buildConnMap(){
   const bar=$("#pdStartBar"), rows=$("#pdConnRows"), it=items[0];
   if(!bar||!rows) return;
+  /* v2.18.4: the 16 fixed segments and their "starts at 0.0% · 235 MB" tooltips were kit
+     data drawn while every number beside them was a dash. Nothing is drawn now until the
+     engine reports real connections. */
+  if(!(document.getElementById("app")||{classList:{contains:()=>false}}).classList.contains("a72-live")){
+    bar.innerHTML = "";
+    rows.innerHTML = '<div class="ct-row"><span class="inf">No connections reported by the engine yet</span></div>';
+    const c=$("#pdConnCount"); if(c) c.textContent = "";
+    return;
+  }
   let acc=0;
   bar.innerHTML = it.parts.map(p=>{ const s=acc; acc+=p.size/it.size*100;
     return `<i style="flex:${p.size.toFixed(0)}" title="starts at ${s.toFixed(1)}% · ${fmtSize(p.size)}"></i>`; }).join("");
@@ -3630,6 +3663,7 @@ function applyLanguage(code, silent){
   const app = $("#app");
   document.documentElement.setAttribute("lang", code);
   if(app) app.setAttribute("dir", conf.rtl ? "rtl" : "ltr");
+  try{ flipArrows(); }catch(e){}
   $$("#langTable tr").forEach(r=>{
     const flag=r.querySelector(".flag"); if(flag) r.classList.toggle("on", flag.textContent.trim().toLowerCase().startsWith(code));
   });
@@ -4263,7 +4297,7 @@ function renderStCats(){
   const wrap=$("#stCats"); if(!wrap) return;
   if(wrap.querySelector(".catrow")) return;
   const sum=$("#stCatsSum"); if(sum) sum.textContent = "\u2014";
-  wrap.innerHTML = '<div class="catrow"><span class="cl">No categories from the engine yet</span></div>';
+  wrap.innerHTML = '<div class="micro" style="padding:8px 0;line-height:1.5">No categories from the engine yet</div>';
 }
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;
@@ -4302,6 +4336,7 @@ window.addEventListener("hashchange", routeFromHash);
 /* init */
 (function(){ const imp=$("#importFile"); if(imp) imp.addEventListener("change", ()=>{ if(imp.files && imp.files[0]) importList(imp.files[0]); }); })();
 {const _hb=document.querySelector("#btnHideDetails"); if(_hb) _hb.innerHTML=hideDetailsLabel(true);}
+flipArrows();
 renderDashboard(); renderCatBars(); buildConnMap(); syncFilterChips(); routeFromHash(); restorePrefs(); verifyBridge();
 logEvent("sys","Session started — counters at zero");
 if(new URLSearchParams(location.search).get("shot")==="1") document.body.classList.add("shot");

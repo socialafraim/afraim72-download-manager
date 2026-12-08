@@ -333,6 +333,9 @@ function ingestState(d){
   fireHooks();
 }
 function offline(errMsg){
+  /* v2.18.4: offline means offline — the live class comes off again, so the
+     waveform flattens and the gated demo paths stay silent. */
+  if (document.getElementById("app")) document.getElementById("app").classList.remove("a72-live");
   connected = false; lastError = String(errMsg||"unreachable");
   live.connected=false; live.lastError=lastError;
   if (!clearedDemo){                     /* wipe the kit's demo seed exactly once */
