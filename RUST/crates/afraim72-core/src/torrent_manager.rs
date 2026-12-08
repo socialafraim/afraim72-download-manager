@@ -2540,19 +2540,26 @@ pub(crate) mod live_fixtures {
         let dir = std::env::temp_dir().join(format!("a72-webseed-job-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr.add_from_bytes(&fx.doc, &dir.to_string_lossy()).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(120);
         while std::time::Instant::now() < deadline {
             if let Some(d) = mgr.details(&id) {
-                if d.state == ST_COMPLETED || d.state == ST_FAILED {
+                if d.state == crate::torrent_manager::ST_COMPLETED
+                    || d.state == crate::torrent_manager::ST_FAILED
+                {
                     break;
                 }
             }
             std::thread::sleep(Duration::from_millis(100));
         }
         let d = mgr.details(&id).unwrap();
-        assert_eq!(d.state, ST_COMPLETED, "error: {:?}", d.error);
+        assert_eq!(
+            d.state,
+            crate::torrent_manager::ST_COMPLETED,
+            "error: {:?}",
+            d.error
+        );
         assert_eq!(d.peers_known, 0, "no peer ever took part");
         let file = dir.join(name);
         assert_eq!(std::fs::read(&file).unwrap(), payload, "byte-exact");
@@ -3086,7 +3093,7 @@ mod tests {
         let dir = temp_test_dir("seed");
         // the complete, correct file is already on disk (no tracker needed)
         std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("torrent accepted");
@@ -3332,7 +3339,7 @@ mod tests {
         // the complete multi-file layout is already on disk (no tracker needed)
         flush_selected_files(&fx.payload, &fx.meta, &dir.join("mfx-root"), &[2, 2])
             .expect("pre-place the layout");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("torrent accepted");
@@ -3399,7 +3406,7 @@ mod tests {
         let meta = from_bytes(&doc).expect("the crafted document parses");
         let dir = temp_test_dir("n1");
         std::fs::write(dir.join("short.bin"), &data).expect("place the 100-byte payload");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(meta, dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3458,7 +3465,7 @@ mod tests {
         // the layout on disk EXACTLY as BitTorrent reference clients lay it out
         flush_selected_files(&data, &meta, &dir.join("Show"), &[2]).expect("place the layout");
         assert!(dir.join("Show").join("Season 1").join("file.mkv").is_file());
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(meta, dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3546,7 +3553,7 @@ mod tests {
     fn sequential_flag_settable_live_and_visible_in_details() {
         let fx = multi_fx();
         let dir = temp_test_dir("seq-flag");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3573,7 +3580,7 @@ mod tests {
         let fx = build_fixture("order.bin", &[]);
         let dir = temp_test_dir("seq-order");
         std::fs::write(dir.join("order.bin"), &fx.payload).expect("pre-place the file");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3612,7 +3619,7 @@ mod tests {
         let dir = temp_test_dir("mf-live-prio");
         flush_selected_files(&fx.payload, &fx.meta, &dir.join("mfx-root"), &[2, 2])
             .expect("pre-place the layout");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3793,7 +3800,7 @@ mod tests {
         let mut corrupt = std::fs::read(&beta_path).expect("beta");
         corrupt[0] ^= 0xFF; // global byte 20000 — inside the SPANNING piece 1
         std::fs::write(&beta_path, &corrupt).expect("corrupt beta");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3817,7 +3824,7 @@ mod tests {
     fn set_files_priority_locates_by_infohash_rejects_bad_input_and_clamps() {
         let fx = multi_fx();
         let dir = temp_test_dir("mf-prio");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("accepted");
@@ -3867,7 +3874,7 @@ mod tests {
             percent_encode(&tracker.url)
         );
         let dir = temp_test_dir("mf-prio-magnet");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_magnet(&uri, dir.to_str().expect("dir"))
             .expect("magnet accepted");
@@ -3898,7 +3905,7 @@ mod tests {
         //     quiescent and the poison/recovery sequence below is deterministic
         let fx = build_fixture("poison.bin", &[]);
         let dir = temp_test_dir("poison");
-        let mgr = TorrentManager::new(4);
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr
             .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
             .expect("job registered");

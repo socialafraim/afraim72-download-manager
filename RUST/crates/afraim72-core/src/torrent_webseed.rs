@@ -300,8 +300,7 @@ pub fn fill_missing(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::torrent_meta::{BValue, TorrentFile, TorrentMeta};
-    use sha1::{Digest as _, Sha1};
+    use crate::torrent_meta::TorrentFile;
     use std::collections::HashMap;
     use std::sync::Arc;
 
