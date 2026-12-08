@@ -640,6 +640,7 @@ fn main() {
         let torrents = torrents.clone();
         let events = events.clone();
         let web_dir = web_dir.clone();
+        let token = token.clone();
         std::thread::spawn(move || {
             let _ = handle(&mut stream, engine, torrents, events, &web_dir, &token);
         });
