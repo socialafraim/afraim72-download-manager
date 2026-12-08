@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-cli"
-version = "2.18.1"
+version = "2.18.2"
 dependencies = [
  "afraim72-core",
  "serde_json",
@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-core"
-version = "2.18.1"
+version = "2.18.2"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-ui"
-version = "2.18.1"
+version = "2.18.2"
 dependencies = [
  "afraim72-core",
  "afraim72-webui",
@@ -71,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-webui"
-version = "2.18.1"
+version = "2.18.2"
 dependencies = [
  "afraim72-core",
  "serde_json",

@@ -5,7 +5,7 @@ Dependencies of the AFRAIM72 Rust workspace, generated from `RUST/Cargo.lock` by
 dependency change.
 
 **397 packages** are resolved in `Cargo.lock` (379 unique names, every
-target and every optional feature). Of those, **197 packages** are linked into the
+target and every optional feature). Of those, **193 packages** are linked into the
 shipped Windows binaries (`x86_64-pc-windows-msvc`); the `Windows build` column says
 which. The four workspace crates are included.
 
@@ -74,10 +74,10 @@ alternative is the one this project relies on; none of them is copyleft-only.
 |---|---|---|---|---|
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | yes | https://github.com/oyvindln/adler2 |
 | aes | 0.8.4 | MIT OR Apache-2.0 | yes | https://github.com/RustCrypto/block-ciphers |
-| afraim72-cli | 2.18.1 | Apache-2.0 | yes | workspace crate (this repository) |
-| afraim72-core | 2.18.1 | Apache-2.0 | yes | workspace crate (this repository) |
-| afraim72-ui | 2.18.1 | Apache-2.0 | yes | workspace crate (this repository) |
-| afraim72-webui | 2.18.1 | Apache-2.0 | yes | workspace crate (this repository) |
+| afraim72-cli | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
+| afraim72-core | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
+| afraim72-ui | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
+| afraim72-webui | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
 | aho-corasick | 1.1.5 | Unlicense OR MIT | yes | https://github.com/BurntSushi/aho-corasick |
 | android_system_properties | 0.1.7 | MIT OR Apache-2.0 | no | https://github.com/nical/android_system_properties |
 | arbitrary | 1.5.0 | MIT OR Apache-2.0 | no | https://github.com/rust-fuzz/arbitrary/ |

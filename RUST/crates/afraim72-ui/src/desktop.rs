@@ -13,7 +13,6 @@
 //! X (when "close to tray" is off) both publish it, so there is exactly one
 //! shutdown implementation in the product.
 
-use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -85,24 +84,27 @@ pub fn run() -> i32 {
         }
     };
 
-    // 2 — paths.
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| PathBuf::from("."));
-    // Same folder as the web server and the CLI (afraim72_core::paths), otherwise the
-    // window would show an empty list next to a server that already has the downloads.
-    let data_dir = afraim72_core::paths::data_dir();
-    let web_dir = std::env::var_os("AFRAIM72_WEB_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| exe_dir.join("web"));
-    if !web_dir.join("index.html").is_file() {
-        show_error(&format!(
-            "web kit not found at {}\n\nThe installer must place index.html and bridge-real.js in the app's web folder.",
-            web_dir.display()
-        ));
-        return 2;
-    }
+    // 2 — paths. Every one of them comes from afraim72_core::paths, and every failure is
+    // reported here: a relative fallback would put the window's data (or the web kit) in a
+    // folder nobody looks at, which is exactly how the browser surface used to 404.
+    // Same folder as the web server and the CLI, otherwise the window would show an empty
+    // list next to a server that already has the downloads.
+    let data_dir = match afraim72_core::paths::data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            show_error(&e);
+            return 2;
+        }
+    };
+    let web_dir = match afraim72_core::paths::web_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            show_error(&format!(
+                "{e}\n\nThe installer must place index.html and bridge-real.js in the app's web folder."
+            ));
+            return 2;
+        }
+    };
     let cfg = DesktopConfig::load(&data_dir);
     let start_hidden = std::env::args().any(|a| a == "--autostart" || a == "--hidden");
 

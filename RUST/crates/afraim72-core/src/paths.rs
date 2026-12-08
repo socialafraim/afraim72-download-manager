@@ -15,6 +15,11 @@
 //! 4. last resort, when none of those variables is set: `<exe dir>\.afraim72-data`.
 //!    Absolute like every other answer, so the folder never follows the current
 //!    working directory.
+//!
+//! Nothing here falls back to a relative path. When the executable's own folder cannot be
+//! resolved, or the web kit is not where it belongs, the resolver returns an error naming
+//! what it tried; the caller reports it. A silent relative answer is how the page ended up
+//! 404ing in the first place.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -27,18 +32,34 @@ pub const WEB_DIR_ENV: &str = "AFRAIM72_WEB_DIR";
 /// the executable's folder, never to the current working directory).
 pub const PORTABLE_DIR: &str = ".afraim72-data";
 
-/// Directory the running executable lives in, or `.` when it cannot be read.
-pub fn exe_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| PathBuf::from("."))
+/// Directory the running executable lives in.
+///
+/// Failing to locate our own installation is reported, not guessed: the old `.` fallback
+/// silently made every derived path relative again, which is the exact bug this module
+/// exists to prevent.
+pub fn exe_dir() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("cannot resolve the executable path (current_exe failed: {e})"))?;
+    exe.parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| format!("the executable path {} has no parent folder", exe.display()))
 }
 
 /// The data folder for this process: the override when set and non-empty, otherwise the
 /// default for the executable's folder.
-pub fn data_dir() -> PathBuf {
-    resolve(&exe_dir(), std::env::var_os(DATA_DIR_ENV))
+pub fn data_dir() -> Result<PathBuf, String> {
+    match env_dir(DATA_DIR_ENV) {
+        Some(p) => Ok(p),
+        None => Ok(default_data_dir_for(&exe_dir()?)),
+    }
+}
+
+/// A non-empty directory override from the environment, if the variable is set.
+fn env_dir(var: &str) -> Option<PathBuf> {
+    match std::env::var_os(var) {
+        Some(v) if !v.is_empty() => Some(PathBuf::from(v)),
+        _ => None,
+    }
 }
 
 /// Default data folder for a given executable folder (no environment involved).
@@ -92,30 +113,39 @@ pub fn resolve(exe_dir: &Path, override_dir: Option<OsString>) -> PathBuf {
 }
 
 /// The default data folder of this process.
-pub fn default_data_dir() -> PathBuf {
-    default_data_dir_for(&exe_dir())
+pub fn default_data_dir() -> Result<PathBuf, String> {
+    Ok(default_data_dir_for(&exe_dir()?))
 }
 
-/// Web kit folder for a given executable folder: `<exe dir>\web` when it holds an
-/// `index.html`, otherwise a plain `web` (the historical cwd-relative answer).
-pub fn default_web_dir_for(exe_dir: &Path) -> PathBuf {
+/// Web kit folder for a given executable folder: `<exe dir>\web`, and only that.
+///
+/// A missing kit is an error naming the folder that was checked. It used to return a bare
+/// relative `web`, which resolved against whatever directory the process was started from
+/// and served 404s instead of saying what was wrong.
+pub fn default_web_dir_for(exe_dir: &Path) -> Result<PathBuf, String> {
     let beside_exe = exe_dir.join("web");
     if beside_exe.join("index.html").is_file() {
-        return beside_exe;
+        return Ok(beside_exe);
     }
-    PathBuf::from("web")
+    Err(format!(
+        "web kit not found: no index.html beside the executable at {} (set {WEB_DIR_ENV} to the folder that holds index.html)",
+        beside_exe.display()
+    ))
 }
 
 /// The web kit folder for this process: the override when set and non-empty, otherwise
 /// the kit next to the executable.
-pub fn web_dir() -> PathBuf {
-    resolve_web_dir(&exe_dir(), std::env::var_os(WEB_DIR_ENV))
+pub fn web_dir() -> Result<PathBuf, String> {
+    match env_dir(WEB_DIR_ENV) {
+        Some(p) => Ok(p),
+        None => default_web_dir_for(&exe_dir()?),
+    }
 }
 
 /// Pure web-dir resolver: `override_dir` is what `AFRAIM72_WEB_DIR` held, if anything.
-pub fn resolve_web_dir(exe_dir: &Path, override_dir: Option<OsString>) -> PathBuf {
+pub fn resolve_web_dir(exe_dir: &Path, override_dir: Option<OsString>) -> Result<PathBuf, String> {
     match override_dir {
-        Some(v) if !v.is_empty() => PathBuf::from(v),
+        Some(v) if !v.is_empty() => Ok(PathBuf::from(v)),
         _ => default_web_dir_for(exe_dir),
     }
 }
@@ -195,12 +225,18 @@ mod tests {
         // cwd-relative "web" made the page 404 whenever the user started the app from
         // anywhere but its own folder.
         let exe = temp_dir("webdir");
-        assert_eq!(default_web_dir_for(&exe), PathBuf::from("web"));
+        // A missing kit is an error that names the folder checked, never a relative "web".
+        let err = default_web_dir_for(&exe).unwrap_err();
+        assert!(
+            err.contains(&exe.join("web").display().to_string()),
+            "{err}"
+        );
+        assert!(err.contains(WEB_DIR_ENV), "{err}");
         std::fs::create_dir_all(exe.join("web")).unwrap();
         std::fs::write(exe.join("web").join("index.html"), b"<html></html>").unwrap();
-        assert_eq!(default_web_dir_for(&exe), exe.join("web"));
+        assert_eq!(default_web_dir_for(&exe).unwrap(), exe.join("web"));
         assert_eq!(
-            resolve_web_dir(&exe, Some(OsString::from("D:\\kit"))),
+            resolve_web_dir(&exe, Some(OsString::from("D:\\kit"))).unwrap(),
             PathBuf::from("D:\\kit")
         );
         std::fs::remove_dir_all(&exe).ok();

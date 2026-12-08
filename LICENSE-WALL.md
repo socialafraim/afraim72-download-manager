@@ -12,7 +12,7 @@ permissive (a dual licence lets us take the permissive side). File-level copylef
 ## Verdict
 
 **PASS - 397 packages checked** (379 unique names in `Cargo.lock`;
-197 of them linked into the shipped Windows binaries).
+193 of them linked into the shipped Windows binaries).
 
 * 0 strong-copyleft or unlicensed packages
 * 5 weak-copyleft packages, disclosed: cssparser 0.38.0 (MPL-2.0), cssparser-macros 0.7.1 (MPL-2.0), dtoa-short 0.3.5 (MPL-2.0), option-ext 0.2.0 (MPL-2.0), selectors 0.41.0 (MPL-2.0)

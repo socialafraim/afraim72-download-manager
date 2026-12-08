@@ -438,7 +438,11 @@ pub struct Options {
 
 impl Options {
     /// argv + environment — the exact contract the R5/R6 work established.
-    pub fn from_env_and_args() -> Self {
+    ///
+    /// Fallible since v2.18.2: the data folder and the web kit are resolved by
+    /// `afraim72_core::paths`, which reports a missing kit (or an unresolvable executable
+    /// folder) instead of handing back a relative path that would 404 later.
+    pub fn from_env_and_args() -> Result<Self, String> {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let mut hidden = args.iter().any(|a| a == "--hidden")
             || std::env::var("AFRAIM72_SERVE_HIDDEN").ok().as_deref() == Some("1");
@@ -460,13 +464,14 @@ impl Options {
                     .and_then(|p| p.parse().ok())
             })
             .unwrap_or(8080);
-        let data_dir = afraim72_core::paths::data_dir();
+        let data_dir = afraim72_core::paths::data_dir()?;
         // Next to the executable when the installer put the kit there: the CLI spawns this
         // server without setting a working directory, so a cwd-relative "web" made the
-        // page 404 for anyone who started AFRAIM72 from another folder.
-        let web_dir = afraim72_core::paths::web_dir();
+        // page 404 for anyone who started AFRAIM72 from another folder. A missing kit is
+        // now an error from the resolver, not a relative path to fail on later.
+        let web_dir = afraim72_core::paths::web_dir()?;
         let bridge = std::env::var("AFRAIM72_BRIDGE").unwrap_or_else(|_| "1".into()) == "1";
-        Options {
+        Ok(Options {
             hidden,
             tray,
             own_tray: tray,
@@ -475,7 +480,7 @@ impl Options {
             web_dir,
             bridge,
             exit_on_request: true,
-        }
+        })
     }
 }
 
@@ -685,7 +690,14 @@ pub fn serve(opts: Options) -> Result<ServeHandle, String> {
 
 /// The `afraim72-webui` binary: parse argv + environment, serve, and block.
 pub fn run() -> i32 {
-    match serve(Options::from_env_and_args()) {
+    let opts = match Options::from_env_and_args() {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("afraim72-webui: {e}");
+            return 2;
+        }
+    };
+    match serve(opts) {
         Ok(_handle) => loop {
             std::thread::park();
         },

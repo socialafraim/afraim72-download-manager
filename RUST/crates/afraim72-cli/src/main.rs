@@ -15,7 +15,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // One data folder for every binary (afraim72_core::paths): absolute, never the cwd,
     // so this pidfile guard and the server it spawns look at the same place.
-    let data_dir = afraim72_core::paths::data_dir();
+    let data_dir = match afraim72_core::paths::data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("afraim72: {e}");
+            std::process::exit(EXIT_IO);
+        }
+    };
     std::fs::create_dir_all(&data_dir).ok();
     // MCP JSON-RPC over stdio (§9.5) and the extension native-messaging host (6-EXT §2)
     // are real entry points of this binary, not dead library code.
@@ -332,7 +338,13 @@ fn serve_launch(plan: &ServePlan) -> i32 {
     // remains the final arbiter, the pidfile the declarative one)
     // One data folder for every binary (afraim72_core::paths): absolute, never the cwd,
     // so this pidfile guard and the server it spawns look at the same place.
-    let data_dir = afraim72_core::paths::data_dir();
+    let data_dir = match afraim72_core::paths::data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("serve refused: {e}");
+            return EXIT_IO;
+        }
+    };
     if let Err(e) = precheck_serve_pidfile(&data_dir) {
         eprintln!("serve refused: {e}");
         return EXIT_IO;
