@@ -1721,7 +1721,7 @@ impl DownloadEngine {
                     // request is Range: bytes=N- and no received byte is skipped or
                     // fetched twice. Mirror URLs still come after this, unchanged.
                     const SEGMENT_EXTRA_ATTEMPTS: u32 = 2;
-                    const SEGMENT_RETRY_BACKOFF_MS: u64 = 1000;
+                    const SEGMENT_RETRY_BACKOFF_MS: u64 = 250;
                     for u in &worker_urls {
                         if flags.load(Ordering::SeqCst) {
                             break; // cancelled: nothing more is fetched
@@ -1821,7 +1821,14 @@ impl DownloadEngine {
                                         written_total = written_total
                                             .max((n - already).clamp(0, end - start + 1));
                                     }
+                                    // a send-level failure (dead host, refused connection)
+                                    // is not a transient cut: retrying the same url cannot
+                                    // succeed, so move on to the next mirror instead
+                                    let transient = !e.contains("request failed");
                                     url_err = Some(format!("{u} -> {e}"));
+                                    if !transient {
+                                        break;
+                                    }
                                 }
                             }
                             attempt += 1;
