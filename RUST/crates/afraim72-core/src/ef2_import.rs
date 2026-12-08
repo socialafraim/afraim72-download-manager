@@ -263,9 +263,15 @@ pub fn parse(path: &std::path::Path) -> Vec<Ef2Entry> {
         decode_utf16(&bytes[2..], true)
     } else if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         String::from_utf8_lossy(&bytes[3..]).into_owned()
-    } else {
-        // C# parity: Encoding.Unicode is tried first, BOM or not.
+    } else if looks_like_utf16le(&bytes) {
         decode_utf16(&bytes, false)
+    } else {
+        // Owner decision (2026-12-08): a BOM-less file is read as UTF-8, and UTF-16 LE
+        // only when the bytes actually look UTF-16 (NULs on the odd offsets). The C#
+        // original decoded UTF-16 first, so a plain UTF-8 `.ef2` became mojibake and
+        // imported ZERO entries without an error (KNOWN_BUGS #1). A silent empty import
+        // on a migration path is worse than a parity difference.
+        String::from_utf8_lossy(&bytes).into_owned()
     };
     entries_from_text(&text)
 }
@@ -329,6 +335,18 @@ fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// Does this byte string look like UTF-16 LE text? ASCII in UTF-16 LE puts a NUL on
+/// every odd offset; requiring half of them to be NUL keeps a UTF-8 file with a stray
+/// NUL from being mistaken for UTF-16.
+fn looks_like_utf16le(bytes: &[u8]) -> bool {
+    if bytes.len() < 4 || bytes.len() % 2 != 0 {
+        return false;
+    }
+    let odd = bytes.len() / 2;
+    let odd_zeros = bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count();
+    odd_zeros * 2 >= odd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,14 +373,32 @@ mod tests {
         std::fs::remove_file(p).unwrap();
     }
 
-    /// Suspected bug in the C# original, kept for parity (see KNOWN_BUGS.md #1):
-    /// a UTF-8 `.ef2` without a BOM is decoded as UTF-16 LE, which does not throw, so the
-    /// UTF-8 fallback is never reached and no URLs are found.
+    /// KNOWN_BUGS #1, FIXED (owner decision 2026-12-08): a UTF-8 `.ef2` without a BOM
+    /// used to decode as UTF-16 LE and import nothing. It now imports its entries, and
+    /// a real BOM-less UTF-16 LE file is still recognised by its NUL pattern.
     #[test]
-    fn utf8_without_bom_yields_no_entries_like_csharp() {
-        let p = tmp("utf8", b"see https://host/x.bin and https://host/y.bin");
+    fn utf8_without_bom_now_imports_its_entries() {
+        let p = tmp(
+            "utf8",
+            b"URL=https://host/x.bin\nFILE=x.bin\n\nURL=https://host/y.bin\n",
+        );
         let entries = parse(&p);
-        assert!(entries.is_empty());
+        assert_eq!(entries.len(), 2, "both UTF-8 URLs import");
+        assert_eq!(entries[0].url, "https://host/x.bin");
+        assert_eq!(entries[0].file.as_deref(), Some("x.bin"));
+        assert_eq!(entries[1].url, "https://host/y.bin");
+        std::fs::remove_file(p).unwrap();
+    }
+
+    /// The UTF-16 LE path the C# code meant to serve still works without a BOM.
+    #[test]
+    fn utf16le_without_bom_is_still_decoded_as_utf16() {
+        let text = "URL=https://host/c.zip\nFILE=c.zip\n";
+        let bytes: Vec<u8> = text.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let p = tmp("utf16-nobom", &bytes);
+        let entries = parse(&p);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].url, "https://host/c.zip");
         std::fs::remove_file(p).unwrap();
     }
 

@@ -200,10 +200,36 @@ fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<(), String>
 /// stored forms diverged per platform and the sweep never matched.)
 fn plain_verbatim(p: std::path::PathBuf) -> std::path::PathBuf {
     let s = p.as_os_str().to_string_lossy();
-    match s.strip_prefix(r"\\?\") {
+    let plain = match s.strip_prefix(r"\\?\") {
         Some(rest) => std::path::PathBuf::from(rest.to_owned()),
         None => p,
+    };
+    long_path(plain)
+}
+
+/// Windows `fs::canonicalize` also expands a path to its 8.3 SHORT form when any
+/// component was reached through one (`C:\Users\RUNNER~1\...`). That string names the
+/// same folder but is not what the user typed or what the UI should show, and it made
+/// stored item folders diverge from the caller's spelling on the CI runner (5 red
+/// Windows tests). `GetLongPathNameW` restores the long form; every failure path keeps
+/// the input unchanged, so a missing path can never lose information here.
+#[cfg(windows)]
+fn long_path(p: std::path::PathBuf) -> std::path::PathBuf {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe { GetLongPathNameW(wide.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
+    if n == 0 || n as usize >= buf.len() {
+        return p;
     }
+    buf.truncate(n as usize);
+    std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf))
+}
+
+#[cfg(not(windows))]
+fn long_path(p: std::path::PathBuf) -> std::path::PathBuf {
+    p
 }
 
 /// Same comparison-side twin: strips `\\?\` from an EXISTING path string so guards like

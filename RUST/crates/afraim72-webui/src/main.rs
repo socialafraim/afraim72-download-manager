@@ -400,6 +400,47 @@ pub fn handle_exit_requested(engine: &Arc<Mutex<DownloadEngine>>) -> usize {
     paused
 }
 
+/// Owner decision (2026-12-08): the data folder is ABSOLUTE and never the current
+/// working directory. An installed app started from a shortcut, from a UNC path or from
+/// Program Files must still find its downloads, settings and logs. Precedence:
+///   1. `AFRAIM72_DATA_DIR` (explicit override; the CLI sibling reads the same variable)
+///   2. portable mode: a `portable` marker file next to the executable
+///   3. `%LOCALAPPDATA%\Afraim72` on Windows, `$XDG_DATA_HOME/afraim72` elsewhere
+fn default_data_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if dir.join("portable").exists() || dir.join("portable.txt").exists() {
+                return dir.join(".afraim72-data");
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            return PathBuf::from(local).join("Afraim72");
+        }
+        if let Some(profile) = std::env::var_os("USERPROFILE") {
+            return PathBuf::from(profile)
+                .join("AppData")
+                .join("Local")
+                .join("Afraim72");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+            return PathBuf::from(xdg).join("afraim72");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("afraim72");
+        }
+    }
+    PathBuf::from(".afraim72-data")
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // item 41 flags — argv AND environment (the cli sibling sets the env vars)
@@ -430,7 +471,14 @@ fn main() {
         .unwrap_or(8080);
     let data_dir = std::env::var_os("AFRAIM72_DATA_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(".afraim72-data"));
+        .unwrap_or_else(default_data_dir);
+    // One session token, generated per run: the UI is served with it as an HttpOnly
+    // SameSite=Strict cookie and every state-changing call must present it.
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
     let web_dir = std::env::var_os("AFRAIM72_WEB_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("web"));
@@ -593,7 +641,7 @@ fn main() {
         let events = events.clone();
         let web_dir = web_dir.clone();
         std::thread::spawn(move || {
-            let _ = handle(&mut stream, engine, torrents, events, &web_dir);
+            let _ = handle(&mut stream, engine, torrents, events, &web_dir, &token);
         });
     }
 }
@@ -604,6 +652,7 @@ fn handle(
     torrents: Arc<TorrentManager>,
     events: Arc<AppEvents>,
     web_dir: &std::path::Path,
+    token: &str,
 ) -> Result<(), String> {
     stream
         .set_read_timeout(Some(std::time::Duration::from_secs(10)))
@@ -666,12 +715,46 @@ fn handle(
         .unwrap_or("/")
         .to_string();
 
+    // DNS-rebinding / cross-origin gate: only a loopback Host is served. A page on
+    // another origin cannot reach this server by pointing its own name at 127.0.0.1.
+    let host = head
+        .lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.eq_ignore_ascii_case("host")
+                .then(|| v.trim().to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    if !host_allowed(&host) {
+        let body = b"misdirected request: this server answers loopback hosts only".to_vec();
+        let head = format!(
+            "HTTP/1.1 421 Misdirected Request\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).map_err(|e| e.to_string())?;
+        stream.write_all(&body).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    // The session token gate: /rpc and /api/state answer only a caller that carries the
+    // cookie set when the page was served (or the header, for non-browser clients).
+    let authorised = request_has_token(&head, token);
+
     let (code, ctype, payload) = match (method, path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => serve_file(web_dir, "index.html"),
+        ("POST", "/rpc") if !authorised => (
+            403,
+            "text/plain".to_string(),
+            b"forbidden: missing session token (reload the UI)".to_vec(),
+        ),
         ("POST", "/rpc") => {
             let reply = dispatch_rpc(&body, &engine, &torrents, &events);
             (200, "application/json".to_string(), reply.into_bytes())
         }
+        ("GET", "/api/state") if !authorised => (
+            403,
+            "text/plain".to_string(),
+            b"forbidden: missing session token (reload the UI)".to_vec(),
+        ),
         ("GET", "/api/state") => {
             let e = engine.lock().unwrap();
             let state = serde_json::json!({
@@ -698,8 +781,14 @@ fn handle(
         405 => "Method Not Allowed",
         _ => "Error",
     };
+    // No `Access-Control-Allow-Origin: *`: this surface is same-origin only.
+    let set_cookie = if matches!((method, path.as_str()), ("GET", "/") | ("GET", "/index.html")) {
+        format!("Set-Cookie: a72={token}; Path=/; HttpOnly; SameSite=Strict\r\n")
+    } else {
+        String::new()
+    };
     let head = format!(
-        "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\n{set_cookie}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
         payload.len()
     );
     stream
@@ -710,12 +799,28 @@ fn handle(
 }
 
 fn serve_file(web_dir: &std::path::Path, rel: &str) -> (u16, String, Vec<u8>) {
-    // path-traversal defense: only serve inside web_dir
+    let not_found = || (404u16, "text/plain".to_string(), b"not found".to_vec());
     let cleaned = rel.trim_start_matches('/');
-    if cleaned.contains("..") || cleaned.starts_with('/') {
-        return (404, "text/plain".to_string(), b"not found".to_vec());
+    // Refuse anything that is not a plain relative path BEFORE touching the disk:
+    // `..` segments, Windows drive prefixes (`C:`), backslashes, NULs.
+    if cleaned.is_empty()
+        || cleaned.contains("..")
+        || cleaned.contains('\\')
+        || cleaned.contains(':')
+        || cleaned.contains('\0')
+    {
+        return not_found();
     }
-    let path = web_dir.join(cleaned);
+    let Ok(root) = std::fs::canonicalize(web_dir) else {
+        return not_found();
+    };
+    let Ok(path) = std::fs::canonicalize(root.join(cleaned)) else {
+        return not_found();
+    };
+    // The RESOLVED file must still sit inside the resolved web dir (symlinks included).
+    if !path.starts_with(&root) {
+        return not_found();
+    }
     match std::fs::read(&path) {
         Ok(bytes) => {
             let ctype = match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
@@ -731,8 +836,42 @@ fn serve_file(web_dir: &std::path::Path, rel: &str) -> (u16, String, Vec<u8>) {
             };
             (200, ctype.to_string(), bytes)
         }
-        Err(_) => (404, "text/plain".to_string(), b"not found".to_vec()),
+        Err(_) => not_found(),
     }
+}
+
+/// Only a loopback host is served: `127.0.0.1`, `localhost` or `[::1]`, with an optional
+/// port. Anything else is refused with 421 before a byte of content is written.
+fn host_allowed(host: &str) -> bool {
+    if host.is_empty() {
+        return false;
+    }
+    let (name, port) = match host.rsplit_once(':') {
+        Some((n, p)) => (n, Some(p)),
+        None => (host, None),
+    };
+    let name = name.trim_start_matches('[').trim_end_matches(']');
+    if !matches!(name, "127.0.0.1" | "localhost" | "::1") {
+        return false;
+    }
+    port.map_or(true, |p| p.parse::<u16>().is_ok())
+}
+
+/// The session token, from the `a72` cookie or an `X-A72-Token` header (constant-time
+/// comparison is overkill here: the token never leaves this machine and is per-run).
+fn request_has_token(head: &str, token: &str) -> bool {
+    head.lines().any(|l| {
+        let Some((k, v)) = l.split_once(':') else {
+            return false;
+        };
+        if k.eq_ignore_ascii_case("cookie") {
+            return v.split(';').any(|c| {
+                let c = c.trim();
+                c.strip_prefix("a72=").is_some_and(|t| t == token)
+            });
+        }
+        k.eq_ignore_ascii_case("x-a72-token") && v.trim() == token
+    })
 }
 
 fn dispatch_rpc(
@@ -1298,5 +1437,78 @@ mod tests {
             String::from_utf16_lossy(&ascii[..ascii.len() - 1]),
             "AFRAIM72Tray"
         );
+    }
+}
+
+/// The HTTP surface's own security contract (owner decision 2026-12-08): loopback Host
+/// only, session token on every state-changing call, and no path that escapes `web/`.
+#[cfg(test)]
+mod http_security_tests {
+    use super::*;
+
+    #[test]
+    fn only_loopback_hosts_are_served() {
+        for ok in [
+            "127.0.0.1:8080",
+            "localhost:8080",
+            "[::1]:8080",
+            "127.0.0.1",
+            "LOCALHOST:9000",
+        ] {
+            assert!(host_allowed(ok), "{ok} must be served");
+        }
+        for bad in [
+            "evil.test:8080",
+            "127.0.0.1.evil.test",
+            "",
+            "192.168.1.5:8080",
+            "localhost:notaport",
+        ] {
+            assert!(!host_allowed(bad), "{bad} must be refused");
+        }
+    }
+
+    #[test]
+    fn the_session_token_is_required_from_cookie_or_header() {
+        let head = "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nCookie: a=1; a72=deadbeef; b=2\r\n\r\n";
+        assert!(request_has_token(head, "deadbeef"));
+        assert!(!request_has_token(head, "other"));
+        let head = "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nX-A72-Token: feedface\r\n\r\n";
+        assert!(request_has_token(head, "feedface"));
+        assert!(!request_has_token(
+            "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n",
+            "feedface"
+        ));
+    }
+
+    #[test]
+    fn serve_file_never_leaves_the_web_dir() {
+        let dir = std::env::temp_dir().join(format!("a72-web-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), b"<html>ok</html>").unwrap();
+        assert_eq!(serve_file(&dir, "index.html").0, 200);
+        assert_eq!(serve_file(&dir, "/index.html").0, 200);
+        assert_eq!(serve_file(&dir, "../Cargo.toml").0, 404);
+        assert_eq!(serve_file(&dir, "..\\Cargo.toml").0, 404);
+        assert_eq!(serve_file(&dir, "C:/Windows/win.ini").0, 404);
+        assert_eq!(serve_file(&dir, "/etc/passwd").0, 404);
+        assert_eq!(serve_file(&dir, "").0, 404);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn the_default_data_dir_is_absolute_or_explicitly_overridden() {
+        // No AFRAIM72_DATA_DIR in the test process: the fallback must not be the CWD-relative
+        // ".afraim72-data" unless the platform gives us nothing better.
+        if std::env::var_os("AFRAIM72_DATA_DIR").is_none() {
+            let d = default_data_dir();
+            #[cfg(windows)]
+            assert!(d.is_absolute(), "{d:?} must be absolute");
+            #[cfg(not(windows))]
+            assert!(
+                d.is_absolute() || d == PathBuf::from(".afraim72-data"),
+                "{d:?}"
+            );
+        }
     }
 }

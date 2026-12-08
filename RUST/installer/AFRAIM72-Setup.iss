@@ -78,6 +78,13 @@ Source: "bin\web\*"; DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs c
 Source: "bin\README-first.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "license\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
+[Registry]
+; afraim72:// protocol handler (owner decision 2026-12-08: the installer must register it).
+Root: HKCU; Subkey: "Software\Classes\afraim72"; ValueType: string; ValueName: ""; ValueData: "URL:AFRAIM72 Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\afraim72"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\afraim72\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MainExe},0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\afraim72\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MainExe}"" ""%1"""; Flags: uninsdeletekey
+
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"
 Name: "{group}\AFRAIM72 (browser UI)"; Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"; Parameters: "--tray"
@@ -86,6 +93,9 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{ap
 Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Tasks: autostart
 
 [Run]
+; Native-messaging manifests for Chrome/Edge/Brave/Chromium/Firefox (afraim72.host) - the
+; CLI owns that logic (R5 item 39), so the installer calls it instead of duplicating it.
+Filename: "{app}\afraim72-cli.exe"; Parameters: "install-native-host"; Flags: runhidden; StatusMsg: "تسجيل جسر المتصفح..."
 Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
