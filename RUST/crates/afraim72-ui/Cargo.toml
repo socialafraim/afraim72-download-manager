@@ -13,6 +13,10 @@ path = "src/main.rs"
 # (afraim72-webui) and runs it IN-PROCESS, so every button in the window talks to
 # the same RPC dispatcher the browser surface uses — no logic is reimplemented
 # here, and there is no second process to supervise.
+[[bin]]
+name = "afraim72"
+path = "src/main.rs"
+
 [dependencies]
 afraim72-webui = { path = "../afraim72-webui" }
 serde_json.workspace = true
