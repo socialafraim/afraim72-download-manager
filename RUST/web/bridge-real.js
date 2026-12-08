@@ -318,6 +318,14 @@ function ingestState(d){
   version = String(d.version||version||"");
   speedBps = +d.speedBps||0;
   rawItems = Array.isArray(d.items) ? d.items : [];
+  /* audit item 8: the engine reports a corrupt downloads.json in `state` — say it once
+   * instead of letting an empty list look like a fresh install that lost the downloads */
+  if (d.storeLoadError && !window.__a72StoreErrShown) {
+    window.__a72StoreErrShown = true;
+    try {
+      toastWarn((isAr() ? "تعذّرت قراءة قائمة التنزيلات — " : "Could not read the download list — ") + d.storeLoadError);
+    } catch (e) {}
+  }
   live.connected=true; live.speedBps=speedBps; live.version=version; live.lastError=null;
   paint(rawItems);
   fireHooks();

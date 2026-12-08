@@ -119,6 +119,11 @@ pub struct Store {
     /// Machine-bound at-rest key material loaded once per store lifetime; `None` means
     /// the honest no-keys fallback (marker path) is active — see `Store::new`.
     keys: Option<AtRestKeys>,
+    /// Set when the file on disk exists but could not be read or parsed. The original
+    /// bytes are preserved under `downloads.json.corrupt-<unix>`, the reason is logged,
+    /// and the UI can say what happened instead of showing an unexplained empty list
+    /// (v2.18.4, audit item 8).
+    load_error: Option<String>,
 }
 
 impl Store {
@@ -136,10 +141,43 @@ impl Store {
                 None
             }
         };
-        let mut items = fs::read_to_string(&path)
-            .ok()
-            .and_then(|t| serde_json::from_str::<Vec<DownloadItem>>(&t).ok())
-            .unwrap_or_default();
+        // v2.18.4 (audit item 8): a corrupt downloads.json used to load as an empty
+        // list with no trace, and the next save overwrote the only copy — the user's
+        // whole download list gone without a word. The bytes are now preserved beside
+        // the file, the failure is logged, and the store carries the reason.
+        let mut items: Vec<DownloadItem> = Vec::new();
+        let mut load_error: Option<String> = None;
+        match fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<Vec<DownloadItem>>(&text) {
+                Ok(parsed) => items = parsed,
+                Err(e) => {
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let backup = data_dir.join(format!("downloads.json.corrupt-{stamp}"));
+                    let msg = match fs::copy(&path, &backup) {
+                        Ok(_) => format!(
+                            "downloads.json could not be parsed ({e}); the original bytes were kept at {} and the list starts empty",
+                            backup.to_string_lossy()
+                        ),
+                        Err(e2) => format!(
+                            "downloads.json could not be parsed ({e}) and could not be copied aside ({e2}); the file is left untouched and the list starts empty"
+                        ),
+                    };
+                    crate::app_log::warn(&msg);
+                    load_error = Some(msg);
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                let msg = format!(
+                    "downloads.json could not be read ({e}); the list starts empty and the file is left untouched"
+                );
+                crate::app_log::warn(&msg);
+                load_error = Some(msg);
+            }
+        }
         // R4-TR8 (AR-18): the load boundary — stored (protected) passwords become
         // plaintext in memory; legacy plain values pass through unchanged.
         unprotect_items(&mut items, keys.as_ref());
@@ -148,7 +186,14 @@ impl Store {
             items,
             dirty: AtomicBool::new(false),
             keys,
+            load_error,
         }
+    }
+
+    /// The reason the persisted list could not be loaded, when there is one. `None` for
+    /// a fresh install and for a healthy file — never a warning that fires for both.
+    pub fn load_error(&self) -> Option<&str> {
+        self.load_error.as_deref()
     }
 
     pub fn items(&self) -> &[DownloadItem] {
@@ -280,6 +325,49 @@ mod tests {
         fs::write(d.join("downloads.json"), "{ not json").unwrap();
         let s = Store::new(&d);
         assert!(s.items().is_empty());
+        fs::remove_dir_all(d).ok();
+    }
+
+    /// v2.18.4 (audit item 8): the corrupt bytes survive, and the store says why the
+    /// list is empty. Before this, both facts were missing: the next save replaced the
+    /// only copy of the user's list with `[]` and nothing anywhere named the cause.
+    #[test]
+    fn corrupt_store_bytes_are_kept_beside_the_file_and_the_reason_is_carried() {
+        let d = temp_dir("corrupt-kept");
+        let original = b"{ \"not\": json";
+        fs::write(d.join("downloads.json"), original).unwrap();
+        let s = Store::new(&d);
+        assert!(s.items().is_empty());
+        let why = s
+            .load_error()
+            .expect("a corrupt file must be reported, not swallowed");
+        assert!(why.contains("downloads.json"), "{why}");
+        let backups: Vec<String> = fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("downloads.json.corrupt-"))
+            .collect();
+        assert_eq!(backups.len(), 1, "exactly one preserved copy: {backups:?}");
+        let kept = fs::read(d.join(&backups[0])).unwrap();
+        assert_eq!(kept, original, "the bytes must be preserved exactly");
+        // the backup is not touched by a later save of the (now empty) list
+        let mut s = s;
+        s.add(DownloadItem::default());
+        s.persist().unwrap();
+        let kept_after = fs::read(d.join(&backups[0])).unwrap();
+        assert_eq!(kept_after, original, "a save must not overwrite the backup");
+        fs::remove_dir_all(d).ok();
+    }
+
+    /// A fresh install has no file, and that is not an error: the honest empty state
+    /// and a corruption warning must not look the same.
+    #[test]
+    fn a_missing_store_file_is_not_reported_as_corruption() {
+        let d = temp_dir("missing");
+        let s = Store::new(&d);
+        assert!(s.items().is_empty());
+        assert!(s.load_error().is_none(), "{:?}", s.load_error());
         fs::remove_dir_all(d).ok();
     }
 

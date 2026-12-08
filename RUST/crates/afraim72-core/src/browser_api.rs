@@ -959,6 +959,10 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
             Ok(serde_json::json!({
                 "items": sanitized_items(e.list()),
                 "speedBps": e.measured_speed_bps(),
+                // v2.18.4 (audit item 8): a corrupt downloads.json is reported here, so
+                // the screen can say why the list is empty instead of looking like a
+                // fresh install that lost the user's downloads.
+                "storeLoadError": e.store.load_error(),
             }))
         }
         "add" => add_rpc(&params, ctx),
