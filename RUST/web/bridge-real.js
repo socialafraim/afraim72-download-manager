@@ -72,6 +72,10 @@ function a72Empty(host, key) {
   d.className = "a72-empty";
   d.setAttribute("data-empty", key);
   d.style.cssText = "padding:14px 4px;font-size:12px;color:var(--txt2);text-align:center";
+  /* v2.18.4: an English empty-state sentence in an RTL page put its full stop at the
+     start of the line; the sentence keeps its own direction now. */
+  d.setAttribute("dir", "auto");
+  d.style.unicodeBidi = "plaintext";
   d.textContent = (isAr() ? EMPTY_AR : EMPTY_EN)[key] || "";
   h.innerHTML = "";
   h.appendChild(d);
@@ -83,10 +87,15 @@ function deSeed() {
   });
   /* disk + limit figures are staged too: the engine reports them, so until it does
    * the cells say "—" instead of a plausible number nobody measured. */
-  [".hero-disk .pct", ".hero-disk .free b", ".hero-disk .free span", "#limBadge"].forEach(function (sel) {
+  [".hero-disk .pct", ".hero-disk .free b", ".hero-disk .free span"].forEach(function (sel) {
     var n = document.querySelector(sel);
     if (n) n.textContent = "—";
   });
+  /* v2.18.4: #limBadge carries class "num", so a dash kept the grey pill visible next to
+     the Speed limit row forever. It is EMPTIED instead: the `:empty` rule hides it until
+     the engine reports a real cap (wiring.js writes the real value when it does). */
+  var limBadge = document.getElementById("limBadge");
+  if (limBadge) limBadge.textContent = "";
   a72Empty("activeCards", "active");
   a72Empty("queueRows", "queue");
   a72Empty("catBars", "cats");
@@ -275,6 +284,17 @@ function fmtAdded(iso){
   return d.toLocaleDateString();
 }
 /* map real engine item -> kit item shape (received = sum(seg[].received)) */
+var probeCache = {};        /* id -> true/false: a REAL inspectItem answer, never a guess */
+var probePending = {};
+function probeResumable(id){
+  probePending[id] = true;
+  rpc("inspectItem", { id: id }).then(function(r){
+    probeCache[id] = !!(r && r.resumable === true);
+  }, function(){ probeCache[id] = false; }).then(function(){
+    delete probePending[id];
+    paintActiveInPlace();   /* draw the chip the moment the engine answers */
+  });
+}
 function adapt(raw){
   var segs = Array.isArray(raw.seg) ? raw.seg : (Array.isArray(raw.segments) ? raw.segments : []);
   var recv = 0, parts = [];
@@ -290,6 +310,11 @@ function adapt(raw){
                   assembling:"downloading", paused:"paused", completed:"complete",
                   failed:"failed", missing:"missing" })[st] || "queued";
   var total = +raw.total_size||0; if (total<0) total = 0;      /* engine uses -1 for unknown */
+  /* v2.18.4: the state payload carries no probe (DownloadItem has no accept-ranges), so
+     "resumable" comes from one real inspectItem per item, cached. Until it answers the
+     chip is absent; a failed call leaves it absent, never assumed. */
+  var idKey = String(raw.id);
+  if (status==="downloading" && !(idKey in probeCache) && !probePending[idKey]) probeResumable(idKey);
   var speed = 0;
   if (status==="downloading" && prevT){
     var pr = prevRecv.get(String(raw.id));
@@ -310,7 +335,8 @@ function adapt(raw){
     size: total>0 ? total : (recv>0 ? recv : 0), done: recv, speed: speed,
     conns: +raw.in_flight || activeConns, status: status, added: fmtAdded(raw.created_at),
     err: String(raw.error||""), url: url, folder: String(raw.folder||""), queue: String(raw.queue||"Main"),
-    engineState: stRaw || status, isTorrent: !!raw.is_torrent, parts: parts, base: speed
+    engineState: stRaw || status, isTorrent: !!raw.is_torrent, parts: parts, base: speed,
+    resumable: probeCache[String(raw.id)] === true
   };
 }
 
@@ -440,6 +466,19 @@ function paintActiveInPlace(){              /* mirrors the kit's tick() visuals,
     qa(".seg8 i", card).forEach(function(el, ix){
       var pt = it.parts[ix]; if (pt) el.className = pt.frac>=1 ? "on" : (pt.frac>0 ? "on act" : "");
     });
+    /* v2.18.4: the chip follows the real inspectItem answer, so a genuinely resumable
+       item shows it on the poll after the engine replies instead of never. */
+    var chips = q(".achips", card);
+    if (chips){
+      var have = q(".achip.acc", chips);
+      if (it.resumable && !have){
+        var acc = document.createElement("span");
+        acc.className = "achip acc"; acc.textContent = "resumable";
+        chips.insertBefore(acc, chips.firstChild);
+      } else if (!it.resumable && have){
+        have.parentNode.removeChild(have);
+      }
+    }
   });
 }
 function fmtEta(s){ if (!isFinite(s)||s<=0) return "00:00"; s=Math.round(s); var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60; var mm=(m<10?"0":"")+m, ss2=(x<10?"0":"")+x; return h? h+":"+mm+":"+ss2 : mm+":"+ss2; }

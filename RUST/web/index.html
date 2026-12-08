@@ -1485,7 +1485,7 @@ table.tk tr:hover td{background:#F4F7FC}
           <div id="queueRows"></div>
         </div>
         <div class="panelcard">
-          <span class="micro">By state</span>
+          <span class="micro">By category</span>
           <div id="catBars"></div>
         </div>
       </div>
@@ -2285,7 +2285,7 @@ table.tk tr:hover td{background:#F4F7FC}
               </div>
             </div>
           </div>
-          <p class="footnote">Every number on this screen comes from the engine's statsGet. When the engine cannot be reached the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself. Units stay LTR-isolated inside RTL (section 10-b).</p>
+          <p class="footnote" dir="auto" style="unicode-bidi:plaintext">Every number on this screen comes from the engine's statsGet. When the engine cannot be reached the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself. Units stay LTR-isolated inside RTL (section 10-b).</p>
         </div>
         <div class="dlg-foot">
           <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>Counters come from the engine — empty until it answers</div>
@@ -3126,7 +3126,7 @@ function renderActiveCards(){
         <div class="spd"><b class="num">${fmtSpeed(it.speed)}</b><span class="num">of ${fmtSize(it.size)} · ETA ${fmtEta((it.size-it.done)/it.speed)}</span></div>
       </div>
       <div class="achips">
-        ${(it.etag || it.resumable) ? '<span class="achip acc">resumable · ETag</span>' : ''}
+        ${it.resumable ? '<span class="achip acc">resumable</span>' : ''}
         <span class="achip num">${it.parts.length} parts</span>
       </div>
       ${seg8Html(it.parts)}
@@ -4284,7 +4284,7 @@ function updateStatsDlg(){
   if(ac){ const n=items.filter(i=>i.status==="downloading").length; ac.textContent = live ? (n+(n===1?" item":" items")) : dash; }
   const sp=$("#stSpeedNow"); if(sp) sp.textContent = live && hist.length ? fmtSpeed(hist[hist.length-1]) : dash;
   const g=$("#statsGraph"); if(g) drawGraph(g, live ? hist.slice(-60) : [], "#1B70DB");
-  const tc=$("#stCalToday"); if(tc) tc.textContent = live ? fmtSize(session.down) : "";
+  const tc=$("#stCalToday"); if(tc) tc.textContent = live ? fmtSize(session.down) : dash;
 }
 function renderStCats(){
   // v2.18.4: the kit used to draw a fixed CATS array here (Documents 35, Music 21, …)
@@ -4293,7 +4293,7 @@ function renderStCats(){
   const wrap=$("#stCats"); if(!wrap) return;
   if(wrap.querySelector(".catrow")) return;
   const sum=$("#stCatsSum"); if(sum) sum.textContent = "\u2014";
-  wrap.innerHTML = '<div class="micro" style="padding:8px 0;line-height:1.5">No state counts from the engine yet</div>';
+  wrap.innerHTML = '<div class="micro" dir="auto" style="padding:8px 0;line-height:1.5;unicode-bidi:plaintext">No state counts from the engine yet</div>';
 }
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;
