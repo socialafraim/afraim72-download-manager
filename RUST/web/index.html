@@ -4320,7 +4320,7 @@ function renderStLog(){
   wrap.innerHTML = rows.map(e=>{
     const hh=e.t.toTimeString().slice(0,8);
     const ch = e.type==="dl"?"download":(e.type==="bt"?"torrent":"system");
-    return `<div class="ct-row"><span class="kb">${hh}</span><span class="inf">${esc(e.msg)}</span><span class="inf" style="color:var(--txt3)">${ch}</span></div>`;
+    return `<div class="ct-row"><span class="kb">${hh}</span><span class="inf" dir="auto">${esc(e.msg)}</span><span class="inf" style="color:var(--txt3)">${ch}</span></div>`;
   }).join("") || '<div class="ct-row"><span class="kb">—</span><span class="inf">No events yet — they log as they really happen</span><span class="inf"></span></div>';
   wrap.scrollTop = wrap.scrollHeight;
 }

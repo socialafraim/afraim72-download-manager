@@ -174,7 +174,7 @@
       var sum = byId("stCatsSum");
       if (sum) sum.textContent = String(Object.keys(by).reduce(function (a, k) { return a + (by[k] || 0); }, 0));
     }
-    logLine("statsGet — " + fmtBytes(d.sessionReceivedBytes) + " هذه الجلسة، " + fmtBytes(d.speedBps) + "/s");
+    logLine("statsGet \u2014 \u2066" + fmtBytes(d.sessionReceivedBytes) + "\u2069 \u0627\u0644\u062c\u0644\u0633\u0629\u060c \u2066" + fmtBytes(d.speedBps) + "/s\u2069");
   }
 
   /* v2.18.4: a failed statsGet must leave an EMPTY statistics screen, not the kit
