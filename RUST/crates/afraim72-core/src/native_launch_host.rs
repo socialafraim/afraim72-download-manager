@@ -66,7 +66,10 @@ pub fn spawn_detached_serve(webui_exe: &std::path::Path) -> Result<u32, String> 
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        // CREATE_NO_WINDOW as well: the child must never get a console of its own, even
+        // if it is ever built as a console binary again (v2.18.3, the CMD-window fix).
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
     let child = cmd
         .spawn()

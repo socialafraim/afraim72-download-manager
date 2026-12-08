@@ -1,3 +1,8 @@
+// v2.18.3: a Windows GUI subsystem binary. Without this the executable is a
+// console app, so Windows opens a CMD window every time it starts (desktop shell,
+// autostart, the afraim72:// handler, or the webui host the CLI spawns).
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 //! afraim72-ui — the desktop shell (tao window + WebView2 through wry).
 //!
 //! What this binary is: a real Windows program that owns the window, the tray,

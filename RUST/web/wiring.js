@@ -590,9 +590,53 @@
     true
   );
 
+  /* Browser integration — the extension the app ships (v2.18.3).
+   * Two real actions and nothing invented: copy the package where the user can see it,
+   * and open the folder it ships in. Both come back with the actual path. */
+  function wireExtension() {
+    var copyBtn = byId("a72ExtCopy"),
+      openBtn = byId("a72ExtOpen"),
+      pathNode = byId("a72ExtPath");
+    if (!copyBtn && !openBtn) return;
+    call("extensionInfo", {})
+      .then(function (info) {
+        if (!pathNode || !info) return;
+        pathNode.textContent = info.chrome || info.root || "—";
+        pathNode.title = "Connector " + (info.version || "?") + " — " + (info.root || "");
+      })
+      .catch(function (e) {
+        if (pathNode) pathNode.textContent = "— (" + e.message + ")";
+      });
+    if (copyBtn)
+      copyBtn.addEventListener("click", function () {
+        copyBtn.disabled = true;
+        call("copyExtension", { browser: "chrome" })
+          .then(function (r) {
+            toast("تم نسخ الإكستنشن إلى " + r.path + " (" + r.files + " ملفاً)", "g");
+          })
+          .catch(function (e) {
+            toast("تعذّر نسخ الإكستنشن: " + e.message, "err");
+          })
+          .then(function () {
+            copyBtn.disabled = false;
+          });
+      });
+    if (openBtn)
+      openBtn.addEventListener("click", function () {
+        call("openExtensionFolder", { browser: "chrome" })
+          .then(function (r) {
+            toast("فتحت مجلد الإكستنشن: " + r.path, "g");
+          })
+          .catch(function (e) {
+            toast("تعذّر فتح المجلد: " + e.message, "err");
+          });
+      });
+  }
+
   function boot() {
     wireStatsReset();
     wireRss();
+    wireExtension();
     if (A72 && typeof A72.onState === "function") {
       A72.onState(function () {
         /* keep an open Statistics screen live, quietly */
@@ -609,6 +653,7 @@
     stats: refreshStats,
     torrentDetails: refreshTorrentDetails,
     rss: refreshRss,
-    pair: wirePairWizard
+    pair: wirePairWizard,
+    extension: wireExtension
   };
 })();

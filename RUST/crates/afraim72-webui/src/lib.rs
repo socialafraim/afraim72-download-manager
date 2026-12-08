@@ -1137,6 +1137,50 @@ fn dispatch_rpc(
         // R3 transfer: the same R7–R10 reconciliation surface as the bridge, shared verbatim
         // Owner decision (2026-12-08): statistics carry REAL torrent transfer totals and
         // a real share ratio, and "Reset session" is a real engine reset - no placeholder.
+        // v2.18.3: the extension package the app ships, reachable from the Browser
+        // integration page. Two real actions, and no invented status: copy the package to a
+        // folder the user can see, and open the folder it ships in.
+        "extensionInfo" => {
+            use afraim72_core::browser_integration as bi;
+            let root = bi::extension_package_dir();
+            let dir_of = |b: &str| {
+                bi::browser_package_dir(b)
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            };
+            Ok(serde_json::json!({
+                "version": bi::EXTENSION_PACKAGE_VERSION,
+                "root": root.to_string_lossy(),
+                "chrome": dir_of("chrome"),
+                "firefox": dir_of("firefox"),
+                "exists": root.is_dir(),
+            }))
+        }
+        "copyExtension" => {
+            let browser = match get("browser").as_str() {
+                "" => "chrome".to_string(),
+                other => other.to_string(),
+            };
+            let data_dir = engine.lock().unwrap().data_dir.clone();
+            afraim72_core::browser_integration::copy_extension_package(&data_dir, &browser).map(
+                |(path, files)| {
+                    serde_json::json!({
+                        "browser": browser,
+                        "path": path.to_string_lossy(),
+                        "files": files,
+                    })
+                },
+            )
+        }
+        "openExtensionFolder" => {
+            let browser = match get("browser").as_str() {
+                "" => "chrome".to_string(),
+                other => other.to_string(),
+            };
+            let dir = afraim72_core::browser_integration::browser_package_dir(&browser)?;
+            afraim72_core::engine_post_steps::open_in_explorer(&dir)
+                .map(|()| serde_json::json!({ "browser": browser, "path": dir.to_string_lossy() }))
+        }
         "statsGet" => {
             afraim72_core::browser_api::r3_rpc("statsGet", &params, engine).map(|mut v| {
                 let (up, down) = torrents.transfer_totals();
@@ -1762,6 +1806,44 @@ mod statistics_tests {
         assert!(out.contains("shareRatio"), "{out}");
         // No torrent has run: the ratio is honestly null, not a made-up number.
         assert!(out.contains("\"shareRatio\":null"), "{out}");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn stats_get_answers_over_the_real_http_surface() {
+        // The screen the owner reported is reached over POST /rpc, not through a direct
+        // dispatch call, so the guard has to sit on that surface: a 200 with a `result`
+        // that carries the counters. Before v2.18.3 nothing asserted this, so a stats
+        // read that could not return values still passed every test.
+        let d = std::env::temp_dir().join(format!(
+            "a72-webui-statshttp-{}",
+            std::process::id() as u64 * 7 + 3
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("index.html"), b"<html>ok</html>").unwrap();
+        let token = "statstoken";
+        let out = serve_once(
+            &d,
+            token,
+            "POST",
+            "/rpc",
+            &format!("Cookie: a72={token}\r\n"),
+            r#"{"id":9,"method":"statsGet","params":{}}"#,
+        );
+        assert!(out.contains("200 OK"), "{out}");
+        assert!(out.contains("\"result\""), "{out}");
+        for field in [
+            "bootAt",
+            "itemsByState",
+            "sessionReceivedBytes",
+            "speedBps",
+            "sessionUploadedBytes",
+            "shareRatio",
+        ] {
+            assert!(out.contains(field), "{field} missing from {out}");
+        }
+        assert!(!out.contains("unknown method"), "{out}");
+        assert!(!out.contains("\"error\""), "{out}");
         std::fs::remove_dir_all(d).ok();
     }
 

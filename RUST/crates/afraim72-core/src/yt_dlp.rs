@@ -4,6 +4,8 @@
 
 use crate::process_runner;
 use std::io::Read as _;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -201,10 +203,19 @@ impl YtDlp {
             tmpl.to_string_lossy().into_owned(),
             url.to_string(),
         ];
-        let mut child = std::process::Command::new(&self.binary)
+        let mut spawn = std::process::Command::new(&self.binary);
+        spawn
             .args(&args)
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        // yt-dlp is a console program: CREATE_NO_WINDOW keeps its window from flashing in
+        // front of the user (v2.18.3). The pipes still capture its output.
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            spawn.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = spawn
             .spawn()
             .map_err(|e| format!("failed to launch yt-dlp: {e}"))?;
         let mut stdout = child.stdout.take().unwrap();

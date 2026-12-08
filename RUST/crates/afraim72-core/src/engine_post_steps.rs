@@ -1,15 +1,21 @@
 //! Ported from EnginePostSteps.cs — post-download OS actions and metadata marks.
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt as _;
+
 pub fn open_file(path: &std::path::Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("file does not exist: {}", path.display()));
     }
     #[cfg(windows)]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", path.to_str().unwrap_or("")])
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/C", "start", "", path.to_str().unwrap_or("")]);
+        // cmd.exe is a console program: without CREATE_NO_WINDOW the shell window flashes
+        // in front of the user every time a finished download is opened (v2.18.3).
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn().map_err(|e| e.to_string())?;
         Ok(())
     }
     #[cfg(target_os = "macos")]

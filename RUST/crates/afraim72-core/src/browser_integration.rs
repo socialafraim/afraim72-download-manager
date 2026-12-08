@@ -9,6 +9,8 @@
 //!  - the 2.6.0 extension package service (`extension_package_dir` /
 //!    `serve_extension_package` / `copy_extension_package`) for "Copy extension".
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 
 /// The directory bridge manifests and copied extension packages live in.
@@ -311,6 +313,13 @@ pub fn install_native_host_with(
                     report.actions.push(format!("reg: {cmd}"));
                 }
                 let mut cmd = std::process::Command::new("reg.exe");
+                // reg.exe is a console program: without CREATE_NO_WINDOW the GUI parent gets
+                // a console window flashing for every registered browser (v2.18.3).
+                #[cfg(windows)]
+                {
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
                 cmd.arg("add")
                     .arg(format!("{}\\{NATIVE_HOST_NAME}", entry.registry_hint))
                     .arg("/ve")

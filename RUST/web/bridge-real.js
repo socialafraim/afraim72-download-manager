@@ -39,12 +39,144 @@ function isAr(){
 var shotMode = false;
 try { shotMode = new URLSearchParams(location.search).get("shot")==="1"; } catch(e){}
 
+/* ---------- v2.18.3: no screen may show a staged value ----------
+ * The kit's markup ships with reference data (48.6 MB/s, cdn.example.com, queue rows,
+ * category counts) because it is also the design preview. In the real app that data is
+ * a lie until the engine answers, so it is cleared once at boot — before any paint — and
+ * replaced with an explicit "no data from the engine yet" state. Every renderer paints
+ * real values over this afterwards; anything the engine never reports stays empty.
+ * Shot mode (?shot=1) is the only place the staged data survives, and the release build
+ * is never opened that way. */
+var EMPTY_AR = {
+  active: "لا توجد تنزيلات نشطة من المحرك بعد.",
+  queue: "لا توجد عناصر في القائمة من المحرك بعد.",
+  cats: "لا توجد فئات من المحرك بعد.",
+  chart: "لا توجد قياسات سرعة من المحرك بعد.",
+  feeds: "لا توجد خلاصات RSS من المحرك بعد.",
+  rules: "لا توجد قواعد RSS من المحرك بعد.",
+  conns: "لا توجد اتصالات من المحرك بعد."
+};
+var EMPTY_EN = {
+  active: "No active downloads from the engine yet.",
+  queue: "No queue items from the engine yet.",
+  cats: "No categories from the engine yet.",
+  chart: "No speed measurements from the engine yet.",
+  feeds: "No RSS feeds from the engine yet.",
+  rules: "No RSS auto-rules from the engine yet.",
+  conns: "No connections reported by the engine yet."
+};
+function a72Empty(host, key) {
+  var h = document.getElementById(host);
+  if (!h) return;
+  var d = document.createElement("div");
+  d.className = "a72-empty";
+  d.setAttribute("data-empty", key);
+  d.style.cssText = "padding:14px 4px;font-size:12px;color:var(--txt2);text-align:center";
+  d.textContent = (isAr() ? EMPTY_AR : EMPTY_EN)[key] || "";
+  h.innerHTML = "";
+  h.appendChild(d);
+}
+function deSeed() {
+  ["liveSpeed", "hcActive", "hcQueued"].forEach(function (id) {
+    var n = document.getElementById(id);
+    if (n) n.textContent = "—";
+  });
+  /* disk + limit figures are staged too: the engine reports them, so until it does
+   * the cells say "—" instead of a plausible number nobody measured. */
+  [".hero-disk .pct", ".hero-disk .free b", ".hero-disk .free span", "#limBadge"].forEach(function (sel) {
+    var n = document.querySelector(sel);
+    if (n) n.textContent = "—";
+  });
+  a72Empty("activeCards", "active");
+  a72Empty("queueRows", "queue");
+  a72Empty("catBars", "cats");
+  a72Empty("rssFeeds", "feeds");
+  a72Empty("rssRules", "rules");
+  a72Empty("pdConnRows", "conns");
+  ["pdUrl", "pdStatus", "pdEta", "pdRate", "pdPct", "pdDone", "pdSpeedNow", "pdConnCount"].forEach(function (id) {
+    var n = document.getElementById(id);
+    if (n) n.textContent = "—";
+  });
+  /* Torrent and Save-as carry whole staged stories, not just numbers: a magnet link
+   * nobody pasted, "DHT · 347 nodes", "VERIFIED LOCALLY (TRACKER + SEEDER SIMULATOR)",
+   * a "Video found" card and a destination path. None of it happened, so it goes. */
+  var td = document.getElementById("dlg-torrent");
+  if (td) {
+    Array.prototype.forEach.call(td.querySelectorAll("textarea,input"), function (n) {
+      if (n.type !== "checkbox" && n.type !== "button") n.value = "";
+    });
+    Array.prototype.forEach.call(td.querySelectorAll("*"), function (n) {
+      if (n.children.length) return;
+      var t = n.textContent || "";
+      if (/SIMULATOR/i.test(t)) n.textContent = isAr() ? "لم يُنفَّذ أي فحص محلي" : "No local lookup was run";
+      else if (/347\s*nodes/i.test(t)) n.textContent = "DHT —";
+    });
+  }
+  var vi = document.getElementById("dlg-videoinfo");
+  if (vi) {
+    Array.prototype.forEach.call(vi.querySelectorAll("input,textarea"), function (n) {
+      if (n.type !== "checkbox" && n.type !== "button") n.value = "";
+    });
+    Array.prototype.forEach.call(vi.querySelectorAll(".chip"), function (c) {
+      if (/✓/.test(c.textContent)) c.textContent = c.textContent.replace(/\s*✓/, " —");
+    });
+    /* the "Video found — …" summary, the attempt-ladder ticks and the clip length are
+     * all results of an analysis that never ran */
+    Array.prototype.forEach.call(vi.querySelectorAll("*"), function (n) {
+      if (n.children.length) return;
+      var t = n.textContent || "";
+      if (/✓/.test(t)) n.textContent = t.replace(/\s*✓/, " —");
+      else if (/^\d\d:\d\d:\d\d clip$/i.test(t.replace(/\s+/g, " ").trim())) n.textContent = "—";
+    });
+    /* hide the WHOLE wrapper row: hiding only the text wrapper left its empty blue
+     * strip on screen, which reads as a result box with no result in it. */
+    var foundNode = null;
+    Array.prototype.forEach.call(vi.querySelectorAll("div"), function (n) {
+      if (!foundNode && /^Video found/i.test((n.textContent || "").trim())) foundNode = n;
+    });
+    if (foundNode) {
+      var outer = foundNode;
+      while (
+        outer.parentElement && outer.parentElement !== vi &&
+        (outer.parentElement.textContent || "").trim() === (outer.textContent || "").trim()
+      ) outer = outer.parentElement;
+      outer.style.display = "none";
+    }
+    /* the clip length is a result of the analysis too (it can sit inside a wrapper) */
+    Array.prototype.forEach.call(vi.querySelectorAll("*"), function (n) {
+      if (n.children.length > 1) return;
+      var t = (n.textContent || "").replace(/\s+/g, " ").trim();
+      if (/^\d\d:\d\d:\d\d clip$/i.test(t)) n.textContent = "—";
+    });
+    /* the trim inputs and the format chips are the analysis result too */
+    Array.prototype.forEach.call(vi.querySelectorAll(".trim-row input"), function (i) { i.value = ""; });
+    Array.prototype.forEach.call(vi.querySelectorAll(".vchips"), function (c) { c.style.display = "none"; });
+  }
+  /* Progress · Save as · Torrent details · Statistics · Scheduler: every staged number
+   * and the staged file name go, so an empty screen reads as "no data yet" instead of
+   * borrowing the design preview's numbers. Renderers paint over this. */
+  ["dlg-progress", "dlg-videoinfo", "dlg-torrent", "dlg-torrentdetails", "dlg-stats", "dlg-scheduler"].forEach(function (id) {
+    var d = document.getElementById(id);
+    if (!d) return;
+    Array.prototype.forEach.call(d.querySelectorAll(".num, .pct, .v"), function (n) { n.textContent = "—"; });
+    var b = d.querySelector(".dlg-head .t b");
+    var sp = d.querySelector(".dlg-head .t span");
+    if (b) b.textContent = isAr() ? "لا يوجد عنصر محدد" : "No item selected";
+    if (sp) sp.textContent = "—";
+    var chip = d.querySelector(".dlg-head .chip");
+    if (chip) { chip.className = "chip static"; chip.textContent = "—"; }
+    var url = d.querySelector("input#pageUrl");
+    if (url) { url.value = ""; url.placeholder = isAr() ? "الصق رابط الصفحة" : "Paste the page link"; }
+  });
+}
+if (!shotMode) { try { deSeed(); } catch (e) { console.log("[A72] deSeed", e && e.message); } }
+
 /* ---------- honest message catalog (AR/EN twins) ---------- */
 var MSG = {
   torrent:      { ar:"هذه الوظيفة تحتاج محرك التورنت — غير متاحة في هذه الجلسة", en:"This feature needs the torrent engine — not available in this session." },
   ytdlp:        { ar:"هذه الوظيفة تحتاج أداة yt-dlp — غير متاحة في هذه الجلسة", en:"This feature needs yt-dlp — not available in this session." },
   scheduler:    { ar:"تعديل المجدول يحتاج دعم كتابة في المحرك — غير متاح في هذه الجلسة", en:"Scheduler editing needs engine write support — not available in this session." },
-  settings:     { ar:"الإعدادات تُقرأ من المحرك (قراءة فقط) — الحفظ عبر RPC غير متاح في هذه الجلسة", en:"Settings are read live from the engine (read-only) — saving via RPC is not available in this session." },
+  settings:     { ar:"تعذّر قراءة الإعدادات من المحرك", en:"Could not read the settings from the engine" },
   feedback:     { ar:"إرسال الملاحظات يحتاج خدمة خلفية — غير متاحة في هذه الجلسة", en:"Sending feedback needs a backend service — not available in this session." },
   native:       { ar:"هذه الوظيفة تحتاج تطبيق سطح المكتب (حوارات النظام الأصلية) — غير متاحة في هذه الجلسة", en:"This needs the desktop app (native OS dialogs) — not available in this session." },
   packs:        { ar:"تثبيت حزم اللغات يحتاج تطبيق سطح المكتب — اللغات الثمانية المدمجة تعمل الآن بشكل حي", en:"Language-pack install needs the desktop app — the 8 built-in languages already switch live." },
@@ -80,7 +212,7 @@ function toastWarn(text){ a72Toast(text,"warn","⚠"); }
     "font-size:11.5px;line-height:1.45;margin:0 0 10px}" +
     "#app.dark .a72-honest{color:#F5B04C}" +
     ".a72-offlinebar{display:flex;gap:8px;align-items:center;background:rgba(226,76,76,.12);" +
-    "border:1px solid rgba(226,76,76,.45);color:#C33;border-radius:10px;padding:7px 10px;" +
+    "border:1px solid rgba(226,76,76,.45);color:var(--badInk,#A82A2A);border-radius:10px;padding:7px 10px;" +
     "font-size:11.5px;margin:0 0 10px}" +
     ".bridge.a72-live .dot{background:var(--good,#2E9E5B)!important}";
   document.head.appendChild(s);
@@ -696,18 +828,26 @@ function addFlow(autoStart){
   }).catch(function(err){ toastErr((isAr()?"رفض المحرك الطلب — ":"Engine refused the download — ")+err.message); /* dialog stays open */ });
 }
 
-/* honest settings support (settings rpc is read-only on this engine) */
+/* settings: the engine answers `settings` for a read and `settingsWrite` for a change,
+ * so the page is NOT read-only. The old banner claimed read-only on every open, which was
+ * a false statement about the engine rather than an honest fallback (v2.18.3). A warning
+ * now appears only when a real read fails, and it carries the engine's own message. */
 function honestSettingsNote(){
   var d = q("#dlg-settings"); if (!d) return;
   var body = q(".dlg-body", d) || d;
-  if (!body.querySelector(".a72-honest[data-a72-reason='settings']")){
-    var b = document.createElement("div"); b.className="a72-honest"; b.setAttribute("data-a72-reason","settings");
-    b.textContent = "⚠ " + msg("settings");
-    body.insertBefore(b, body.firstChild);
+  function warn(text){
+    var b = body.querySelector(".a72-honest[data-a72-reason='settings']");
+    if (!b){ b = document.createElement("div"); b.className="a72-honest"; b.setAttribute("data-a72-reason","settings"); body.insertBefore(b, body.firstChild); }
+    b.textContent = "⚠ " + text;
   }
   if (!q("#a72EngSet")){
-    rpc("settings").then(function(s){ lastSettings = s; paintSettings(s); }).catch(function(){});
+    rpc("settings").then(function(s){ lastSettings = s; paintSettings(s); }).catch(function(e){ warn(msg("settings") + " — " + (e && e.message ? e.message : e)); });
   } else if (lastSettings) paintSettings(lastSettings);
+  /* the desktop shell owns autostart + balloon prefs; read them so the two rows show
+   * the shell's real state instead of a markup default */
+  if (window.a72ShellConfig && !a72ShellCfg){
+    try { Promise.resolve(window.a72ShellConfig()).then(function(c){ a72ShellCfg = c; if (lastSettings) paintSettingsControls(lastSettings, c); }); } catch (e) {}
+  } else if (a72ShellCfg && lastSettings) paintSettingsControls(lastSettings, a72ShellCfg);
 }
 function paintSettings(s){
   if (!s) return; lastSettings = s;
@@ -743,14 +883,282 @@ function paintSettings(s){
   });
   /* real engine settings JSON — live read */
   var d = q("#dlg-settings");
-  var host = d && (q(".dlg-body", d)||d);
+  var host = d && (q(".set-main", d)||q(".dlg-body", d)||d);
   if (host && !q("#a72EngSet", host)){
     var det = document.createElement("details"); det.id="a72EngSet"; det.className="seg-group";
-    det.innerHTML = '<summary>Engine settings — live read (read-only)</summary><div class="sg-body"><pre class="mono" style="font-size:10.5px;max-height:180px;overflow:auto;margin:0">'+
+    det.innerHTML = '<summary>Engine settings — live read</summary><div class="sg-body"><pre class="mono" style="font-size:10.5px;max-height:180px;overflow:auto;margin:0">'+
       esc(JSON.stringify(s, null, 2))+'</pre></div>';
     host.appendChild(det);
   }
+  paintSettingsControls(s, a72ShellCfg);
 }
+
+/* ================= settings persistence (v2.18.3) =================
+ * The settings screen used to flip a toggle and print "Changes apply live — no restart
+ * needed" while nothing was written anywhere. Every control below now has a real
+ * backing key: engine keys go through `settingsWrite` (validated, persisted to
+ * settings.json, applied to the live engine), desktop-shell keys go through the
+ * shell's own config, and each row is repainted from the REPLY — never from the click.
+ * The footer turns green only after such a reply arrives. A control with no backing
+ * implementation is disabled and says so instead of pretending to save.
+ */
+var A72_ENGINE_BOOL_ROWS = {
+  "Clipboard monitor": "clipboard_monitor",
+  "Mark Zone.Identifier (MotW)": "mark_web_files",
+  "Scan completed downloads automatically": "auto_virus_scan"
+};
+var A72_SHELL_BOOL_ROWS = {
+  "Start with Windows": "autostart",
+  "Show balloons": "notify_on_complete"
+};
+var A72_ENGINE_TEXT_ROWS = { "Antivirus command": "virus_cmd" };
+var A72_NO_BACKING = [
+  "Event sounds", "Auto-capture extensions", "Check free disk space before start",
+  "Detect file change on server", "Verify SHA-256 after assembly", "Resume support check",
+  "Restart failed files", "When queue completes", "Hide ✕ for 5 minutes",
+  "Adopt completed browser downloads", "afraim72:// protocol launch", "Capture .torrent & magnets"
+];
+var A72_QUEUE_ROWS = ["Main download queue", "Synchronization queue", "Video queue", "Nightly backups"];
+var a72ShellCfg = null, a72ShellCfgLoading = false;
+
+function a72Clock(){
+  var d = new Date();
+  function p2(n){ return (n < 10 ? "0" : "") + n; }
+  return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+}
+function a72Row(label){
+  var rows = qa("#dlg-settings .srow"), i, b;
+  for (i = 0; i < rows.length; i++){
+    b = q(".info b", rows[i]);
+    if (b && b.textContent.trim() === label) return rows[i];
+  }
+  return null;
+}
+function a72SetSaved(state, ar, en){
+  var n = q("#setSaved"); if (!n) return;
+  var colour = state === "saved" ? "var(--goodInk,#0F7B4F)" : state === "failed" ? "var(--badInk,#A82A2A)" : "var(--txt3)";
+  var dot = n.querySelector(".dot");
+  if (!dot){ dot = document.createElement("span"); dot.className = "dot"; dot.style.width = "6px"; dot.style.height = "6px"; n.insertBefore(dot, n.firstChild); }
+  dot.style.background = colour;
+  var keep = dot.outerHTML;
+  n.innerHTML = keep;
+  n.appendChild(document.createTextNode(isAr() ? ar : en));
+  n.dataset.state = state;
+}
+function a72EngineWrite(patch, ar, en){
+  a72SetSaved("saving", "…جاري الحفظ في المحرك", "Saving to the engine…");
+  return rpc("settingsWrite", { patch: patch }).then(function(s){
+    lastSettings = s;
+    paintSettings(s);
+    a72SetSaved("saved", "✓ حُفظت في المحرك " + a72Clock() + " — " + ar, "✓ Saved to the engine at " + a72Clock() + " — " + en);
+    return s;
+  }).catch(function(e){
+    var m = e && e.message ? e.message : String(e);
+    a72SetSaved("failed", "⚠ رفض المحرك الحفظ — " + m, "⚠ The engine refused the write — " + m);
+    throw e;
+  });
+}
+function a72ShellWrite(patch, ar, en){
+  var set = window.a72ShellSet, cfg = window.a72ShellConfig;
+  if (!set || !cfg){
+    var no = isAr() ? "طبقة سطح المكتب غير محمّلة في هذه النافذة" : "the desktop layer is not loaded in this window";
+    a72SetSaved("failed", "⚠ " + no, "⚠ " + no);
+    return Promise.reject(new Error(no));
+  }
+  a72SetSaved("saving", "…جاري الحفظ في تطبيق سطح المكتب", "Saving in the desktop app…");
+  var call = (patch && patch.autostart !== undefined) ? window.a72Autostart(patch.autostart) : set(patch);
+  return Promise.resolve(call).then(function(res){
+    if (res && res.ok === false) throw new Error(res.error || "the desktop shell refused the change");
+    return cfg();
+  }).then(function(c){
+    a72ShellCfg = c;
+    paintSettingsControls(lastSettings, c);
+    a72SetSaved("saved", "✓ حُفظت في تطبيق سطح المكتب " + a72Clock() + " — " + ar, "✓ Saved in the desktop app at " + a72Clock() + " — " + en);
+    return c;
+  }).catch(function(e){
+    var m = e && e.message ? e.message : String(e);
+    a72SetSaved("failed", "⚠ " + m, "⚠ " + m);
+    throw e;
+  });
+}
+function a72MarkNoBacking(row, why, text){
+  if (!row || row.dataset.a72nobacking) return;
+  row.dataset.a72nobacking = "1";
+  var ctl = q(".ctl", row);
+  if (ctl){
+    qa("span, select, input, button", ctl).forEach(function(el){
+      el.style.pointerEvents = "none";
+      el.style.opacity = ".55";
+      el.setAttribute("aria-disabled", "true");
+      el.removeAttribute("data-toast");
+      if (el.tagName === "BUTTON") el.disabled = true;
+      if (el.tagName === "INPUT") el.disabled = true;
+      if (el.tagName === "SELECT") el.disabled = true;
+    });
+  }
+  var sp = q(".info span", row);
+  if (sp){
+    if (sp.dataset.a72orig === undefined) sp.dataset.a72orig = sp.textContent;
+    sp.textContent = text || ((isAr() ? "غير متاح في هذه النسخة — لا يوجد مفتاح في المحرك يخزّنه" : "Not available in this build — the engine has no key behind it") + (why ? (" · " + why) : ""));
+  }
+}
+function a72Unmark(row){
+  if (!row || !row.dataset.a72nobacking) return;
+  delete row.dataset.a72nobacking;
+  var ctl = q(".ctl", row);
+  if (ctl){
+    qa("span, select, input, button", ctl).forEach(function(el){
+      el.style.pointerEvents = "";
+      el.style.opacity = "";
+      el.removeAttribute("aria-disabled");
+      if (el.tagName === "BUTTON") el.disabled = false;
+      if (el.tagName === "INPUT") el.disabled = false;
+      if (el.tagName === "SELECT") el.disabled = false;
+    });
+  }
+  var sp = q(".info span", row);
+  if (sp && sp.dataset.a72orig !== undefined) sp.textContent = sp.dataset.a72orig;
+}
+function paintSettingsControls(s, cfg){
+  if (!s) return;
+  /* engine-backed booleans */
+  Object.keys(A72_ENGINE_BOOL_ROWS).forEach(function(label){
+    var row = a72Row(label), tgl = row && q(".tgl", row);
+    if (tgl) tgl.classList.toggle("on", !!s[A72_ENGINE_BOOL_ROWS[label]]);
+  });
+  Object.keys(A72_SHELL_BOOL_ROWS).forEach(function(label){
+    var row = a72Row(label), tgl = row && q(".tgl", row);
+    if (!tgl) return;
+    var key = A72_SHELL_BOOL_ROWS[label];
+    if (!cfg){
+      tgl.classList.remove("on");
+      a72MarkNoBacking(row, "", isAr() ? "افتح تطبيق سطح المكتب على Windows لتغيير هذا الخيار" : "Open the Windows app to change this");
+      return;
+    }
+    a72Unmark(row);
+    tgl.classList.toggle("on", !!cfg[key]);
+  });
+  /* engine-backed text */
+  Object.keys(A72_ENGINE_TEXT_ROWS).forEach(function(label){
+    var row = a72Row(label), inp = row && q("input", row);
+    if (inp && document.activeElement !== inp) inp.value = s[A72_ENGINE_TEXT_ROWS[label]] || "";
+  });
+  /* max connections per download = max_segments (the engine's own field) */
+  var mc = q("#maxConn");
+  if (mc && typeof s.max_segments === "number" && document.activeElement !== mc){
+    mc.value = s.max_segments;
+    var mcv = q("#maxConnVal"); if (mcv) mcv.textContent = String(s.max_segments);
+    var pct = (s.max_segments - +mc.min) / (+mc.max - +mc.min) * 100;
+    mc.style.setProperty("--fill", pct + "%");
+  }
+  /* header speed-limit toggle + clipboard toggle */
+  var ts = q("#tglSpeed");
+  if (ts) ts.classList.toggle("on", !!s.speed_limit_enabled);
+  var lb = q("#limBadge");
+  if (lb) lb.textContent = s.speed_limit_enabled ? (Math.round((+s.speed_limit_kbps || 0) / 1024 * 10) / 10) + " MB/s cap" : "uncapped";
+  var tc = q("#tglClip");
+  if (tc) tc.classList.toggle("on", !!s.clipboard_monitor);
+  /* categories: the real ones from the engine, nothing invented */
+  var cats = Array.isArray(s.categories) ? s.categories : [];
+  ["Video", "Music", "Programs", "Documents", "Compressed", "Games"].forEach(function(name, i){
+    var row = a72Row(name); if (!row) return;
+    var cat = cats[i];
+    var sp = q(".info span", row);
+    if (!cat){
+      row.style.display = "none";
+      return;
+    }
+    var b = q(".info b", row); if (b) b.textContent = cat.name || name;
+    if (sp) sp.textContent = (cat.folder || "—") + (cat.extensions && cat.extensions.length ? (" · " + cat.extensions.join(" ")) : "");
+  });
+  /* queues: the engine's real queue list */
+  var qs = Array.isArray(s.queues) ? s.queues : [];
+  A72_QUEUE_ROWS.forEach(function(name, i){
+    var row = a72Row(name); if (!row) return;
+    var qu = qs[i];
+    var sp = q(".info span", row), chip = q(".chip", row);
+    if (!qu){ row.style.display = "none"; return; }
+    var b = q(".info b", row); if (b) b.textContent = qu.name || name;
+    if (sp) sp.textContent = "max_concurrent: " + (qu.max_concurrent === undefined ? "—" : qu.max_concurrent);
+    if (chip){
+      var on = qu.enabled === undefined ? true : !!qu.enabled;
+      chip.textContent = on ? (isAr() ? "مفعّلة" : "enabled") : (isAr() ? "موقوفة" : "disabled");
+      chip.className = "chip static" + (on ? "" : " s-warn");
+    }
+  });
+  /* no backing implementation → say so, never a dead toggle */
+  A72_NO_BACKING.forEach(function(label){ a72MarkNoBacking(a72Row(label)); });
+}
+
+/* clicks on a toggle: capture before the kit's own handler so no class flips before
+ * the engine answers. */
+document.addEventListener("click", function(ev){
+  var t = ev.target; if (!t || !t.closest) return;
+  var tgl = t.closest("[data-tgl]"); if (!tgl) return;
+  var row = tgl.closest(".srow");
+  var label = row ? ((q(".info b", row) || {}).textContent || "").trim() : "";
+  var kind = null, key = null;
+  if (tgl.id === "tglSpeed") kind = "speed";
+  else if (tgl.id === "tglClip") kind = "clip";
+  else if (A72_ENGINE_BOOL_ROWS[label]){ kind = "engine"; key = A72_ENGINE_BOOL_ROWS[label]; }
+  else if (A72_SHELL_BOOL_ROWS[label]){ kind = "shell"; key = A72_SHELL_BOOL_ROWS[label]; }
+  if (!kind) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (tgl.getAttribute("aria-busy") === "1") return;
+  tgl.setAttribute("aria-busy", "1");
+  function done(){ tgl.removeAttribute("aria-busy"); }
+  if (kind === "speed"){
+    var on = !(lastSettings && lastSettings.speed_limit_enabled);
+    var slider = q("#limSlider");
+    var mbps = slider ? +slider.value : 25;
+    var bps = on ? Math.round(mbps * 1024 * 1024) : 0;
+    a72EngineWrite({ speed_limit_enabled: on, speed_limit_bps: bps },
+      (on ? "حدّ السرعة مفعّل عند " : "حدّ السرعة موقوف ") + mbps + " MB/s",
+      (on ? "speed limit on at " : "speed limit off ") + mbps + " MB/s").then(done, done);
+    return;
+  }
+  if (kind === "clip"){
+    var con = !(lastSettings && lastSettings.clipboard_monitor);
+    a72EngineWrite({ clipboard_monitor: con },
+      con ? "مراقبة الحافظة مفعّلة" : "مراقبة الحافظة موقوفة",
+      con ? "clipboard monitor on" : "clipboard monitor off").then(done, done);
+    return;
+  }
+  if (kind === "engine"){
+    var v = !!(lastSettings && lastSettings[key]);
+    var patch = {}; patch[key] = !v;
+    a72EngineWrite(patch, key + " = " + String(!v), key + " = " + String(!v)).then(done, done);
+    return;
+  }
+  /* shell rows */
+  var onS = !(a72ShellCfg && a72ShellCfg[key]);
+  var p2 = {}; p2[key] = onS;
+  a72ShellWrite(p2, key + " = " + String(onS), key + " = " + String(onS)).then(done, done);
+}, true);
+
+/* sliders and text fields write through the same path on change */
+document.addEventListener("change", function(ev){
+  var t = ev.target; if (!t || !t.closest) return;
+  if (t.id === "maxConn"){
+    var v = Math.round(+t.value);
+    a72EngineWrite({ max_segments: v }, "عدد الاتصالات لكل تنزيل = " + v, "max connections per download = " + v).catch(function(){});
+    return;
+  }
+  if (t.id === "limSlider"){
+    var mbps = Math.round(+t.value);
+    var bps = Math.round(mbps * 1024 * 1024);
+    a72EngineWrite({ speed_limit_enabled: true, speed_limit_bps: bps }, "حدّ السرعة = " + mbps + " MB/s", "speed limit = " + mbps + " MB/s").catch(function(){});
+    return;
+  }
+  var row = t.closest(".srow");
+  var label = row ? ((q(".info b", row) || {}).textContent || "").trim() : "";
+  if (A72_ENGINE_TEXT_ROWS[label] && t.tagName === "INPUT"){
+    var patch = {}; patch[A72_ENGINE_TEXT_ROWS[label]] = t.value;
+    a72EngineWrite(patch, A72_ENGINE_TEXT_ROWS[label] + " حُفظ", A72_ENGINE_TEXT_ROWS[label] + " saved").catch(function(){});
+  }
+}, true);
+
 function honestDiskNote(){
   var n = q("#dlg-addurl .note.ok"); if (!n) return;
   n.textContent = (isAr()?"⚠ ":"⚠ ") + (isAr()?"التحقق من مساحة القرص يجري داخل المحرك قبل بدء التحميل":"Disk space is verified by the engine before the download starts.");
@@ -910,8 +1318,8 @@ function onClickCapture(e){
     if (st){ st.className="st verify"; st.innerHTML='<span class="dot b pulse"></span>Measuring engine RPC…'; }
     rpc("settings").then(function(s){
       var ms = Math.round(performance.now()-t0);
-      if (st){ st.className="st ok"; st.innerHTML='<span class="dot g"></span>Engine RPC answered · '+ms+' ms (read-only)'; }
-      toastOk("Engine RPC verified in "+ms+" ms — settings read succeeded (no HMAC bridge in this session)");
+      if (st){ st.className="st ok"; st.innerHTML='<span class="dot g"></span>Engine RPC answered · '+ms+' ms'; }
+      toastOk("Engine RPC verified in "+ms+" ms — settings read succeeded");
       paintSettings(s);
     }).catch(function(err){
       if (st){ st.className="st err"; st.innerHTML='<span class="dot"></span>Engine unreachable — '+esc(err.message); }

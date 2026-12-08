@@ -2835,7 +2835,12 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// (settingsWrite) and the R7-8 settings backup/restore envelope (settings_backup.rs):
 /// the export carries whitelisted keys ONLY, and restore re-applies through the same
 /// path, so a secret key cannot ride the export by construction.
-pub(crate) const SETTINGS_WHITELIST: [&str; 9] = [
+/// The keys `settingsWrite` accepts. v2.18.3 added the eight General/Security
+/// toggles the settings screen shows: every one of them is an `AppSettings` field
+/// something in the engine actually reads (segment planner, per-host cap, MotW
+/// marking, the post-download antivirus command, archive extraction, the yt-dlp
+/// binary), so the screen persists real behaviour instead of a dead flag.
+pub(crate) const SETTINGS_WHITELIST: [&str; 18] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -2845,6 +2850,15 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 9] = [
     "scheduler",
     "saved_sites",
     "language",
+    "max_segments",
+    "max_concurrent_per_host",
+    "mark_web_files",
+    "auto_virus_scan",
+    "virus_cmd",
+    "auto_extract_archives",
+    "ytdlp_enabled",
+    "ytdlp_path",
+    "clipboard_monitor",
 ];
 
 pub(crate) fn apply_settings_patch(
@@ -2977,6 +2991,65 @@ pub(crate) fn apply_settings_patch(
         }
         saved_sites = Some(parsed);
     }
+    let mut max_segments: Option<i32> = None;
+    if obj.contains_key("max_segments") {
+        let v = obj
+            .get("max_segments")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "max_segments must be an integer".to_string())?;
+        if !(1..=32).contains(&v) {
+            return Err(format!("max_segments must be 1..=32, got {v}"));
+        }
+        max_segments = Some(v as i32);
+    }
+    let mut max_concurrent_per_host: Option<i32> = None;
+    if obj.contains_key("max_concurrent_per_host") {
+        let v = obj
+            .get("max_concurrent_per_host")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "max_concurrent_per_host must be an integer".to_string())?;
+        if !(0..=64).contains(&v) {
+            return Err(format!(
+                "max_concurrent_per_host must be 0..=64 (0 = no cap), got {v}"
+            ));
+        }
+        max_concurrent_per_host = Some(v as i32);
+    }
+    let bool_key = |k: &str| -> Result<Option<bool>, String> {
+        if !obj.contains_key(k) {
+            return Ok(None);
+        }
+        obj.get(k)
+            .and_then(|v| v.as_bool())
+            .map(Some)
+            .ok_or_else(|| format!("{k} must be a boolean"))
+    };
+    let mark_web_files = bool_key("mark_web_files")?;
+    let auto_virus_scan = bool_key("auto_virus_scan")?;
+    let auto_extract_archives = bool_key("auto_extract_archives")?;
+    let ytdlp_enabled = bool_key("ytdlp_enabled")?;
+    let clipboard_monitor = bool_key("clipboard_monitor")?;
+    // an empty string CLEARS the optional path/command (honest "not set", not a fake path)
+    let mut virus_cmd: Option<Option<String>> = None;
+    if obj.contains_key("virus_cmd") {
+        let v = obj
+            .get("virus_cmd")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "virus_cmd must be a string".to_string())?
+            .trim()
+            .to_string();
+        virus_cmd = Some(if v.is_empty() { None } else { Some(v) });
+    }
+    let mut ytdlp_path: Option<Option<String>> = None;
+    if obj.contains_key("ytdlp_path") {
+        let v = obj
+            .get("ytdlp_path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "ytdlp_path must be a string".to_string())?
+            .trim()
+            .to_string();
+        ytdlp_path = Some(if v.is_empty() { None } else { Some(v) });
+    }
     // ── apply to the live engine settings, then persist ──
     let mut e = engine.lock().unwrap();
     if let Some(v) = language {
@@ -3033,6 +3106,33 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = saved_sites {
         e.settings.saved_sites = v;
+    }
+    if let Some(v) = max_segments {
+        e.settings.max_segments = v;
+    }
+    if let Some(v) = max_concurrent_per_host {
+        e.settings.max_concurrent_per_host = v;
+    }
+    if let Some(v) = mark_web_files {
+        e.settings.mark_web_files = v;
+    }
+    if let Some(v) = auto_virus_scan {
+        e.settings.auto_virus_scan = v;
+    }
+    if let Some(v) = virus_cmd {
+        e.settings.virus_cmd = v;
+    }
+    if let Some(v) = auto_extract_archives {
+        e.settings.auto_extract_archives = v;
+    }
+    if let Some(v) = ytdlp_enabled {
+        e.settings.ytdlp_enabled = v;
+    }
+    if let Some(v) = ytdlp_path {
+        e.settings.ytdlp_path = v;
+    }
+    if let Some(v) = clipboard_monitor {
+        e.settings.clipboard_monitor = v;
     }
     e.settings.save(&e.data_dir)?;
     // R4-TR8F-C2: the reply mirrors what was saved but NEVER echoes the site-login
@@ -4409,6 +4509,99 @@ mod tests {
         assert!(s.speed_limit_enabled);
         assert_eq!(s.speed_limit_kbps, 256);
         assert_eq!(s.saved_sites, vec!["example.com".to_string()]);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn settings_write_persists_the_general_toggles() {
+        let (d, engine, torrents, events) = rig("settings-toggles");
+        // every key the settings screen shows as a toggle is accepted, applied live,
+        // and really written to settings.json (a reload from disk proves the last part)
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": {
+                "max_segments": 16,
+                "max_concurrent_per_host": 3,
+                "mark_web_files": false,
+                "auto_virus_scan": true,
+                "virus_cmd": "C:\\Tools\\scan.exe",
+                "auto_extract_archives": false,
+                "ytdlp_enabled": true,
+                "ytdlp_path": "C:\\Tools\\yt-dlp.exe",
+                "clipboard_monitor": false,
+            } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["result"].is_object(), "full settings reply: {v}");
+        assert_eq!(v["result"]["max_segments"], 16, "{v}");
+        assert_eq!(v["result"]["max_concurrent_per_host"], 3, "{v}");
+        assert_eq!(v["result"]["mark_web_files"], false, "{v}");
+        assert_eq!(v["result"]["auto_virus_scan"], true, "{v}");
+        assert_eq!(v["result"]["auto_extract_archives"], false, "{v}");
+        assert_eq!(v["result"]["ytdlp_enabled"], true, "{v}");
+        assert_eq!(v["result"]["clipboard_monitor"], false, "{v}");
+        {
+            let e = engine.lock().unwrap();
+            assert_eq!(e.settings.max_segments, 16, "applied live");
+            assert_eq!(e.settings.max_concurrent_per_host, 3, "applied live");
+            assert!(!e.settings.mark_web_files);
+            assert!(e.settings.auto_virus_scan);
+            assert!(!e.settings.auto_extract_archives);
+        }
+        let saved = crate::settings::AppSettings::load(&d, false);
+        assert_eq!(saved.max_segments, 16, "persisted");
+        assert_eq!(saved.max_concurrent_per_host, 3, "persisted");
+        assert!(!saved.mark_web_files, "persisted");
+        assert!(saved.auto_virus_scan, "persisted");
+        assert_eq!(
+            saved.virus_cmd.as_deref(),
+            Some("C:\\Tools\\scan.exe"),
+            "persisted"
+        );
+        assert!(!saved.auto_extract_archives, "persisted");
+        assert!(saved.ytdlp_enabled, "persisted");
+        assert!(!saved.clipboard_monitor, "persisted");
+        assert_eq!(
+            saved.ytdlp_path.as_deref(),
+            Some("C:\\Tools\\yt-dlp.exe"),
+            "persisted"
+        );
+        // an empty string clears the optional path instead of storing a fake one
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "ytdlp_path": "" } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["ytdlp_path"], serde_json::Value::Null, "{v}");
+        // out-of-range values are refused by name and change nothing
+        for (patch, needle) in [
+            (serde_json::json!({ "max_segments": 0 }), "max_segments"),
+            (serde_json::json!({ "max_segments": 99 }), "max_segments"),
+            (
+                serde_json::json!({ "max_concurrent_per_host": 99 }),
+                "max_concurrent_per_host",
+            ),
+            (
+                serde_json::json!({ "mark_web_files": "yes" }),
+                "mark_web_files",
+            ),
+        ] {
+            let v = call(
+                "settingsWrite",
+                serde_json::json!({ "patch": patch }),
+                &engine,
+                &torrents,
+                &events,
+            );
+            let msg = v["error"]["message"].as_str().unwrap_or("").to_string();
+            assert!(msg.contains(needle), "expected {needle} in {v}");
+        }
+        let still = crate::settings::AppSettings::load(&d, false);
+        assert_eq!(still.max_segments, 16, "a refused patch writes nothing");
         std::fs::remove_dir_all(d).ok();
     }
 

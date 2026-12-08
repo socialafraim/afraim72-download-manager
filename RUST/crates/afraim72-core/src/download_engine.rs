@@ -146,7 +146,7 @@ fn report_bytes(live: &LiveCounters, id: &str, n: u64) {
     *live
         .received
         .lock()
-        .unwrap()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .entry(id.to_string())
         .or_insert(0) += n as i64;
     // R7-6 (S-19): per-item measured rate for sort=speed — EMA (0.5) of the
@@ -1857,7 +1857,11 @@ impl DownloadEngine {
             let id_s = id.to_string();
             self.live.failed_items.lock().unwrap().remove(&id_s);
             self.live.finished_segments.lock().unwrap().remove(&id_s);
-            self.live.received.lock().unwrap().remove(&id_s);
+            self.live
+                .received
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .remove(&id_s);
         }
         self.persist_store()?;
         let target = std::path::Path::new(&folder).join(&file_name);
@@ -1964,7 +1968,7 @@ impl DownloadEngine {
                         .unwrap_or(0);
                     live.received
                         .lock()
-                        .unwrap()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .insert(id_s.clone(), bytes_so_far);
                 }
                 events.publish(AppEvent::ItemStateChanged {
@@ -2029,7 +2033,11 @@ impl DownloadEngine {
             let id_s = id.to_string();
             self.live.failed_items.lock().unwrap().remove(&id_s);
             self.live.finished_segments.lock().unwrap().remove(&id_s);
-            self.live.received.lock().unwrap().remove(&id_s);
+            self.live
+                .received
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .remove(&id_s);
         }
         self.persist_store()?;
         let target = std::path::Path::new(&folder).join(&file_name);
@@ -2150,7 +2158,7 @@ impl DownloadEngine {
                             .unwrap_or(0);
                         live.received
                             .lock()
-                            .unwrap()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .insert(id_s.clone(), bytes_so_far);
                         events.publish(AppEvent::ItemStateChanged {
                             id: id_s.clone(),
@@ -2886,12 +2894,22 @@ impl DownloadEngine {
     /// restarts the boot clock. Item states, the store and the files on disk are
     /// untouched: this resets a measurement, never work in progress.
     pub fn session_reset(&mut self) {
-        self.live.received.lock().unwrap().clear();
+        self.live
+            .received
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
         self.live.in_flight.store(0, Ordering::SeqCst);
         self.live.speed_bps.store(0, Ordering::SeqCst);
         self.boot_at = chrono::Utc::now();
     }
 
+    /// Session counters measured from live state. Nothing here may panic: a poisoned
+    /// counter map (a worker that panicked while it held the guard) used to make this
+    /// function panic on every later call, which killed the RPC thread and left the
+    /// statistics screen saying "could not read the statistics from the engine" for the
+    /// rest of the session while list/state/speed kept working. The map itself is still
+    /// a valid HashMap after such a panic, so the guard is taken from the poisoned lock.
     pub fn session_stats(&self) -> serde_json::Value {
         let mut by_state: std::collections::BTreeMap<String, usize> = Default::default();
         for i in self.store.items() {
@@ -2907,7 +2925,13 @@ impl DownloadEngine {
             };
             *by_state.entry(key.to_string()).or_insert(0) += 1;
         }
-        let session_bytes: i64 = self.live.received.lock().unwrap().values().sum();
+        let session_bytes: i64 = self
+            .live
+            .received
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .values()
+            .sum();
         serde_json::json!({
             "bootAt": self.boot_at.to_rfc3339(),
             "itemsByState": by_state,
@@ -3102,7 +3126,7 @@ impl DownloadEngine {
                         .live
                         .received
                         .lock()
-                        .unwrap()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .remove(&id.to_string())
                         .unwrap_or(0);
                     let Some(seg) = item.seg.first_mut() else {
@@ -3461,7 +3485,7 @@ impl DownloadEngine {
                     .live
                     .received
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .get(&id.to_string())
                     .copied()
                     .unwrap_or(0);
@@ -3745,6 +3769,33 @@ mod tests {
     }
 
     #[test]
+    fn session_stats_survives_a_poisoned_counter_map() {
+        // A panic in any worker while it held the per-item counter map poisons it, and
+        // poisoning is permanent. Before this test existed, every later call to
+        // session_stats() panicked with it: the RPC thread died, the page's fetch
+        // rejected, and the statistics screen reported "could not read the statistics
+        // from the engine" on every attempt while downloads kept working — the exact
+        // packaged-build symptom. The counters are still readable, so they are read.
+        let d = temp_dir("poison");
+        let e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        report_bytes(&e.live, "item-1", 4096);
+        let map = e.live.received.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = map.lock().unwrap();
+            panic!("a worker panicked while it held the counter map");
+        })
+        .join();
+        assert!(
+            e.live.received.is_poisoned(),
+            "the map must really be poisoned"
+        );
+        let stats = e.session_stats();
+        assert_eq!(stats["sessionReceivedBytes"], 4096, "{stats}");
+        assert!(stats["itemsByState"].is_object(), "{stats}");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
     fn add_refuses_empty_url_and_bad_scheme() {
         let d = temp_dir("scheme");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
@@ -3890,7 +3941,7 @@ mod tests {
         *e.live
             .received
             .lock()
-            .unwrap()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .entry(id.to_string())
             .or_insert(0) = 379;
         e.live
@@ -7902,7 +7953,7 @@ mod session_reset_tests {
         e.live
             .received
             .lock()
-            .unwrap()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .insert("item-1".into(), 1234);
         e.live.speed_bps.store(999, Ordering::SeqCst);
         e.live.in_flight.store(5, Ordering::SeqCst);
