@@ -577,11 +577,10 @@ pub fn serve(opts: Options) -> Result<ServeHandle, String> {
             }
             Err(e) => eprintln!("bridge start failed: {e}"),
         }
-        std::fs::write(
-            data_dir.join(afraim72_core::browser_api::BRIDGE_TOKEN_FILE),
-            &token,
-        )
-        .ok();
+        // the token file is a credential: 0600 on Unix, atomic replace, one writer
+        if let Err(e) = afraim72_core::browser_api::write_bridge_token(&data_dir, &token) {
+            eprintln!("bridge token file could not be written: {e}");
+        }
     }
     // R5-INT-1 (v2.10-R5): watched-folders background scanner — started AFTER the
     // bridge binds (start_with_options binds synchronously above). The loop re-loads

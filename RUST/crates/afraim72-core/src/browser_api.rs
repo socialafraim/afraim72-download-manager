@@ -42,6 +42,44 @@ pub fn generate_token() -> String {
         .collect()
 }
 
+/// v2.18.4 (audit item 7): the bridge token is a bearer credential for the local
+/// RPC surface, so it is written the way a credential should be — into the data dir,
+/// through a temp file and a rename (no half-written token after a crash), with 0600 on
+/// Unix so another local account cannot read it. Windows inherits the per-user profile
+/// ACL, which is the platform's equivalent of "owner only".
+///
+/// Every writer goes through here: the serve path and `bridgeRegenerate` used to write
+/// the file with default permissions, which on Unix meant 0644 — world-readable.
+pub fn write_bridge_token(
+    data_dir: &std::path::Path,
+    token: &str,
+) -> Result<std::path::PathBuf, String> {
+    let path = data_dir.join(BRIDGE_TOKEN_FILE);
+    std::fs::create_dir_all(data_dir)
+        .map_err(|e| format!("cannot create {}: {e}", data_dir.display()))?;
+    let tmp = data_dir.join(format!("{BRIDGE_TOKEN_FILE}.tmp"));
+    {
+        use std::io::Write as _;
+        let mut f = std::fs::File::create(&tmp)
+            .map_err(|e| format!("cannot create {}: {e}", tmp.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            f.set_permissions(std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("cannot restrict {}: {e}", tmp.display()))?;
+        }
+        f.write_all(token.as_bytes())
+            .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("cannot flush {}: {e}", tmp.display()))?;
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot move the token into {}: {e}", path.display())
+    })?;
+    Ok(path)
+}
+
 fn ct_eq(a: &str, b: &str) -> bool {
     // constant-time comparison over the digests (never leak where they differ)
     let (ha, hb) = (Sha256::digest(a.as_bytes()), Sha256::digest(b.as_bytes()));
@@ -2451,9 +2489,7 @@ pub fn settings_rpc(
         "bridgeRegenerate" => {
             let data_dir = engine.lock().unwrap().data_dir.clone();
             let token = generate_token();
-            let path = data_dir.join(BRIDGE_TOKEN_FILE);
-            std::fs::write(&path, &token)
-                .map_err(|e| format!("cannot write the token file: {e}"))?;
+            let path = write_bridge_token(&data_dir, &token)?;
             Ok(serde_json::json!({
                 "regenerated": true,
                 "tokenFile": path.to_string_lossy(),

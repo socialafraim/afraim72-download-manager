@@ -12,3 +12,17 @@ RUST/installer/Output/
 .DS_Store
 Thumbs.db
 *.swp
+# Runtime credentials and data the app writes when it runs from the tree.
+# bridge-token.txt is a bearer token for the local RPC surface (audit item 7): it must
+# never be committed, and it is named here explicitly so a run with a data dir outside
+# .afraim72-data/ is still covered.
+bridge-token.txt
+**/bridge-token.txt
+downloads.json
+downloads.json.corrupt-*
+settings.json
+desktop.json
+feedstore.json
+watched.json
+feedback.log
+**/keys/at-rest.key
