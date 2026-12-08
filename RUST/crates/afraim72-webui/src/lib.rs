@@ -1177,9 +1177,13 @@ fn dispatch_rpc(
                 "" => "chrome".to_string(),
                 other => other.to_string(),
             };
-            let dir = afraim72_core::browser_integration::browser_package_dir(&browser)?;
-            afraim72_core::engine_post_steps::open_in_explorer(&dir)
-                .map(|()| serde_json::json!({ "browser": browser, "path": dir.to_string_lossy() }))
+            // dispatch_rpc returns a String, so the failure travels as a Result, not `?`
+            match afraim72_core::browser_integration::browser_package_dir(&browser) {
+                Ok(dir) => afraim72_core::engine_post_steps::open_in_explorer(&dir).map(
+                    |()| serde_json::json!({ "browser": browser, "path": dir.to_string_lossy() }),
+                ),
+                Err(e) => Err(e),
+            }
         }
         "statsGet" => {
             afraim72_core::browser_api::r3_rpc("statsGet", &params, engine).map(|mut v| {
@@ -1666,7 +1670,7 @@ mod http_security_tests {
     }
 
     /// Drives one real request through `handle` over loopback and returns the raw response.
-    fn serve_once(
+    pub(super) fn serve_once(
         web_dir: &Path,
         token: &str,
         method: &str,
@@ -1822,7 +1826,7 @@ mod statistics_tests {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("index.html"), b"<html>ok</html>").unwrap();
         let token = "statstoken";
-        let out = serve_once(
+        let out = super::http_security_tests::serve_once(
             &d,
             token,
             "POST",
