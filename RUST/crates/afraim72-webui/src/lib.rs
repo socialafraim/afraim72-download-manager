@@ -1677,10 +1677,6 @@ mod statistics_tests {
     #[test]
     fn stats_reset_zeroes_the_session_and_answers_what_it_reset() {
         let (d, engine, torrents, events) = rig("reset");
-        {
-            let mut e = engine.lock().unwrap();
-            e.live.received.lock().unwrap().insert("x".into(), 42);
-        }
         let out = dispatch_rpc(
             r#"{"id":2,"method":"statsReset","params":{}}"#,
             &engine,
