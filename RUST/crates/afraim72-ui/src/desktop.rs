@@ -14,7 +14,7 @@
 //! shutdown implementation in the product.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use tao::dpi::LogicalSize;
@@ -249,8 +249,8 @@ pub fn run() -> i32 {
         });
     }
 
-    let mut window = window;
-    let mut webview = Some(webview);
+    let window = window;
+    let webview = Some(webview);
     let cfg_loop = cfg.clone();
 
     event_loop.run(move |event, _target, control_flow| {
