@@ -375,7 +375,6 @@ impl AppSettings {
 
     pub fn save(&self, data_dir: &Path) -> Result<(), String> {
         let path = data_dir.join("settings.json");
-        let tmp = data_dir.join("settings.json.tmp");
         std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
         // R4-TR8F (challenge 3-c) → R5-TR-B-E2 (challenge D3): the save boundary —
         // site_logins passwords AND the proxy password pass the keyed at-rest boundary
@@ -386,12 +385,12 @@ impl AppSettings {
         let mut out = self.clone();
         out.site_logins = protect_site_logins(&self.site_logins, keys.as_ref());
         out.proxy.password = protect_proxy_password(&self.proxy.password, keys.as_ref());
-        std::fs::write(
-            &tmp,
-            serde_json::to_vec_pretty(&out).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        // v2.18.4 (audit item 13): std::fs::write + rename flushed nothing, so a power
+        // cut could leave an empty or half-written settings.json. The durable path
+        // flushes the data, renames, then flushes the directory entry.
+        let body = serde_json::to_vec_pretty(&out).map_err(|e| e.to_string())?;
+        crate::durable::write_atomic(&path, &body)?;
+        Ok(())
     }
 
     /// ensure_defaults: create the downloads dir, normalize the virus-scan switch,

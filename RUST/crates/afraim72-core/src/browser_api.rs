@@ -77,6 +77,8 @@ pub fn write_bridge_token(
         let _ = std::fs::remove_file(&tmp);
         format!("cannot move the token into {}: {e}", path.display())
     })?;
+    // the rename is only durable once the directory entry is flushed (audit item 13)
+    crate::durable::sync_dir(data_dir)?;
     Ok(path)
 }
 

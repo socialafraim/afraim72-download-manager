@@ -7,7 +7,6 @@
 use crate::models::DownloadItem;
 use crate::secret_store::AtRestKeys;
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -258,7 +257,6 @@ impl Store {
     }
 
     fn write_atomic(&self) -> Result<(), String> {
-        let tmp = self.path.with_extension("json.tmp");
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -268,13 +266,9 @@ impl Store {
         // R4 marker fallback only when no key could be established, documented above).
         let body = serde_json::to_vec_pretty(&protect_items(&self.items, self.keys.as_ref()))
             .map_err(|e| e.to_string())?;
-        {
-            let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-            f.write_all(&body).map_err(|e| e.to_string())?;
-            f.sync_all().map_err(|e| e.to_string())?;
-        }
-        fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
-        Ok(())
+        // v2.18.4 (audit item 13): data flush + rename + directory flush in one place —
+        // the old code flushed the data and renamed, but never the directory entry.
+        crate::durable::write_atomic(&self.path, &body)
     }
 }
 
