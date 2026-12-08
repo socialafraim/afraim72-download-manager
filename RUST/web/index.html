@@ -1430,7 +1430,7 @@ table.tk tr:hover td{background:#F4F7FC}
           </div>
           <div class="hkv">
             <div class="hrow"><span>Speed limit</span><span class="tgl" id="tglSpeed" data-tgl></span><span class="limbadge num" id="limBadge"></span></div>
-            <div class="hrow"><span>Clipboard monitor</span><span class="tgl on" id="tglClip" data-tgl></span></div>
+            <div class="hrow"><span>Clipboard monitor</span><span class="tgl" id="tglClip" data-tgl></span></div>
           </div>
         </div>
       </div>
@@ -1906,7 +1906,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
             </div>
             <div class="ebody" data-exbody="downloads">
-              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are <span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></span>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are</span>
               <div class="panel" style="gap:10px;padding:12px">
                 <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
@@ -2223,9 +2223,9 @@ table.tk tr:hover td{background:#F4F7FC}
         </div>
         <div class="dlg-body" style="gap:9px;padding:12px 18px;overflow:hidden;min-height:0">
           <div class="statgrid">
-            <div class="statcard"><div class="v num" id="stAllDown"></div><div class="l micro">All-time downloaded <span class="chip static" style="height:18px;padding:0 8px;font-size:9.5px">sample</span></div></div>
-            <div class="statcard"><div class="v up num" id="stAllUp"></div><div class="l micro">All-time uploaded <span class="chip static" style="height:18px;padding:0 8px;font-size:9.5px">sample</span></div></div>
-            <div class="statcard"><div class="v num" id="stAllDone"></div><div class="l micro">Completed items <span class="chip static" style="height:18px;padding:0 8px;font-size:9.5px">sample</span></div></div>
+            <div class="statcard"><div class="v num" id="stAllDown"></div><div class="l micro">All-time downloaded</div></div>
+            <div class="statcard"><div class="v up num" id="stAllUp"></div><div class="l micro">All-time uploaded</div></div>
+            <div class="statcard"><div class="v num" id="stAllDone"></div><div class="l micro">Completed items</div></div>
           </div>
           <div class="sessionbar">
             <div class="sess"><div class="v num" id="stSessDown">0 B</div><div class="micro">Session down</div></div>
@@ -2238,8 +2238,8 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="canvas-card" style="display:flex;flex-direction:column">
               <div class="lbl"><span class="micro">Throughput — last 60 s (live)</span><b class="num" id="stSpeedNow">—</b></div>
               <canvas id="statsGraph" width="560" height="110" style="width:100%;height:44px"></canvas>
-              <div class="minirow" style="margin-top:7px"><span class="micro" style="width:92px;flex:none">Disk — D:\</span><span class="bar"><i style="width:62%"></i></span><b class="num" id="stDisk"></b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></div>
-              <div class="minirow" style="margin-top:5px"><span class="micro" style="width:92px;flex:none">Queue quota</span><span class="bar"><i style="width:41%"></i></span><b class="num" id="stQuota"></b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">&lt;90% safe</span></div>
+              <div class="minirow" style="margin-top:7px"><span class="micro" style="width:92px;flex:none">Disk — D:\</span><span class="bar"><i style="width:0"></i></span><b class="num" id="stDisk"></b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></div>
+              <div class="minirow" style="margin-top:5px"><span class="micro" style="width:92px;flex:none">Queue quota</span><span class="bar"><i style="width:0"></i></span><b class="num" id="stQuota"></b><span class="chip static" style="height:16px;padding:0 7px;font-size:9px">&lt;90% safe</span></div>
             </div>
             <div class="panel" style="gap:7px;padding:9px 12px">
               <div class="ph"><b style="font-size:12.5px">By category</b><span class="num" id="stCatsSum">—</span></div>
@@ -2259,10 +2259,10 @@ table.tk tr:hover td{background:#F4F7FC}
               </div>
             </div>
           </div>
-          <p class="footnote">Prototype honesty: session counters, the curve, the bars and the run log are live from the demo tick and real session events; upload is not simulated (stays 0); all-time totals, disk and quota rows are kit sample data (labeled). The calendar fills from engine history with the Rust store (§4.3) — today shows this session's real bytes. Units stay LTR-isolated inside RTL (§10-ب).</p>
+          <p class="footnote">Every number on this screen comes from the engine's statsGet. When the engine cannot be reached the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself. Units stay LTR-isolated inside RTL (§10-ب).</p>
         </div>
         <div class="dlg-foot">
-          <div class="note"><span class="dot g" style="width:6px;height:6px"></span>Live counters — they tick while the dialog is open</div>
+          <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>Counters come from the engine — empty until it answers</div>
           <div class="spacer"></div>
           <button class="btn gho" id="statsReset">Reset session</button>
           <button class="btn pri" data-close>OK</button>
@@ -2833,7 +2833,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
             </div>
             <div class="ebody" data-exbody="downloads">
-              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are <span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></span>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are</span>
               <div class="panel" style="gap:10px;padding:12px">
                 <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
@@ -3599,7 +3599,7 @@ const THEMES = {
   "l-slate":{ label:"Slate · dark", acc:"#94A3B8", btn:"#94A3B8", on:"#0B1220", text:"#94A3B8", dark:true }
 };
 const LOOKS = ["flat","soft","paper","ivory","slate","glass","d3","clay","neon","carbon"];
-let speedLimitOn = true;
+let speedLimitOn = false;   /* v2.18.4: off until the engine reports speed_limit_enabled */
 function persist(k,v){ try{ localStorage.setItem("a72-"+k, v); }catch(e){} }
 function restore(k){ try{ return localStorage.getItem("a72-"+k); }catch(e){ return null; } }
 function applyLanguage(code, silent){
@@ -4207,6 +4207,9 @@ function taAddToast(){
 
 
 /* ---------- v2.8 §L: adopted surfaces — live session counters + run log (9-GUI-9 contract) ---------- */
+/* v2.18.4: nothing in this dialog shows a number the engine did not send. The session
+   cards stay dashes until wiring.js reports a successful statsGet
+   (window.__a72StatsLive === true), so an offline dialog is empty, not invented. */
 const session = { down:0, up:0, start:Date.now(), completed:0 };
 const eventLog = [];
 let stLogFilter = "all";
@@ -4218,28 +4221,24 @@ function logEvent(type, msg){
 function updateStatsDlg(){
   const dlg = $("#dlg-stats"); if(!dlg || !dlg.classList.contains("on")) return;
   const sd=$("#stSessDown"), su=$("#stSessUp"), ra=$("#stRatio"), ru=$("#stRun"), ac=$("#stActive");
-  if(sd) sd.textContent = fmtSize(session.down);
-  if(su) su.textContent = fmtSize(session.up);
-  if(ra) ra.textContent = session.down>0 ? (session.up/session.down).toFixed(2) : "0.00";
-  if(ru) ru.textContent = fmtEta((Date.now()-session.start)/1000);
-  if(ac){ const n=items.filter(i=>i.status==="downloading").length; ac.textContent = n+(n===1?" item":" items"); }
-  const sp=$("#stSpeedNow"); if(sp) sp.textContent = fmtSpeed(hist.length?hist[hist.length-1]:0);
-  const g=$("#statsGraph"); if(g) drawGraph(g, hist.slice(-60), "#1B70DB");
-  const tc=$("#stCalToday"); if(tc) tc.textContent = fmtSize(session.down);
+  const live = window.__a72StatsLive === true, dash = "\u2014";
+  if(sd) sd.textContent = live ? fmtSize(session.down) : dash;
+  if(su) su.textContent = live ? fmtSize(session.up) : dash;
+  if(ra) ra.textContent = live ? (session.down>0 ? (session.up/session.down).toFixed(2) : "0.00") : dash;
+  if(ru) ru.textContent = live ? fmtEta((Date.now()-session.start)/1000) : dash;
+  if(ac){ const n=items.filter(i=>i.status==="downloading").length; ac.textContent = live ? (n+(n===1?" item":" items")) : dash; }
+  const sp=$("#stSpeedNow"); if(sp) sp.textContent = live && hist.length ? fmtSpeed(hist[hist.length-1]) : dash;
+  const g=$("#statsGraph"); if(g) drawGraph(g, live ? hist.slice(-60) : [], "#1B70DB");
+  const tc=$("#stCalToday"); if(tc) tc.textContent = live ? fmtSize(session.down) : "";
 }
 function renderStCats(){
+  // v2.18.4: the kit used to draw a fixed CATS array here (Documents 35, Music 21, …)
+  // and count "120 items tracked" from it. Nothing is drawn now; wiring.js writes the
+  // rows it actually got from statsGet, and an offline dialog stays empty.
   const wrap=$("#stCats"); if(!wrap) return;
-  const max = Math.max(...CATS.map(c=>c.n));
-  wrap.innerHTML = CATS.map(c=>`
-    <div class="catrow">
-      <span class="cl">${c.name}</span>
-      <div class="ct"><i data-w="${(c.n/max*100).toFixed(1)}"></i></div>
-      <span class="cv num">${c.n}</span>
-    </div>`).join("");
-  const sum=$("#stCatsSum"); if(sum) sum.textContent = CATS.reduce((a,c)=>a+c.n,0)+" items tracked";
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    $$("#stCats .ct i").forEach(i=>i.style.width = i.dataset.w+"%");
-  }));
+  if(wrap.querySelector(".catrow")) return;
+  const sum=$("#stCatsSum"); if(sum) sum.textContent = "\u2014";
+  wrap.innerHTML = '<div class="catrow"><span class="cl">No categories from the engine yet</span></div>';
 }
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;
@@ -4280,7 +4279,8 @@ window.addEventListener("hashchange", routeFromHash);
 renderDashboard(); renderCatBars(); buildConnMap(); syncFilterChips(); routeFromHash(); restorePrefs(); verifyBridge();
 logEvent("sys","Session started — counters at zero");
 if(new URLSearchParams(location.search).get("shot")==="1") document.body.classList.add("shot");
-for(let i=0;i<46;i++) hist.push((43.5+Math.sin(i/3.2)*3.4+Math.random()*2.2)*MB);
+/* v2.18.4: the throughput curve starts empty — it used to be pre-filled with 46 invented
+   samples, which drew a graph of a download that never happened. */
 setInterval(tick, 800); tick();
 
 </script>

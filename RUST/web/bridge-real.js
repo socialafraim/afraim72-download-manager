@@ -1452,7 +1452,7 @@ window.A72 = {
 /* ================= boot ================= */
 if (!shotMode){
   Gset("simOn = false");                     /* the kit's fake simulation never runs again */
-  Gset("speedLimitOn = true");
+  Gset("speedLimitOn = false");       /* v2.18.4: the engine decides, not the kit */
   var arr0 = kitItems();
   if (arr0){ arr0.length = 0; if (window.renderDashboard) window.renderDashboard(); }  /* clear the demo seed immediately */
   setInterval(pollOnce, POLL_MS);

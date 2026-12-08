@@ -174,12 +174,30 @@
       var sum = byId("stCatsSum");
       if (sum) sum.textContent = String(Object.keys(by).reduce(function (a, k) { return a + (by[k] || 0); }, 0));
     }
+    blankStats();
     logLine("statsGet — " + fmtBytes(d.sessionReceivedBytes) + " هذه الجلسة، " + fmtBytes(d.speedBps) + "/s");
+  }
+
+  /* v2.18.4: a failed statsGet must leave an EMPTY statistics screen, not the kit
+     prepared numbers. Every field it could have filled goes to a dash, and the live flag
+     drops so the dialog's own renderer stops drawing counters too. */
+  function blankStats() {
+    window.__a72StatsLive = false;
+    ["stAllDown", "stAllUp", "stAllDone", "stSessDown", "stSessUp", "stRatio", "stRun",
+     "stActive", "stDisk", "stQuota", "stSpeedNow", "stCatsSum", "stMonth"].forEach(function (id) {
+      var el = byId(id);
+      if (el) el.textContent = "\u2014";
+    });
+    var cats = byId("stCats");
+    if (cats) cats.innerHTML = "";
+    var today = byId("stCalToday");
+    if (today) today.textContent = "";
   }
 
   function refreshStats() {
     return call("statsGet", {})
       .then(function (d) {
+        window.__a72StatsLive = true;
         renderStats(d);
         return d;
       })
