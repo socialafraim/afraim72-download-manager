@@ -5,7 +5,7 @@ Dependencies of the AFRAIM72 Rust workspace, generated from `RUST/Cargo.lock` by
 dependency change.
 
 **397 packages** are resolved in `Cargo.lock` (379 unique names, every
-target and every optional feature). Of those, **193 packages** are linked into the
+target and every optional feature). Of those, **203 packages** are linked into the
 shipped Windows binaries (`x86_64-pc-windows-msvc`); the `Windows build` column says
 which. The four workspace crates are included.
 
@@ -74,10 +74,10 @@ alternative is the one this project relies on; none of them is copyleft-only.
 |---|---|---|---|---|
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | yes | https://github.com/oyvindln/adler2 |
 | aes | 0.8.4 | MIT OR Apache-2.0 | yes | https://github.com/RustCrypto/block-ciphers |
-| afraim72-cli | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
-| afraim72-core | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
-| afraim72-ui | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
-| afraim72-webui | 2.18.1 | Apache-2.0 | no | workspace crate (this repository) |
+| afraim72-cli | 2.18.3 | Apache-2.0 | yes | workspace crate (this repository) |
+| afraim72-core | 2.18.3 | Apache-2.0 | yes | workspace crate (this repository) |
+| afraim72-ui | 2.18.3 | Apache-2.0 | yes | workspace crate (this repository) |
+| afraim72-webui | 2.18.3 | Apache-2.0 | yes | workspace crate (this repository) |
 | aho-corasick | 1.1.5 | Unlicense OR MIT | yes | https://github.com/BurntSushi/aho-corasick |
 | android_system_properties | 0.1.7 | MIT OR Apache-2.0 | no | https://github.com/nical/android_system_properties |
 | arbitrary | 1.5.0 | MIT OR Apache-2.0 | no | https://github.com/rust-fuzz/arbitrary/ |
@@ -334,7 +334,7 @@ alternative is the one this project relies on; none of them is copyleft-only.
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | yes | https://github.com/serde-rs/serde |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 | yes | https://github.com/serde-rs/serde |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | yes | https://github.com/serde-rs/json |
-| serde_spanned | 1.1.3 | MIT OR Apache-2.0 | no | https://github.com/toml-rs/toml |
+| serde_spanned | 1.1.3 | MIT OR Apache-2.0 | yes | https://github.com/toml-rs/toml |
 | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 | yes | https://github.com/nox/serde_urlencoded |
 | servo_arc | 0.5.0 | MIT OR Apache-2.0 | no | https://github.com/servo/stylo |
 | sha1 | 0.10.7 | MIT OR Apache-2.0 | yes | https://github.com/RustCrypto/hashes |
@@ -374,11 +374,11 @@ alternative is the one this project relies on; none of them is copyleft-only.
 | tinystr | 0.8.5 | Unicode-3.0 | yes | https://github.com/unicode-org/icu4x |
 | tokio | 1.54.1 | MIT | yes | https://github.com/tokio-rs/tokio |
 | tokio-native-tls | 0.3.1 | MIT | yes | https://github.com/tokio-rs/tls |
-| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | no | https://github.com/toml-rs/toml |
-| toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | no | https://github.com/toml-rs/toml |
+| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | yes | https://github.com/toml-rs/toml |
+| toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | yes | https://github.com/toml-rs/toml |
 | toml_edit | 0.25.21+spec-1.1.0 | MIT OR Apache-2.0 | no | https://github.com/toml-rs/toml |
-| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | no | https://github.com/toml-rs/toml |
-| toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | no | https://github.com/toml-rs/toml |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | yes | https://github.com/toml-rs/toml |
+| toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | yes | https://github.com/toml-rs/toml |
 | tower | 0.5.3 | MIT | yes | https://github.com/tower-rs/tower |
 | tower-http | 0.6.11 | MIT | yes | https://github.com/tower-rs/tower-http |
 | tower-layer | 0.3.3 | MIT | yes | https://github.com/tower-rs/tower |
@@ -443,7 +443,7 @@ alternative is the one this project relies on; none of them is copyleft-only.
 | windows_x86_64_gnu | 0.42.2 | MIT OR Apache-2.0 | no | https://github.com/microsoft/windows-rs |
 | windows_x86_64_gnullvm | 0.42.2 | MIT OR Apache-2.0 | no | https://github.com/microsoft/windows-rs |
 | windows_x86_64_msvc | 0.42.2 | MIT OR Apache-2.0 | no | https://github.com/microsoft/windows-rs |
-| winnow | 1.0.5 | MIT | no | https://github.com/winnow-rs/winnow |
+| winnow | 1.0.5 | MIT | yes | https://github.com/winnow-rs/winnow |
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | no | https://github.com/bytecodealliance/wit-bindgen |
 | writeable | 0.6.4 | Unicode-3.0 | yes | https://github.com/unicode-org/icu4x |
 | wry | 0.58.2 | Apache-2.0 OR MIT | yes | https://github.com/tauri-apps/wry |

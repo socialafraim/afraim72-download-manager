@@ -3030,25 +3030,37 @@ pub(crate) fn apply_settings_patch(
     let ytdlp_enabled = bool_key("ytdlp_enabled")?;
     let clipboard_monitor = bool_key("clipboard_monitor")?;
     // an empty string CLEARS the optional path/command (honest "not set", not a fake path)
+    // null, "" and a missing key all mean "not set": a settings export writes the
+    // Option as null, and restoring that backup must not be refused as a type error
     let mut virus_cmd: Option<Option<String>> = None;
     if obj.contains_key("virus_cmd") {
-        let v = obj
-            .get("virus_cmd")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| "virus_cmd must be a string".to_string())?
-            .trim()
-            .to_string();
-        virus_cmd = Some(if v.is_empty() { None } else { Some(v) });
+        match obj.get("virus_cmd") {
+            Some(serde_json::Value::Null) => virus_cmd = Some(None),
+            Some(v) => {
+                let t = v
+                    .as_str()
+                    .ok_or_else(|| "virus_cmd must be a string".to_string())?
+                    .trim()
+                    .to_string();
+                virus_cmd = Some(if t.is_empty() { None } else { Some(t) });
+            }
+            None => virus_cmd = Some(None),
+        }
     }
     let mut ytdlp_path: Option<Option<String>> = None;
     if obj.contains_key("ytdlp_path") {
-        let v = obj
-            .get("ytdlp_path")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| "ytdlp_path must be a string".to_string())?
-            .trim()
-            .to_string();
-        ytdlp_path = Some(if v.is_empty() { None } else { Some(v) });
+        match obj.get("ytdlp_path") {
+            Some(serde_json::Value::Null) => ytdlp_path = Some(None),
+            Some(v) => {
+                let t = v
+                    .as_str()
+                    .ok_or_else(|| "ytdlp_path must be a string".to_string())?
+                    .trim()
+                    .to_string();
+                ytdlp_path = Some(if t.is_empty() { None } else { Some(t) });
+            }
+            None => ytdlp_path = Some(None),
+        }
     }
     // ── apply to the live engine settings, then persist ──
     let mut e = engine.lock().unwrap();

@@ -46,29 +46,58 @@ struct Theme {
     dark: bool,
 }
 
-fn block_after<'a>(html: &'a str, selector: &str) -> &'a str {
-    let i = html
-        .find(selector)
-        .unwrap_or_else(|| panic!("{selector} is missing from the kit"));
-    let rest = &html[i..];
-    let j = rest.find('}').expect("unterminated token block");
-    &rest[..j]
+/// The `:root` token set, taken as the region between `:root{` and the dark override.
+fn root_region(html: &str) -> &str {
+    let start = html
+        .find(":root{")
+        .expect("the :root token block is missing from the kit")
+        + ":root{".len();
+    let end = html[start..]
+        .find("#app.dark{")
+        .map(|i| start + i)
+        .unwrap_or(html.len());
+    &html[start..end]
 }
 
-fn tokens(block: &str) -> HashMap<String, String> {
+/// The dark token set: the `#app.dark{` rule's own body (the next rule starts after it).
+fn dark_region(html: &str) -> &str {
+    let start = html
+        .find("#app.dark{")
+        .expect("the #app.dark token block is missing from the kit")
+        + "#app.dark{".len();
+    let rest = &html[start..];
+    let end = rest.find('}').unwrap_or(rest.len());
+    &rest[..end]
+}
+
+/// Every `--name:#rrggbb` declaration in a region. Scanned by hand so CRLF checkouts,
+/// comments and multi-declaration lines cannot shift the parse.
+fn tokens(region: &str) -> HashMap<String, String> {
+    let b = region.as_bytes();
     let mut map = HashMap::new();
-    for decl in block.split(';') {
-        let d = decl.trim();
-        let Some(rest) = d.strip_prefix("--") else {
-            continue;
-        };
-        let Some((name, value)) = rest.split_once(':') else {
-            continue;
-        };
-        let v = value.trim();
-        let hex = v.strip_prefix('#').unwrap_or("");
-        if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
-            map.insert(name.trim().to_string(), v.to_string());
+    let mut i = 0usize;
+    while i + 3 < b.len() {
+        if b[i] == b'-' && b[i + 1] == b'-' {
+            let mut j = i + 2;
+            while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'-') {
+                j += 1;
+            }
+            if j < b.len() && b[j] == b':' {
+                let name = &region[i + 2..j];
+                let mut k = j + 1;
+                while k < b.len() && (b[k] == b' ' || b[k] == b'\t') {
+                    k += 1;
+                }
+                if k + 7 <= b.len()
+                    && b[k] == b'#'
+                    && b[k + 1..k + 7].iter().all(u8::is_ascii_hexdigit)
+                {
+                    map.insert(name.to_string(), region[k..k + 7].to_string());
+                }
+            }
+            i = j;
+        } else {
+            i += 1;
         }
     }
     map
@@ -148,8 +177,8 @@ fn ratio(fg: &str, bg: &str) -> f64 {
 
 #[test]
 fn the_kit_ships_the_full_theme_set_and_both_token_sets() {
-    let root = tokens(block_after(HTML, ":root{"));
-    let dark = tokens(block_after(HTML, "#app.dark{"));
+    let root = tokens(root_region(HTML));
+    let dark = tokens(dark_region(HTML));
     let list = themes(HTML);
     assert_eq!(list.len(), 14, "the kit ships 14 themes: {list:?}");
     assert!(
@@ -177,8 +206,8 @@ fn the_kit_ships_the_full_theme_set_and_both_token_sets() {
 
 #[test]
 fn every_theme_clears_the_contrast_floor() {
-    let root = tokens(block_after(HTML, ":root{"));
-    let dark = tokens(block_after(HTML, "#app.dark{"));
+    let root = tokens(root_region(HTML));
+    let dark = tokens(dark_region(HTML));
     let list = themes(HTML);
     let mut failures = Vec::new();
     for theme in &list {
