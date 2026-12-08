@@ -5096,8 +5096,10 @@ mod tests {
             "tracker URL verbatim"
         );
         let st = v["result"]["state"].as_str().unwrap_or("");
+        // A 32 KB fixture over loopback can finish before this first details call, so
+        // Completed is an honest answer here too. The point is a REAL state, never "".
         assert!(
-            st == "FetchingMetadata" || st == "Downloading",
+            st == "FetchingMetadata" || st == "Downloading" || st == "Completed",
             "honest live state, got {st}"
         );
 

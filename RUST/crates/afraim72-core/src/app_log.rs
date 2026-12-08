@@ -184,13 +184,11 @@ fn redact_pairs(s: &str) -> String {
                         b'=' => {
                             matches!(c, b'&' | b' ' | b'"' | b'\'' | b',' | b';' | b'\r' | b'\n')
                         }
-                        // A space ends the value here too: `Authorization: Bearer <tok>` is one
-                        // token, and eating the rest of the line would throw away the other
-                        // fields of the same log entry for nothing.
-                        _ => matches!(
-                            c,
-                            b'"' | b'\'' | b'\r' | b'\n' | b'&' | b',' | b';' | b' ' | b'\t'
-                        ),
+                        // No space stop here: `Authorization: Bearer <token>` puts the real
+                        // credential in the SECOND token, so stopping at the first space
+                        // redacted the word "Bearer" and leaked the token (exactly the C#
+                        // bug). The value runs to the end of the line on purpose.
+                        _ => matches!(c, b'"' | b'\'' | b'\r' | b'\n' | b'&' | b',' | b';'),
                     };
                     if stop {
                         break;
@@ -220,7 +218,10 @@ mod tests {
         let r = redact("request Authorization: Bearer abc.def.ghi done");
         assert!(!r.contains("abc.def.ghi"), "{r}");
         assert!(r.contains("Authorization: ***"), "{r}");
-        assert!(r.ends_with(" done"), "{r}");
+        // The whole tail goes, and that is deliberate: the credential is the second token
+        // here, so anything after it could be part of it. A lost log detail is cheaper
+        // than a leaked token.
+        assert_eq!(r, "request Authorization: ***");
     }
 
     #[test]
