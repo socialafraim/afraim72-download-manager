@@ -194,7 +194,16 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
     if let Err(e) = file.flush().and_then(|_| file.sync_data()) {
         return Err(format!("segment {} sync failed: {e}", task.index));
     }
-    report_finished(&task.live, &task.id, task.index);
+    // Audit item 15 (mid-stream disconnect): a body that ended early is NOT a finished
+    // segment. This used to report every pump as finished, so a server that closed the
+    // socket halfway made the engine count the segment as done and assemble a file with
+    // a hole in it. The bytes that did arrive are on disk and in the store's count, and
+    // the next request continues from there with `Range: bytes=<count>-`.
+    let complete =
+        task.open_ended || task.already_received + written >= (task.end - task.start + 1);
+    if complete {
+        report_finished(&task.live, &task.id, task.index);
+    }
     Ok(written)
 }
 
@@ -310,6 +319,120 @@ mod tests {
         assert!(
             err.contains("proxy") || err.contains("request failed"),
             "{err}"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Audit item 15, scenario 1: the server closes the socket in the MIDDLE of the body.
+    /// What arrived must be committed and on disk, the segment must NOT be reported as
+    /// finished, and the next request must continue with `Range: bytes=<count>-`.
+    #[test]
+    fn a_disconnect_in_the_middle_of_the_body_commits_the_bytes_and_resumes_from_there() {
+        use std::io::{BufRead, BufReader, Write as _};
+        let payload: Arc<Vec<u8>> = Arc::new((0..50_000u32).map(|i| (i % 251) as u8).collect());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let ranges: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let ranges2 = ranges.clone();
+        let payload2 = payload.clone();
+        std::thread::spawn(move || {
+            let mut first = true;
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let mut range = String::new();
+                loop {
+                    let mut h = String::new();
+                    if reader.read_line(&mut h).is_err() || h.trim_end().is_empty() {
+                        break;
+                    }
+                    if h.to_ascii_lowercase().starts_with("range:") {
+                        range = h.trim_end().to_string();
+                    }
+                }
+                ranges2.lock().unwrap().push(range.clone());
+                let mut s = stream;
+                let p = payload2.clone();
+                let start: usize = range
+                    .to_ascii_lowercase()
+                    .strip_prefix("range: bytes=")
+                    .and_then(|spec| spec.split_once('-').map(|(a, _)| a.parse().unwrap_or(0)))
+                    .unwrap_or(0);
+                let slice = &p[start.min(p.len())..];
+                let head = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    start,
+                    p.len() - 1,
+                    p.len(),
+                    slice.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                if first {
+                    first = false;
+                    // half of the promised body, then the socket dies
+                    let cut = slice.len() / 2;
+                    let _ = s.write_all(&slice[..cut]);
+                    let _ = s.flush();
+                    continue; // dropping `s` closes the connection with the body unfinished
+                }
+                let _ = s.write_all(slice);
+                let _ = s.flush();
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("a72-pump-cut-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("f.a72s0");
+        let span = payload.len() as i64;
+        let t = task_for(port, part.clone(), false, span);
+        let live = t.live.clone();
+        let first_written = pump_segment(t).unwrap();
+        assert!(
+            first_written > 0 && first_written < span,
+            "the pump commits what arrived before the cut, got {first_written} of {span}"
+        );
+        assert_eq!(
+            std::fs::metadata(&part).unwrap().len(),
+            first_written as u64,
+            "the bytes that arrived are on disk"
+        );
+        assert!(
+            live.finished_segments
+                .lock()
+                .unwrap()
+                .get("test-item")
+                .map(|s| s.is_empty())
+                .unwrap_or(true),
+            "a body that ended early must never be reported as a finished segment"
+        );
+        // the next request continues exactly where the socket died
+        let mut t2 = task_for(port, part.clone(), false, span);
+        t2.already_received = first_written;
+        let rest = pump_segment(t2).unwrap();
+        assert_eq!(
+            first_written + rest,
+            span,
+            "the remainder completes the span"
+        );
+        let got = std::fs::read(&part).unwrap();
+        assert_eq!(
+            got, *payload,
+            "the resumed file is the source byte for byte"
+        );
+        let seen = ranges.lock().unwrap().clone();
+        assert!(seen.len() >= 2, "{seen:?}");
+        assert_eq!(
+            seen[0].to_ascii_lowercase(),
+            format!("range: bytes=0-{}", span - 1),
+            "{seen:?}"
+        );
+        assert_eq!(
+            seen[1].to_ascii_lowercase(),
+            format!("range: bytes={first_written}-{}", span - 1),
+            "the resume continues at the committed byte: {seen:?}"
         );
         std::fs::remove_dir_all(dir).ok();
     }
