@@ -65,7 +65,6 @@ pub fn for_io(p: &Path) -> PathBuf {
 
 /// Directory the running executable lives in.
 ///
-
 /// Failing to locate our own installation is reported, not guessed: the old `.` fallback
 /// silently made every derived path relative again, which is the exact bug this module
 /// exists to prevent.

@@ -3804,15 +3804,15 @@ mod tests {
         let p = d.join("f.a72s0");
         std::fs::write(&p, vec![0u8; 4]).unwrap();
         assert!(
-            parts_meet_counted(&[p.clone()], &[(0, 4)]),
+            parts_meet_counted(std::slice::from_ref(&p), &[(0, 4)]),
             "exact length is usable"
         );
         assert!(
-            parts_meet_counted(&[p.clone()], &[(0, 2)]),
+            parts_meet_counted(std::slice::from_ref(&p), &[(0, 2)]),
             "a part longer than the count is usable (the pump clamps it down)"
         );
         assert!(
-            !parts_meet_counted(&[p.clone()], &[(0, 5)]),
+            !parts_meet_counted(std::slice::from_ref(&p), &[(0, 5)]),
             "a part shorter than the count must drop the plan"
         );
         assert!(
