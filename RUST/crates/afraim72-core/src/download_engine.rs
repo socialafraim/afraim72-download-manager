@@ -217,7 +217,11 @@ fn plain_verbatim(p: std::path::PathBuf) -> std::path::PathBuf {
 fn long_path(p: std::path::PathBuf) -> std::path::PathBuf {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
-    let wide: Vec<u16> = p.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = p
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let mut buf = vec![0u16; 32768];
     let n = unsafe { GetLongPathNameW(wide.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
     if n == 0 || n as usize >= buf.len() {

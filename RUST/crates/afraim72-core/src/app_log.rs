@@ -181,10 +181,9 @@ fn redact_pairs(s: &str) -> String {
                 while e < b.len() {
                     let c = b[e];
                     let stop = match sep {
-                        b'=' => matches!(
-                            c,
-                            b'&' | b' ' | b'"' | b'\'' | b',' | b';' | b'\r' | b'\n'
-                        ),
+                        b'=' => {
+                            matches!(c, b'&' | b' ' | b'"' | b'\'' | b',' | b';' | b'\r' | b'\n')
+                        }
                         _ => matches!(c, b'"' | b'\'' | b'\r' | b'\n' | b'&' | b',' | b';'),
                     };
                     if stop {

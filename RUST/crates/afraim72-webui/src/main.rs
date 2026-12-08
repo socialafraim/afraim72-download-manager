@@ -731,7 +731,9 @@ fn handle(
             "HTTP/1.1 421 Misdirected Request\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             body.len()
         );
-        stream.write_all(head.as_bytes()).map_err(|e| e.to_string())?;
+        stream
+            .write_all(head.as_bytes())
+            .map_err(|e| e.to_string())?;
         stream.write_all(&body).map_err(|e| e.to_string())?;
         return Ok(());
     }
@@ -782,7 +784,10 @@ fn handle(
         _ => "Error",
     };
     // No `Access-Control-Allow-Origin: *`: this surface is same-origin only.
-    let set_cookie = if matches!((method, path.as_str()), ("GET", "/") | ("GET", "/index.html")) {
+    let set_cookie = if matches!(
+        (method, path.as_str()),
+        ("GET", "/") | ("GET", "/index.html")
+    ) {
         format!("Set-Cookie: a72={token}; Path=/; HttpOnly; SameSite=Strict\r\n")
     } else {
         String::new()
@@ -1470,7 +1475,8 @@ mod http_security_tests {
 
     #[test]
     fn the_session_token_is_required_from_cookie_or_header() {
-        let head = "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nCookie: a=1; a72=deadbeef; b=2\r\n\r\n";
+        let head =
+            "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nCookie: a=1; a72=deadbeef; b=2\r\n\r\n";
         assert!(request_has_token(head, "deadbeef"));
         assert!(!request_has_token(head, "other"));
         let head = "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nX-A72-Token: feedface\r\n\r\n";
