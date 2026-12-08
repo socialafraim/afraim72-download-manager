@@ -860,7 +860,7 @@ fn host_allowed(host: &str) -> bool {
     if !matches!(name, "127.0.0.1" | "localhost" | "::1") {
         return false;
     }
-    port.map_or(true, |p| p.parse::<u16>().is_ok())
+    port.is_none_or(|p| p.parse::<u16>().is_ok())
 }
 
 /// The session token, from the `a72` cookie or an `X-A72-Token` header (constant-time
