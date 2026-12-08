@@ -198,7 +198,7 @@ fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<(), String>
 /// normalization, it does not change resolution). (R7 windows-runtime fix: without
 /// this, item.folder carried `\\?\` while every comparison used the plain root, so
 /// stored forms diverged per platform and the sweep never matched.)
-fn plain_verbatim(p: std::path::PathBuf) -> std::path::PathBuf {
+pub(crate) fn plain_verbatim(p: std::path::PathBuf) -> std::path::PathBuf {
     let s = p.as_os_str().to_string_lossy();
     let plain = match s.strip_prefix(r"\\?\") {
         Some(rest) => std::path::PathBuf::from(rest.to_owned()),
@@ -3737,7 +3737,11 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("a72-engine-{tag}-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
-        d
+        // A Windows runner can hand out an 8.3 short name from env::temp_dir()
+        // (`C:\Users\RUNNER~1\...`). The engine stores the LONG form, which is what the
+        // user sees and types, so the tests start from the same spelling instead of
+        // comparing two names for one folder.
+        plain_verbatim(std::fs::canonicalize(&d).unwrap_or(d))
     }
 
     #[test]

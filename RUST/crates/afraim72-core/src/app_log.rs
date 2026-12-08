@@ -184,7 +184,13 @@ fn redact_pairs(s: &str) -> String {
                         b'=' => {
                             matches!(c, b'&' | b' ' | b'"' | b'\'' | b',' | b';' | b'\r' | b'\n')
                         }
-                        _ => matches!(c, b'"' | b'\'' | b'\r' | b'\n' | b'&' | b',' | b';'),
+                        // A space ends the value here too: `Authorization: Bearer <tok>` is one
+                        // token, and eating the rest of the line would throw away the other
+                        // fields of the same log entry for nothing.
+                        _ => matches!(
+                            c,
+                            b'"' | b'\'' | b'\r' | b'\n' | b'&' | b',' | b';' | b' ' | b'\t'
+                        ),
                     };
                     if stop {
                         break;
