@@ -902,7 +902,12 @@ fn host_allowed(host: &str) -> bool {
         None => (host, None),
     };
     let name = name.trim_start_matches('[').trim_end_matches(']');
-    if !matches!(name, "127.0.0.1" | "localhost" | "::1") {
+    // Host names are case-insensitive (RFC 9110), so a browser sending `LOCALHOST:9000`
+    // must be served, not answered with 421.
+    if !matches!(
+        name.to_ascii_lowercase().as_str(),
+        "127.0.0.1" | "localhost" | "::1"
+    ) {
         return false;
     }
     port.is_none_or(|p| p.parse::<u16>().is_ok())
