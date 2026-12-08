@@ -1201,7 +1201,7 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
         | "videoDownload" | "bridgeRegenerate" | "feedbackSend" | "ytDlpStatus"
         | "ytDlpInstall" | "videoSubtitles" | "thumbnailGet" | "settingsExport"
-        | "settingsRestore" => {
+        | "settingsRestore" | "updateCheck" | "updateDownload" => {
             let r = settings_rpc(method, &params, engine).map_err(|e| (-32000, e));
             if r.is_ok() {
                 mark_sync_dirty(ctx, method, &params);
@@ -2486,6 +2486,38 @@ pub fn settings_rpc(
                 "folder": folder_str,
                 "format": format,
                 "note": "the yt-dlp process was launched; its real result is published on the event bus and is not claimed here",
+            }))
+        }
+        // v2.18.4 (audit item 11): the update path the app can actually use. A real
+        // release query, and a download refused unless its digest matches the published
+        // SHA256SUMS.txt. The installer is never launched from here — running it is the
+        // owner's click, not something a background call should do.
+        "updateCheck" => {
+            let current = env!("CARGO_PKG_VERSION");
+            let info = crate::update_check::check(
+                "socialafraim/afraim72-download-manager",
+                current,
+                8000,
+            )?;
+            Ok(serde_json::json!({
+                "current": current,
+                "latest": info.latest,
+                "newer": info.newer,
+                "installer": info.url,
+                "sums": info.sums_url,
+            }))
+        }
+        "updateDownload" => {
+            let installer = get("url");
+            let sums = get("sumsUrl");
+            let dir = engine.lock().unwrap().data_dir.join("updates");
+            let (path, digest) =
+                crate::update_check::download_verified(&installer, &sums, &dir, 120_000)?;
+            Ok(serde_json::json!({
+                "path": path.to_string_lossy(),
+                "sha256": digest,
+                "verified": true,
+                "note": "verified against the published SHA256SUMS.txt; the installer was NOT launched",
             }))
         }
         "bridgeRegenerate" => {

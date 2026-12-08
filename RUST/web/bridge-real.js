@@ -1180,7 +1180,37 @@ function paintAboutEngine(){
     body.appendChild(el);
   }
   el.textContent = "Engine RPC: "+(connected ? ("live · v"+(version||"?")+" · "+Math.round(latencyMs)+" ms") : "offline — "+(lastError||"…"));
+  /* audit item 11: a real update path the owner can reach — the engine queries the
+   * release, and a download is refused unless it matches the published SHA256SUMS.txt */
+  if (!q("#a72UpdateBtn")){
+    var btn = document.createElement("button");
+    btn.id = "a72UpdateBtn"; btn.className = "btn gho sm"; btn.style.marginTop = "8px";
+    btn.textContent = isAr() ? "التحقّق من التحديثات" : "Check for updates";
+    btn.addEventListener("click", function(){ window.a72CheckUpdate(); });
+    (q(".dlg-body", d) || d).appendChild(btn);
+  }
 }
+window.a72CheckUpdate = function(){
+  toastWarn(isAr() ? "أتحقّق من الإصدارات على GitHub…" : "Checking the GitHub releases…");
+  rpc("updateCheck").then(function(r){
+    if (!r) return;
+    if (!r.newer){
+      toastOk((isAr() ? "أنت على أحدث إصدار " : "You are on the latest release ") + (r.current || "?"));
+      return;
+    }
+    var ask = isAr()
+      ? ("إصدار أحدث " + r.latest + " موجود — أُنزّله وأتحقّق من بصمته؟ (لن يُشغَّل تلقائياً)")
+      : ("A newer release " + r.latest + " exists — download and verify it? (it will not be run automatically)");
+    if (!(window.confirm && window.confirm(ask))) return;
+    rpc("updateDownload", { url: r.installer, sumsUrl: r.sums }).then(function(d){
+      toastOk((isAr() ? "نُزّل وتحقّقت بصمته: " : "Downloaded and verified: ") + d.path + " · sha256 " + String(d.sha256).slice(0, 16) + "…");
+    }).catch(function(e){
+      toastErr((isAr() ? "فشل التنزيل أو التحقّق — " : "Download or verification failed — ") + (e && e.message ? e.message : e));
+    });
+  }).catch(function(e){
+    toastErr((isAr() ? "تعذّر التحقّق من التحديث — " : "Update check failed — ") + (e && e.message ? e.message : e));
+  });
+};
 function exportLog(){
   Promise.all([ rpc("settings"), rpc("state") ]).then(function(rs){
     var blob = new Blob([JSON.stringify({ app:"AFRAIM72", exported:new Date().toISOString(), settings:rs[0], state:rs[1] }, null, 2)],{type:"application/json"});
