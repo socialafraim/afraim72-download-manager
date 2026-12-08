@@ -4301,6 +4301,7 @@ window.addEventListener("hashchange", routeFromHash);
 
 /* init */
 (function(){ const imp=$("#importFile"); if(imp) imp.addEventListener("change", ()=>{ if(imp.files && imp.files[0]) importList(imp.files[0]); }); })();
+{const _hb=document.querySelector("#btnHideDetails"); if(_hb) _hb.innerHTML=hideDetailsLabel(true);}
 renderDashboard(); renderCatBars(); buildConnMap(); syncFilterChips(); routeFromHash(); restorePrefs(); verifyBridge();
 logEvent("sys","Session started — counters at zero");
 if(new URLSearchParams(location.search).get("shot")==="1") document.body.classList.add("shot");
