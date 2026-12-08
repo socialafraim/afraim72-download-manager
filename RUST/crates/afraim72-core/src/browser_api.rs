@@ -2865,7 +2865,7 @@ pub(crate) fn apply_settings_patch(
     patch: &serde_json::Value,
     engine: &Arc<Mutex<DownloadEngine>>,
 ) -> Result<serde_json::Value, String> {
-    const WHITELIST: [&str; 9] = crate::browser_api::SETTINGS_WHITELIST;
+    const WHITELIST: &[&str] = &crate::browser_api::SETTINGS_WHITELIST;
     let obj = patch
         .as_object()
         .ok_or_else(|| "settings patch must be a JSON object".to_string())?;
