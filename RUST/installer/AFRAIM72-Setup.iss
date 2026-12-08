@@ -99,8 +99,10 @@ Filename: "{app}\afraim72-cli.exe"; Parameters: "install-native-host"; Flags: ru
 Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; User data is never deleted: downloads, settings and logs live in {app}\.afraim72-data
-; (or in AFRAIM72_DATA_DIR when set). Removing them stays the user's decision.
+; User data is never deleted: downloads, settings and logs live in
+; %LOCALAPPDATA%\Afraim72 (afraim72_core::paths), or in AFRAIM72_DATA_DIR when set, or in
+; {app}\.afraim72-data for a portable copy (a `portable` marker next to the exe).
+; Removing them stays the user's decision.
 
 [Code]
 function IsWebView2RuntimeInstalled: Boolean;
