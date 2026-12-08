@@ -438,6 +438,11 @@ pub struct LiveCounters {
     /// checksum failure), keyed by item id. No bytes → no entry — no invented digests.
     /// Surfaced in loss_report as `failureDigest`.
     pub failed_digests: Arc<Mutex<HashMap<String, String>>>,
+    /// Audit item 15 (segment failures): a segment worker that exhausted its attempts
+    /// records the named reason here and `tick` settles the item to Failed from it.
+    /// Without this a mid-body disconnect left the item in Downloading at a partial
+    /// percentage, with no error anywhere — worse than an honest failure.
+    pub segment_failures: Arc<Mutex<HashMap<String, String>>>,
 }
 
 pub struct DownloadEngine {
@@ -1792,9 +1797,15 @@ impl DownloadEngine {
                                 .unwrap_or_else(|p| p.into_inner())
                                 .insert(id_s.clone(), d);
                         }
+                        let reason = format!("all {} url(s) failed: {e}", worker_urls.len());
+                        // Audit item 15: name the failure where tick can settle it.
+                        live.segment_failures
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .insert(id_s.clone(), reason.clone());
                         events.publish(AppEvent::ItemFailed {
                             id: id_s,
-                            error: format!("all {} url(s) failed: {e}", worker_urls.len()),
+                            error: reason,
                         });
                     }
                 }
@@ -3596,6 +3607,38 @@ impl DownloadEngine {
                                     // Audit item 15 (crash resume): the counters moved, so the on-disk store
                                     // is now behind the truth. Mark it and let the checkpoint below write it.
                 self.store.touch();
+            }
+        }
+        // Audit item 15 (segment failures): settle a worker's exhausted attempts into a
+        // real Failed state with the named reason, instead of leaving the item in
+        // Downloading at a partial percentage that looks like a stuck download.
+        let segment_failures: Vec<(String, String)> = {
+            let mut m = self
+                .live
+                .segment_failures
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            m.drain().collect()
+        };
+        for (id_s, reason) in segment_failures {
+            let Ok(id) = uuid::Uuid::parse_str(&id_s) else {
+                continue;
+            };
+            let mut publish = false;
+            if let Some(item) = self.store.find_mut(id) {
+                if item.state == DownloadState::Downloading {
+                    item.state = DownloadState::Failed;
+                    item.error = reason.clone();
+                    notices.push(format!("{}: {reason}", item.file_name));
+                    publish = true;
+                }
+            }
+            if publish {
+                self.persist_store().ok();
+                self.events.publish(AppEvent::ItemFailed {
+                    id: id_s,
+                    error: reason,
+                });
             }
         }
         // Audit item 15 (crash resume): a running download must not fall further behind
@@ -5931,6 +5974,63 @@ mod tests {
         assert!(
             !log.contains("resume plan dropped"),
             "the checkpoint must be kept, not dropped: {log}"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// Audit item 15: a worker that gives up must leave a NAMED failure. Before this the
+    /// item stayed in Downloading at a partial percentage with no error anywhere, which
+    /// looks like a stuck download and hides the real cause.
+    #[test]
+    fn a_body_cut_mid_stream_settles_the_item_to_failed_with_a_named_reason() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write as _};
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                loop {
+                    let mut h = String::new();
+                    if reader.read_line(&mut h).is_err() || h.trim_end().is_empty() {
+                        break;
+                    }
+                }
+                let mut s = stream;
+                // promise 64 KB, deliver 4 KB, then drop the connection
+                let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes 0-65535/65536\r\nContent-Length: 65536\r\nConnection: close\r\n\r\n";
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.write_all(&vec![0x5Au8; 4096]);
+                let _ = s.flush();
+            }
+        });
+        let d = temp_dir("cut-failed");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = format!("http://127.0.0.1:{port}/cut.bin");
+        nd.file_name = "cut.bin".into();
+        nd.segments_planned = 1;
+        let id = e.add(nd).unwrap();
+        e.start(id).unwrap();
+        assert!(
+            wait_until(|| {
+                e.tick();
+                e.store
+                    .find(id)
+                    .map(|i| i.state == DownloadState::Failed)
+                    .unwrap_or(false)
+            }),
+            "the item must settle to Failed, not stay in Downloading"
+        );
+        let item = e.store.find(id).unwrap();
+        assert!(
+            item.error.contains("url(s) failed"),
+            "the failure must name its cause: {}",
+            item.error
         );
         std::fs::remove_dir_all(d).ok();
     }
