@@ -55,9 +55,11 @@ jobs:
           # The web kit lives in RUST\web (tracked). installer\bin is build output and
           # gitignored, so it is copied here instead of assumed to exist.
           Copy-Item "RUST\web" "$bin\web" -Recurse -Force
+          Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
           foreach ($f in @("index.html", "bridge-real.js", "desktop.js", "wiring.js")) {
             if (-not (Test-Path "$bin\web\$f")) { throw "web kit file missing: $bin\web\$f" }
           }
+          if (-not (Test-Path "$bin\README-first.txt")) { throw "installer input missing: $bin\README-first.txt" }
           Get-ChildItem $bin | Select-Object Name, Length
 
       - name: build installer (optional)
