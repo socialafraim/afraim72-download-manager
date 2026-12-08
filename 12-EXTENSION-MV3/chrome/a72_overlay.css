@@ -1,0 +1,141 @@
+/* AFRAIM72 Connector 2.6.0 — R10 video overlay badge (.a72-ovl* namespace)
+   Visual language 1:1 with the AFRAIM72 design system (same tokens as 7-EXT content.css):
+   gradient 135deg #4E96EE -> #1B70DB · ease cubic-bezier(.22,.75,.25,1) · 180ms overlay states.
+   Navy #0A1E41 is forbidden inside the extension — never used here.
+   Everything is position:fixed — the page layout can never shift. */
+
+.a72-ovl,
+.a72-ovl * {
+  box-sizing: border-box;
+}
+
+.a72-ovl {
+  --a72-acc: #1B70DB;
+  --a72-acc2: #4E96EE;
+  --a72-good: #189A54;
+  --a72-bad: #D64545;
+  --a72-ease: cubic-bezier(.22, .75, .25, 1);
+  --a72-font: "Segoe UI Variable Text", "Segoe UI", Selawik, "Noto Sans", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+
+  position: fixed;
+  left: 0;
+  top: 0;                               /* JS writes the real coordinates (rect + scrollX/Y) */
+  transform: translateY(-100%);         /* sits directly ABOVE the video's top edge, minus a 6px gap from JS */
+  height: 26px;
+  margin: 0;
+  padding: 0 9px 0 6px;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(135deg, var(--a72-acc2), var(--a72-acc));
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font-family: var(--a72-font);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(27, 112, 219, .45);
+  z-index: 2147483647;
+  pointer-events: auto;
+}
+
+.a72-ovl:focus-visible {
+  box-shadow: 0 0 0 3px rgba(78, 150, 238, .55), 0 8px 22px rgba(27, 112, 219, .45);
+}
+
+/* the inner body carries the entrance + hover motion so the button's own
+   translateY(-100%) placement transform is never disturbed */
+.a72-ovl .a72-ovl-body {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0;
+  transform: translateY(6px);
+  transform-origin: bottom center;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.a72-ovl.a72-ovl-in .a72-ovl-body {
+  opacity: 1;
+  transform: translateY(0);
+}
+.a72-ovl.a72-ovl-in:hover .a72-ovl-body,
+.a72-ovl.a72-ovl-in:focus-visible .a72-ovl-body {
+  transform: scale(1.06);
+}
+
+.a72-ovl .a72-ovl-logo {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+.a72-ovl .a72-ovl-logo svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+/* state mark: check (ok) / x (err) — hidden while idle and while sending */
+.a72-ovl .a72-ovl-mark {
+  display: none;
+  width: 13px;
+  height: 13px;
+}
+.a72-ovl .a72-ovl-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.a72-ovl.a72-ovl-ok .a72-ovl-mark,
+.a72-ovl.a72-ovl-err .a72-ovl-mark {
+  display: block;
+}
+
+.a72-ovl.a72-ovl-ok {
+  background: linear-gradient(135deg, #2EBE6E, var(--a72-good));
+  box-shadow: 0 8px 22px rgba(24, 154, 84, .45);
+}
+.a72-ovl.a72-ovl-err {
+  background: linear-gradient(135deg, #E06666, var(--a72-bad));
+  box-shadow: 0 8px 22px rgba(214, 69, 69, .45);
+}
+
+/* sending: pulse ring (same shape as the 7-EXT pill pulse) + input locked */
+.a72-ovl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, .55);
+  opacity: 0;
+  pointer-events: none;
+}
+.a72-ovl.a72-ovl-sending {
+  pointer-events: none;
+}
+.a72-ovl.a72-ovl-sending::before {
+  animation: a72-ovl-pulse 1.1s var(--a72-ease) infinite;
+}
+
+@keyframes a72-ovl-pulse {
+  0% {
+    opacity: .8;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a72-ovl .a72-ovl-body {
+    transition: none;
+  }
+  .a72-ovl.a72-ovl-sending::before {
+    animation: none;
+  }
+}

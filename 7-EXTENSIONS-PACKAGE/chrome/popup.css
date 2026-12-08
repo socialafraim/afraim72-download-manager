@@ -1,0 +1,161 @@
+/* AFRAIM72 Connector 2.4.1 — popup styles
+   Tokens + components copied 1:1 from the AFRAIM72 design system
+   (styles-core.css / styles-ui.css / styles-screens.css). Navy #0A1E41 is
+   forbidden inside the extension (golden rule). */
+
+:root{
+  --bg:#EDEFF7;        --card:#FFFFFF;      --line:#E5E9F2;     --line2:#D7DDEA;
+  --txt:#17233B;       --txt2:#5C6A84;      --txt3:#97A1B8;
+  --acc:#1B70DB;       --accDeep:#1259BE;   --acc2:#4E96EE;     --accInk:#0B3E8F;
+  --accSoft:#E9F1FE;   --accSoft2:#DBE9FC;
+  --good:#189A54;      --goodSoft:#E3F5EB;  --warn:#D9820B;     --bad:#D64545;
+  --track:#E8EBF4;
+  --shadow-win:0 40px 110px rgba(15,30,65,.30), 0 14px 40px rgba(15,30,65,.16);
+  --shadow-card:0 1px 2px rgba(23,35,64,.05), 0 8px 24px rgba(23,35,64,.06);
+  --shadow-pop:0 24px 60px rgba(15,30,65,.22), 0 4px 14px rgba(15,30,65,.10);
+  --ease:cubic-bezier(.22,.75,.25,1);  --t1:160ms; --t2:260ms; --t3:420ms;
+  --font:"Segoe UI Variable Text","Segoe UI",Selawik,"Noto Sans",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono","Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font-family:var(--font);color:var(--txt);width:352px;-webkit-font-smoothing:antialiased}
+
+/* ---------------- shell (spec §3.1) ---------------- */
+.extpop{width:352px;background:#fff;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-win);height:500px}
+.eh{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.eh .m{width:24px;height:24px;flex:0 0 auto}
+.eh .m .arrow{animation:arrow-bob 2.6s var(--ease) infinite}
+.eh b{font-size:13.5px;flex:1;font-weight:800;color:var(--txt)}
+
+/* the shared toggle (styles-ui.css) */
+.tgl{width:38px;height:22px;border-radius:999px;background:#D5DBE8;position:relative;cursor:pointer;flex:0 0 auto;transition:background var(--t2) var(--ease)}
+.tgl::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(23,35,64,.25);transition:transform var(--t2) var(--ease)}
+.tgl.on{background:var(--acc)}
+.tgl.on::after{transform:translateX(16px)}
+.tgl:hover{filter:brightness(.97)}
+.tgl.sm2{width:30px;height:18px}
+.tgl.sm2::after{width:14px;height:14px;top:2px}
+.tgl.sm2.on::after{transform:translateX(12px)}
+
+/* ---------------- bridge status strip (honest states only) ---------------- */
+.estrip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);background:#FBFCFE;font-size:11px;font-weight:600}
+.estrip .dot{width:7px;height:7px;border-radius:50%;background:#C3CBDC;flex:0 0 auto;transition:background var(--t2)}
+.estrip.on{background:var(--accSoft);color:var(--accInk)}
+.estrip.on .dot{background:var(--acc);animation:dot-pulse 2s var(--ease) infinite}
+.estrip.off{color:var(--txt2)}
+.estrip.warn{color:var(--warn)}
+.estrip.warn .dot{background:var(--warn)}
+.estrip .stx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.estrip .sport{font-size:9.5px;color:var(--txt3)}
+.estrip .sretry{border:1px solid var(--line2);background:#fff;border-radius:7px;width:22px;height:22px;display:grid;place-items:center;color:var(--txt3);cursor:pointer;transition:all var(--t1);flex:0 0 auto}
+.estrip .sretry:hover{border-color:var(--acc);color:var(--acc);background:var(--accSoft)}
+.estrip .sretry svg{width:11px;height:11px}
+.mono{font-family:var(--mono)}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------------- tabs (spec §3.1) ---------------- */
+.etabs{display:flex;border-bottom:1px solid var(--line)}
+.etabs button{flex:1;padding:11px 4px;font-size:12px;font-weight:600;color:var(--txt3);border:0;background:none;border-bottom:2px solid transparent;transition:all var(--t1);font-family:var(--font);cursor:pointer}
+.etabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+.ebody{flex:1;overflow-y:auto;padding:13px 14px;display:none;flex-direction:column;gap:11px}
+.ebody.on{display:flex}
+.ebody::-webkit-scrollbar{width:9px}
+.ebody::-webkit-scrollbar-thumb{background:#D7DDEA;border-radius:9px;border:2px solid #fff}
+
+/* ---------------- inputs ---------------- */
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field input{padding:8px 11px;font-size:12.5px;font-family:var(--font);color:var(--txt);background:#fff;border:1px solid var(--line2);border-radius:9px;outline:none;transition:all var(--t1);width:100%}
+.field input:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--accSoft)}
+.field input::placeholder{color:var(--txt3)}
+
+/* ---------------- empty states (honest) ---------------- */
+.est{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 18px;color:var(--txt3)}
+.est.slim{padding:16px 12px}
+.est .icon{width:26px;height:26px;color:var(--txt3)}
+.est .icon svg{width:100%;height:100%}
+.est b{font-size:12px;color:var(--txt2)}
+.est span{font-size:10.5px;line-height:1.5;max-width:250px}
+
+/* ---------------- video tab ---------------- */
+.vidmeta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vidmeta b{font-size:13.5px;font-weight:800;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vidmeta span{font-size:11px;color:var(--txt3)}
+.fmt-cards{display:flex;flex-direction:column;gap:8px}
+.fmt{display:flex;align-items:center;gap:11px;border:1px solid var(--line2);background:#fff;border-radius:12px;padding:10px 13px;cursor:pointer;transition:all var(--t1);font-family:var(--font);width:100%;text-align:left}
+.fmt>div{min-width:0;flex:1}
+.fmt b{font-size:13px;color:var(--txt);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmt span{font-size:11px;color:var(--txt3);display:block;margin-top:1px}
+.fmt .sz{margin-left:auto;font-size:11px;font-weight:700;color:var(--txt2);flex:0 0 auto}
+.fmt .ck{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center;color:transparent;transition:all var(--t1);flex:0 0 auto}
+.fmt.on{border-color:var(--acc);background:var(--accSoft)}
+.fmt.on .ck{background:var(--acc);border-color:var(--acc);color:#fff}
+.fmt .ck svg{width:10px;height:10px}
+.trim-row{display:flex;align-items:center;gap:9px}
+.trim-row input{width:92px;text-align:center;font-family:var(--mono);font-size:12px;color:var(--txt);background:#fff;border:1px solid var(--line2);border-radius:9px;padding:7px 9px;outline:none;transition:all var(--t1)}
+.trim-row input:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--accSoft)}
+.trim-row .dash{color:var(--txt3)}
+
+/* ---------------- page links tab ---------------- */
+.countchips{display:flex;gap:6px;flex-wrap:wrap}
+.countchip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line2);background:#FBFCFE;font-size:11px;font-weight:600;color:var(--txt2);cursor:pointer;transition:all var(--t1);font-family:var(--font)}
+.countchip .cn{font-variant-numeric:tabular-nums;font-weight:800;font-size:10.5px;color:var(--txt3)}
+.countchip.on{border-color:var(--acc);background:var(--accSoft);color:var(--accInk)}
+.countchip.on .cn{color:var(--accInk)}
+.linklist{display:flex;flex-direction:column;gap:7px;overflow-y:auto;min-height:80px}
+.linkrow{display:flex;align-items:center;gap:9px;background:#FBFCFE;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11.5px;cursor:pointer;transition:all var(--t1)}
+.linkrow.sel{border-color:var(--acc);background:var(--accSoft)}
+.linkrow .ext-badge{font-family:var(--mono);font-size:9px;font-weight:800;background:var(--accSoft);color:var(--accInk);border-radius:5px;padding:2px 5px;flex:0 0 auto}
+.linkrow.sel .ext-badge{background:#fff}
+.linkrow b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--txt)}
+.linkrow span{color:var(--txt3);font-size:10px;flex:0 0 auto}
+.linkrow .cp{width:22px;height:22px;border:1px solid var(--line2);background:#fff;border-radius:7px;color:var(--txt3);display:grid;place-items:center;cursor:pointer;transition:all var(--t1);flex:0 0 auto}
+.linkrow .cp:hover{border-color:var(--acc);color:var(--acc);background:var(--accSoft)}
+.linkrow .cp svg{width:12px;height:12px}
+.linkrow .cp.ok{border-color:var(--good);background:var(--goodSoft);color:var(--good)}
+.selrow{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--txt2)}
+.selrow b{font-weight:700;color:var(--txt2)}
+
+/* ---------------- downloads tab (live from the engine) ---------------- */
+.dlcap{font-size:11px;color:var(--txt3);font-weight:600}
+.panel{background:#FBFCFE;border:1px solid var(--line);border-radius:13px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.dlrow{display:flex;flex-direction:column;gap:6px}
+.dlrow .l1{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.dlrow .l1 b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--txt)}
+.dlrow .l1 span{font-size:11px;color:var(--txt3);flex:0 0 auto}
+.dlrow .l1 .pct{color:var(--accInk);font-weight:700}
+.seg8{display:flex;gap:4px;height:8px;min-width:0}
+.seg8 i{flex:1;border-radius:99px;background:var(--track);min-width:6px;transition:background var(--t2)}
+.seg8 i.on{background:var(--acc)}
+.seg8 i.on.act{background:repeating-linear-gradient(45deg,#4E96EE 0 5px,#A9CBF4 5px 10px);background-size:200% 100%;animation:seg-slide 1.6s linear infinite}
+.actsrow{display:flex;gap:7px}
+
+/* ---------------- buttons (styles-ui.css) ---------------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:9px;font-size:12.5px;font-weight:600;transition:all var(--t1) var(--ease);white-space:nowrap;border:0;font-family:var(--font);cursor:pointer}
+.btn svg{width:14px;height:14px}
+.btn.pri{background:var(--acc);color:#fff;box-shadow:0 4px 12px rgba(27,112,219,.28)}
+.btn.pri:hover{background:var(--accDeep)}
+.btn.pri:active{transform:translateY(1px)}
+.btn.gho{background:#F1F4FA;color:#42506B}
+.btn.gho:hover{background:#E7EBF4;color:var(--txt)}
+.btn.sm{height:29px;padding:0 12px;font-size:11.5px;border-radius:8px}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.55;pointer-events:none}
+
+/* ---------------- popup toast ---------------- */
+.toastwrap{position:fixed;left:0;right:0;bottom:12px;display:flex;justify-content:center;pointer-events:none;z-index:99}
+.toast{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-pop);padding:10px 14px;font-size:12px;font-weight:600;color:var(--txt);max-width:320px;animation:toast-in .35s var(--ease) both}
+.toast .tick{width:22px;height:22px;border-radius:50%;background:var(--accSoft);color:var(--acc);display:grid;place-items:center;flex:0 0 auto}
+.toast .tick svg{width:11px;height:11px}
+.toast.g .tick{background:var(--goodSoft);color:var(--good)}
+.toast.w .tick{background:#FBF0DE;color:var(--warn)}
+.toast.out{opacity:0;transform:translateY(6px);transition:all .3s}
+
+/* ---------------- animations (system names/durations) ---------------- */
+@keyframes arrow-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(1.6px)}}
+@keyframes dot-pulse{0%{box-shadow:0 0 0 0 rgba(27,112,219,.35)}70%{box-shadow:0 0 0 5px rgba(27,112,219,0)}100%{box-shadow:0 0 0 0 rgba(27,112,219,0)}}
+@keyframes seg-slide{0%{background-position:0 0}100%{background-position:28px 0}}
+@keyframes toast-in{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media (prefers-reduced-motion:reduce){
+  .eh .m .arrow,.estrip.on .dot,.seg8 i.on.act{animation:none!important}
+}

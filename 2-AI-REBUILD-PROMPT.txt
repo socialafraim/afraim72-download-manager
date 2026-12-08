@@ -1,0 +1,987 @@
+=== V2 NOTE (AFRAIM72 ALL-IN-ONE v2 — RUST EDITION) ===
+This file remains fully binding for the GUI rebuild.
+03-ANIMATIONS.md is the single timing authority — read all animation durations from it.
+The runtime is Rust: afraim72-core (engine) + afraim72-ui (tao + wry, WebView2 shell); Windows 10/11 primary.
+The torrent engine is the first-party AFRAIM72 BT engine (DHT, magnet, picker) — not MonoTorrent.
+yt-dlp and FFmpeg are managed on demand + SHA-256 verified against published sums (owner policy D4).
+Storage is the real Rust store with schema_version migrations — the a72-* localStorage keys are prototype-only.
+New v2 contract items live in 7-V2-DELTA-SHEET.md.
+=====================================================================
+AFRAIM72 DOWNLOAD MANAGER — FULL GUI REBUILD PROMPT (ENGLISH)
+Send this file to your AI tool TOGETHER with AFRAIM72-ALL-IN-ONE-V2.rar
+(the single package that contains EVERYTHING — see PACKAGE MANIFEST)
+Mission: DELETE the current GUI completely, then REBUILD the new one
+1:1 from the kit — code, pixels, images, animations, dimensions,
+positions, micro-details, browser extension, and setup wizard.
+Nothing may be redesigned, "improved", or invented.
+=====================================================================
+
+ROLE
+You are a senior desktop-app UI engineer. Your task is a controlled
+demolition + exact rebuild. The attached kit "AFRAIM72-AI-Build-Kit"
+contains the COMPLETE final specification: real source code, a live
+interactive prototype, 38 reference captures, and the official
+animation catalog. Your output must be visually identical to that
+specification — pixel-for-pixel, behavior-for-behavior.
+
+=====================================================================
+PACKAGE MANIFEST — what is inside AFRAIM72-ALL-IN-ONE-V2.rar
+=====================================================================
+You receive ONE archive: AFRAIM72-ALL-IN-ONE-V2.rar. It unpacks to a
+single folder "AFRAIM72-ALL-IN-ONE-V2/" holding 208 files (+27 folders
+inside it = 235 zip entries) — package v2.10-R7. NOTHING else is needed.
+The files actually on disk are the reference: if you find a file that
+is not listed in this manifest, it is a v2 addition — read it before
+writing any code. (Per-file byte sizes are intentionally NOT listed:
+they change with every amendment round and add nothing.)
+
+A. ROOT — the numbered files + the v2 additions (21 files total, incl. 10-UI-TRACEABILITY.md)
+   1-START-HERE.md                              reading order + map
+   2-AI-REBUILD-PROMPT.txt                      THIS prompt
+   3-AI-EXECUTE-PROMPT.txt                      short execution cover
+   4-AI-KICKOFF-MESSAGE.txt                     first chat message
+   5-LIVE-PROTOTYPE-AFRAIM72-UI.html            v1 mirror of B2 — differs
+                                                from it ONLY in the
+                                                declared edits (7-DELTA §C9/§K + §L
+                                                + §N + §O + §Q + §R = +547/−48); the official
+                                                reference is the kit copy
+   6-EXTENSIONS-GUIDE.md                        Connector 2.5 guide
+                                                (popup, pill, context
+                                                menu, bridge, tokens;
+                                                §14 = the v2 review)
+   -- v2 additions (0-START-HERE-V2.md below is their map):
+   0-FULL-BUILD-RUST-ZERO-TO-END.md             journey map (created v2.9; current v2.10-R7) — every step
+                                                cites its file+section (§0..§14)
+   0-START-HERE-V2.md                           v2 reading order + authority
+   7-V2-DELTA-SHEET.md                          v1->v2 amendment sheet — BINDING
+   8-MASTER-BUILD-PLAN-RUST.md                  the everything-file (head round-series chained to v2.10-R7)
+   9-GUI-UI-REVIEW.md                           gui&ui review + P0 items
+   11-COMPARISON-DETAILED.md                    competitor comparison
+   AFRAIM72-ALL-IN-ONE-V2-RUST.md               byte-mirror of 8-MASTER
+   AFRAIM72-COMPARISON-DETAILED.md              byte-mirror of 11
+   important do.txt                             coordination + plan file
+   LICENSE                                      Apache-2.0 (decision D1)
+   _extract_anim-catalog.txt                    text of the animations PDF
+   _extract_visual-guide.txt                    text of the visual-guide PDF
+   _extract_AFRAIM72-Animations-Catalog.docx.txt  text of the catalog DOCX
+   _extract_docs.py                             the extractor script
+
+B. AFRAIM72-AI-Build-Kit/ — the working kit (96 files)
+   B1. Kit documents (4 markdown files)
+       00-READ-ME-FIRST.md                      kit map
+       01-MASTER-PROMPT.md                      master spec: 27-screen
+                                                table, engines, M0->M6,
+                                                acceptance §10
+       02-DESIGN-TOKENS.md                      measured tokens (LAW)
+       03-ANIMATIONS.md                         21 animations + literal
+                                                CSS for each
+   B2. prototype/ (1 file)
+       AFRAIM72-UI.html                         live 30-surface prototype
+   B3. src/ (7 files — 4,229 lines total; THE implementation — incl. the v2.10-completion pair wizard)
+       p1_shell.html                  290 lines  titlebar, nav, dashboard,
+                                                 SVG sprite, Help menu
+       p2_dialogs.html                880 lines  all dialogs incl. About
+                                                 + update-result
+       p3_panels.html                 632 lines  panels, settings x10,
+                                                 video, torrent, popup,
+                                                 minimon pill
+       app.js                       1,281 lines  logic, live tick, real
+                                                 GitHub update checks,
+                                                 real menus, clipboard
+       styles-core.css                307 lines  tokens + frame + shell
+       styles-ui.css                  449 lines  component library
+       styles-screens.css             390 lines  screens + popup styles
+   B4. shots/ — 38 PNG screenshots, all 1680x1000 (v2.8 §L: the 26-* pair re-shot — §K2 closed; +27-set-rss/28-stats/29-torrentdetails · v2.10 §N: +30/31/32-extension-* rendered from snapshots/extension-ui-preview.html — guide §15 · v2.10 §O completion: +33-pairwizard (in-app wizard, real port probe) +34..37 REAL-BUILD shots from the 12-EXTENSION-MV3/chrome files themselves — connected state EARNED by a real HMAC handshake, honest EMPTY queue) (FINAL visual
+       authority; one per screen/state)
+       01-dashboard, 02-addurl, 03-torrent, 04-video, 05-progress,
+       06-scheduler, 07-set-general, 08-set-connection,
+       09-set-downloads, 10-set-categories, 11-set-queues,
+       12-set-browser, 13-set-language, 14-set-appearance,
+       15-set-security, 16-nospace, 17-changed, 18-about,
+       19-minimon, 20-cli, 21-browser-scene, 22-ctxmenu, 23-empty,
+       24-videoinfo, 25-browser-ctx, 26-torrent-add,
+       26-torrent-add-states, 27-set-rss, 28-stats,
+       29-torrentdetails, 30-extension-popup,
+       31-extension-states, 32-extension-wizard-options,
+       33-pairwizard, 34-extension-popup-real,
+       35-extension-popup-connected, 36-extension-options,
+       37-extension-pairing
+   B5. assets/ — the 3 official logos (use as-is, never redraw)
+       afraim72-logo.svg                        app mark 48x48
+       afraim72-logo-lockup.svg                 light lockup
+       afraim72-logo-lockup-white.svg           white lockup (navy bg)
+   B6. assets/animations/ — 42 files = 21 GIF + 21 PNG preview pairs
+       (one pair per animation; verify each motion against its GIF)
+       01-win-in, 02-arrow-bob, 03-dot-pulse, 04-bar-in, 05-fade-up,
+       06-seg-slide, 07-dlg-pop, 08-spin, 09-ctx-in, 10-toast-in,
+       11-blink, 12-tile-float, 13-twinkle, 14-card-float,
+       15-pill-pulse, 16-step-pulse, 17-hl-pulse, 18-eq-live,
+       19-ring-live, 20-pdline-live, 21-minimon-graph
+
+C. Docs/ — human-readable reference (4 files; read on demand)
+   README.md                                    Docs index (rewritten in v2.7
+                                                — 7-DELTA §K1; the v1-era version is gone)
+   AFRAIM72-Visual-Guide.pdf                    27 screens annotated
+   AFRAIM72-Animations-Catalog.pdf              printable catalog
+   AFRAIM72-Animations-Catalog.docx             editable catalog
+
+D. Research/ — competitor research (2 files; read on demand)
+   DOWNLOAD-MANAGER-MASTER-HANDOFF.md           master handoff (r2)
+   research-notes.md                            research notes
+
+E. snapshots/ (2 files)
+   new-surfaces-preview.html                    preview of the 3 new v2
+                                                surfaces (RSS / stats /
+                                                torrent tab)
+   extension-ui-preview.html                    rendered source of preview
+                                                shots 30/31/32 (guide §15 —
+                                                the REAL build lives in
+                                                12-EXTENSION-MV3 since §O)
+
+F. verification/ (2 files)
+   VERIFY-LOG.txt                               raw verification log
+                                                (48/48 -> ... -> 138/138,
+                                                round 8 standalone: 172/175 ·
+                                                3 skipped · 0 failed -> round 9
+                                                (v2.7 §K checks): 191/194 ·
+                                                3 skipped · 0 failed -> rounds
+                                                14..19 (v2.10/R2/R3): 280/283 ·
+                                                3 skipped · 0 failed — exit 0)
+   verify_v2kit.py                              standalone verification
+                                                script (run: python3
+                                                verification/verify_v2kit.py)
+
+Count check: 21 (root, incl. 10-UI-TRACEABILITY) + 96 (kit: 00/01/02/03 + 00-AR + src 7 + prototype + shots 38 + assets 45) + 4 (Docs) + 2 (Research) + 2 (snapshots) + 2 (verification) + 28 (7-EXTENSIONS-PACKAGE — the declared v1-era extension reference, read-only) + 13 (12-EXTENSION-MV3 — the REAL MV3 build of §15: 8 code files + README-V2 + 4 icons)
++ 7 (v2.10-R8 competitor-harvest round, 2026-12-03: batch.rs + ef2.rs (src) + r8_engine_gate.rs (tests) + live_servers_r8.py + bridge_client_live_r8.py (tools) + PROGRESS-R8.md + GATE-R8.log — gate 198 -> **261/261** (fmt 0 · clippy -D warnings 0 · zero new deps · zero unsafe); settings v4 -> v5 (duplicate_policy + on_complete_command); bridge routes /add-batch /stats /items/url /items/name /a72list?format=ef2 /a72list/import-ef2 /settings/duplicate-policy /settings/on-complete + stop_keep; LIVE L42..L50 with stop-keep live.bin 348,160 bytes on disk and the hook really fired; two live-caught defects fixed red/green) + 40 (13-RUST-LIVE-EXPERIMENT — the executor live experiment v2.10-R5 -> R6 -> R7: README-V2 + PROGRESS-R7.md + LIVE-RUN-LOG.txt (raw L1..L41) + PORTING-MAP.md (+§6/§7/§8) + GATE-ROUND32.log (198/198 — fmt 0 · clippy -D warnings 0; replaces GATE-ROUND28.log) + source/ 35 files of the buildable Rust tree — afraim72-core/src 17 files = 9,239 lines + afraim72-cli/src/main.rs 874 lines + 9 test suites + common (66 -> 198 tests), measured from disk at v2.10-R7)
++ 20 (v2.10-R9 SECOND competitor-harvest round, 2026-12-03: source/THIRD_PARTY_NOTICES (114 crates generated from the crate manifests) + source/afraim72-core/tests/r9_gate.rs (38 tests) + source/tools/live_servers_r9.py + source/tools/bridge_client_live_r9.py + PROGRESS-R9.md + GATE-R9.log + package-root PROGRESS_LOG.md + REQUIREMENTS_CHECKLIST.md + AFRAIM72-Unified-Project-and-Instructions.md + Research/R9/ evidence files — gate 261 -> **355/355** (fmt 0 · clippy -D warnings 0 · zero new deps · ONE sanctioned FFI extern site: the statvfs shim behind #[cfg(all(linux, pointer64))] — recorded amendment); settings v5 -> v6 (proxy_url — the ONLY schema bump of the round); bridge routes /log /sync /inspect /cookies x3 /settings/proxy + AuthGuard 5/300 -> 600s ban + security headers on every response; LIVE L51..L61 (web-page refusal zero bytes then 43-byte override on disk · 403 banned retry_after_secs:600 · disk_free byte-identical with df · through-proxy sha ce7a3866… · SIGKILL at 45% -> journal adopted -> 64MiB sha 281e519d… MATCH); source tree re-measured from disk at v2.10-R9 with wc -l: afraim72-core/src 19 files = 15,538 lines + afraim72-cli/src/main.rs 901 lines + 11 test suites + common (355 tests total)) = 235 files + 13 (v2.10-R10 live-executor round, 2026-12-03/04: source/afraim72-core/src/nativehost.rs + source/afraim72-cli/src/tray_win.rs + source/afraim72-cli/assets/afraim72.ico + source/afraim72-core/tests/r10_gate.rs + source/tools/live_r10.py + 12-EXTENSION-MV3/chrome/a72_overlay.js + a72_overlay.css + verification/GATE-R10.log + 13-RUST-LIVE-EXPERIMENT/PROGRESS-R10.md + LIVE-R10-NOTES.md + AI-EXECUTOR-PLAYBOOK.md — gate 355 -> **367/367** (fmt 0 · clippy -D warnings 0); bridge routes /app/exit + /ping hidden + /add queue/srt; CLI verbs wake · --native-host · install-native-host · install-protocol · serve --tray; extension 2.6.0 (wake/exit popup buttons + a72_overlay badge above every video + honest options); LIVE L62..L68 40 checks 0 FAIL + live-Chrome UI proof (6px gap measured, isTrusted law)) = 248 files. MORE files than this =
+v2 additions — read them; the disk is the reference.
+
+=====================================================================
+STAGE 0 — OPEN AND READ THE KIT (in this exact order, no skipping)
+=====================================================================
+All paths below are inside AFRAIM72-ALL-IN-ONE-V2/AFRAIM72-AI-Build-Kit/
+(the kit folder — items B1..B6 of the manifest above).
+
+1. 01-MASTER-PROMPT.md
+   -> The master specification: product definition, matching contract,
+      the 27 screens table with dimensions, the functional engines,
+      milestones M0->M6, and the acceptance checklist (§10).
+2. 02-DESIGN-TOKENS.md
+   -> The OFFICIAL measured numbers (colors, sizes, shadows, timing).
+      These are LAW — you have no right to change any of them.
+3. 03-ANIMATIONS.md
+   -> The catalog of all 21 animations: name, purpose, location,
+      dimensions, duration, easing, and the LITERAL CSS code for each.
+4. 00-*.md (readme)
+   -> The kit map: what each folder/file is and how to use it.
+5. src/  (7 files — 4,229 lines total, the actual implementation code)
+      styles-core.css     307 lines  tokens + base + frame + shell
+                                     (also: .appmenu, #btnMenu, #dlmin, .winmin)
+      styles-ui.css       449 lines  component library: buttons, cards,
+                                     dialogs, tabs, context menu, toast,
+                                     About updates card + update-result dialog
+      styles-screens.css  390 lines  scheduler, settings x10, video scene,
+                                     extension popup, torrent picker + content
+                                     picker styles, minimon
+      p1_shell.html       290 lines  titlebar + nav pills + main window +
+                                     dashboard + SVG icon sprite + Help menu
+                                     with the 3 Check-for-updates items
+      p2_dialogs.html     880 lines  dialogs: Add URL (starts EMPTY),
+                                     Torrent, Torrent content picker,
+                                     Progress, nospace, changed, About (real
+                                     links + live GitHub updates card),
+                                     update-result (#dlg-upd), remove-with-
+                                     scopes (#dlg-delete), CLI
+      p3_panels.html      632 lines  panels: scheduler, settings 10 pages,
+                                     video scene, torrent picker,
+                                     extension popup, #dlmin pill markup
+      app.js             1282 lines  live simulation, screen navigation,
+                                     dialogs, events, minimize logic,
+                                     live tick (rings, bars, pill updates),
+                                     REAL GitHub update checks (UPD config,
+                                     runUpdateCheck, updNewer, showUpdResult),
+                                     REAL menus (language RTL switch, exports,
+                                     import, remove scopes, layout, looks,
+                                     themes, bridge verify, clipboard sense)
+   -> This is THE implementation. Port it verbatim. Only allowed to
+      touch it to fix a mismatch found during screenshot comparison.
+6. prototype/AFRAIM72-UI.html
+   -> The live interactive prototype (single file, 30 surfaces). Open it
+      in a browser and navigate every screen; it is the living reference
+      for behavior (navigation, dialogs, hover states, animations).
+7. shots/  (38 PNG screenshots, all 1680x1000 — v2.8 §L + v2.10 §N + completion §O)
+      01-dashboard, 02-addurl, 03-torrent, 04-video, 05-progress,
+      06-scheduler, 07-set-general, 08-set-connection, 09-set-downloads,
+      10-set-categories, 11-set-queues, 12-set-browser, 13-set-language,
+      14-set-appearance, 15-set-security, 16-nospace, 17-changed,
+      18-about, 19-minimon, 20-cli, 21-browser-scene, 22-ctxmenu,
+      23-empty, 24-videoinfo, 25-browser-ctx, 26-torrent-add,
+      26-torrent-add-states, 27-set-rss, 28-stats,
+      29-torrentdetails, 30-extension-popup,
+      31-extension-states, 32-extension-wizard-options,
+      33-pairwizard, 34-extension-popup-real, 35-extension-popup-connected,
+      36-extension-options, 37-extension-pairing
+   -> The FINAL visual authority. One shot per screen/state.
+8. assets/
+      afraim72-logo.svg, afraim72-logo-lockup.svg,
+      afraim72-logo-lockup-white.svg   (official logos — use as-is)
+      animations/  (42 files = 21 GIF + 21 PNG previews, one pair per
+      animation — use them to verify each motion visually)
+
+Rules for this stage: read every file fully before writing any code.
+Do not skim. If a file listed in this manifest is missing or
+unreadable, say so before continuing — the files on disk are the
+reference.
+
+=====================================================================
+STAGE 1 — DEMOLITION: DELETE THE CURRENT GUI
+=====================================================================
+1. List every file of the EXISTING GUI in the project: old HTML, old
+   CSS, old JS, old images/icons, old components, old pages.
+2. Show me the deletion list and get my confirmation if the tool
+   supports it. DO NOT delete anything from the kit folder itself
+   (AFRAIM72-AI-Build-Kit) and do not delete project configuration
+   (package.json, build config, git, etc.).
+3. After confirmation, DELETE all listed legacy GUI files. No leftover
+   references may remain: search the codebase for imports, links and
+   class names pointing to deleted files and clean them.
+4. Create the fresh structure:
+      /src/styles-core.css, styles-ui.css, styles-screens.css
+      /src/p1_shell.html, p2_dialogs.html, p3_panels.html
+      /src/app.js
+      /assets (logos + animations from the kit)
+   Copy the kit's src/ files into these paths VERBATIM (byte-for-byte
+   at this stage), then wire them into the app entry point in the same
+   order: styles-core.css -> styles-ui.css -> styles-screens.css ->
+   p1_shell.html -> p2_dialogs.html -> p3_panels.html -> app.js.
+
+=====================================================================
+STAGE 2 — REBUILD THE FOUNDATION (tokens + shell)
+=====================================================================
+A. Paste the token block EXACTLY (from 02-DESIGN-TOKENS.md / src/styles-core.css):
+   --bg:#EDEFF7  --bg-deep:#E4E7F0  --card:#FFFFFF  --navy:#0A1E41
+   --navy2:#071631  --line:#E5E9F2  --line2:#D7DDEA  --txt:#17233B
+   --txt2:#5C6A84  --txt3:#97A1B8  --acc:#1B70DB  --accDeep:#1259BE
+   --acc2:#4E96EE  --accInk:#0B3E8F  --accSoft:#E9F1FE  --accSoft2:#DBE9FC
+   --good:#189A54 --goodSoft:#E3F5EB  --bad:#D64545 --badSoft:#FCEBEB
+   --warn:#D9820B --warnSoft:#FBF0DE  --track:#E8EBF4
+   --r-sm:9px --r-md:12px --r-lg:16px --r-xl:20px --r-win:18px
+   --shadow-win / --shadow-card / --shadow-pop / --shadow-navy
+   (exact values in the file — do not retype from memory, copy them)
+   --ease:cubic-bezier(.22,.75,.25,1)   --t1:160ms --t2:260ms --t3:420ms
+   Font stack: "Segoe UI Variable Text","Segoe UI",Selawik,"Noto Sans",
+   "Noto Sans SC",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif
+   Mono stack: "Cascadia Mono","Consolas","JetBrains Mono","Noto Sans Mono",monospace
+   GOLDEN COLOR RULE: ONE royal blue + neutrals + 3 status colors only.
+   Navy #0A1E41 only on: LIVE SPEED card, floating bottom bar, Setup wizard
+   sidebar, dark themes + dark scene contexts (CLI terminal, video sky,
+   Navy·dark theme chip) + navy micro-accents (menu button, active chips,
+   #dlmin tag) — the sanctioned census (7-DELTA §K5).
+
+B. Shell (match shots/01-dashboard.png):
+   - App window design size 1500x942, radius 18 (--r-win), border
+     --line, shadow --shadow-win, over a --bg-deep stage. Reference
+     screenshots are taken at a 1680x1000 viewport (v2.8 §L: all captures — including the former 26-* pair — are 1680x1000).
+   - Title bar height 54px: hamburger button + logo mark 26x26
+     (drop-shadow(0 2px 6px rgba(27,112,219,.30))) + app name
+     14.5px/800 + centered pill nav (Downloads, Queues, Video grabber,
+     Browser, Settings — active = white capsule + shadow, inactive
+     --txt2) + right side: "Bridge connected" chip (#E9F1FE with
+     dot-pulse 2.2s), expanding search (0->210px), minimize / maximize /
+     close buttons.
+   - Hamburger button #btnMenu: navy block,
+     linear-gradient(160deg,#16355F 0%,#0A1E41 70%), lines color
+     #C9D6EA, icon 17x17, hover gradient (160deg,#1E4478,#12305E),
+     active scale(.94), shadow 0 2px 8px rgba(10,30,65,.30) + inset
+     highlight.
+   - Hamburger dropdown .appmenu: top:58px, left:12px, width:264px,
+     white, radius 14px, z-index 80, max-height calc(100vh - 130px),
+     opens in 260ms from translateY(-8px) scale(.98) to none,
+     items: 7px 10px padding, radius 8px, hover #E9F1FE, shortcut
+     hints right-aligned in --txt3.
+   - Body background --bg, padding 20px, bottom padding 92px.
+   - Floating bottom bar: navy capsule, gradient 150deg
+     #0D2549 -> #0A1E41 -> #071631, centered, 18px from bottom,
+     shadow --shadow-navy, entrance bar-in 500ms; contents:
+     Pause all | Resume all | Scheduler | + Add URL (accent button).
+   - Dashboard hero row: grid 1.35 / 1.02 / 0.82, gap 14,
+     min-height 178. LIVE SPEED card (navy) value 38px/800 + 26
+     animated equalizer columns. Disk & limits ring 62px showing 62%.
+     "Add a download" dashed drop zone. Active now cards: type badge
+     42px, pause circle 30px, progress ring 64px, speed 17px/800.
+     Download list rows grid 36 / 1fr / 76 / 108 / 88.
+   - Icon system: internal SVG sprite <symbol id="i-..."> with stroke
+     width 1.7 — copy the whole sprite from src/p1_shell.html as-is
+     (magnet, video, calendar, gear, globe, shield, palette, lang,
+     monitor, terminal, key, cookie, sliders, drive, user, copy, open,
+     zap, layers, grid, bell, youtube, facebook, github, heart,
+     minimize, maximize, burger, ...). NEVER replace with an external
+     icon library.
+
+=====================================================================
+STAGE 3 — PORT ALL 30 SURFACES, ONE BY ONE, IN ORDER
+=====================================================================
+For each screen N (in the shots/ numbering order above) run this loop:
+  a) Open the matching screen in prototype/AFRAIM72-UI.html (navigate
+     via the left shot-nav or #shot=<name>), study its live behavior.
+  b) Port it from src/ verbatim: same tokens, same measurements, same
+     copy text, same icons, same states (hover / selected / disabled).
+  c) Screenshot YOUR result at exactly 1680x1000 (every capture — including the two 26-* picker shots — is 1680x1000 since v2.8 §L).
+  d) Compare against the matching shots/<name>.png pixel-by-pixel:
+     colors, spacing, sizes, texts, icons, alignment, states.
+  e) Fix every difference found and repeat (c)+(d) until no visible
+     difference remains.
+  f) Print a per-screen report: screen name · differences caught ·
+     fixes applied · final status (100% match / needs review).
+  NEVER move to the next screen before the current one matches.
+
+Key dimensions you MUST respect (all from 02-DESIGN-TOKENS.md):
+  - Add URL dialog 780 wide (probe chip Accept-Ranges + ETag, save-to,
+    category, queue, connections slider 1-64, speed-limit / login /
+    cookies / referrer, disk note, footer: Download later / Start
+    download / Cancel).
+  - Progress dialog 640, 3 segmented tabs (Status / Speed limit /
+    When done), ring 138px stroke 11 gradient #4E96EE->#1259BE,
+    2x3 stat grid, 8 part rows (grid 48/1fr/62 — parts
+    235/221/207/179/150/122/80/66 MB), connections table, collapsible
+    details with 60s speed canvas. Footer: Hide details / Pause / Cancel.
+  - Scheduler 1000x648. Settings 1100x706 (left nav 238px, active page
+    #E9F1FE + text #0B3E8F, 10 pages: General, Connection, Downloads,
+    Categories, Queues & scheduler, Browser integration, Language,
+    Appearance, Security & tools, RSS).
+  - Torrent picker 1180x820 (grid 446px + 1fr, gap 13) + its states shot.
+  - Context menu width 252, white r13, shadow-pop, active item
+    --accSoft (#E9F1FE) + #0B3E8F (v2.7: #ECF2FF was stale), shortcut hints right in --txt3.
+  - Video scene 1080x660: dark player (twinkling stars), white stream
+    card 342 (tabs Video/Audio/Subtitles/Clip + quality chips 4K/1080p
+    selected/720p/480p/240p), white download bar 408, tile-float +
+    card-float + twinkle + pill-pulse running.
+  - Mini Monitor ~284x150 draggable (src/styles-screens.css #minimon
+    wins on conflict: width 284, right 34, top 110; live speed number,
+    44px canvas graph, minimon-graph animation).
+  - .seg8 signature bar: height 8, gap 4, radius 99; completed segments
+    --acc; ACTIVE segment = 45-degree animated stripes
+    repeating-linear-gradient(45deg,#4E96EE 0 5px,#A9CBF4 5px 10px)
+    + seg-slide 1.6s linear infinite. Required in: list rows, Active
+    now cards, Progress dialog, extension popup Downloads tab, Torrent
+    picker selection ratio, Mini Monitor.
+  - Micro labels .micro: 10.5px, letter-spacing .14em, UPPERCASE,
+    weight 700, color --txt3 — for all card/column titles.
+  - All numbers wrapped in .num (tabular-nums) so live counters do not
+    jitter.
+  - Inputs: padding 8x11, font 12.5, radius 9; focus border --acc +
+    halo 0 0 0 3px --accSoft.
+  - Progress rings have round line caps and blue gradient:
+    disk 62px, active-now 64px, progress dialog 138px.
+
+=====================================================================
+STAGE 4 — IMPLEMENT ALL 21 ANIMATIONS (from 03-ANIMATIONS.md)
+=====================================================================
+Implement each one under its EXACT name, duration and easing
+(--ease everywhere unless stated). Copy the literal keyframes code
+from 03-ANIMATIONS.md. Verify each visually against
+assets/animations/<name>.gif / .png:
+  01 win-in        500ms          main window entrance
+  02 arrow-bob     2.6s infinite  logo arrow bob (1.6px)
+  03 dot-pulse     2.2s infinite  "Bridge connected" dot
+  04 bar-in        500ms          floating bottom bar entrance
+  05 fade-up       0.3-0.4s+stag  staggered rows/pages appearance
+  06 seg-slide     1.6s linear infinite  signature active segment stripes
+  07 dlg-pop       420ms          dialog pop (rise 12px + scale .98)
+  08 spin          0.8s linear    probe/scan spinner
+  09 ctx-in        180ms (Chrome 160ms)  context menu entrance
+  10 toast-in      500ms sent / 350ms general  toast entrance
+  11 blink         1s steps(1)    terminal cursor blink
+  12 tile-float    4.5s infinite  MP4 tile float (-4px)
+  13 twinkle       3s infinite    video-scene stars
+  14 card-float    5s infinite    quality card float
+  15 pill-pulse    2.2s infinite  floating pill ring pulse
+  16 step-pulse    1.8s infinite  retry-ladder current step
+  17 hl-pulse      2.2s infinite  "Download with AFRAIM72" highlight
+  18 eq-live       JS-driven      LIVE SPEED equalizer columns
+  19 ring-live     JS-driven      live progress rings
+  20 pdline-live   JS-driven      Progress dialog linear bar
+  21 minimon-graph JS-driven      Mini Monitor live speed graph
+Plus the mandatory transitions (not keyframes but required): hover
+elevations, active scale, focus halos, .appmenu open/close, dialog
+open/close, window minimize/restore (Stage 8).
+Respect prefers-reduced-motion: keep essential feedback, stop the
+decorative loops, exactly as the source code does.
+
+=====================================================================
+STAGE 5 — SIGNATURE COMPONENTS & MICRO-DETAILS CHECKLIST
+=====================================================================
+[ ] 8-segment bars with animated 45-degree stripes in ALL required spots
+[ ] Round-cap gradient rings: 62 / 64 / 138 px
+[ ] UPPERCASE micro labels everywhere (.micro)
+[ ] White active capsules: top nav tabs + segmented tab tracks (#EEF1F7
+    track + white pill + shadow)
+[ ] Dashed drop zones: dashboard "Add a download" + language-pack import
+[ ] tabular-nums on every moving number (.num)
+[ ] Logo: gradient letter A #5FB9F5->#155FC9 + download arrow
+    #B7E0FC->#4E96EE with arrow-bob pulse (source: assets/afraim72-logo.svg)
+[ ] Toasts bottom-right, ctx-in 180ms (Chrome 160ms) / toast-in 500ms sent / 350ms general
+[ ] Buttons hierarchy: primary --acc (hover --accDeep), quiet, ghost,
+    danger — copy exact classes from styles-ui.css
+[ ] Hover states on every interactive element (cards lift, rows tint
+    #F7F9FD, links recolor) exactly as in src/
+
+=====================================================================
+STAGE 6 — BROWSER EXTENSION: "AFRAIM72 CONNECTOR 2.5" (Chrome + Edge + Firefox, MV3)
+=====================================================================
+[V2 AMENDMENT (7-DELTA §F4 — binding): the extension is now **Connector 2.5**
+(Chrome + **Edge** + Firefox, MV3) — least-privilege permission model (§0 of
+6-EXTENSIONS-GUIDE: activeTab + optional_host_permissions + per-site opt-in;
+`<all_urls>` REJECTED FOREVER), capture works on ALLOWED SITES only (the "any tab"
+wording below is superseded), and the bridge is extension ⇄ **afraim72-host**
+(Rust native messaging, HKCU per-user) ⇄ loopback 7272 HMAC end-to-end — host is
+the primary launcher, `afraim72://` is the fallback. Full spec: 6-EXTENSIONS-GUIDE
+§0 + §2 + §14. Everything else in STAGE 6 stays binding.]
+1. Popup window width 352px (shots/04-video.png right panel and
+   25-browser-ctx.png), header: logo + AFRAIM72 + on/off toggle.
+   Three tabs with active blue underline:
+   - Video: format rows (1080p . MP4 selected -> #E9F1FE background +
+     check icon; 720p / 480p / audio options), Subtitles: SRT toggle,
+     Trim range 00:00:30 -> 00:02:10, primary wide "Download video"
+     button + "Add to queue".
+   - Page links: filter input + counter chips All / Video / Files /
+     Torrents / Other + per-extension badges + Select all.
+   - Downloads: live from the engine, rows with .seg8 bars +
+     pause/resume/open actions.
+2. Native right-click menu integration: item "Download with AFRAIM72"
+   with hl-pulse animation (shots/22-ctxmenu.png, 25-browser-ctx.png),
+   status-bar target URL, and the Connector 2.5 explainer card.
+3. Floating pill on pages: Pill/Tab mode, size + position options,
+   per-site rules, "hide for 5 minutes", draggable/adoptable
+   (shots/21-browser-scene.png).
+4. In-app settings page "Browser integration" (shots/12-set-browser.png):
+   Chrome/Edge/Firefox cards with status Connected + Reconnect + Install
+   buttons, bridge rows + Regenerate, afraim72:// always-allow rule,
+   pill preferences (floating pill vs tab, size, position, per-site),
+   "hide floating pill for 5 minutes", clipboard adopt behavior.
+   CONNECT/RECONNECT MUST REALLY VERIFY (owner's law): clicking runs
+   an actual handshake against the port-7272 bridge (token + nonce +
+   origin challenge), shows "Verifying bridge… HMAC handshake" while
+   in flight (buttons disabled), and flips to "Connected · HMAC
+   bridge verified" ONLY on true success with the really measured
+   latency in the toast — never a pre-baked success message.
+5. Copy button on EVERY row of the popup "Page links" tab (both
+   popup scenes): .cp 22x22, radius 7, border --line2, icon 12px,
+   hover --acc/--accSoft, success state .ok green 1.2s — copied
+   literally from src/styles-screens.css + the data-copy markup in
+   src/p2_dialogs.html / p3_panels.html. It writes the REAL link URL
+   to the clipboard and toasts "Link copied — AFRAIM72 probes it the
+   moment you paste it" — and pasting it must actually trigger the
+   probe (see FUNCTIONAL REALITY LAWS).
+
+=====================================================================
+STAGE 7 — SETUP WIZARD ("AFRAIM72-Setup.exe" look)
+=====================================================================
+Build the installer UI (Inno Setup style) to match the spec:
+- Wizard window with a NAVY SIDEBAR #0A1E41 (this is one of the ONLY
+  allowed navy surfaces) carrying the white logo lockup
+  assets/afraim72-logo-lockup-white.svg + step list (white/silver text,
+  active step highlighted).
+- Pages: Welcome -> License -> Install location -> Components ->
+  Options -> Installing (real progress with seg8-style bar) -> Finish.
+- Options checkboxes: Desktop shortcut / Start with Windows /
+  Associate .torrent + magnet links / Install browser extension bridge.
+- Uninstaller asks whether to wipe download data.
+- Same tokens, same font, same buttons as the app. No new colors.
+- NOTE: there is no dedicated shot for the wizard — its authoritative
+  description is 01-MASTER-PROMPT.md (packaging + navy rule). Follow it
+  literally and keep every other screen's rules intact.
+
+=====================================================================
+STAGE 8 — DUAL MINIMIZE BEHAVIOR + ABOUT (links, live updates) (must survive the rebuild)
+=====================================================================
+A. Two independent minimize paths (already implemented in src/ and
+   app.js — port them verbatim, do not simplify):
+   1) Minimize the DOWNLOAD only: button #pdMin (i-minimize icon) in
+      the Progress dialog header -> closes the dialog ONLY, shows the
+      #dlmin pill (tag text "MINIMIZED"), the app window STAYS OPEN
+      untouched. Toast: "Download minimized — keeps downloading in
+      the background".
+   2) Minimize the APP only: title-bar button #btnWinMin -> #app gets
+      class .winmin (transform: translateY(46%) scale(.9), opacity 0,
+      pointer-events:none — i.e., the whole window disappears) while
+      the #dlmin pill REMAINS VISIBLE with tag "BACKGROUND DOWNLOAD"
+      and the download keeps running. Toast: "AFRAIM72 minimized —
+      the download keeps running".
+   - The pill #dlmin must live OUTSIDE the #app element in the DOM so
+     it survives app minimize (markup in src/p3_panels.html, styles in
+     src/styles-core.css: left 26px, bottom 26px, z-index 90, radius
+     14, max-width 320, entrance toast-in, hover border --acc2).
+   - Pill contents: tag (top:-9px navy capsule, uppercase 8px
+     letter-spacing .14em), 36x36 ring with live percent (#dlmPct,
+     #dlmRingVal), file name, live speed (#dlmSpeed) + state text
+     (#dlmState: "downloading in background" / "completed"), and a
+     26x26 restore icon block (hover -> --accSoft).
+   - Clicking the pill calls restoreAll(): un-minimizes the window
+     if it was minimized, reopens the Progress dialog if that is what
+     was minimized, hides the pill, toast "Restored — download
+     continues".
+   - The live tick must keep updating the pill every cycle
+     (ring dash-offset, percent, speed, state) in BOTH minimize modes.
+   - TEST BOTH PATHS: minimize dialog -> window intact; minimize
+     window -> pill visible and counting; restore in both cases.
+B. About dialog (shots/18-about.png + src/p2_dialogs.html) must carry
+   the REAL links exactly:
+   - YouTube  -> https://www.youtube.com/@afraim72
+   - Facebook -> https://www.facebook.com/afraim72
+   - GitHub   -> https://github.com/Afraim72  (label "Official download page")
+   - InstaPay button -> https://ipn.eg/S/afraim70/instapay/2v4YXN
+     ("Support with InstaPay", heart icon) plus the line
+     "InstaPay: afraim70@instapay . ipn.eg/S/afraim70".
+   - Pill-shaped link chips (padding 7px 13px, radius 99, border
+     --line, hover: --acc border + --accSoft background + shadow),
+     13px icons — copy the .about-links CSS from the source verbatim.
+C. About dialog — LIVE UPDATES (owner's request): under the engine
+   chips (.vchips) sits the .about-updates card (styles in
+   src/styles-ui.css, markup + engine in src/p2_dialogs.html + app.js)
+   with THREE rows, each one carrying its installed version, a live
+   status line (.upd-state) and a "Check for updates" button
+   (.upd-btn, data-upd="app|ytdlp|ffmpeg"):
+   - AFRAIM72                    installed 1.0.0 · Build 72
+       -> GitHub repo constant AFRAIM72_REPO in app.js
+          (Afraim72/AFRAIM72-Download-Manager — point it at the real
+          releases repo)
+   - Video downloader · yt-dlp   installed stable@2026.10.30
+       -> repo yt-dlp/yt-dlp
+   - FFmpeg                      installed 7.1
+       -> repo GyanD/codexffmpeg (Windows builds)
+   Clicking a row button — or the Help menu items "Check for updates"
+   / "Check for updates (video downloader)" / "Check for updates
+   (FFmpeg)" (data-upd markup in src/p1_shell.html) — performs a REAL
+   fetch of https://api.github.com/repos/<repo>/releases/latest and
+   compares the returned tag with the installed version (updNewer):
+   1. while checking: row state "querying github.com/<repo> …" + spin
+      icon, button disabled — never a pre-baked verdict;
+   2. on success the row state shows the REAL verdict with the
+      measured latency: "up to date — latest stable@2026.10.26 read
+      from GitHub in 0.4s ✓" or "update available — stable@2026.11.08
+      on GitHub · read live in 0.4s";
+   3. the result ALSO opens the #dlg-upd dialog (470px, bigic info +
+      i-refresh, markup in src/p2_dialogs.html): title
+      Up to date / Update available / Update check failed, message
+      line, mono raw line in the official format — e.g.
+      "yt-dlp is up to date (stable@2026.10.26 from yt-dlp/yt-dlp)" —
+      the source line "github.com/<repo> · Releases API", and a
+      primary "Download update" button shown ONLY when a newer tag
+      was actually read, linking to the component's official GitHub
+      release page (github.com/<repo>/releases/latest);
+   4. on HTTP/network failure: the row state turns red with the REAL
+      reason (e.g. "GitHub unreachable (HTTP 403) — result not faked")
+      and #dlg-upd shows the failed GET line. Printing "up to date"
+      without a real API read is FORBIDDEN.
+   Card footnote (upd-note) stays verbatim: "Live GitHub Releases
+   checks — results are never cached or faked." The three initial row
+   states are exactly: "installed 1.0.0 · Build 72",
+   "installed stable@2026.10.30", "installed 7.1".
+
+=====================================================================
+STAGE 9 — FUNCTIONAL ENGINES + MILESTONES (deliver in order)
+=====================================================================
+M0  Shell + tokens + dashboard with demo data — matches shots/01-dashboard.png
+M1  Segmentation engine: up to 64 connections per download, dynamic
+    range split (finished segment's remaining range redistributed,
+    completed bytes preserved — model after tick() in src/app.js),
+    staging files, If-Range/ETag resume + Add URL + Progress screens
+M2  Scheduler + queues + quota + completion actions
+M3  Video engine: yt-dlp + FFmpeg, retry ladder, SRT subtitles,
+    Arabic filenames
+M4  Torrent/AFRAIM72 BT engine + DHT + HLS/AES-128 + clipboard monitor
+    (auto-capture extensions default .mp4,.zip,.iso,.pdf,.exe)
+M5  Bridge + browser extension Connector 2.5 (Stage 6)
+M6  i18n: 8 languages + instant RTL (no screen may break) +
+    14 themes (7 light + 7 dark, live swap touching ONLY the --acc
+    family) + tray + packaging: AFRAIM72-Setup.exe (Stage 7) /
+    Portable / Source / single-file.
+Every milestone must actually RUN before you start the next one.
+
+=====================================================================
+STAGE 10 — OWNER'S FEATURE PARITY BASELINE (all items are BINDING)
+=====================================================================
+The owner set a new feature baseline (parity with the manager he is
+replacing). Where an item extends an existing screen, extend it in
+place with the same tokens/animations; where it needs a NEW screen,
+build it in the same design language and show the owner before
+polishing. Older shots that contradict a number here are outdated —
+the code and this list win (rule 2).
+
+1. ENGINE — SEGMENTATION & SPEED
+- Up to 64 connections per file when the server allows it (the "32"
+  seen in older shots is outdated; the slider, progress stats and CLI
+  examples in src/ already show 64).
+- The file grabber must SATURATE the available bandwidth and HOLD the
+  maximum (explicit owner complaint: it never reached full speed and
+  did not stabilize) — tune connection count, part size and re-split
+  thresholds until real transfers saturate.
+- Dynamic slow-part redistribution: finished connections help the
+  remaining range; ONLY the re-split connection is restarted, written
+  bytes are preserved, healthy connections never stop.
+- A broken part reconnects ALONE on a transient error — the file's
+  other parts keep running.
+- The end of a download never waits on one slow connection: the tail
+  range is re-split across the healthy connections.
+- Speed is measured from ACTUAL bytes over the last 2 seconds; show
+  0 B/s during a real stall, never "---" while downloading.
+- Small network batches are coalesced with a 25 ms max delay before
+  writing (fewer disk writes/threads; a slow connection never waits
+  for a full buffer).
+- The parts file is created as a SPARSE file on supporting Windows
+  disks; every part is verified before the file can complete.
+- Resume-point safety: the resume position is saved only AFTER the
+  bytes are actually written (pause/re-split must not corrupt it).
+- The global speed limit also covers torrent traffic, and can be
+  bound to presence: full speed while the user is away (opt-in).
+
+2. ROBUSTNESS — LINKS, SERVERS, FILES
+- Multi-page redirect links reach the file; one-shot links keep their
+  first response so the download is never wasted; form-submit
+  downloads work through the browser.
+- A "I'm not a robot" challenge is reported CLEARLY, never silently;
+  403/429 are retried with backoff before being surfaced; a server
+  that rejects many connections continues with fewer and scales back
+  up when allowed; IPv4-only servers are detected and used.
+- An https→http downgrade never sends cookies or auth data.
+- FTP/FTPS with segments + resume; FTP credentials live in the secret
+  store (v2: SecretStore with schema migrations — the v1 DPAPI vault
+  is migrated into it), never in the URL; helper processes
+  (yt-dlp/FFmpeg) inherit the configured proxy.
+- HTTPS servers with PRIVATE certificates: the error window offers
+  "Review HTTPS certificate" (server, fingerprint, validity) with an
+  explicit per-download exception + retry; the connection stops if
+  the certificate changes; the exception never transfers to another
+  server/port, never touches the Windows cert store and dies with
+  the app.
+- Server changed the file mid-download → the "file changed" dialog
+  (shots/17) instead of gluing new bytes onto old ones; before
+  completing any part the last downloaded chunk is compared with the
+  bytes on disk so parts always fit.
+- Never overwrite an existing file — ask Replace / Save with number;
+  a file locked by another program (antivirus) is retried instead of
+  failing; RAR/ZIP/7z are verified after download and missing parts
+  are re-fetched; MD5/SHA-1/SHA-256 can be pasted into the download
+  window (or supplied by the site) and are verified on completion; a
+  power cut never loses the queue or unflushed resume data.
+- Audio+video merge writes directly on the DESTINATION disk (no
+  extra copy); the completed display is exact — merge/verify/save are
+  visible stages instead of hanging at 99%.
+- Internet Archive support: torrent AND direct download links.
+
+3. TORRENT — NATIVE ENGINE
+- Torrent runs fully inside the app (AFRAIM72 BT engine — first-party, no helper client):
+  faster, lighter, smaller setup.
+- Resuming a big torrent does NOT re-check every piece (fast-resume
+  data); files deleted while the torrent is stopped are detected and
+  re-downloaded.
+- Properties gains a TORRENT TAB: piece map (have / missing), files
+  (remove / re-add while running), peers (connected + per-peer
+  speed), trackers (add / remove), "first + last pieces first",
+  "re-check files", "copy magnet link".
+- Stop sharing after ratio N (setting); a connected-but-idle torrent
+  searches for peers on its own and reports WHY it is waiting.
+- Path-traversal protection: unsafe torrent filenames are sanitized
+  to safe Windows names; nothing escapes its folder.
+- Offer .torrent / magnet association (or keep the user's torrent
+  client); the setup can add a firewall exception; the global speed
+  limit covers torrent traffic.
+
+4. BROWSER EXTENSIONS (Connector — details in 6-EXTENSIONS-GUIDE §13)
+- The Chrome extension LAUNCHES the app when it is closed
+  (afraim72:// + helper, IDM-style) and hands over the download; if
+  the app cannot open, the BROWSER continues the download itself.
+- Pairing is re-established automatically when the app opens; the
+  popup shows live availability; downloads start WITHOUT a manual
+  connect step.
+- The floating pill becomes semi-transparent while not hovered.
+- Private windows are supported (with permission) using their
+  cookies; the empty hand-off tab closes itself.
+- Video button: only user-pressable (pages cannot click it),
+  keyboard accessible, movable to any edge, remembers its position
+  per site, never covers page buttons, per-site hide/restore from
+  the popup, works in players that swallow clicks; never re-grabs a
+  video that already finished in the same player; players that
+  change source keep their quality list.
+- Popup tabs: FULL video vs PART (from … to …) with a different
+  color + quality choice.
+- "Download all links" also captures file titles stored inside page
+  buttons; the Site Grabber resolves real names for links like
+  download.php?id=5 from the server, asks about deeper
+  download-like links, checks browser links in the background with
+  real sizes and ✗ + reason for broken ones, and uses site cookies
+  for login-walled files.
+- "Test pairing" wizard: Help ▸ runs a step-by-step bridge check and
+  reports exactly where it fails; the extension updates through the store only —
+  no self-update channel exists (6-EXT §13-9; v2.10 fix C-8).
+- Links the browser already PLAYED (YouTube) are handed over with
+  their media streams when possible, without re-extracting the page;
+  sticky links without a browser session may be refused by YouTube
+  on VPS IPs (documented limit, honest message).
+- Store policy (setup, admin): optional auto-install/update of both
+  extensions from the official stores with a management policy and a
+  disable switch; existing policies are preserved.
+- Google Drive private exports stay in the browser to keep the login
+  session — the bridge hands the request back to the browser even
+  from older extensions; GoFile downloads transfer the observed
+  session locally, stored encrypted with limited use; without a
+  session the browser downloads it — an HTML or API response is
+  NEVER saved as a video.
+- Updates keep the pairing and the user's settings; the browser-
+  repair window's translation is corrected in the extra languages
+  (English and Persian included).
+
+5. TOOLS — PDF LISTS · GROUPS (TELEGRAM: [DEFERRED — owner decision D16,
+   2026-11-30: leave Telegram, not important now])
+- Telegram tool [DEFERRED — owner decision D16, 2026-11-30: leave Telegram, not
+  important now — out of all active phases and UI surfaces; api_id/api_hash supply
+  dropped]. Scope kept for reference only: locally-protected account (API ID + API Hash + user
+  login), message/channel links from Web & Desktop, selective
+  video / images / audio / PDF / documents with resume and queue.
+  It NEVER bypasses protected-content restrictions — say so in the UI.
+- PDF lists from channels or direct links: TXT import, duplicate
+  removal, folder choice, Start now / Download later.
+- Custom extension groups (name + folder + auto-start rule), e.g.
+  Apps → APK/APKX; an "Update now" notice or a saved remind-me-in-a-
+  day option; optional usage statistics STRICTLY behind user consent
+  (requires the server-side collector).
+
+6. QUEUES & BATCH
+- Playlist / batch / grabber / import runs end with ONE summary
+  window: completed N, failed M, Open folder (the old per-file window
+  stays available as a setting).
+- Playlists download several videos at once, failed items retry
+  automatically, two-language playlists re-fetch the original audio,
+  a "subtitles too" option exists in the playlist window; a page or
+  stream list is never counted as a completed video; playlist names
+  follow the app language (Arabic starts from the right).
+
+7. POWER & SCHEDULING
+- The app prevents sleep/lock while ANY file is still assembling,
+  verifying or moving ("waiting for X to finish" — only then does the
+  30 s countdown start); completion is announced only after
+  everything is truly written to disk.
+- A scheduled waiting queue can wake the PC (requires Windows
+  "Allow wake timers").
+
+8. UX — MENUS, APPEARANCE, INPUT
+- EVERY menu item performs its real action (reality law 8). The
+  prototype is the reference: Online documentation opens the browser;
+  Export writes REAL .a72list / .ef2 files; Import reads a real file;
+  Layout toggles for real; the language menu lists ALL languages and
+  switching REALLY applies (live RTL flip for Arabic, preference
+  saved); the Settings language table does the same.
+- Remove flow: the confirm dialog (#dlg-delete) offers "from the list
+  only / from the downloads folder / both" and every scope does
+  exactly what it says (files-only keeps the entry as Missing).
+- Add URL starts EMPTY and probes only after a real link (typed,
+  pasted, sensed from the clipboard, or captured by the extension);
+  "Drop a link" never shows ready-made info first; Ctrl+V anywhere
+  opens it and senses the clipboard; Delete removes the selected
+  download; Start works only with a real link in the field.
+- Appearance: TEN looks (Flat · Soft · Paper · Ivory · Slate · Glass
+  · 3D · Clay · Neon · Carbon) with live preview chips in
+  Settings ▸ Appearance (View ▸ "Looks…" opens it); the 14 themes
+  (7 light + 7 dark) swap live and dark themes flip the surfaces
+  too; theme + look + language preferences persist across restarts.
+- Simplified UI mode: common commands visible by name (Add · Resume
+  · Stop · Delete · Settings), advanced tools grouped under
+  "Download tools", a More-menu for all-downloads control,
+  scheduling, speed, folder and extensions; switch back from
+  Options ▸ simplified UI or More ▸ show all tools; the choice is
+  saved; buttons reflow when the window narrows or fonts grow; the
+  compact progress window is 573×232 with the preview inside the
+  button row.
+- Keyboard: F1 lists every shortcut; Enter open · Alt+Enter
+  properties · F2 rename · Ctrl+R resume · Ctrl+S stop · Ctrl+O open
+  file · Ctrl+E open folder · arrows / Home / End navigate · Ctrl+C
+  copy links · Ctrl+V add link — all working with an Arabic keyboard
+  layout; a command line exists for scripts (web/FTP links only —
+  see law 9 note in the rules).
+- Settings: sections visible with search + keyboard navigation; font
+  scaling up to 175%; ONE unified folder-picker window (themed)
+  everywhere a save folder is chosen; pasting a full path or file
+  into the name field keeps the file name; the chosen destination is
+  applied even when the download started in the background before
+  confirmation.
+- Title bar shows the version; one tray click toggles the window;
+  "remember this path" persists per file type; the temp file is
+  hidden while downloading; long error messages wrap; the download
+  window gives spare space to the connections list; the torrent tab
+  never overlaps window buttons; the Windows taskbar shows the
+  progress of the current downloads with their real sizes.
+- Video extras: preview built from the parts already downloaded;
+  ZIP/RAR entry names shown while downloading (index read, nothing
+  extracted); pick start / end before downloading with optional
+  precise FFmpeg trim; smaller icons; an optional safety filter
+  (off by default) with an extra-sites list.
+- Multi-monitor / DPI: windows keep a sane size and position when
+  dragged between monitors with different DPI/scale —
+  PerMonitorV2 awareness, remember size per monitor, no clipped or
+  oversized UI anywhere. Explicit owner pain point: verify it on a
+  mixed-DPI setup before delivering.
+
+9. STABILITY & SECURITY
+- One crashing component never takes the whole app down.
+- The bridge port falls back to another local port when the default
+  is occupied; only one app instance ever runs.
+- The command line accepts web/FTP links only; filenames can never
+  escape the download folder; dependencies are scanned for known
+  CVEs before shipping; every new string ships translated in the 8
+  languages with instant RTL.
+
+=====================================================================
+=====================================================================
+FUNCTIONAL REALITY LAWS (owner's law — non-negotiable)
+=====================================================================
+The prototype is a VISUAL mock: some of its toasts simulate results.
+The rebuilt app must NEVER fake an outcome. Every action is executed
+for real first, and only then may the UI confirm it.
+
+1. PROBE BEFORE EVERY DOWNLOAD — normal links behave like torrents:
+   the torrent flow probes metadata BEFORE adding (shots/03 + 26:
+   "Reading metadata…" -> file list). The normal download flow MUST
+   do the same: on Add URL / paste / captured link -> a REAL server
+   probe (HEAD + range request) measuring filename, size,
+   content-type, Accept-Ranges / ETag / resume support -> fill the
+   Download File Info dialog (shots/02) with the REAL measured
+   values -> only then "Start download". The "Probing server
+   capabilities…" state in the prototype (src/app.js runProbe) is
+   the required state machine, not decoration. Hardcoded sizes are
+   forbidden in the real flow.
+2. PASTE = READ IMMEDIATELY: typing or pasting into the URL field
+   restarts the probe (as in src/app.js: runProbe + the #addurlUrl
+   input binding); the clipboard monitor captures a link -> probes
+   it at once, before offering the download.
+3. BRIDGE VERIFICATION IS REAL: "Connect" / "Reconnect" performs an
+   actual handshake against the port-7272 bridge (HMAC token + nonce
+   + origin challenge) and the card shows "Connected · HMAC bridge
+   verified" ONLY on true success, with the really measured latency
+   in the toast (src/app.js data-bridge handler is the reference
+   state machine). Showing Connected without a verified handshake is
+   FORBIDDEN; failures show Disconnected + the real reason.
+4. NO FAKE SUCCESS ANYWHERE: every toast / progress value /
+   completion event must reflect a real engine event (bytes actually
+   on disk, a real state change, a real file written). Never print
+   "done" before the work is done; on failure show the real error —
+   never a pretend success message.
+5. EXTENSION COPY BUTTON: every "Page links" row has the working
+   .cp button (Stage 6.5) writing the REAL URL to the clipboard —
+   verified on both popup scenes (04-video, 21-browser-scene).
+6. BEHAVIOR ONLY: these laws change behavior, never pixels — tokens,
+   copy, layout and animations stay 1:1 with the kit.
+7. UPDATES ARE REAL: "Check for updates" for AFRAIM72 itself, for the
+   yt-dlp video downloader and for FFmpeg (Stage 8C) performs a REAL
+   GitHub Releases API read (api.github.com/repos/<repo>/releases/
+   latest) and compares the returned tag with the installed version
+   before any verdict is shown. The verdict — up to date / update
+   available / unreachable with the real HTTP reason — always comes
+   from that live response, with the measured latency in the row
+   state. Faking "is up to date", shipping a silent no-op button, or
+   showing a success toast before the check completed is FORBIDDEN.
+   New versions are downloaded from each component's official GitHub
+   release page only (yt-dlp -> yt-dlp/yt-dlp, FFmpeg ->
+   GyanD/codexffmpeg, AFRAIM72 -> the AFRAIM72_REPO constant).
+8. MENUS NEVER LIE (Stage 10.8 is the reference implementation): every
+   menu item, button and toggle performs its action FOR REAL before
+   any confirmation appears. Language switching flips the interface
+   live (RTL for Arabic) and persists; Export writes a real file the
+   browser saves; Import reads a real file; Remove asks
+   "list only / downloads folder / both" and each scope does exactly
+   what it says (files-only leaves the entry marked Missing); Add URL
+   starts EMPTY and probes only after a real link; the titlebar
+   bridge chip shows "connected" ONLY after a verified handshake
+   (verifying -> connected with measured latency); theme/look changes
+   apply live and persist. A toast that claims an outcome the code
+   did not produce is FORBIDDEN — this is the exact list of fakes the
+   owner caught in the old build, and none of them may return.
+
+=====================================================================
+NON-NEGOTIABLE RULES
+=====================================================================
+1. NO redesign, no "improvements": do not change colors, sizes,
+   margins, copy, order, or iconography. Matching the kit IS the job.
+2. Conflict priority (v2, 0-START-HERE-V2 §first-priority): STAGE 10 +
+   7-V2-DELTA-SHEET.md override everything -> prototype/AFRAIM72-UI.html
+   (markup) -> src/ (behavior) -> shots/*.png -> documentation. When in
+   doubt after that chain, the code wins.
+3. Tokens are law. Paste them, never retype from memory.
+4. One royal blue (#1B70DB) family only + neutrals + 3 status colors.
+   Navy #0A1E41 on: LIVE SPEED card, floating bottom bar, Setup wizard
+   sidebar, dark themes + dark scene contexts + navy micro-accents (§K5).
+5. All 21 animations under their exact names/durations/easings +
+   prefers-reduced-motion support.
+6. Copy text VERBATIM from src/ and the prototype. Zero placeholders,
+   zero TODO, zero invented strings.
+7. Anything ambiguous or missing: STOP and ASK me. Do not assume.
+8. Work screen by screen; never leave a screen until it matches its
+   shot. If a shot is unavailable for any screen, request it from me
+   and wait.
+9. After the rebuild there must be ZERO references to the old deleted
+   GUI (grep the project to prove it).
+
+=====================================================================
+FINAL ACCEPTANCE GATE (all must pass — otherwise not done)
+=====================================================================
+[ ] Dashboard matches shots/01-dashboard.png: same cards, numbers, motion
+[ ] 8-segment striped bars present in every required location
+[ ] Navy #0A1E41 appears ONLY where allowed (rule 4)
+[ ] No color outside the approved family anywhere
+[ ] Resume continues exactly from staging bytes; ETag change raises
+    the "file changed on server" dialog (shots/17-changed.png)
+[ ] Arabic flips the whole UI to RTL instantly without breaking any
+    of the 30 surfaces
+[ ] 14 themes switch live and only touch the --acc family
+[ ] Disk-full dialog (16-nospace) on insufficient space
+[ ] About dialog carries the 4 real links (Stage 8B) — no QR, no fake pay flows
+[ ] Updates are REAL: About updates card + Help menu items run live
+    GitHub Releases checks for app / yt-dlp / FFmpeg (Stage 8C + law
+    7) — spinner while querying, honest up-to-date / update-available
+    verdict with the tag actually read + measured latency, #dlg-upd
+    result dialog with a working "Download update" link only when a
+    newer tag exists, and the REAL error on failure (never a faked
+    "up to date")
+[ ] Dual minimize works exactly as Stage 8A (dialog-only and
+    window-only), pill stays live in both, restore works in both
+[ ] Setup wizard matches Stage 7 (navy sidebar + white lockup)
+[ ] Extension popup = 352px with the 3 tabs (Stage 6)
+[ ] FUNCTIONAL REALITY: probe-before-download live on Add URL + on
+    paste — real server values shown in Download File Info (no
+    hardcoded sizes), copy->paste->probe chain actually works
+[ ] Bridge Connect/Reconnect runs a real handshake; "Connected"
+    appears only after verification with measured latency; failure
+    shows Disconnected + reason (never a fake success)
+[ ] Extension popup Page links rows each carry a working copy button
+    (real clipboard write) on both popup scenes
+[ ] MENUS NEVER LIE (law 8): language menu lists all languages and
+    applies live with RTL flip + persistence; Online documentation
+    opens the browser; exports write real .a72list/.ef2 files; import
+    reads a real file; Layout toggles; speed-limit and clipboard
+    toggles do real things; the bridge chip verifies before showing
+    connected (measured latency)
+[ ] Remove dialog offers list-only / downloads-folder / both and each
+    scope behaves exactly as labeled (Missing state included)
+[ ] Add URL starts EMPTY — probe runs only after a real link; Ctrl+V
+    opens it with the clipboard link; Start refuses an empty field
+[ ] Appearance: 10 looks + 14 themes apply live with preview chips and
+    persist across restarts (View ▸ Looks… opens the panel)
+[ ] Stage 10 parity delivered: 64 connections, slow-part redistribution,
+    one-shot/redirect/form links, private-cert per-download exception,
+    never-overwrite + hash/archive checks, native torrent tab (piece
+    map, peers, trackers, magnet copy), extension launches the app,
+    batch summary window, sleep prevention, F1 shortcuts, simplified
+    UI mode, PerMonitorV2 multi-DPI, Internet Archive
+[ ] Browser console: zero errors on every screen
+[ ] Zero leftovers from the deleted old GUI
+
+=====================================================================
+START NOW
+=====================================================================
+Begin immediately with STAGE 0 (read the kit), then STAGE 1 (show me
+the deletion list), then STAGE 2 + M0 matching shots/01-dashboard.png.
+After each milestone print the comparison table:
+screen · differences caught vs shot · fixes applied · final status.
+If you cannot open or find any reference, stop and ask me — never
+continue without the reference in hand.
+=====================================================================

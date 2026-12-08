@@ -1,0 +1,36 @@
+/*
+ * AFRAIM72 Connector 2.6 — a72_overlay.css (NEW in 2.6, item 42)
+ *
+ * OUTSIDE-the-shadow styles only: the badge internals live in a CLOSED shadow
+ * root (a72_overlay.js → attachShadow({mode:"closed"})), so page CSS cannot
+ * bleed in and this file cannot bleed into page elements other than our host.
+ * The page-injected rules below size/anchor the host layer and keep it
+ * pointer-transparent except over a badge, RTL-safe, and print-invisible.
+ */
+
+a72-overlay-host,
+#a72-overlay-host {
+  all: initial;
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  pointer-events: none; /* the empty layer passes clicks through to the page */
+  background: transparent;
+}
+
+/* badges (inside the closed shadow root) re-enable pointer-events on themselves */
+#a72-overlay-host .badge,
+a72-overlay-host .badge {
+  pointer-events: auto;
+  direction: rtl; /* RTL-safe badge text */
+}
+
+@media print {
+  #a72-overlay-host,
+  a72-overlay-host { display: none !important; }
+}

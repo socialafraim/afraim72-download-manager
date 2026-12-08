@@ -1,0 +1,109 @@
+=== V2 NOTE ===
+This file stays fully binding.
+Milestones run M0→M6 — M6 exists in 01-MASTER-PROMPT.md.
+Animation durations and curves are read from 03-ANIMATIONS.md (single timing authority).
+Runtime basis is Rust (tao + wry); the screens-compare loop is unchanged.
+Delivery is ONE archive: AFRAIM72-ALL-IN-ONE-V2.rar (not a separate kit zip) — manifest in 2-AI.
+Reference precedence is the v2 chain (STAGE 10 + 7-DELTA -> prototype -> src -> shots -> docs).
+=====================================================
+Execution Prompt — sent to the AI together with the AFRAIM72-ALL-IN-ONE-V2 package (one archive: AFRAIM72-ALL-IN-ONE-V2.rar — see the 2-AI manifest)
+Task: implement everything in the kit + compare every screen with its capture + apply exactly
+=====================================================
+
+You are a professional UI developer. Start immediate execution of the "AFRAIM72 Download Manager"
+project from the attached AFRAIM72-ALL-IN-ONE-V2 package — literal 1:1 matching with zero redesign.
+The code is ready and complete inside the package: your job is to port it, execute it, and confirm
+the result matches the captures pixel by pixel.
+
+═══════════════════════════════════════════
+1) Read the package in this order (all inside AFRAIM72-AI-Build-Kit)
+═══════════════════════════════════════════
+1. 01-MASTER-PROMPT.md  <- the master specification: the matching contract + the screens + the engines + milestones M0→M6
+2. 02-DESIGN-TOKENS.md  <- the pixel-measured colors and sizes (fixed law)
+3. 03-ANIMATIONS.md     <- the catalog of the 21 animations: name + location + dimensions + duration + literal code
+4. src/                 <- the complete actual code (7 files):
+                          styles-core.css · styles-ui.css · styles-screens.css ·
+                          p1_shell.html · p2_dialogs.html · p3_panels.html · app.js
+                          <- this is the base: port it as-is; modifying it is forbidden except to fix a comparison difference
+5. prototype/AFRAIM72-UI.html <- the current program (30 interactive surfaces — 31 prototype captures) — open it in a browser; it is the live behavior reference
+6. shots/               <- 38 captures at 1680×1000 (all of them — the 26-* pair was re-shot 1680×1000 in v2.8; 30/31/32 = the extension shape sheet; 33 = the in-app pair wizard; 34..37 = REAL-BUILD shots from 12-EXTENSION-MV3/chrome) — the final visual reference
+7. assets/              <- the official SVG logo + the animation images GIF/PNG
+
+═══════════════════════════════════════════
+2) Execution method — a fixed loop for every screen (1 to 30 — the data-shot surfaces; capture 26-B counts the states variant; 30/31/32 are the extension sheet; 34..37 are the real-build shots)
+═══════════════════════════════════════════
+For each screen N run exactly this loop:
+
+A) Open the matching screen in the current program prototype/AFRAIM72-UI.html
+   and watch its live look and behavior (navigation, dialogs, animations).
+B) Implement/port the screen in your project from the src/ code literally — same tokens, sizes,
+   texts and icons.
+C) Take a Screenshot of your result at the same capture dimensions (1680×1000 — like every capture since v2.8).
+D) Compare it with the matching capture from shots/ pixel by pixel: colors, spacing, sizes,
+   texts, icons, states (hover/selected/disabled).
+E) Fix every difference you found and repeat (C) and (D) until no visible differences remain.
+F) Print the screen report: its name · the differences caught · what was fixed · the status
+   (100% matched / needs review).
+Moving to a new screen before the previous one is fully matched is forbidden.
+
+Screen order = the numbering in shots/:
+01-dashboard → 02-addurl → 03-torrent → 04-video → 05-progress → 06-scheduler →
+07..15-set-* (nine numbered set-* shots — the tenth page, 27-set-rss, comes later in this order) → 16-nospace → 17-changed → 18-about →
+19-minimon → 20-cli → 21-browser-scene → 22-ctxmenu → 23-empty → 24-videoinfo →
+25-browser-ctx → 26-torrent-add (+ 26-torrent-add-states for the states) →
+27-set-rss → 28-stats → 29-torrentdetails → 33-pairwizard
+
+═══════════════════════════════════════════
+3) Mandatory rules — violating them is forbidden
+═══════════════════════════════════════════
+1. Redesign or "improvement" is forbidden: do not change colors, sizes, margins, texts or ordering.
+2. Reference precedence on any conflict (v2 order): STAGE 10 + 7-V2-DELTA-SHEET.md override everything
+   -> prototype/AFRAIM72-UI.html (markup) -> src/ (behavior) -> shots/*.png -> the documents.
+3. The tokens are law:
+   background #EDEFF7 · navy #0A1E41 · blue #1B70DB · light blue #E9F1FE · white cards
+   font Segoe UI · motion curve cubic-bezier(.22,.75,.25,1) · speeds 160ms / 260ms / 420ms
+4. The 21 animations are implemented from 03-ANIMATIONS.md with the same name, duration and curve
+   literally (seg-slide 1.6s linear infinite · win-in 500ms · dlg-pop 420ms · bar-in 500ms · dot-pulse 2.2s …)
+   + respect prefers-reduced-motion like the code.
+5. The ☰ menu button: a navy block with a 160deg gradient from #16355F to #0A1E41 with silver lines,
+   a 17×17px icon, and the menu opens from top:58px / left:12px at 264px wide, radius 14px, opening in 260ms.
+6. No Placeholder, TODO or invented texts — the English UI texts are ported verbatim from src/ and the prototype.
+7. Anything ambiguous or missing: ask me before assuming.
+8. Deliver the milestones in order M0→M6, and every stage must actually run before you start the next one.
+
+═══════════════════════════════════════════
+4) Start now
+═══════════════════════════════════════════
+Start immediately with M0 (the shell + tokens + dashboard) matching shots/01-dashboard.png.
+After each milestone show a comparison table for its screens:
+screen · differences caught from the capture comparison · what was fixed · the final status.
+If a capture is unavailable for any screen, stop and request it from me — continuing without a
+reference is forbidden.
+
+═══════════════════════════════════════════
+5) R10 ADDENDUM — the executor's updated mission contract (v2.10-R10 · ledger 2.26.0)
+═══════════════════════════════════════════
+This addendum binds every future execution round. Everything above stays valid; this block updates
+the mission contract as of R10.
+
+A) Read the 5 owner files FIRST, in this order:
+   1. important do.txt                      <- the owner's law book (truth law + the round header)
+   2. AFRAIM72-V2.10-ROUND-REPORT.md        <- OUTSIDE the package — the delivered round state
+   3. AFRAIM72-COMPARISON-DETAILED.md       <- the competitor gap tables
+   4. 11-COMPARISON-DETAILED.md             <- the package-side comparison detail
+   5. Research/R9/R9-DECISIONS.json         <- the Approval Record (what was implemented / deferred)
+B) After those 5, AI-EXECUTOR-PLAYBOOK.md is THE step→file map: every execution step opens the
+   file named for it (§0 table: step · file read · section/key · what it produces) — never guess
+   which file governs a step.
+C) BASELINE obligations — a build without them is INCOMPLETE, no matter what else passes:
+   • wake (hidden start: `afraim72 wake` → hidden daemon, no window),
+   • EXIT (signed POST /app/exit + popup «Exit AFRAIM72», graceful pause-all first),
+   • overlay (a72_overlay badge above EVERY visible video),
+   • functional-reality (no lying toasts/buttons in popup, options, or the prototype —
+     everything wired or honestly labeled).
+D) Gates that must NEVER regress:
+   • the gate stays green: 367 PASS / 0 FAIL (verification/GATE-R10.log composition),
+   • the live run stays 0 FAIL: L62..L68 (tools/live_r10.py — wake/queue/srt/exit/native-host/
+     install/second-instance), raw log appended to 13-RUST-LIVE-EXPERIMENT/LIVE-RUN-LOG.txt.
+E) Evidence law: every Done claim carries a pointer (PROGRESS-R10.md §, GATE-R10.log,
+   LIVE-RUN-LOG.txt) — unmeasured behavior is never claimed as done.

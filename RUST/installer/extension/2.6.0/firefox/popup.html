@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AFRAIM72 Connector 2.6</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="extpop">
+
+    <!-- ————— header: logo 24 + title + REAL bridge chip (measured, never fake) ————— -->
+    <header class="eh">
+      <span class="m" aria-hidden="true">
+        <svg viewBox="0 0 48 48"><defs>
+          <linearGradient id="a72g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FB9F5"/><stop offset="1" stop-color="#155FC9"/></linearGradient>
+          <linearGradient id="a72a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7E0FC"/><stop offset="1" stop-color="#4E96EE"/></linearGradient>
+        </defs>
+        <path fill="url(#a72g)" d="M10 6h12l14 36h-9.6l-2.9-8H15.4l-2.8 8H3.2z M18 14.5 15 23h6z" transform="translate(4 0)"/>
+        <path fill="url(#a72a)" class="arrow" d="M21.8 20h4.4v10.2h6.6L24 41 15.2 30.2h6.6z"/>
+        <path fill="url(#a72a)" class="arrow" d="M21.8 7h4.4v13.2h-4.4z"/>
+        </svg>
+      </span>
+      <h1 class="et">AFRAIM72 Connector</h1>
+      <span id="bridgeChip" class="chip off"><i class="dot" aria-hidden="true"></i><span id="bridgeChipTxt">جارٍ التحقق…</span></span>
+    </header>
+
+    <!-- ————— tabs (3, guide §3) with a GPU underline ink that slides ————— -->
+    <nav class="etabs" role="tablist" aria-label="أقسام الاتصال">
+      <button class="etab on" id="tab-btn-video" data-tab="video" role="tab" aria-selected="true">الفيديو</button>
+      <button class="etab" id="tab-btn-links" data-tab="links" role="tab" aria-selected="false">روابط الصفحة</button>
+      <button class="etab" id="tab-btn-dl" data-tab="dl" role="tab" aria-selected="false">التنزيلات</button>
+      <span id="tabInk" class="ink" aria-hidden="true"></span>
+    </nav>
+
+    <div class="ebody">
+
+      <!-- ————— Tab 1: ALL videos detected on the page ————— -->
+      <section class="tabpane on" id="pane-video" role="tabpanel" aria-label="الفيديو">
+        <p class="cap" id="videoCap">جارٍ فحص الصفحة…</p>
+        <div class="cards" id="videoList"></div>
+        <div class="empty" id="videoEmpty" hidden>
+          <b>لا فيديوهات في هذه الصفحة</b>
+          <span>سيظهر كل فيديو هنا تلقائيًا — داخل shadow roots و iframes و blob/m3u8 أيضًا.</span>
+        </div>
+        <div class="optin" id="optinBox" hidden>
+          <b>هذا الموقع غير مفعَّل</b>
+          <span>بموجب نموذج الأقل صلاحية (2.5): نعمل فقط على المواقع التي تفعلها أنت.</span>
+          <button class="btn pri" id="btnOptIn">تفعيل لهذا الموقع</button>
+        </div>
+      </section>
+
+      <!-- ————— Tab 2: page links ————— -->
+      <section class="tabpane" id="pane-links" role="tabpanel" aria-label="روابط الصفحة">
+        <input class="fin" id="linkFilter" type="search" placeholder="تصفية الروابط…" />
+        <div class="countchips" id="linkChips"></div>
+        <div class="linkrows" id="linkList"></div>
+        <div class="empty" id="linksEmpty" hidden><b>لا روابط قابلة للتنزيل</b><span>الروابط (mp4 · mp3 · pdf · zip · torrent · magnet) تظهر هنا.</span></div>
+      </section>
+
+      <!-- ————— Tab 3: live downloads from the engine ————— -->
+      <section class="tabpane" id="pane-dl" role="tabpanel" aria-label="التنزيلات">
+        <p class="cap">بث حي من محرك AFRAIM72<span id="dlLat"></span></p>
+        <!-- R7-1 (S-21): downloads interception — opt-in per-site join (D12/B5),
+             same rows/classes as the rest of this popup (no new design). -->
+        <details class="lfpanel" id="lfPanel">
+          <summary class="pairlbl">اعتراض تنزيلات المتصفح (linkFilter)</summary>
+          <label class="autorow"><input type="checkbox" id="lfEnabled" /><span>تفعيل الاعتراض (لن يُعترض أي موقع قبل انضمامه أو تفعيله يدويًا)</span></label>
+          <div class="pairrow">
+            <label class="pairlbl" for="lfMode">النمط</label>
+            <select class="fin" id="lfMode">
+              <option value="whitelist">قائمة بيضاء — انضمام لكل موقع (يُنصح به)</option>
+              <option value="blacklist">قائمة سوداء — الكل ما عدا المرفوض</option>
+            </select>
+          </div>
+          <div class="pairrow">
+            <label class="pairlbl" for="lfWhitelist">القائمة البيضاء (مضيف لكل سطر)</label>
+            <textarea class="fin mono" id="lfWhitelist" rows="3" placeholder="example.com&#10;downloads.example.org"></textarea>
+          </div>
+          <div class="pairrow">
+            <label class="pairlbl" for="lfBlacklist">القائمة السوداء (مضيف لكل سطر)</label>
+            <textarea class="fin mono" id="lfBlacklist" rows="2"></textarea>
+          </div>
+          <div class="pairrow">
+            <label class="pairlbl" for="lfTypes">الأنواع (امتدادات مفصولة بفواصل — فارغ = الكل)</label>
+            <input class="fin mono" id="lfTypes" type="text" placeholder="exe, zip, mp4" />
+          </div>
+          <div class="pairrow" style="gap:8px">
+            <button class="btn ghost sm" id="lfSave">حفظ الاعتراض</button>
+            <span id="lfLast" class="exmsg" hidden></span>
+          </div>
+        </details>
+        <div class="linkrows" id="dlList"></div>
+        <div class="empty" id="dlEmpty" hidden><b>لا عناصر</b><span>أرسل رابطًا أو فيديو وسيظهر هنا فورًا.</span></div>
+        <div class="dacts"><button class="btn ghost sm" id="btnDlRefresh">تحديث</button><button class="btn ghost sm" id="btnPauseAll">إيقاف الكل</button><button class="btn ghost sm" id="btnResumeAll">متابعة الكل</button></div>
+      </section>
+    </div>
+
+    <!-- ————— footer: launch line + EXIT (owner requirement #3) + pairing ————— -->
+    <footer class="ef">
+      <div class="launchrow">
+        <span id="launchLine" class="launchline">…</span>
+        <button class="btn ghost sm" id="btnLaunch">افتح البرنامج</button>
+        <button class="btn ghost sm" id="btnWake" title="إيقاظ عبر المضيف (wake) — يفحص منافذ الجسر ويطلق webui المنفصل عند الغياب">إيقاظ عبر المضيف / Wake</button>
+      </div>
+
+      <div class="exitpanel" id="exitPanel">
+        <b class="exttl">خروج / Exit</b>
+        <div class="exbtns">
+          <button class="btn ghost" id="btnTray" title="إخفاء النافذة مع بقاء أيقونة التراي">إلى التراي / Hide to tray</button>
+          <button class="btn danger" id="btnExitApp" title="إغلاق النافذة وإزالة أيقونة التراي وإنهاء العملية (rpc appExit عبر الجسر)">خروج كامل / Full exit</button>
+        </div>
+        <span id="exitMsg" class="exmsg" hidden></span>
+      </div>
+
+      <div class="pairrow">
+        <label class="pairlbl" for="tokenIn">توكن الجسر</label>
+        <input class="fin mono" id="tokenIn" type="password" placeholder="64-hex token" autocomplete="off" />
+        <button class="btn ghost sm" id="btnToken">حفظ</button>
+      </div>
+      <label class="autorow"><input type="checkbox" id="autoLaunchChk" checked /><span>افتح البرنامج تلقائيًا (التراي) عند الضغط والإغلاق</span></label>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="link_filter.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

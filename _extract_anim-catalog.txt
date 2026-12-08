@@ -1,0 +1,952 @@
+ANIMATION CATALOG — COMPLETE
+The Official Animation Catalog — Complete Edition
+AFRAIM72 Download Manager — Interactive Prototype v2.1
+21 animations documented verbatim from source code — with in-code line positions Sources: styles-core · styles-ui · styles-screens · app.js Attachments: a 2x PNG image + a live GIF per animation Full program gallery: 27 screens at full 1680×1000 resolution
+
+AFRAIM72 · Build 72
+
+Nov 2026
+
+AFRAIM72 — Animation Catalog
+
+1) Overview
+This catalog is the official reference for every motion inside the AFRAIM72 interactive prototype: 21 animations documented from the actual code (17 CSS animations and 4 live JS-driven engines). For each animation you will find here: its exact place on screen, the dimensions of the animated element, its full parameters (duration, easing, iteration, values), the literal code copied from the source files, and an image of the element on its own — plus a live GIF next to it in the delivery folder.
+Each animation's files live in the AFRAIM72-Animations folder in two formats: a static 2x-resolution PNG named after the animation, and a live GIF playing the motion at natural speed. Entrance (one-shot) animations were captured in slow motion and played back at real speed inside the GIF to guarantee a smooth preview.
+The unified curve for all animations is cubic-bezier(.22,.75,.25,1), defined as the --ease variable, and the three official timings: 160ms (hover and light entrances), 260ms (state switches), 420ms (dialog appearances). Any new animation added to the app must follow the same curve and timings, and must respect prefers-reduced-motion by stopping non-essential motion.
+This complete edition adds what was missing: first, a “definition position in code” row in every animation card — the literal line number in the built prototype (prototype/AFRAIM72-UI.html) and in the source files (src/styles-*.css and src/app.js) — so any developer or AI reaches the animation with zero searching. Second, section 5: the full program gallery, all 27 screens with their approved captures at 1680×1000 as the visual matching reference alongside the catalog. Third, a parallel technical Markdown edition in the build kit named 03-ANIMATIONS.md that AI tools read directly.
+
+2) The 21 Animations Table
+
+Table 1 — the complete map: the number matches the file names in the AFRAIM72Animations folder.
+
+#
+
+Name in code Kind
+
+Duration
+
+Screen /
+
+location
+
+01
+
+win-in
+
+entrance (one- 500ms · one-
+
+The window —
+
+shot)
+
+shot
+
+all screens
+
+1
+
+AFRAIM72 — Animation Catalog
+
+#
+
+Name in code Kind
+
+Duration
+
+Screen /
+
+location
+
+02
+
+arrow-bob
+
+loop
+
+2.6s · loop
+
+Title bar
+
+03
+
+dot-pulse
+
+loop
+
+2.2s · loop
+
+Title bar +
+
+menus
+
+04
+
+bar-in
+
+entrance (one- 500ms · one-
+
+Dashboard
+
+shot)
+
+shot
+
+05
+
+fade-up
+
+staggered
+
+0.3–0.4s +
+
+Dashboard +
+
+entrance
+
+stagger
+
+dialogs
+
+06
+
+seg-slide
+
+loop
+
+1.6s · loop
+
+Progress + seg8
+
+07
+
+dlg-pop
+
+entrance (one- 420ms · one-
+
+All dialogs
+
+shot)
+
+shot
+
+08
+
+spin
+
+loop
+
+0.8s · loop
+
+Add URL
+
+09
+
+ctx-in
+
+entrance (one- 160–180ms ·
+
+Right-click
+
+shot)
+
+one-shot
+
+10
+
+toast-in
+
+entrance (one- 350–500ms ·
+
+Video + toast
+
+shot)
+
+one-shot
+
+11
+
+blink
+
+loop
+
+1s · loop
+
+CLI
+
+12
+
+tile-float
+
+loop
+
+4.5s · loop
+
+Add URL
+
+13
+
+twinkle
+
+loop
+
+3s · loop
+
+Video scene
+
+14
+
+card-float
+
+loop
+
+5s · loop
+
+Video scene
+
+15
+
+pill-pulse
+
+loop
+
+2.2s · loop
+
+Browser
+
+16
+
+step-pulse
+
+loop
+
+1.8s · loop
+
+Video info
+
+17
+
+hl-pulse
+
+loop
+
+2.2s · loop
+
+browserctx
+
+18
+
+eq-live
+
+JS + CSS
+
+live · 0.8s tick Dashboard
+
+transition
+
+19
+
+ring-live
+
+JS + CSS
+
+live · 0.8s tick Active/Progress
+
+transition
+
+20
+
+pdline-live
+
+JS + CSS
+
+live · 0.8s tick Progress
+
+transition
+
+21
+
+minimon-
+
+JS Canvas
+
+live · 0.8s tick Mini Monitor
+
+graph
+
+01 · win-in — Main window entrance
+
+Where it appears
+
+Every window screen — runs on app load and when the prototype opens. The animated element is the #app window frame itself.
+
+Definition in code
+
+prototype/AFRAIM72-UI.html: keyframes line 108 · usage line 106 (#app) — source src/styles-core.css lines 98 & 100
+
+2
+
+AFRAIM72 — Animation Catalog
+
+Element dimensions
+Motion parameters
+Kind Literal code from the source:
+
+Window 1500×942 · corners 18px · hairline border #E5E9F2 · double window shadow
+500ms · one-shot (both) · curve cubicbezier(.22,.75,.25,1) · from opacity 0 + 14px lift + 0.985 scale
+CSS — entrance (one-shot)
+
+#app{animation:win-in .5s var(--ease) both} @keyframes win-in{from{opacity:0;transform:translateY(14px) scale(.985)}
+to{opacity:1;transform:none}}
+
+Image: 01-win-in.png — live clip: 01-win-in.gif
+
+02 · arrow-bob — Logo arrow bob
+
+Where it appears
+
+Title bar — the 26×26 logo mark next to the hamburger button (also the About logo and the extension popup). The light-blue arrow inside the A.
+
+Definition in code
+
+prototype: keyframes line 119 · usage line 118 (.brand .mark .arrow) — styles-core.css line 111
+
+Element dimensions
+
+Mark 26×26 (blue drop-shadow) — download arrow gradient #B7E0FC to #4E96EE
+
+Motion parameters
+
+2.6s · infinite loop · --ease curve · 1.6px up/down
+
+3
+
+AFRAIM72 — Animation Catalog
+
+Kind Literal code from the source:
+
+CSS — loop
+
+.brand .mark .arrow{animation:arrow-bob 2.6s var(--ease) infinite} @keyframes arrow-bob{0%,100%{transform:translateY(0)}
+50%{transform:translateY(1.6px)}}
+
+Image: 02-arrow-bob.png — live clip: 02-arrow-bob.gif
+
+03 · dot-pulse — Bridge connected dot pulse
+
+Where it appears
+
+Title bar right — the Bridge connected chip (7×7 dot before the text). The same dot (6×6) inside the Downloading badge in list rows, and in the Info column of the connections table in the Progress dialog.
+
+Definition in code
+
+prototype: keyframes line 128 · usage lines 127 (.bridge .dot), 318 (.dot.pulse), 527 (.ct-row .inf .mini) — styles-core.css line 120
+
+Element dimensions
+
+Round 7×7 dot in --acc (#1B70DB) — the pulse is a box-shadow halo expanding 4px
+
+Motion parameters
+
+2.2s (small dot 2s) · loop · ease-in-out · shadow from 0 0 0 0 to 0 0 0 4px fading out
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+.bridge .dot{width:7px;height:7px;border-radius:50%;background:var(--acc); animation:dot-pulse 2.2s ease-in-out infinite}
+@keyframes dot-pulse{0%,100%{box-shadow:0 0 0 0 rgba(27,112,219,.35)} 50%{box-shadow:0 0 0 4px rgba(27,112,219,0)}}
+
+4
+
+AFRAIM72 — Animation Catalog
+
+Image: 03-dot-pulse.png — live clip: 03-dot-pulse.gif
+
+04 · bar-in — Floating bottom bar entrance
+
+Where it appears
+
+Bottom center of the window, 18px up — the navy capsule: Pause all · Resume all · Scheduler · + Add URL.
+
+Definition in code
+
+prototype: keyframes line 249 · usage line 248 (.bottombar) — stylescore.css line 241
+
+Element dimensions
+
+Capsule radius 14 · 150° gradient from #0D2549 to #071631 · shadow --shadow-navy
+
+Motion parameters
+
+500ms · one-shot (both) · from opacity 0 + 10px lift (with the -50% horizontal offset)
+
+Kind
+
+CSS — entrance (one-shot)
+
+Literal code from the source:
+
+.bottombar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%); background:linear-gradient(150deg,#0D2549,var(--navy) 60%,var(--navy2)); border-radius:14px;padding:8px;box-shadow:var(--shadow-navy);animation:bar-in .5s var(--ease) both}
+@keyframes bar-in{from{opacity:0;transform:translate(-50%,10px)} to{opacity:1;transform:translate(-50%,0)}}
+
+Image: 04-bar-in.png — live clip: 04-bar-in.gif
+
+05 · fade-up — Staggered rows and pages reveal
+
+Where it appears
+
+QUEUE & RECENT rows on the dashboard (40ms stagger, capped at 260ms) and Active now cards (60ms stagger), Progress dialog tabs (0.3s), Scheduler and Settings pages (260ms), empty state (0.4s).
+
+Definition in code
+
+prototype: keyframes line 265 · usage 224 (.qrow) · 258 (.empty) · 419 (.dtab) · 522 (.ct-row) · 585 (.spage) · 610 (.setpage) · 848 (.ta-stage) · 873 (.tf-row) — styles-core.css line 257 + styles-screens.css lines 20 & 45
+
+5
+
+AFRAIM72 — Animation Catalog
+
+Element dimensions Motion parameters
+Kind Literal code from the source:
+
+List row: grid 36/1fr/76/108/88 · row height ~44px
+300–400ms · one-shot · from opacity 0 + 8px lift · stagger via animationdelay
+CSS — staggered entrance
+
+.qrow{animation:fade-up .4s var(--ease) both} /* stagger */ style="animation-delay:${Math.min(ix*40,260)}ms" @keyframes fade-up{from{opacity:0;transform:translateY(8px)}
+to{opacity:1;transform:none}}
+
+Image: 05-fade-up.png — live clip: 05-fade-up.gif
+
+06 · seg-slide — Active segment stripes slide — the signature component
+
+Where it appears
+
+The Start positions & download progress by connections strip in the Progress dialog (21-seg), the seg8 bars in Active now cards, Mini Monitor, the extension popup and the torrent file-selection tree, plus the linear pbar.
+
+Definition in code
+
+prototype: keyframes line 339 · usage 338 (.seg8) · 437 (.pbar) · 517 (.startbar) — styles-ui.css lines 58, 57, 156 & 236
+
+Element dimensions
+
+startbar: height 16px · segments radius 4 · gap 3 | seg8: height 8px · gap 4 · 45° stripes 5–6px wide
+
+Motion parameters
+
+1.6s · loop · linear · backgroundposition 0 to 28px (exactly one pattern cycle, so it loops seamlessly)
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+6
+
+AFRAIM72 — Animation Catalog
+
+.startbar i.act{background:repeating-linear-gradient(45deg,#4E96EE 0 6px,#A9CBF4 6px 12px); background-size:200% 100%;animation:seg-slide 1.6s linear infinite}
+@keyframes seg-slide{from{background-position:0 0}to{background-position:28px 0}}
+
+Image: 06-seg-slide.png — live clip: 06-seg-slide.gif
+
+07 · dlg-pop — Dialog pop
+Where it appears
+Definition in code
+Element dimensions Motion parameters Kind Literal code from the source:
+
+All dialogs: Add URL (780px), Torrent (660px), Progress (640px), Scheduler (1000×648), Settings (1100×706), Not-enough-space, File-changed, About, CLI — plus the floating Mini Monitor window.
+prototype: keyframes line 346 · usage line 344 (.dialog) and line 772 (#minimon.on) — styles-ui.css lines 63 & 65
+Dialog: white · radius 16 · shadow -shadow-pop · over a dark overlay
+420ms (the --t3 variable) · one-shot (both) · from opacity 0 + 12px lift + 0.98 scale
+CSS — entrance (one-shot)
+
+.dialog{animation:dlg-pop var(--t3) var(--ease) both} @keyframes dlg-pop{from{opacity:0;transform:translateY(12px) scale(.98)}
+to{opacity:1;transform:none}}
+
+7
+
+AFRAIM72 — Animation Catalog
+
+Image: 07-dlg-pop.png — live clip: 07-dlg-pop.gif
+
+08 · spin — Probe spinner
+Where it appears
+Definition in code
+Element dimensions Motion parameters Kind Literal code from the source:
+
+Add URL dialog — the probe chip: it spins while scanning the server (HEAD probe) before turning into a check with Accept-Ranges and ETag.
+prototype: keyframes line 396 · usage line 391 (.probe .scan) and line 2935 (JS injection) — styles-ui.css lines 110 & 115
+14×14 circle · 2px border in -accSoft2 with a top arc in --acc
+0.8s · loop · linear · full 360° rotation
+CSS — loop
+
+.probe .scan{width:14px;height:14px;border:2px solid var(--accSoft2); border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+8
+
+AFRAIM72 — Animation Catalog
+
+Image: 08-spin.png — live clip: 08-spin.gif
+
+09 · ctx-in — Context menu entrance
+
+Where it appears
+
+The item menu #ctxmenu (252px · r13) in the main window — and the native Chrome menu .cctx (292px · r10) in the browserctx scene.
+
+Definition in code
+
+prototype: keyframes line 452 · usage line 450 (#ctxmenu) and line 820 (.cctx) — styles-ui.css line 171
+
+Element dimensions
+
+White menu · double shadow 0 20px 50px · padding 7px · rows ~30px tall
+
+Motion parameters
+
+180ms (Chrome 160ms) · one-shot · from opacity 0 + 0.97 scale + -3px lift
+
+Kind
+
+CSS — entrance (one-shot)
+
+Literal code from the source:
+
+#ctxmenu{width:252px;background:#fff;border-radius:13px;animation:ctx-in .18s var(--ease) both} .cctx{width:292px;animation:ctx-in .16s var(--ease) both} @keyframes ctx-in{from{opacity:0;transform:scale(.97) translateY(-3px)}
+to{opacity:1;transform:none}}
+
+9
+
+AFRAIM72 — Animation Catalog
+
+Image: 09-ctx-in.png — live clip: 09-ctx-in.gif
+
+10 · toast-in — Toast entrance
+
+Where it appears
+
+Video scene — the Sent to AFRAIM72 · 8 parts · resumable card at the player's top-right (top/right 14). The general #toasts stack at the bottom of the window (max width 420px).
+
+Definition in code
+
+prototype: keyframes line 474 · usage line 469 (.toast) and line 686 (.senttoast) — styles-ui.css line 193
+
+Element dimensions
+
+White card radius 11 · 22px logo + two lines · shadow 0 12px 30px
+
+Motion parameters
+
+500ms for the sent-toast (general toast 350ms) · one-shot · from opacity 0 + 10px lift + 0.97 scale
+
+Kind
+
+CSS — entrance (one-shot)
+
+Literal code from the source:
+
+.sent-toast{position:absolute;top:14px;right:14px;animation:toast-in .5s var(--ease) both} .toast{max-width:420px;animation:toast-in .35s var(--ease) both} @keyframes toast-in{from{opacity:0;transform:translateY(10px) scale(.97)}
+to{opacity:1;transform:none}}
+
+Image: 10-toast-in.png — live clip: 10-toast-in.gif
+
+11 · blink — Terminal caret blink
+
+Where it appears
+
+Headless CLI dialog — at the end of the command line inside the dark terminal, after the Afraim72.exe -headless command.
+
+Definition in code
+
+prototype: keyframes line 497 · usage line 496 (.term .cursor) — stylesui.css line 216
+
+Element dimensions
+
+8×15 rectangle in #6FB4F5 · aligned to the text baseline
+
+Motion parameters
+
+1s · loop · steps(1) — hard cut (on/off with no fade) at the midpoint
+
+Kind
+
+CSS — loop
+
+10
+
+AFRAIM72 — Animation Catalog
+Literal code from the source:
+.term .cursor{width:8px;height:15px;background:#6FB4F5; vertical-align:text-bottom;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+Image: 11-blink.png — live clip: 11-blink.gif
+
+12 · tile-float — MP4 file tile float
+
+Where it appears
+
+Add URL dialog — the fi-file sidebar: the floating blue MP4 tile (next to the URL and save fields).
+
+Definition in code
+
+prototype: keyframes line 540 · usage line 538 (.filetile) — styles-ui.css line 259
+
+Element dimensions
+
+92×92 · radius 20 · 150° gradient from #4D9BF0 to --accDeep · blue shadow 0 10px 26px
+
+Motion parameters
+
+4.5s · loop · ease-in-out · 4px rise then return
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+.filetile{width:92px;height:92px;border-radius:20px; background:linear-gradient(150deg,#4D9BF0,var(--accDeep)); animation:tile-float 4.5s ease-in-out infinite}
+@keyframes tile-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+Image: 12-tile-float.png — live clip: 12-tile-float.gif
+11
+
+AFRAIM72 — Animation Catalog
+
+13 · twinkle — Video scene stars twinkle
+
+Where it appears
+
+Video scene — the player's dark sky: 12 stars (positions as % values in code) above the mountains, around the floating quality card.
+
+Definition in code
+
+prototype: keyframes line 678 · usage line 676 (.stars i) — styles-screens.css line 113
+
+Element dimensions
+
+2×2 dots in #CBEBFF · base opacity 0.7
+
+Motion parameters
+
+3s · loop · ease-in-out · opacity oscillation 0.25 to 0.95
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+.stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#CBEBFF; opacity:.7;animation:twinkle 3s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:.25}50%{opacity:.95}}
+
+Image: 13-twinkle.png — live clip: 13-twinkle.gif
+12
+
+AFRAIM72 — Animation Catalog
+
+14 · card-float — White quality card float
+
+Where it appears
+
+Video scene — the 342px white card (Video/Audio/Subtitles/Clip tabs + quality chips) centered at 50%/44% over the player.
+
+Definition in code
+
+prototype: keyframes line 691 · usage line 690 (.streamcard) — stylesscreens.css line 126
+
+Element dimensions
+
+342px card · radius 16 · shadow 0 24px 60px (floats over a dark background)
+
+Motion parameters
+
+5s · loop · ease-in-out · translate from -50%,-50% to -53.5% (about 6px rise)
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+.streamcard{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%); width:342px;animation:card-float 5s ease-in-out infinite}
+@keyframes card-float{0%,100%{transform:translate(-50%,-50%)} 50%{transform:translate(-50%,-53.5%)}}
+
+Image: 14-card-float.png — live clip: 14-card-float.gif
+
+15 · pill-pulse — Floating video pill ring pulse
+
+Where it appears
+
+Browser scene — the floating pill #fpill (blue gradient capsule, player bottom-right right 22 / bottom 56) via its white ::before ring. Also used by the green site-btn badge (at 2.4s).
+
+Definition in code
+
+prototype: keyframes line 765 · usage lines 764 (.pill::before) and 814 (.sitebtn::after) — styles-screens.css line 200
+
+Element dimensions
+
+1.5px translucent white ring around the capsule · expands to 118%
+
+13
+
+AFRAIM72 — Animation Catalog
+
+Motion parameters
+Kind Literal code from the source:
+
+2.2s · loop · from scale 1 at opacity 0.8 to scale 1.18 fully faded at 70%
+CSS — loop
+
+.bwin .player .pill::before{content:"";position:absolute;inset:0;border-radius:999px; border:1.5px solid rgba(255,255,255,.55);animation:pill-pulse 2.2s var(--ease) infinite}
+@keyframes pill-pulse{0%{opacity:.8;transform:scale(1)} 70%,100%{opacity:0;transform:scale(1.18)}}
+
+Image: 15-pill-pulse.png — live clip: 15-pill-pulse.gif
+
+16 · step-pulse — Retry ladder current step pulse
+
+Where it appears
+
+Video info dialog — the smart retry ladder row: anonymous, then tv_embedded, then android_vr, then cookies; the current .cur chip pulses to draw attention (the winner travels with the download).
+
+Definition in code
+
+prototype: keyframes line 787 · usage line 786 (.lstep.cur) — stylesscreens.css line 222
+
+Element dimensions
+
+Prominent chip in --accSoft with --acc border and --accInk text
+
+Motion parameters
+
+1.8s · loop · box-shadow halo 0 to 5px fading rgba(27,112,219,.3)
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+.lstep.cur{border-color:var(--acc);color:var(--accInk);background:var(--accSoft); animation:step-pulse 1.8s var(--ease) infinite}
+@keyframes step-pulse{0%,100%{box-shadow:0 0 0 0 rgba(27,112,219,.3)} 50%{box-shadow:0 0 0 5px rgba(27,112,219,0)}}
+
+Image: 16-step-pulse.png — live clip: 16-step-pulse.gif
+
+14
+
+AFRAIM72 — Animation Catalog
+
+17 · hl-pulse — Download with AFRAIM72 highlight pulse
+
+Where it appears
+
+Chrome browserctx scene — the browser's native right-click menu: the highlighted .a72.hl item (our option among Chrome's) below the green download button.
+
+Definition in code
+
+prototype: keyframes line 827 · usage line 825 (.cctx-i.a72.hl) — stylesscreens.css line 262
+
+Element dimensions
+
+292px menu row · --accSoft background and --accInk text · 700 weight
+
+Motion parameters
+
+2.2s · loop · box-shadow halo 0 to 5px (fade peak at 55%)
+
+Kind
+
+CSS — loop
+
+Literal code from the source:
+
+.cctx-i.a72.hl{background:var(--accSoft);color:var(--accInk);font-weight:700; animation:hl-pulse 2.2s var(--ease) infinite}
+@keyframes hl-pulse{0%,100%{box-shadow:0 0 0 0 rgba(27,112,219,.28)} 55%{box-shadow:0 0 0 5px rgba(27,112,219,0)}}
+
+Image: 17-hl-pulse.png — live clip: 17-hl-pulse.gif
+
+18 · eq-live — Live equalizer columns — LIVE SPEED card
+
+Where it appears
+
+Dashboard — the navy LIVE SPEED card (hero of the first row): 26 columns breathing with the displayed live speed (18.2 MB/s).
+
+15
+
+AFRAIM72 — Animation Catalog
+
+Definition in code
+Element dimensions
+Motion parameters Kind Literal code from the source:
+
+prototype: line 158 (.eq i — height transition) — src/styles-core.css line 150 · src/app.js: line 197 (eqBars), line 245 (setting heights), line 659 (800ms tick)
+26 columns · gap 5 · radius 99 · heights 12–98% inside a min-height 52 area · colors #4FA3E8 / #2E7FD0 / #63B4EF alternating
+800ms tick sets a random height based on speed · CSS height transition 0.5s with --ease
+JS + CSS transition
+
+.eq i{flex:1;border-radius:99px;background:#4FA3E8;height:30%;transition:height .5s var(--ease)} /* app.js — every tick */ eqBars.forEach(b=>{ const h = 12 + Math.random()*Math.min(1,disp/60)*86;
+b.style.height = h+"%"; });
+
+Image: 18-eq-live.png — live clip: 18-eq-live.gif
+
+19 · ring-live — Live circular progress rings
+
+Where it appears
+
+Active now cards (64px ring), the DISK & LIMITS card (62px for disk state), and the big 138px Progress dialog ring (r59 · stroke 11 · gradient #4E96EE to #1259BE).
+
+Definition in code
+
+prototype: line 212 (.ring .val — stroke-dashoffset transition) — src/styles-core.css line 204 · src/app.js: line 224 (card rings) and line 249 (big Progress ring)
+
+Element dimensions
+
+Small: r=26 · stroke 7 — Large: r=59 · stroke 11 · round line caps
+
+Motion parameters
+
+stroke-dashoffset updated every 800ms · 0.6s transition with --ease · inline percentage 12.5px/800
+
+Kind
+
+JS + CSS transition
+
+Literal code from the source:
+
+16
+
+AFRAIM72 — Animation Catalog
+.ring .val{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease)} /* app.js */ const RING_C = 2*Math.PI*26, PD_C = 2*Math.PI*59; ring.style.strokeDashoffset = (PD_C*(1-pct1)).toFixed(1);
+
+Image: 19-ring-live.png — live clip: 19-ring-live.gif
+
+20 · pdline-live — Progress dialog global linear bar
+
+Where it appears
+
+Progress dialog — directly under the 2×3 stats grid: a thin bar showing the whole-file percentage with white dividers splitting it into 8 parts (12.5%).
+
+Definition in code
+
+prototype: line 510 (.pdline) — src/styles-ui.css line 229 · src/app.js: width update inside the tick (line 659) — width transition 0.5s
+
+Element dimensions
+
+Height 16px · radius 99 · fill gradient horizontally --acc2 to --acc · top sheen ::after
+
+Motion parameters
+
+width % updated every 800ms · width transition 0.5s · white dividers at 0.55 opacity via ::after
+
+Kind
+
+JS + CSS transition
+
+Literal code from the source:
+
+.pdline{height:16px;border-radius:99px;background:var(--track);overflow:hidden} .pdline i{width:0;background:linear-gradient(90deg,var(--acc2),var(--acc));transition:width .5s var(--ease)} /* app.js */ lb.style.width = (pct1*100).toFixed(1)+"%";
+
+Image: 20-pdline-live.png — live clip: 20-pdline-live.gif
+
+17
+
+AFRAIM72 — Animation Catalog
+
+21 · minimon-graph — Mini Monitor live speed graph
+
+Where it appears
+
+The draggable floating Mini Monitor (280px) — a canvas draws the last 60 seconds of total speed (same data source as the Progress dialog graph).
+
+Definition in code
+
+src/app.js: line 167 (drawGraph function) · lines 242-244 (hist + draw) · line 658 (data seed) · line 659 (tick)
+
+Element dimensions
+
+496×88 canvas (displayed at half scale) · 4 horizontal grid lines · blue gradient fill
+
+Motion parameters
+
+Redraw every 800ms · line #1B70DB with 44/00 fill · dynamic vertical scale (max × 1.15)
+
+Kind
+
+JS Canvas
+
+Literal code from the source:
+
+/* app.js */ hist.push(total); if(hist.length>HIST_MAX) hist.shift(); drawGraph($("#miniGraph"), hist.slice(-60), "#1B70DB"); const grad = ctx.createLinearGradient(0,0,0,H); grad.addColorStop(0, color+"44"); grad.addColorStop(1, color+"00");
+
+Image: 21-minimon-graph.png — live clip: 21-minimon-graph.gif
+3) Micro-interactions and Transitions
+Alongside the 21 animations, the prototype relies on short transitions that communicate responsiveness without stealing attention: every button, row and chip switches its background in 160ms (the --t1 variable) with the -ease curve, input fields show a 0 0 0 3px focus halo in --accSoft with a blue border color over the same duration, and the click-exporting rings (qbtn and apause) shrink slightly on press. These transitions are not cosmetic details — they are what makes the interface feel alive, and they must be applied to every new interactive element you build. The most prominent functional example: the floating pill on the video (fpill) shows an icon only, and on hover it extends its 1080p · MP4 · 128 MB label via a max-width and opacity transition over 420ms (--t3) — the same capsule switches from Pill to Tab according to the user's setting on the Browser integration page. List rows also light their background to
+18
+
+AFRAIM72 — Animation Catalog
+#F4F7FC on hover, and the selected row keeps a --accSoft background with a 3px blue left border.
+4) Mandatory Motion Rules for the Real Application
+First — timings: no new timing is invented; three values only: 160ms for hover and instant interaction, 260ms for state and tab switches, 420ms for dialog and popup appearances, with two documented exceptions above (the window entrance at 500ms and the long floats at 4.5–5s). Second — the curve: cubic-bezier(.22,.75,.25,1) for everything except spins and endless cycles (linear) and the caret blink (steps). Third — performance: every animation runs on transform, opacity, box-shadow and backgroundposition only — animating layout-triggering properties like top or width is forbidden (documented exception: pdline and eq, which rely on width/height with a transition; for performance they are recommended to stay as they are, since the prototype proved them smooth). Fourth — accessibility: when prefers-reduced-motion is on, decorative animations (floats, blinks, pulses) are disabled and short state transitions remain. Fifth — numbers: every changing numeric value is wrapped in fontvariant-numeric: tabular-nums so the UI does not jitter during live updates — a no-exception rule across all screens. Sixth — the visual signature: motion is part of the identity (deep navy + one royal blue + white), so no new colors may be added to any future animation; all halos and pulses use rgba(27,112,219,…) exclusively.
+5) Full Program Gallery — The 27 Screens
+These are the same approved captures shipped in the build kit (AFRAIM72AI-Build-Kit/shots) at 1680×1000, and they are the final visual reference for exact matching: any screen the AI builds must match its capture here pixel by pixel. The screen corresponding to each animation is listed on its card above; here all screens gather in numeric order.
+19
+
+AFRAIM72 — Animation Catalog
+Screen 01 — Dashboard: the downloads list (home screen)
+Screen 02 — Add URL dialog: file info before starting
+Screen 03 — Add torrent/magnet dialog
+20
+
+AFRAIM72 — Animation Catalog
+Screen 04 — Video grabber: player scene + paste dialog
+Screen 05 — Progress dialog: 3 tabs + connection start positions
+Screen 06 — Scheduler
+21
+
+AFRAIM72 — Animation Catalog
+Screen 07 — Settings: General
+Screen 08 — Settings: Connection
+Screen 09 — Settings: Downloads
+22
+
+AFRAIM72 — Animation Catalog
+Screen 10 — Settings: Categories
+Screen 11 — Settings: Queues & scheduler
+Screen 12 — Settings: Browser integration
+23
+
+AFRAIM72 — Animation Catalog
+Screen 13 — Settings: Language + community packs
+Screen 14 — Settings: Appearance
+Screen 15 — Settings: Security & tools
+24
+
+AFRAIM72 — Animation Catalog
+Screen 16 — Not enough space warning
+Screen 17 — File changed on server warning
+Screen 18 — About + Feedback
+25
+
+AFRAIM72 — Animation Catalog
+Screen 19 — Floating Mini Monitor
+Screen 20 — Headless CLI reference
+Screen 21 — Browser: floating pill on the video
+26
+
+AFRAIM72 — Animation Catalog
+Screen 22 — Item right-click menu
+Screen 23 — Empty state (No downloads)
+Screen 24 — Video info: Save As window
+27
+
+AFRAIM72 — Animation Catalog Screen 25 — Chrome: Download with AFRAIM72 menu Screen 26 — Add torrent: file tree and priorities
+28
+
+AFRAIM72 — Animation Catalog Screen 26-B — Add torrent: hashing states (staging / MD5)
+29
+
+

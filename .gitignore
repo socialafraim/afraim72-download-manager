@@ -1,0 +1,14 @@
+# Rust build output
+target/
+**/target/
+# Installer staging and output (produced by CI, never committed)
+RUST/installer/bin/
+RUST/installer/Output/
+# Local runtime data and logs
+.afraim72-data/
+*.log
+!VERIFY-LOG.txt
+# Editor/OS noise
+.DS_Store
+Thumbs.db
+*.swp

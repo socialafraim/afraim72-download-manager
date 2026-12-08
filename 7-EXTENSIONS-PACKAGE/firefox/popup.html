@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AFRAIM72 Connector</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<!-- ================================================== AFRAIM72 Connector 2.4.1 popup — 352px, 3 tabs
+     Tokens, sizes and animations are copied 1:1 from the AFRAIM72 design system. -->
+
+<div class="extpop" id="pop">
+
+  <!-- header -->
+  <div class="eh">
+    <span class="m" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="24" height="24">
+        <defs>
+          <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FB9F5"/><stop offset="1" stop-color="#155FC9"/></linearGradient>
+          <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7E0FC"/><stop offset="1" stop-color="#4E96EE"/></linearGradient>
+        </defs>
+        <path fill="url(#gA)" d="M24 2.5 45.5 45.5H36.4L24 18.9 11.6 45.5H2.5Z"/>
+        <g class="arrow" fill="url(#gR)"><path d="M21.8 20h4.4v10.2h-4.4z"/><path d="M24 39.5 17.4 32h13.2Z"/></g>
+      </svg>
+    </span>
+    <b>AFRAIM72 Connector</b>
+    <span class="tgl on" id="tglMaster" role="switch" aria-checked="true" tabindex="0" title="Enable capture"></span>
+  </div>
+
+  <!-- bridge status strip (real state only) -->
+  <div class="estrip off" id="strip">
+    <span class="dot"></span>
+    <span class="stx" id="stripTxt">Checking bridge…</span>
+    <span class="sport mono num" id="stripPort"></span>
+    <button class="sretry" id="btnRetry" title="Verify bridge now">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 1 0 18.9 15"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </div>
+
+  <!-- tabs -->
+  <div class="etabs" id="tabs">
+    <button class="on" data-tab="video">Video</button>
+    <button data-tab="links">Page links</button>
+    <button data-tab="dl">Downloads</button>
+  </div>
+
+  <!-- ============ TAB 1 · VIDEO ============ -->
+  <div class="ebody on" id="body-video">
+    <div class="est" id="vidEmpty">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4-2.5Z"/></svg></span>
+      <b>No videos detected on this page</b>
+      <span>Play a video or open a page with video links — the Connector finds real sources only, it never invents formats or sizes.</span>
+    </div>
+    <div id="vidWrap" style="display:none">
+      <div class="vidmeta"><b id="vidTitle"></b><span id="vidSub"></span></div>
+      <div class="fmt-cards" id="fmtCards"></div>
+      <div class="trim-row" id="vidTrim" style="display:none">
+        <input id="trimFrom" placeholder="0:00" aria-label="Start time">
+        <span class="dash">—</span>
+        <input id="trimTo" placeholder="end" aria-label="End time">
+      </div>
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn pri wide" id="btnVidDl" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg>
+      Download video
+    </button>
+    <button class="btn gho wide" id="btnVidQ" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      Add to queue
+    </button>
+  </div>
+
+  <!-- ============ TAB 2 · PAGE LINKS ============ -->
+  <div class="ebody" id="body-links">
+    <div class="field"><input type="text" id="linkFilter" placeholder="Filter links…" spellcheck="false"></div>
+    <div class="countchips" id="chips"></div>
+    <div class="linklist" id="linkList"></div>
+    <div class="selrow">
+      <span class="tgl sm2" id="tglAll" role="checkbox" aria-checked="false" tabindex="0"></span>
+      <b id="selAllTxt">Select all (0)</b>
+    </div>
+    <button class="btn pri wide" id="btnSendSel" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg>
+      <span id="sendSelTxt">Send selected (0)</span>
+    </button>
+  </div>
+
+  <!-- ============ TAB 3 · DOWNLOADS (live from the engine) ============ -->
+  <div class="ebody" id="body-dl">
+    <div class="dlcap">Live from the AFRAIM72 engine</div>
+
+    <div class="est" id="dlOffline" style="display:none">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.5A9 9 0 0 1 12 7a9 9 0 0 1 7.5 2.5"/><path d="M7.5 13A5.5 5.5 0 0 1 12 11.5c1.8 0 3.4.6 4.5 1.5"/><path d="M12 16.5h.01"/></svg></span>
+      <b id="dlOffTitle">AFRAIM72 isn't running</b>
+      <span id="dlOffSub">Start the app — the Connector pairs automatically and this list goes live.</span>
+    </div>
+
+    <div class="panel" id="dlPanel" style="display:none"></div>
+
+    <div class="est slim" id="dlEmpty" style="display:none">
+      <b>No active downloads</b>
+      <span>Everything in the engine is idle right now.</span>
+    </div>
+
+    <div style="flex:1"></div>
+    <div class="actsrow" id="dlActs" style="display:none">
+      <button class="btn gho sm" id="btnPauseAll" style="flex:1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>
+        Pause all
+      </button>
+      <button class="btn gho sm" id="btnResumeAll" style="flex:1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg>
+        Resume all
+      </button>
+    </div>
+    <button class="btn gho wide" id="btnOpenApp">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>
+      Open AFRAIM72
+    </button>
+  </div>
+</div>
+
+<!-- popup toast -->
+<div class="toastwrap" id="toastWrap"></div>
+
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/afraim72-core",
+    "crates/afraim72-cli",
+    "crates/afraim72-ui",
+    "crates/afraim72-webui",
+]
+
+# R7/W0 (measured): `field_reassign_with_default` fires on 70 sites of the ported
+# partial-builder idiom in test scaffolding (fixtures built by mutating a Default::default()
+# field-by-field). Rewriting them is churn with regression risk and zero behavior change;
+# the idiom is intentional and documented here instead.
+[workspace.lints.clippy]
+field_reassign_with_default = "allow"
+
+[workspace.package]
+version = "2.18.0" # R7 stamp (R6: 2.17.0 · R5: 2.16.0 · R4: 2.15.0)
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Eng. Afraim Malak"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+url = "2"
+regex = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+zip = "2"
+tar = "0.4"
+flate2 = "1"
+quick-xml = { version = "0.31", features = ["serialize"] }
+base64 = "0.22"
+sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+hmac = "0.12"
+aes = "0.8"
+cbc = "0.1"
+native-tls = "0.2"
+hex = "0.4"
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

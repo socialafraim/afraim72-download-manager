@@ -1,0 +1,81 @@
+=== V2 NOTE ===
+The developer being addressed is a Rust UI engineer (tao + wry + WebView2 shell) — not WPF.
+The "Front-End / WPF" role line below is outdated on that one point only.
+Also superseded: rule 4's literal animation examples carry stale values — 03-ANIMATIONS.md
+is the single timing authority (dlg-pop 420ms · bar-in 500ms · dot-pulse 2.2s small dot 2s;
+all other values exactly as written in 03-ANIMATIONS.md).
+Also superseded: the M0→M5 milestone chain in rule 9 / summary (C) is M0→M6 (M6 exists in
+01-MASTER-PROMPT §9).
+STAGE 10 of 2-AI-REBUILD-PROMPT.txt + 7-V2-DELTA-SHEET.md override any conflict here.
+Also superseded: the v1 upload list (items 1-5 below) — the current delivery is ONE archive:
+AFRAIM72-ALL-IN-ONE-V2.rar holding everything (manifest in 2-AI-REBUILD-PROMPT.txt).
+Also superseded: rule 2's precedence chain — the v2 chain is STAGE 10 + 7-DELTA -> prototype
+(markup) -> src/ (behavior) -> shots/ -> documents (0-START-HERE-V2.md).
+Also superseded: "Connector 2.4.1" in rule 9 — the extension is Connector 2.5 (Chrome + Edge + Firefox).
+Everything else in this message stays fully binding.
+=====================================================
+Ready-to-paste message — send to the AI as the FIRST message before uploading files
+AFRAIM72 Download Manager — build with a literal 1:1 match
+=====================================================
+
+You are a professional UI developer (Front-End / WPF). Your task is to build the
+"AFRAIM72 Download Manager" with a literal 1:1 match to the files I am uploading
+now — with zero redesign or "improvement". This is approved final code, not ideas.
+
+──────────────────────────────────────────────
+First: the files I will upload (wait for ALL of them before starting — if one is missing, request it immediately)
+──────────────────────────────────────────────
+
+1) AFRAIM72-AI-Build-Kit.zip ← the most important package, inside it in this order:
+   - 01-MASTER-PROMPT.md        <- the master specification v3.0 (the exactness contract + screens + engines) — read it first
+   - 02-DESIGN-TOKENS.md        <- colors, sizes, shadows and animations measured by the pixel
+   - 03-ANIMATIONS.md           <- the technical catalog of the 21 animations: what each does + where it appears + dimensions + parameters + literal code
+   - src/                       <- the complete actual code (7 files): styles-core.css · styles-ui.css · styles-screens.css · p1_shell.html · p2_dialogs.html · p3_panels.html · app.js
+   - prototype/AFRAIM72-UI.html <- the live interactive prototype (30 surfaces)
+   - shots/                     <- 38 captures at 1680×1000 (all; the 26-* pair re-shot v2.8; 30/31/32 = the extension shape sheet v2.10; 33-pairwizard in-app wizard; 34..37 = REAL-BUILD shots from 12-EXTENSION-MV3/chrome)
+   - assets/                    <- the official SVG logo + animation images (GIF/PNG)
+2) AFRAIM72-UI.html             <- the live prototype — open it in a browser and watch everything working (screen navigation, live simulation, ☰ menu)
+3) AFRAIM72-Visual-Guide.pdf    <- a unified 32-page guide: the 21 animations in detail + the 30-capture gallery (frozen PDF — historical numbers) + mapping each screen to its animations
+4) AFRAIM72-Animations.zip      <- the 21 animations as live GIF files + 2x PNG images
+5) AFRAIM72-Animations-Catalog.pdf <- the full catalog (for understanding — the code in 03-ANIMATIONS.md is the source)
+
+──────────────────────────────────────────────
+Second: mandatory rules — violating them is forbidden
+──────────────────────────────────────────────
+
+1. Redesign is absolutely forbidden: do not change colors, fonts, sizes, margins, texts or ordering.
+   src/ + the live prototype + the captures = the approved final specification; implement it literally.
+2. Reference precedence on any conflict (v2 chain):
+   STAGE 10 + 7-V2-DELTA-SHEET.md -> prototype/AFRAIM72-UI.html (markup) ->
+   src/ (behavior) -> shots/*.png -> the rest of the files. Never invent a solution.
+3. The tokens are fixed (law):
+   background #EDEFF7 · navy #0A1E41 · blue #1B70DB · light blue #E9F1FE · white cards
+   font Segoe UI · motion curve cubic-bezier(.22,.75,.25,1) · speeds 160ms / 260ms / 420ms
+4. The 21 animations must be implemented with the exact same name, duration and curve written in
+   03-ANIMATIONS.md (mandatory examples: seg-slide 1.6s linear infinite · win-in 500ms · dlg-pop 260ms ·
+   bar-in 420ms · dot-pulse 2s) + respect prefers-reduced-motion exactly like the code.
+5. The ☰ menu button works exactly like the live prototype:
+   a navy block with a 160deg gradient from #16355F to #0A1E41 with silver lines, a 17×17px icon,
+   and the menu opens from top:58px / left:12px at 264px wide, radius 14px, opening in 260ms.
+6. Work screen by screen in order 1→29 + 33-pairwizard: build the screen <- compare it with the matching capture from
+   shots/ pixel by pixel <- fix the differences <- move to the next. Jumping screens or batching several
+   screens at once is forbidden.
+7. No Placeholder, TODO or temporary text — the English UI texts are copied verbatim exactly as they
+   are in the code and the prototype (this is an approved Demo Copy).
+8. Anything ambiguous or missing from the files: ask me before assuming.
+9. Execution in stages (milestones) exactly as defined in 01-MASTER-PROMPT.md:
+   M0 shell + tokens + dashboard <- M1 segmentation engine + Add URL + Progress <- M2 Scheduler + queues
+   <- M3 video engine <- M4 Torrent <- M5 browser bridge Connector 2.5.
+   Deliver every stage complete and runnable before starting the next one.
+
+──────────────────────────────────────────────
+Third: before writing any line of code — send me this understanding summary and wait for my approval
+──────────────────────────────────────────────
+
+(A) The list of the 30 surfaces with their exact names as in shots/ (+ the extension sheet 30/31/32 + the real-build shots 33..37)
+(B) The list of the 21 animations with their names and locations from 03-ANIMATIONS.md
+(C) Your work plan in order (milestones M0→M6)
+(D) Any unclear points needing clarification from me
+
+After I approve the summary, start from M0 — the first screen: the Dashboard —
+matching the capture 01-dashboard.png.

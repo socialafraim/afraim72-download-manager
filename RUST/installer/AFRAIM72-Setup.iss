@@ -1,0 +1,115 @@
+; ==========================================================================================================
+; AFRAIM72-Setup.iss — the official installer for AFRAIM72 Download Manager (Inno Setup 6.x)
+;
+; Compiled in CI on windows-latest (see .github/workflows/windows-build.yml) and locally with:
+;   iscc /DAppVersion=<version> AFRAIM72-Setup.iss
+;
+; Layout expected in bin\ (staged by CI from target\release + ..\web):
+;   afraim72-webui.exe   the browser-UI surface (always shipped)
+;   afraim72-cli.exe     the console surface
+;   afraim72.exe         the desktop shell — shipped only when the real tao/wry body exists (gate G3)
+;   web\                 the approved UI kit (index.html + bridge-real.js + assets)
+;   README-first.txt     first-run note
+;
+; Per-user install: no UAC prompt, and {app} stays writable so the engine's data folder
+; (.afraim72-data, created in the working directory) lives next to the binaries.
+; ==========================================================================================================
+
+#ifndef AppVersion
+  #define AppVersion "2.18.0"
+#endif
+
+#define AppName "AFRAIM72 Download Manager"
+#define AppPublisher "Eng. Afraim Malak"
+#define AppURL "https://github.com/socialafraim/afraim72-download-manager"
+
+#if FileExists("bin\afraim72.exe")
+  #define MainExe "afraim72.exe"
+  #define HasDesktop
+#else
+  #define MainExe "afraim72-webui.exe"
+#endif
+
+[Setup]
+AppId={{7A5F2C10-9B34-4E6A-8C1D-2F4E6B8A9C30}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL={#AppURL}
+AppSupportURL={#AppURL}/issues
+AppUpdatesURL={#AppURL}/releases
+VersionInfoVersion={#AppVersion}
+DefaultDirName={autopf}\AFRAIM72
+DefaultGroupName={#AppName}
+UninstallDisplayName={#AppName} {#AppVersion}
+UninstallDisplayIcon={app}\afraim72-webui.exe
+SetupIconFile=assets\afraim72.ico
+LicenseFile=license\LICENSE
+WizardStyle=modern
+WizardResizable=yes
+WizardImageFile=assets\sidebar.png
+WizardSmallImageFile=assets\sidebar-small.png
+Compression=lzma2/max
+SolidCompression=yes
+CloseApplications=yes
+RestartApplications=no
+PrivilegesRequired=lowest
+ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
+MinVersion=10.0
+OutputDir=Output
+OutputBaseFilename=AFRAIM72-Setup-{#AppVersion}-win64
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "autostart"; Description: "تشغيل AFRAIM72 تلقائيًا عند بدء Windows (للمستخدم الحالي)"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "bin\afraim72-webui.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\afraim72-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef HasDesktop
+Source: "bin\afraim72.exe"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+Source: "bin\web\*"; DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "bin\README-first.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
+Source: "license\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"
+Name: "{group}\AFRAIM72 (browser UI)"; Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"; Parameters: "--tray"
+Name: "{group}\AFRAIM72 CLI"; Filename: "{app}\afraim72-cli.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Tasks: autostart
+
+[Run]
+Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; User data is never deleted: downloads, settings and logs live in {app}\.afraim72-data
+; (or in AFRAIM72_DATA_DIR when set). Removing them stays the user's decision.
+
+[Code]
+function IsWebView2RuntimeInstalled: Boolean;
+begin
+  Result :=
+    RegKeyExists(HKEY_LOCAL_MACHINE, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') or
+    RegKeyExists(HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') or
+    RegKeyExists(HKEY_CURRENT_USER, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}');
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+#ifdef HasDesktop
+  if not IsWebView2RuntimeInstalled then
+    MsgBox(
+      'The desktop shell needs the Microsoft WebView2 Runtime, which was not detected.' + #13#10 +
+      'The browser UI and the CLI work without it.' + #13#10 + #13#10 +
+      'Install it later from https://go.microsoft.com/fwlink/p/?LinkId=2124703',
+      mbInformation, MB_OK);
+#endif
+end;

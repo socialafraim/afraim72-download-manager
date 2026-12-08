@@ -1,0 +1,208 @@
+/* AFRAIM72 Connector 2.5 — popup styles (REAL build of §15 — v2.10 round)
+   Width 352 = law (§3.1/§15.1, non-negotiable). Height 520 (§15.1; the body scrolls past it).
+   Tokens copied 1:1 from 02-DESIGN-TOKENS; navy #0A1E41 forbidden inside the extension (§9).
+   Animations use the real catalog names/durations (§15.8), all under prefers-reduced-motion. */
+
+:root{
+  --bg:#EDEFF7;        --card:#FFFFFF;      --line:#E5E9F2;     --line2:#D7DDEA;
+  --txt:#17233B;       --txt2:#5C6A84;      --txt3:#97A1B8;
+  --acc:#1B70DB;       --accDeep:#1259BE;   --acc2:#4E96EE;     --accInk:#0B3E8F;
+  --accSoft:#E9F1FE;   --accSoft2:#DBE9FC;
+  --good:#189A54;      --goodSoft:#E3F5EB;  --warn:#D9820B;     --warnSoft:#FBF0DE;
+  --bad:#D64545;       --badSoft:#FCEBEB;   --track:#E8EBF4;
+  --shadow-win:0 40px 110px rgba(15,30,65,.30), 0 14px 40px rgba(15,30,65,.16);
+  --shadow-pop:0 24px 60px rgba(15,30,65,.22), 0 4px 14px rgba(15,30,65,.10);
+  --ease:cubic-bezier(.22,.75,.25,1);  --t1:160ms; --t2:260ms; --t3:420ms;
+  --font:"Segoe UI Variable Text","Segoe UI",Selawik,"Noto Sans","Noto Sans Arabic",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono","Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none !important}
+html,body{background:transparent}
+body{font-family:var(--font);color:var(--txt);width:352px;-webkit-font-smoothing:antialiased}
+[dir="rtl"] .en, .en{font-weight:400;color:var(--txt3);font-size:.92em}
+.en-line{color:var(--txt3);font-size:10.5px;line-height:1.5;max-width:250px}
+.mono{font-family:var(--mono)}
+.num{font-variant-numeric:tabular-nums}
+.ltr{direction:ltr;unicode-bidi:isolate}
+
+/* ---------------- shell (§15.1: 352×520) ---------------- */
+.extpop{width:352px;background:#fff;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-win);border:1px solid var(--line);min-height:520px;animation:dlg-pop .28s var(--ease) both}
+#viewMain{display:flex;flex-direction:column;min-height:520px}
+
+/* ---------------- header (§15.2-1) ---------------- */
+.eh{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.eh .m{width:24px;height:24px;flex:0 0 auto}
+.eh .m .arrow{animation:arrow-bob 2.6s var(--ease) infinite}
+.eh b{font-size:13.5px;flex:1;font-weight:800;color:var(--txt);white-space:nowrap}
+.pairchip{display:inline-flex;align-items:center;gap:5px;background:var(--accSoft);color:var(--accInk);border-radius:999px;padding:2px 8px;font-size:10px;font-weight:700;flex:0 0 auto}
+.pairchip .d{width:7px;height:7px;border-radius:50%;background:var(--acc);animation:dot-pulse 2s var(--ease) infinite}
+.pairchip.capturing{background:var(--accSoft2);color:var(--accInk);animation:pill-pulse 1.6s var(--ease) infinite}
+
+/* the shared toggle (styles-ui) — a real switch */
+.tgl{width:38px;height:22px;border-radius:999px;background:#D5DBE8;position:relative;cursor:pointer;flex:0 0 auto;transition:background var(--t2) var(--ease)}
+.tgl::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(23,35,64,.25);transition:transform var(--t2) var(--ease)}
+.tgl.on{background:var(--acc)}
+.tgl.on::after{transform:translateX(16px)}
+.tgl:hover{filter:brightness(.97)}
+.tgl.sm2{width:30px;height:18px}
+.tgl.sm2::after{width:14px;height:14px;top:2px}
+.tgl.sm2.on::after{transform:translateX(12px)}
+
+/* ---------------- bridge strip — the five honest states (§15.2-2) ---------------- */
+.estrip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);background:#FBFCFE;font-size:11px;font-weight:600}
+.estrip .dot{width:7px;height:7px;border-radius:50%;background:#C3CBDC;flex:0 0 auto;transition:background var(--t2)}
+.estrip.on{background:var(--accSoft);color:var(--accInk)}
+.estrip.on .dot{background:var(--acc);animation:dot-pulse 2s var(--ease) infinite}
+.estrip.verify{background:var(--accSoft2);color:var(--accInk)}
+.estrip.verify .dot{background:var(--acc);animation:spin .8s linear infinite;border-radius:2px}
+.estrip.warn{background:var(--warnSoft);color:#8A5A06}
+.estrip.warn .dot{background:var(--warn)}
+.estrip.off{color:var(--txt2)}
+.estrip .stx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.estrip .sport{font-size:9.5px;color:var(--txt3)}
+.estrip .sretry{border:1px solid var(--line2);background:#fff;border-radius:7px;width:22px;height:22px;display:grid;place-items:center;color:var(--txt3);cursor:pointer;transition:all var(--t1);flex:0 0 auto}
+.estrip .sretry:hover{border-color:var(--acc);color:var(--acc);background:var(--accSoft)}
+.estrip .sretry svg{width:11px;height:11px}
+.estrip.verify .sretry{opacity:.5;pointer-events:none}
+.reason{font-size:9.5px;color:var(--txt3);padding:5px 14px;border-bottom:1px solid var(--line);background:#FBFCFE}
+.unpaired{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--accSoft);color:var(--accInk);font-size:11px;font-weight:600}
+.unpaired span{flex:1;min-width:0;line-height:1.4}
+
+/* ---------------- tabs (§15.2-3) ---------------- */
+.etabs{display:flex;border-bottom:1px solid var(--line)}
+.etabs button{flex:1;padding:11px 4px;font-size:12px;font-weight:700;color:var(--txt3);border:0;background:none;border-bottom:2px solid transparent;transition:all var(--t1);font-family:var(--font);cursor:pointer}
+.etabs button .en{display:block;font-size:9.5px;font-weight:400}
+.etabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+.ebody{flex:1;overflow-y:auto;padding:13px 14px;display:none;flex-direction:column;gap:11px}
+.ebody.on{display:flex;animation:fade-up .26s var(--ease) both}
+.ebody::-webkit-scrollbar{width:9px}
+.ebody::-webkit-scrollbar-thumb{background:#D7DDEA;border-radius:9px;border:2px solid #fff}
+
+/* ---------------- inputs ---------------- */
+.field input{padding:8px 11px;font-size:12.5px;font-family:var(--font);color:var(--txt);background:#fff;border:1px solid var(--line2);border-radius:9px;outline:none;transition:all var(--t1);width:100%}
+.field input:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--accSoft)}
+.field input::placeholder{color:var(--txt3)}
+
+/* ---------------- honest empty states (§15.2-6, v1 texts literal) ---------------- */
+.est{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 18px;color:var(--txt3)}
+.est.slim{padding:14px 12px}
+.est .icon{width:26px;height:26px;color:var(--txt3)}
+.est .icon svg{width:100%;height:100%}
+.est b{font-size:12px;color:var(--txt2)}
+
+/* ---------------- video tab ---------------- */
+.vidmeta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vidmeta b{font-size:13.5px;font-weight:800;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vidmeta span{font-size:11px;color:var(--txt3)}
+.capseg{display:flex;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+.capbtn{flex:1;padding:8px 0;font-size:11.5px;font-weight:700;border:0;background:#FBFCFE;color:var(--txt2);cursor:pointer;font-family:var(--font);transition:all var(--t1)}
+.capbtn.on{background:var(--accSoft);color:var(--accInk)}
+.capbtn+.capbtn{border-inline-start:1px solid var(--line2)}
+.trim-row{display:flex;align-items:center;gap:9px;animation:fade-up .22s var(--ease) both}
+.trim-row input{width:76px;text-align:center;font-size:12px;color:var(--txt);background:#fff;border:1px solid var(--line2);border-radius:9px;padding:7px 9px;outline:none;transition:all var(--t1)}
+.trim-row input:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--accSoft)}
+.trim-row .dash{color:var(--txt3)}
+.trim-row .ffhint{font-family:var(--mono);font-size:9px;font-weight:700;background:#F1F4FA;color:var(--txt2);border-radius:5px;padding:2px 6px;margin-inline-start:auto}
+.fmt-cards{display:flex;flex-direction:column;gap:8px}
+.fmt{display:flex;align-items:center;gap:11px;border:1px solid var(--line2);background:#fff;border-radius:12px;padding:10px 13px;cursor:pointer;transition:all var(--t1);font-family:var(--font);width:100%;text-align:start}
+.fmt>div{min-width:0;flex:1}
+.fmt b{font-size:13px;color:var(--txt);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmt span{font-size:11px;color:var(--txt3);display:block;margin-top:1px}
+.fmt .ck{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center;color:transparent;transition:all var(--t1);flex:0 0 auto}
+.fmt.on{border-color:var(--acc);background:var(--accSoft)}
+.fmt.on .ck{background:var(--acc);border-color:var(--acc);color:#fff}
+.fmt .ck svg{width:10px;height:10px}
+.srtrow{display:flex;align-items:center;gap:8px}
+.srtrow .lab{font-size:11px;color:var(--txt2);font-weight:600;flex:1;min-width:0}
+.srtname{font-size:9.5px;color:var(--txt3);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------------- page links tab ---------------- */
+.countchips{display:flex;gap:6px;flex-wrap:wrap}
+.countchip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line2);background:#FBFCFE;font-size:11px;font-weight:600;color:var(--txt2);cursor:pointer;transition:all var(--t1);font-family:var(--font)}
+.countchip .cn{font-variant-numeric:tabular-nums;font-weight:800;font-size:10.5px;color:var(--txt3)}
+.countchip.on{border-color:var(--acc);background:var(--accSoft);color:var(--accInk)}
+.countchip.on .cn{color:var(--accInk)}
+.linklist{display:flex;flex-direction:column;gap:7px;min-height:80px}
+.linkrow{display:flex;align-items:center;gap:9px;background:#FBFCFE;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11.5px;cursor:pointer;transition:all var(--t1)}
+.linkrow.sel{border-color:var(--acc);background:var(--accSoft)}
+.linkrow .ext-badge{font-family:var(--mono);font-size:9px;font-weight:800;background:var(--accSoft);color:var(--accInk);border-radius:5px;padding:2px 5px;flex:0 0 auto}
+.linkrow.sel .ext-badge{background:#fff}
+.linkrow b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--txt)}
+.linkrow .cp{width:22px;height:22px;border:1px solid var(--line2);background:#fff;border-radius:7px;color:var(--txt3);display:grid;place-items:center;cursor:pointer;transition:all var(--t1);flex:0 0 auto}
+.linkrow .cp:hover{border-color:var(--acc);color:var(--acc);background:var(--accSoft)}
+.linkrow .cp svg{width:12px;height:12px}
+.linkrow .cp.ok{border-color:var(--good);background:var(--goodSoft);color:var(--good)}
+.selrow{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--txt2)}
+.selrow b{font-weight:700;color:var(--txt2)}
+
+/* ---------------- downloads tab — live rows only ---------------- */
+.dlcap{font-size:10.5px;color:var(--txt3);font-weight:600;line-height:1.5}
+.panel{background:#FBFCFE;border:1px solid var(--line);border-radius:13px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.dlrow{display:flex;flex-direction:column;gap:6px;animation:fade-up .26s var(--ease) both}
+.dlrow .l1{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.dlrow .l1 b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--txt)}
+.dlrow .l1 span{font-size:11px;color:var(--txt3);flex:0 0 auto}
+.dlrow .l1 .pct{color:var(--accInk);font-weight:700}
+.seg8{display:flex;gap:4px;height:8px;min-width:0}
+.seg8 i{flex:1;border-radius:99px;background:var(--track);min-width:6px;transition:background var(--t2)}
+.seg8 i.on{background:var(--acc)}
+.seg8 i.on.act{background:repeating-linear-gradient(45deg,#4E96EE 0 5px,#A9CBF4 5px 10px);background-size:200% 100%;animation:seg-slide 1.6s linear infinite}
+.actsrow{display:flex;gap:7px}
+
+/* ---------------- buttons ---------------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:9px;font-size:12.5px;font-weight:600;transition:all var(--t1) var(--ease);white-space:nowrap;border:0;font-family:var(--font);cursor:pointer}
+.btn.pri{background:var(--acc);color:#fff;box-shadow:0 4px 12px rgba(27,112,219,.28)}
+.btn.pri:hover{background:var(--accDeep)}
+.btn.pri:active{transform:translateY(1px)}
+.btn.gho{background:#F1F4FA;color:#42506B}
+.btn.gho:hover{background:#E7EBF4;color:var(--txt)}
+.btn.sm{height:29px;padding:0 12px;font-size:11.5px;border-radius:8px}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.55;pointer-events:none}
+.icobtn{width:29px;height:29px;border:1px solid var(--line2);background:#fff;border-radius:8px;color:var(--txt2);font-size:14px;display:grid;place-items:center;cursor:pointer;transition:all var(--t1)}
+.icobtn:hover{border-color:var(--acc);color:var(--acc);background:var(--accSoft)}
+
+/* ---------------- footer (§15.2-7) ---------------- */
+.efoot{display:flex;align-items:center;gap:7px;padding:10px 14px;border-top:1px solid var(--line);background:#FBFCFE}
+
+/* ---------------- wizard — screen 2 (§15.6) ---------------- */
+.wiz{min-height:520px;display:flex;flex-direction:column;gap:12px;padding:20px 18px;animation:dlg-pop .28s var(--ease) both}
+.wiztitle{font-size:13.5px;font-weight:800}
+.wizsub{font-size:11px;color:var(--txt2);line-height:1.6}
+.codebox{display:flex;gap:8px;justify-content:center;margin:10px 0}
+.code{width:46px;height:54px;border:1px solid var(--line2);border-radius:9px;background:#fff;text-align:center;font-size:22px;font-weight:800;color:var(--txt);outline:none;transition:all var(--t1)}
+.code:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--accSoft)}
+.wiznote{font-size:10px;color:var(--txt3);line-height:1.6;text-align:center}
+.wizstate{font-size:10.5px;color:var(--txt2);min-height:16px;text-align:center}
+.wiz.state-busy .wizstate::after{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--acc);animation:spin .8s linear infinite;vertical-align:-1px;margin-inline-start:6px}
+
+/* ---------------- wizard — screen 3 (§15.6) ---------------- */
+.succ{min-height:520px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;animation:dlg-pop .28s var(--ease) both}
+.okcircle{width:48px;height:48px;border-radius:50%;background:var(--goodSoft);color:var(--good);display:grid;place-items:center}
+.okcircle svg{width:24px;height:24px}
+.succ b{font-size:13px;color:var(--txt)}
+.agline{font-size:9.5px;color:var(--txt3);margin-top:6px}
+
+/* ---------------- toast (§15.2-8) ---------------- */
+.toastwrap{position:fixed;left:0;right:0;bottom:12px;display:flex;justify-content:center;pointer-events:none;z-index:99}
+.toast{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-pop);padding:10px 14px;font-size:12px;font-weight:600;color:var(--txt);max-width:320px;animation:toast-in .35s var(--ease) both}
+.toast .tick{width:22px;height:22px;border-radius:50%;background:var(--accSoft);color:var(--acc);display:grid;place-items:center;flex:0 0 auto}
+.toast .tick svg{width:11px;height:11px}
+.toast.g .tick{background:var(--goodSoft);color:var(--good)}
+.toast.w .tick{background:var(--warnSoft);color:var(--warn)}
+.toast.out{opacity:0;transform:translateY(6px);transition:all .3s}
+
+/* ---------------- animations — real catalog names/durations (§15.8) ---------------- */
+@keyframes arrow-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(1.6px)}}
+@keyframes dot-pulse{0%{box-shadow:0 0 0 0 rgba(27,112,219,.35)}70%{box-shadow:0 0 0 5px rgba(27,112,219,0)}100%{box-shadow:0 0 0 0 rgba(27,112,219,0)}}
+@keyframes pill-pulse{0%,100%{opacity:1}50%{opacity:.75}}
+@keyframes seg-slide{0%{background-position:0 0}100%{background-position:28px 0}}
+@keyframes toast-in{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes dlg-pop{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes fade-up{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .eh .m .arrow,.estrip.on .dot,.estrip.verify .dot,.seg8 i.on.act,.pairchip.capturing,.pairchip .d,.wiz.state-busy .wizstate::after,.extpop,.wiz,.succ,.ebody.on,.trim-row,.dlrow,.toast{animation:none!important}
+}
+:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accSoft),0 0 0 1px var(--acc)}

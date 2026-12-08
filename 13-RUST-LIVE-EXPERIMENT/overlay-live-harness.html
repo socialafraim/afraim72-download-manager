@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AFRAIM72 overlay live test</title>
+<style>
+  body { background:#0b1220; color:#cfe3f7; font-family:sans-serif; margin:0; padding:30px; }
+  .stage { display:flex; gap:28px; flex-wrap:wrap; }
+  video { width:420px; height:240px; background:#123; border:1px solid #345; display:block; }
+  h3 { margin:0 0 8px; }
+  .log { margin-top:20px; font-size:12px; color:#8ab; }
+</style>
+<script>
+/* chrome shim — stands in for the MV3 extension APIs so the REAL overlay
+   file can be exercised in this harness. Nothing else is faked. */
+window.__a72sent = [];
+window.chrome = {
+  storage: {
+    local: {
+      get: (keys, cb) => cb({ cfg: { enabled: true } }),
+      set: () => {}
+    },
+    onChanged: { addListener: () => {} }
+  },
+  runtime: {
+    sendMessage: (msg, cb) => {
+      window.__a72sent.push(msg);
+      if (cb) setTimeout(() => cb({ ok: false, reason: 'bridge-off' }), 60);
+    }
+  }
+};
+</script>
+</head>
+<body>
+<h2>AFRAIM72 video-overlay live harness (2 real &lt;video&gt; elements)</h2>
+<div class="stage">
+  <div><h3>Clip A (mp4 src)</h3><video id="va" src="https://example.org/clip-a.mp4" controls muted></video></div>
+  <div><h3>Clip B (blob src)</h3><video id="vb" src="blob:https://example.org/9f2c-abc" controls muted></video></div>
+</div>
+<div class="log" id="log">waiting for overlay…</div>
+</body>
+</html>

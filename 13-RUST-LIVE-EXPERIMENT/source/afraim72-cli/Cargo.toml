@@ -1,0 +1,31 @@
+[package]
+name = "afraim72-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AFRAIM72 Downloader CLI (headless — contract 01-MASTER §3)"
+authors.workspace = true
+
+[[bin]]
+name = "afraim72"
+path = "src/main.rs"
+
+[dependencies]
+afraim72-core = { path = "../afraim72-core" }
+sha2 = "0.10"
+hex = "0.4"
+serde_json = "1"
+
+# R10: the unix setsid detacher lives in afraim72-core (nativehost.rs) where
+# the spawn logic lives — the CLI carries NO extra dependency for it.
+# R10: the Windows tray icon lives on windows-sys (already in Cargo.lock as a
+# transitive dep at 0.61.2). Gated to Windows so it NEVER compiles on the
+# Linux gate; the tray module itself is cfg(windows) in main.rs.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+] }
