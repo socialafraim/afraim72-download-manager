@@ -193,6 +193,31 @@ fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<(), String>
 /// Existence alone is not enough: resuming into a part that is shorter than its counted
 /// prefix writes the next bytes past a hole. A part that is missing, unreadable or short
 /// makes the whole plan unusable, and the item is re-planned from zero instead.
+/// Audit item 15: why a carried resume plan cannot be kept, in the terms that actually
+/// apply. `None` means the plan is sound. Pure on purpose: every refusal reason is
+/// testable without a network, a part file or a store.
+fn resume_plan_refusal(
+    persisted_total: i64,
+    total: i64,
+    existing_segs: usize,
+    seg_count: i64,
+    parts_present: bool,
+) -> Option<&'static str> {
+    if total <= 0 {
+        return Some("the server no longer reports a size for this file");
+    }
+    if persisted_total != total {
+        return Some("the file on the server is a different size now");
+    }
+    if existing_segs as i64 != seg_count {
+        return Some("the segment plan changed");
+    }
+    if !parts_present {
+        return Some("a part file is missing or shorter than the bytes recorded for it");
+    }
+    None
+}
+
 fn parts_meet_counted(parts: &[std::path::PathBuf], counted: &[(usize, i64)]) -> bool {
     counted.iter().all(|(i, received)| {
         *received <= 0
@@ -1344,17 +1369,28 @@ impl DownloadEngine {
             .map(|(i, s)| (i, s.received))
             .collect();
         let parts_present = parts_meet_counted(&parts_probe, &counted);
-        let keep_plan = !existing_seg.is_empty()
-            && persisted_total == total
-            && total > 0
-            && existing_seg.len() as i64 == seg_count
-            && parts_present;
-        if !keep_plan && !existing_seg.is_empty() {
+        // Audit item 15 (resume scenarios): the reason a carried plan is dropped is
+        // NAMED. The old line blamed a short part file for every refusal, so a remote
+        // file that changed size was reported as a missing part, which is a different
+        // problem with a different fix.
+        let refusal = if existing_seg.is_empty() {
+            None
+        } else {
+            resume_plan_refusal(
+                persisted_total,
+                total,
+                existing_seg.len(),
+                seg_count,
+                parts_present,
+            )
+        };
+        let keep_plan = !existing_seg.is_empty() && refusal.is_none();
+        if let Some(reason) = refusal {
             // Say it plainly: progress is about to be thrown away, and the user must not
-            // be surprised by an item that restarts from zero (audit item 13).
+            // be surprised by an item that restarts from zero (audit items 13 + 15).
             let counted_bytes: i64 = existing_seg.iter().map(|s| s.received).sum();
             app_log::warn(&format!(
-                "resume plan dropped for {id}: {counted_bytes} bytes were counted but a part file is missing or shorter than that; restarting this item from zero"
+                "resume plan dropped for {id}: {reason} ({counted_bytes} bytes were recorded); restarting this item from zero"
             ));
         }
         // apply (block 3)
@@ -5621,6 +5657,28 @@ mod tests {
                 .unwrap_or(false)
         }));
         std::fs::remove_dir_all(d).ok();
+    }
+
+    /// Audit item 15: each refusal names its own cause, and a sound plan is kept.
+    #[test]
+    fn a_resume_plan_is_refused_with_the_reason_that_actually_applies() {
+        assert_eq!(resume_plan_refusal(1000, 1000, 2, 2, true), None);
+        assert_eq!(
+            resume_plan_refusal(1000, 2000, 2, 2, true),
+            Some("the file on the server is a different size now")
+        );
+        assert_eq!(
+            resume_plan_refusal(1000, -1, 2, 2, true),
+            Some("the server no longer reports a size for this file")
+        );
+        assert_eq!(
+            resume_plan_refusal(1000, 1000, 2, 3, true),
+            Some("the segment plan changed")
+        );
+        assert_eq!(
+            resume_plan_refusal(1000, 1000, 2, 2, false),
+            Some("a part file is missing or shorter than the bytes recorded for it")
+        );
     }
 
     #[test]
