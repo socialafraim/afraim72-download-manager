@@ -69,6 +69,7 @@ jobs:
 
       - name: build installer (optional)
         shell: pwsh
+        working-directory: .
         run: |
           $iscc = Get-Command iscc -ErrorAction SilentlyContinue
           if (-not $iscc) {
