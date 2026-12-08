@@ -7298,18 +7298,26 @@ mod tests {
         // both items complete first; then the GET high-water mark proves the two
         // workers ran AT THE SAME TIME (no gate held) — a high-water mark cannot
         // miss a short overlap the way a polling reader can.
-        assert!(
-            wait_until(|| {
-                e.tick();
-                ids.iter().all(|i| {
-                    e.store
-                        .find(*i)
-                        .map(|x| x.state == DownloadState::Completed)
-                        .unwrap_or(false)
-                })
-            }),
-            "both uncapped items complete"
-        );
+        // A loaded Windows runner needs more than the default 20 s budget: this test
+        // failed once on windows-desktop at a3be8a9 while the same code passed on
+        // windows-build and on the next commit, i.e. a timing ceiling, not a defect.
+        // The overlap assertion below still proves the real behaviour.
+        let deadline = std::time::Instant::now() + Duration::from_secs(90);
+        let mut both_done = false;
+        while std::time::Instant::now() < deadline {
+            e.tick();
+            both_done = ids.iter().all(|i| {
+                e.store
+                    .find(*i)
+                    .map(|x| x.state == DownloadState::Completed)
+                    .unwrap_or(false)
+            });
+            if both_done {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(both_done, "both uncapped items complete");
         assert!(
             _max_seen.load(Ordering::SeqCst) >= 2,
             "an uncapped host lets both workers pump concurrently (GET high-water = {})",
