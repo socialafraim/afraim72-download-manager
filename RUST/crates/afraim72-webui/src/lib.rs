@@ -922,11 +922,25 @@ fn request_has_token(head: &str, token: &str) -> bool {
         if k.eq_ignore_ascii_case("cookie") {
             return v.split(';').any(|c| {
                 let c = c.trim();
-                c.strip_prefix("a72=").is_some_and(|t| t == token)
+                c.strip_prefix("a72=").is_some_and(|t| ct_eq(t, token))
             });
         }
-        k.eq_ignore_ascii_case("x-a72-token") && v.trim() == token
+        k.eq_ignore_ascii_case("x-a72-token") && ct_eq(v.trim(), token)
     })
+}
+
+/// Constant-time string compare. The session token guards every state-changing call, so a
+/// page that guesses it must not be able to learn the answer from response timing: the
+/// loop always walks the longer of the two inputs and never exits early.
+fn ct_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        let x = a.get(i).copied().unwrap_or(0);
+        let y = b.get(i).copied().unwrap_or(0);
+        diff |= usize::from(x ^ y);
+    }
+    diff == 0
 }
 
 fn dispatch_rpc(
@@ -1581,6 +1595,102 @@ mod http_security_tests {
             "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n",
             "feedface"
         ));
+    }
+
+    #[test]
+    fn the_token_compare_is_constant_time_and_still_exact() {
+        assert!(ct_eq("deadbeef", "deadbeef"));
+        assert!(!ct_eq("deadbeef", "deadbeee"));
+        assert!(!ct_eq("deadbeef", "deadbee"));
+        assert!(!ct_eq("", "deadbeef"));
+        assert!(ct_eq("", ""));
+        // A 256-byte length difference must not wrap the length check into a match.
+        let long = "x".repeat(256);
+        assert!(!ct_eq("", &long));
+    }
+
+    /// Drives one real request through `handle` over loopback and returns the raw response.
+    fn serve_once(
+        web_dir: &Path,
+        token: &str,
+        method: &str,
+        path: &str,
+        headers: &str,
+        body: &str,
+    ) -> String {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let dir = web_dir.to_path_buf();
+        let tok = token.to_string();
+        let worker = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let events = Arc::new(AppEvents::default());
+            let engine = Arc::new(Mutex::new(
+                DownloadEngine::new(dir.clone(), events.clone()).unwrap(),
+            ));
+            let torrents = Arc::new(TorrentManager::new(2));
+            handle(&mut s, engine, torrents, events, &dir, &tok).unwrap();
+        });
+        let mut c = std::net::TcpStream::connect(addr).unwrap();
+        c.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .ok();
+        let req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:7272\r\n{headers}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        c.write_all(req.as_bytes()).unwrap();
+        let mut out = Vec::new();
+        c.read_to_end(&mut out).ok();
+        worker.join().unwrap();
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// The cookie the page sets on load is what authenticates the page's later calls, so
+    /// the whole loop has to be proven, not just the header parser.
+    #[test]
+    fn a_page_load_sets_the_cookie_and_the_cookie_alone_authenticates() {
+        let dir = std::env::temp_dir().join(format!("a72-cookie-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), b"<html>ok</html>").unwrap();
+        let token = "cafebabe0123456789";
+
+        let page = serve_once(&dir, token, "GET", "/", "", "");
+        assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+        let cookie = page
+            .lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+            .unwrap_or_else(|| panic!("the page load must set the session cookie: {page}"));
+        assert!(cookie.contains(&format!("a72={token}")), "{cookie}");
+        assert!(cookie.to_ascii_lowercase().contains("httponly"), "{cookie}");
+        assert!(
+            cookie.to_ascii_lowercase().contains("samesite=strict"),
+            "{cookie}"
+        );
+
+        let body = r#"{"id":1,"method":"statsGet","params":{}}"#;
+        let with_cookie = serve_once(
+            &dir,
+            token,
+            "POST",
+            "/rpc",
+            &format!("Cookie: a72={token}\r\n"),
+            body,
+        );
+        assert!(
+            with_cookie.starts_with("HTTP/1.1 200"),
+            "the cookie from the page load must authorise the RPC: {with_cookie}"
+        );
+        assert!(
+            with_cookie.contains("sessionUploadedBytes"),
+            "{with_cookie}"
+        );
+
+        let without = serve_once(&dir, token, "POST", "/rpc", "", body);
+        assert!(
+            without.starts_with("HTTP/1.1 403"),
+            "a call with no cookie must be refused: {without}"
+        );
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

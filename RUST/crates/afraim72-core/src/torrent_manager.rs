@@ -499,6 +499,12 @@ pub struct TorrentManager {
     /// numbers the screen shows.
     session_base_up: AtomicU64,
     session_base_down: AtomicU64,
+    /// Counters of jobs removed during this process. A removed job leaves the live map, but
+    /// the bytes it moved this session were still moved, so they are folded here at removal
+    /// instead of vanishing from the totals (which made the statistics screen count
+    /// backwards after a reset followed by a removal).
+    retired_up: AtomicU64,
+    retired_down: AtomicU64,
 }
 
 impl TorrentManager {
@@ -511,6 +517,8 @@ impl TorrentManager {
             jobs: Mutex::new(HashMap::new()),
             session_base_up: AtomicU64::new(0),
             session_base_down: AtomicU64::new(0),
+            retired_up: AtomicU64::new(0),
+            retired_down: AtomicU64::new(0),
         }
     }
 
@@ -674,11 +682,12 @@ impl TorrentManager {
         )
     }
 
-    /// The counters as the jobs hold them, before the session baseline is applied.
+    /// The counters as the jobs hold them, before the session baseline is applied: every
+    /// live job plus the counters of jobs already removed.
     fn raw_transfer_totals(&self) -> (u64, u64) {
+        let mut up = self.retired_up.load(Ordering::SeqCst);
+        let mut down = self.retired_down.load(Ordering::SeqCst);
         let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
-        let mut up = 0u64;
-        let mut down = 0u64;
         for job in jobs.values() {
             let g = lock_ok(job);
             up += g.uploaded_bytes.load(Ordering::SeqCst);
@@ -932,6 +941,14 @@ impl TorrentManager {
             g.generation += 1;
             g.cancel.store(true, Ordering::SeqCst);
             g.seed_cancel.store(true, Ordering::SeqCst);
+            // Decision (v2.18.1): the session totals record what this run moved, so a
+            // removed job's bytes stay in them. Fold the counters into the retired
+            // accumulator before the job stops being part of the live sum. A worker that
+            // writes after its cancel flag lands is not counted (it is stopping).
+            self.retired_up
+                .fetch_add(g.uploaded_bytes.load(Ordering::SeqCst), Ordering::SeqCst);
+            self.retired_down
+                .fetch_add(g.downloaded_bytes.max(0) as u64, Ordering::SeqCst);
         }
         self.publish(AppEvent::ItemRemoved { id: id.to_string() });
         Ok(())
@@ -3772,5 +3789,50 @@ mod transfer_totals_tests {
         assert_eq!(session_delta(1000, 400, 200, 100), (800, 300));
         assert_eq!(session_delta(100, 50, 200, 100), (0, 0));
         assert_eq!(session_delta(7, 7, 0, 0), (7, 7));
+    }
+
+    /// Removing a job must not make the session totals shrink: the bytes were really moved
+    /// this session, and the screen is not a live-job sum.
+    #[test]
+    fn removing_a_job_keeps_its_bytes_in_the_session_totals() {
+        let fx = crate::torrent_manager::live_fixtures::build_fixture(
+            "session",
+            &["http://127.0.0.1:1/announce".to_string()],
+        );
+        let dir = std::env::temp_dir().join(format!("a72-retire-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let m = TorrentManager::new(2);
+        let id = m
+            .add_from_bytes(&fx.doc, &dir.to_string_lossy())
+            .expect("fixture torrent registers");
+        {
+            let job = lock_ok(&m.jobs).get(&id).cloned().expect("job registered");
+            let g = lock_ok(&job);
+            g.uploaded_bytes.store(900, Ordering::SeqCst);
+            g.downloaded_bytes.store(400, Ordering::SeqCst);
+        }
+        assert_eq!(m.transfer_totals(), (900, 400));
+        m.remove(&id).unwrap();
+        assert_eq!(
+            m.transfer_totals(),
+            (900, 400),
+            "removing a job must not shrink the session totals"
+        );
+        // A reset after the removal still zeroes the view, and the next removal keeps it
+        // there (the retired counters move with the baseline).
+        m.session_reset();
+        assert_eq!(m.transfer_totals(), (0, 0));
+        let id2 = m
+            .add_from_bytes(&fx.doc, &dir.to_string_lossy())
+            .expect("fixture torrent registers again");
+        {
+            let job = lock_ok(&m.jobs).get(&id2).cloned().expect("job registered");
+            let g = lock_ok(&job);
+            g.uploaded_bytes.store(10, Ordering::SeqCst);
+            g.downloaded_bytes.store(5, Ordering::SeqCst);
+        }
+        m.remove(&id2).unwrap();
+        assert_eq!(m.transfer_totals(), (10, 5));
+        std::fs::remove_dir_all(dir).ok();
     }
 }

@@ -63,13 +63,20 @@ jobs:
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
           Copy-Item "RUST\target\release\afraim72-webui.exe" $bin -Force
           Copy-Item "RUST\target\release\afraim72-cli.exe" $bin -Force
-          if (Test-Path "RUST\target\release\afraim72.exe") {
-            Copy-Item "RUST\target\release\afraim72.exe" "$bin\afraim72.exe" -Force
-          } elseif (Test-Path "RUST\target\release\afraim72-ui.exe") {
-            Copy-Item "RUST\target\release\afraim72-ui.exe" "$bin\afraim72.exe" -Force
+          # One bin name (v2.18.1): the desktop shell is afraim72.exe, and it is required -
+          # a silent fallback to a name that no longer builds hid a missing main binary.
+          if (-not (Test-Path "RUST\target\release\afraim72.exe")) {
+            throw "afraim72.exe (desktop shell) was not built - the installer's main binary is missing"
           }
+          Copy-Item "RUST\target\release\afraim72.exe" "$bin\afraim72.exe" -Force
           Copy-Item "RUST\web" "$bin\web" -Recurse -Force
+          # The 2.6.0 browser extension ships inside the app: the engine looks for
+          # <exe dir>\extension\2.6.0 when the user asks it to copy the extension.
+          Copy-Item "RUST\installer\extension\2.6.0" "$bin\extension\2.6.0" -Recurse -Force
           Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
+          foreach ($f in @("$bin\extension\2.6.0\chrome\manifest.json", "$bin\extension\2.6.0\firefox\manifest.json", "$bin\README-first.txt")) {
+            if (-not (Test-Path $f)) { throw "installer input missing: $f" }
+          }
           Get-ChildItem $bin | Select-Object Name, Length
 
       - name: Compile installer (Inno Setup)

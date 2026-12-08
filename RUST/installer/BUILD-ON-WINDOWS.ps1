@@ -12,8 +12,8 @@
 #      STEP 4 cargo clippy --workspace -- -D warnings (exact failing lint recorded).
 #      They were announced in R3 and dropped from the R4 hardened v2.
 #   2) STEP 7 (NEW): the portable zip is actually BUILT here — stage installer\portable\
-#      AFRAIM72-portable-v2.15-win64\ (afraim72-cli.exe + afraim72-webui.exe + afraim72-ui.exe
-#      if built + installer\bin\web\ kit + README-FIRST.txt + LICENSE) then Compress-Archive to
+#      AFRAIM72-portable-v2.15-win64\ (afraim72-cli.exe + afraim72-webui.exe + afraim72.exe
+#      + installer\bin\web\ kit + extension\2.6.0 + README-FIRST.txt + LICENSE) then Compress-Archive to
 #      AFRAIM72-portable-v2.15-win64.zip (package line moved v2.14 -> v2.15). The old v2 STEP 5
 #      only searched for portable zips that nothing ever built — that orphan check is gone;
 #      STEP 8 now hashes the zip this script itself produced.
@@ -145,7 +145,7 @@ $ok = Step 2 'cargo build --release --workspace' {
     try {
         Invoke-Native 'cargo build --release --workspace' $script:CargoExe @('build', '--release', '--workspace')
         if ($LASTEXITCODE -ne 0) { throw ("cargo build --release --workspace exited with {0} — see OUT lines above" -f $LASTEXITCODE) }
-        foreach ($bin in @('afraim72-cli.exe', 'afraim72-webui.exe', 'afraim72-ui.exe')) {
+        foreach ($bin in @('afraim72-cli.exe', 'afraim72-webui.exe', 'afraim72.exe')) {
             $p = Join-Path $script:WsRoot ("target\release\" + $bin)
             if (Test-Path -LiteralPath $p) { Log 'OK' ("built: {0} ({1} bytes)" -f $bin, (Get-Item -LiteralPath $p).Length) }
             else { Log 'WARN' ("expected binary missing after build: {0} — STEP 7 will record this honestly" -f $bin) }
@@ -240,15 +240,20 @@ $ok = Step 7 ('build portable package AFRAIM72-portable-v{0}-win64.zip' -f $scri
         Copy-Item -LiteralPath $src -Destination (Join-Path $stage $b) -Force
         Log 'OK' ("staged: {0} ({1} bytes)" -f $b, (Get-Item -LiteralPath (Join-Path $stage $b)).Length)
     }
-    $uiStaged = $false
-    $uiSrc = Join-Path $relDir 'afraim72-ui.exe'
-    if (Test-Path -LiteralPath $uiSrc) {
-        Copy-Item -LiteralPath $uiSrc -Destination (Join-Path $stage 'afraim72-ui.exe') -Force
-        $uiStaged = $true
-        Log 'OK' ("staged: afraim72-ui.exe ({0} bytes) — it was built, so it rides along" -f (Get-Item -LiteralPath (Join-Path $stage 'afraim72-ui.exe')).Length)
-    } else {
-        Log 'WARN' 'afraim72-ui.exe was NOT built — the desktop surface is NOT in this portable zip (honest line; the reference portable contract ships cli+webui)'
-    }
+    # One desktop bin name (v2.18.1): afraim72.exe, required — the crate no longer builds
+    # a second `afraim72-ui.exe` from the same source.
+    $deskSrc = Join-Path $relDir 'afraim72.exe'
+    if (-not (Test-Path -LiteralPath $deskSrc)) { throw ("required release binary missing: {0} — STEP 2 must pass first" -f $deskSrc) }
+    Copy-Item -LiteralPath $deskSrc -Destination (Join-Path $stage 'afraim72.exe') -Force
+    Log 'OK' ("staged: afraim72.exe ({0} bytes)" -f (Get-Item -LiteralPath (Join-Path $stage 'afraim72.exe')).Length)
+    # The 2.6.0 browser package rides along, so <exe dir>\extension\2.6.0 resolves in the zip
+    # exactly as it does after an install.
+    $extSrc = Join-Path $script:InstallerDir 'extension\2.6.0'
+    if (-not (Test-Path -LiteralPath $extSrc)) { throw ("extension package missing: {0}" -f $extSrc) }
+    $extDest = Join-Path $stage 'extension\2.6.0'
+    New-Item -ItemType Directory -Force -Path $extDest | Out-Null
+    Copy-Item -Path (Join-Path $extSrc '*') -Destination $extDest -Recurse -Force
+    Log 'OK' 'staged: extension\2.6.0 (browser extension package)'
     $binWeb = Join-Path $script:InstallerDir 'bin\web'
     if (-not (Test-Path -LiteralPath $binWeb)) { throw ("web kit folder missing: {0}" -f $binWeb) }
     $webFiles = @(Get-ChildItem -LiteralPath $binWeb -File)
@@ -276,8 +281,7 @@ $ok = Step 7 ('build portable package AFRAIM72-portable-v{0}-win64.zip' -f $scri
     $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
         $entryNames = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-        $required = @('afraim72-cli.exe', 'afraim72-webui.exe', 'README-FIRST.txt', 'web/index.html', 'web/bridge-real.js')
-        if ($uiStaged) { $required += 'afraim72-ui.exe' }
+        $required = @('afraim72-cli.exe', 'afraim72-webui.exe', 'afraim72.exe', 'README-FIRST.txt', 'web/index.html', 'web/bridge-real.js', 'extension/2.6.0/chrome/manifest.json')
         if (Test-Path -LiteralPath $licSrc) { $required += 'LICENSE' }
         foreach ($req in $required) {
             $hit = @($entryNames | Where-Object { $_.EndsWith($req, [System.StringComparison]::OrdinalIgnoreCase) })

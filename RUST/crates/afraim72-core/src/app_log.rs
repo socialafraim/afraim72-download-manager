@@ -255,10 +255,28 @@ mod tests {
     fn the_disk_log_and_ring_carry_the_redacted_form() {
         let dir = std::env::temp_dir().join(format!("a72-log-{}", uuid::Uuid::new_v4()));
         init(&dir);
+        let path = LOG_PATH
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("init() sets the log path");
         info("login with password: s3cret-value ok");
         let ring = recent(1);
         assert!(!ring[0].contains("s3cret-value"), "{:?}", ring);
         assert!(ring[0].contains("password: ***"), "{:?}", ring);
+        // The ring is not the log: the whole point of `line()` is the file on disk, so read
+        // it back and check the same redaction landed there.
+        let disk = fs::read_to_string(&path).expect("the log file must exist after init+line");
+        assert!(
+            !disk.contains("s3cret-value"),
+            "disk log leaked the value: {disk}"
+        );
+        assert!(disk.contains("password: ***"), "disk log: {disk}");
+        assert!(
+            disk.lines().any(|l| l == ring[0]),
+            "the ring line {:?} is not on disk: {disk}",
+            ring[0]
+        );
         std::fs::remove_dir_all(dir).ok();
     }
 }

@@ -38,13 +38,14 @@ cargo build --release -p afraim72-cli -p afraim72-webui -p afraim72-ui
 ```
 
 - الناتج المتوقع: `target\release\afraim72-cli.exe` + `target\release\afraim72-webui.exe`
-  + `target\release\afraim72-ui.exe` — على ويندوز تُبنى الثلاثة من نفس المصادر التي
+  + `target\release\afraim72.exe` — على ويندوز تُبنى الثلاثة من نفس المصادر التي
   بنيت في بيئة التغليف (القياس هناك: cli 3,877,080B · webui 4,372,624B · ui 410,520B —
   أرقام لينكس للمرجع فقط؛ أرقام ويندوز ستختلف وهذا طبيعي، سجّلها في SHA256SUMS).
-- **تنبيه صدق (البوابة G3):** في هذه الشجرة، جسم سطح المكتب الحقيقي tao+wry+tray
-  **لم يُستعد بعد** — `afraim72-ui` الحالي stub صادق يطبع رسالة شرح ويخرج (exit code 3،
-  مكتوبة في `crates\afraim72-ui\src\main.rs`). الأسطح المُتحقَّق منها بالقياس الحي هي
-  cli + webui. **لا تنشر المثبت للعامة قبل استعادة الجسم الحقيقي من شجرة المالك.**
+  منذ v2.18.1 الكرِيت يعلن اسم حزمة واحد `afraim72.exe` (كان يعلن `afraim72-ui`
+  ثانيًا من نفس `src/main.rs`، فيُبنى البرنامج مرتين باسمين).
+- **حالة سطح المكتب (v2.18.0+):** جسم tao+wry الحقيقي مبني ومُختبر على ويندوز عبر
+  `.github/workflows/windows-desktop.yml`، ويحتاج WebView2 Runtime (موجود افتراضيًا في
+  Windows 11). على لينكس يُبنى الـstub الصادق (exit code 3).
 
 ## 3) تجهيز مجلد `installer\bin` (دخل السكربت)
 

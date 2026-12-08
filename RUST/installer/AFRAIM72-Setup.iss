@@ -4,19 +4,23 @@
 ; Compiled in CI on windows-latest (see .github/workflows/windows-build.yml) and locally with:
 ;   iscc /DAppVersion=<version> AFRAIM72-Setup.iss
 ;
-; Layout expected in bin\ (staged by CI from target\release + ..\web):
+; Layout expected in bin\ (staged by CI from target\release + ..\web + ..\extension):
+;   afraim72.exe         the desktop shell — shipped only when the real tao/wry body exists (gate G3)
 ;   afraim72-webui.exe   the browser-UI surface (always shipped)
 ;   afraim72-cli.exe     the console surface
-;   afraim72.exe         the desktop shell — shipped only when the real tao/wry body exists (gate G3)
 ;   web\                 the approved UI kit (index.html + bridge-real.js + assets)
+;   extension\2.6.0\     the browser extension package (chrome\ + firefox\), shipped so the
+;                        app's "copy extension" action finds it at <exe dir>\extension\2.6.0
 ;   README-first.txt     first-run note
 ;
-; Per-user install: no UAC prompt, and {app} stays writable so the engine's data folder
-; (.afraim72-data, created in the working directory) lives next to the binaries.
+; Per-user install: no UAC prompt, and {app} stays writable. The data folder is NOT the
+; working directory: afraim72_core::paths resolves it to %LOCALAPPDATA%\Afraim72, or to
+; {app}\.afraim72-data when a `portable` marker sits next to the exe, or to AFRAIM72_DATA_DIR
+; when that variable is set.
 ; ==========================================================================================================
 
 #ifndef AppVersion
-  #define AppVersion "2.18.0"
+  #define AppVersion "2.18.1"
 #endif
 
 #define AppName "AFRAIM72 Download Manager"
@@ -75,6 +79,10 @@ Source: "bin\afraim72-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\afraim72.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 Source: "bin\web\*"; DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The 2.6.0 extension package travels with the app: browser_integration.rs looks for it at
+; <exe dir>\extension\2.6.0, and until v2.18.1 the installer shipped no extension files at
+; all, so "copy extension" failed on every installed copy.
+Source: "bin\extension\2.6.0\*"; DestDir: "{app}\extension\2.6.0"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "bin\README-first.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "license\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -15,7 +15,7 @@ members = [
 field_reassign_with_default = "allow"
 
 [workspace.package]
-version = "2.18.0" # R7 stamp (R6: 2.17.0 · R5: 2.16.0 · R4: 2.15.0)
+version = "2.18.1" # audit-fix round (2.18.0: desktop UI + stats + hardening)
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Eng. Afraim Malak"]

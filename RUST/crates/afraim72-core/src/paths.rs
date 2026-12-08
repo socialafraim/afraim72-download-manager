@@ -11,7 +11,10 @@
 //! 1. `AFRAIM72_DATA_DIR` (explicit wins, even when it is relative);
 //! 2. a `portable` marker next to the executable -> `<exe dir>\.afraim72-data`;
 //! 3. `%LOCALAPPDATA%\Afraim72` on Windows, `$XDG_DATA_HOME/afraim72` then
-//!    `~/.local/share/afraim72` elsewhere.
+//!    `~/.local/share/afraim72` elsewhere;
+//! 4. last resort, when none of those variables is set: `<exe dir>\.afraim72-data`.
+//!    Absolute like every other answer, so the folder never follows the current
+//!    working directory.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -20,7 +23,8 @@ use std::path::{Path, PathBuf};
 pub const DATA_DIR_ENV: &str = "AFRAIM72_DATA_DIR";
 /// Environment variable that overrides the web kit folder.
 pub const WEB_DIR_ENV: &str = "AFRAIM72_WEB_DIR";
-/// Folder name used for a portable copy and as the last-resort default.
+/// Folder name used for a portable copy and as the last-resort default (always joined to
+/// the executable's folder, never to the current working directory).
 pub const PORTABLE_DIR: &str = ".afraim72-data";
 
 /// Directory the running executable lives in, or `.` when it cannot be read.
@@ -66,7 +70,17 @@ pub fn default_data_dir_for(exe_dir: &Path) -> PathBuf {
                 .join("afraim72");
         }
     }
-    PathBuf::from(PORTABLE_DIR)
+    // Neither LOCALAPPDATA nor USERPROFILE (a stripped-down or service environment): the
+    // honest last resort is the folder the executable lives in, NOT a cwd-relative path,
+    // which would put the data wherever the process happened to be started.
+    fallback_data_dir_for(exe_dir)
+}
+
+/// The last-resort data folder: `<exe dir>\.afraim72-data`, always absolute for an
+/// absolute executable folder. Split out so the fallback is testable without mutating the
+/// process environment.
+pub fn fallback_data_dir_for(exe_dir: &Path) -> PathBuf {
+    exe_dir.join(PORTABLE_DIR)
 }
 
 /// Pure resolver: `override_dir` is what `AFRAIM72_DATA_DIR` held, if anything.
@@ -138,6 +152,20 @@ mod tests {
     }
 
     #[test]
+    fn the_last_resort_is_next_to_the_exe_not_the_cwd() {
+        let exe = temp_dir("last-resort");
+        let d = fallback_data_dir_for(&exe);
+        assert_eq!(d, exe.join(PORTABLE_DIR));
+        assert!(d.is_absolute(), "{d:?} must be absolute");
+        assert_ne!(
+            d,
+            PathBuf::from(PORTABLE_DIR),
+            "{d:?} must not be cwd-relative"
+        );
+        std::fs::remove_dir_all(&exe).ok();
+    }
+
+    #[test]
     fn a_portable_marker_keeps_the_data_next_to_the_exe() {
         let exe = temp_dir("portable");
         std::fs::write(exe.join("portable"), b"").unwrap();
@@ -152,9 +180,11 @@ mod tests {
         // depend on where the process was started.
         let exe = temp_dir("plain");
         let d = default_data_dir_for(&exe);
-        assert!(
-            d.is_absolute() || d.as_os_str() == std::ffi::OsStr::new(PORTABLE_DIR),
-            "{d:?} must be absolute"
+        assert!(d.is_absolute(), "{d:?} must be absolute");
+        assert_ne!(
+            d,
+            PathBuf::from(PORTABLE_DIR),
+            "{d:?} must not be cwd-relative"
         );
         std::fs::remove_dir_all(&exe).ok();
     }
