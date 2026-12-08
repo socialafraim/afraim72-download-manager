@@ -159,7 +159,18 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
         let n = match resp.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => n,
-            Err(e) => return Err(format!("segment {} read failed: {e}", task.index)),
+            Err(e) => {
+                // Audit item 15 (mid-stream disconnect): reqwest reports a dropped
+                // connection as a read error, not as EOF. The bytes that did arrive must
+                // reach the disk and stay counted before the failure is reported, or the
+                // next attempt would ask for bytes we already hold and the store would
+                // count bytes that are not in the part file.
+                let _ = file.flush().and_then(|_| file.sync_data());
+                return Err(format!(
+                    "segment {} read failed after {written} bytes: {e}",
+                    task.index
+                ));
+            }
         };
         let mut chunk = &buf[..n];
         if skip_remaining > 0 {
@@ -389,10 +400,25 @@ mod tests {
         let span = payload.len() as i64;
         let t = task_for(port, part.clone(), false, span);
         let live = t.live.clone();
-        let first_written = pump_segment(t).unwrap();
+        let err = pump_segment(t).unwrap_err();
+        assert!(
+            err.contains("read failed after"),
+            "a socket that dies mid-body is a named failure, got: {err}"
+        );
+        let first_written = std::fs::metadata(&part).unwrap().len() as i64;
         assert!(
             first_written > 0 && first_written < span,
-            "the pump commits what arrived before the cut, got {first_written} of {span}"
+            "the bytes that arrived before the cut are on disk, got {first_written} of {span}"
+        );
+        assert_eq!(
+            live.received
+                .lock()
+                .unwrap()
+                .get("test-item")
+                .copied()
+                .unwrap_or(0),
+            first_written,
+            "the store count matches what is on the disk, not what was promised"
         );
         assert_eq!(
             std::fs::metadata(&part).unwrap().len(),
