@@ -1,38 +1,48 @@
-//! afraim72-ui — the desktop shell (tao + wry + tray).
+//! afraim72-ui — the desktop shell (tao window + WebView2 through wry).
 //!
-//! STATUS (honest, per Section 25 of the master directive): PREPARED – NOT VERIFIED in
-//! this sandbox. The full desktop shell sources live in the owner's tree (gate PASS with
-//! 4 UI tests on Windows); this sandbox has no display and no GTK/WebKit system
-//! libraries, so the shell binary here is an honest stub that explains how to build the
-//! real one. The WebUI (afraim72-webui) is the verified live surface in this environment.
+//! What this binary is: a real Windows program that owns the window, the tray,
+//! the single-instance guard, autostart, the clipboard watcher, the completion
+//! notifications and the native file/folder dialogs — and hosts the approved UI
+//! kit inside a WebView2 window. The page it loads is served by
+//! `afraim72-webui` running IN-PROCESS (see `afraim72_webui::serve`), so every
+//! control in the window reaches the same `POST /rpc` dispatcher the browser
+//! surface uses. No download logic, no settings logic and no torrent logic lives
+//! in this crate.
+//!
+//! What this binary is NOT: a reimplementation of the engine, and not a second
+//! process manager. There is one process, one engine, one serve.pid.
+//!
+//! Honesty note (Section 25): the shell sources are compile-verified for
+//! `x86_64-pc-windows-msvc` but the visual/behavioural check of a real window is
+//! a Windows run (BUILD-ON-WINDOWS.md). The non-Windows build stays the honest
+//! stub it always was.
 
 fn main() {
     #[cfg(windows)]
     {
-        desktop::run();
+        std::process::exit(desktop::run());
     }
     #[cfg(not(windows))]
     {
         eprintln!(
-            "afraim72-ui desktop shell: PREPARED – NOT VERIFIED on this platform.\n\
-             The full tao+wry+tray shell builds where the GUI stack exists\n\
-             (Windows 10/11 primary per owner decision D11). Use afraim72-webui\n\
-             for the live browser surface, or afraim72-cli for headless runs."
+            "afraim72-ui desktop shell: Windows-only surface (tao + wry + WebView2).\n\
+             On this platform use afraim72-webui (browser UI) or afraim72-cli (headless)."
         );
         std::process::exit(3);
     }
 }
 
 #[cfg(windows)]
-mod desktop {
-    // The real shell body is restored here when building on Windows with the GUI stack;
-    // see the owner's tree (123456/RUST) and the a72:// asset contract in
-    // AFRAIM72-ALL-IN-ONE-V2-RUST.md. This keeps the crate compilable and the surface
-    // honest instead of shipping a broken window.
-    pub fn run() {
-        eprintln!(
-            "desktop shell: restore the full tao+wry body from the owner tree before shipping"
-        );
-        std::process::exit(3);
-    }
-}
+mod autostart;
+#[cfg(windows)]
+mod clipboard;
+#[cfg(windows)]
+mod config;
+#[cfg(windows)]
+mod desktop;
+#[cfg(windows)]
+mod dialogs;
+#[cfg(windows)]
+mod single_instance;
+#[cfg(windows)]
+mod tray;
