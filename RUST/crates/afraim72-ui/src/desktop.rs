@@ -200,7 +200,11 @@ pub fn run() -> i32 {
                     afraim72_webui::AppEvent::HideRequested => {
                         let _ = p.send_event(UserEvent::Hide);
                     }
-                    afraim72_webui::AppEvent::ItemFinished { name, .. } => {
+                    afraim72_webui::AppEvent::ItemFinished { path, .. } => {
+                        let name = std::path::Path::new(&path)
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| path.clone());
                         let wants = notify_on
                             .lock()
                             .map(|c| c.notify_on_complete)
@@ -213,7 +217,11 @@ pub fn run() -> i32 {
                             )));
                         }
                     }
-                    afraim72_webui::AppEvent::ItemFailed { name, error } => {
+                    afraim72_webui::AppEvent::ItemFailed { id, error } => {
+                        // The failed event carries the item id, not a file name: the id is
+                        // what the engine knows, so the balloon names it rather than
+                        // inventing a file name that may never have existed.
+                        let name = id;
                         let wants = notify_on
                             .lock()
                             .map(|c| c.notify_on_complete)
