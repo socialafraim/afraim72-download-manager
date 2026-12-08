@@ -3807,9 +3807,9 @@ mod transfer_totals_tests {
             .expect("fixture torrent registers");
         {
             let job = lock_ok(&m.jobs).get(&id).cloned().expect("job registered");
-            let g = lock_ok(&job);
+            let mut g = lock_ok(&job);
             g.uploaded_bytes.store(900, Ordering::SeqCst);
-            g.downloaded_bytes.store(400, Ordering::SeqCst);
+            g.downloaded_bytes = 400;
         }
         assert_eq!(m.transfer_totals(), (900, 400));
         m.remove(&id).unwrap();
@@ -3827,9 +3827,9 @@ mod transfer_totals_tests {
             .expect("fixture torrent registers again");
         {
             let job = lock_ok(&m.jobs).get(&id2).cloned().expect("job registered");
-            let g = lock_ok(&job);
+            let mut g = lock_ok(&job);
             g.uploaded_bytes.store(10, Ordering::SeqCst);
-            g.downloaded_bytes.store(5, Ordering::SeqCst);
+            g.downloaded_bytes = 5;
         }
         m.remove(&id2).unwrap();
         assert_eq!(m.transfer_totals(), (10, 5));
