@@ -26,7 +26,8 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
-    fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    fs::create_dir_all(crate::paths::for_io(parent))
+        .map_err(|e| format!("create {}: {e}", parent.display()))?;
     // a per-process temp name: two writers must never share one temp file
     let tmp = path.with_file_name(format!(
         ".{}.tmp-{}",
@@ -36,15 +37,20 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         std::process::id()
     ));
     {
-        let mut f = fs::File::create(&tmp).map_err(|e| format!("create {}: {e}", tmp.display()))?;
+        let io_tmp = crate::paths::for_io(&tmp);
+        let mut f =
+            fs::File::create(&io_tmp).map_err(|e| format!("create {}: {e}", tmp.display()))?;
         f.write_all(bytes)
             .map_err(|e| format!("write {}: {e}", tmp.display()))?;
         // the data must be on the device BEFORE the name points at it
         f.sync_all()
             .map_err(|e| format!("flush {}: {e}", tmp.display()))?;
     }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
+    // audit item 10: the OS gets the verbatim form when the path is long
+    let io_tmp = crate::paths::for_io(&tmp);
+    let io_target = crate::paths::for_io(path);
+    if let Err(e) = fs::rename(&io_tmp, &io_target) {
+        let _ = fs::remove_file(&io_tmp);
         return Err(format!("rename onto {}: {e}", path.display()));
     }
     sync_dir(parent)?;
@@ -124,5 +130,27 @@ mod tests {
             .collect();
         assert!(leftovers.is_empty(), "temp files left: {leftovers:?}");
         fs::remove_dir_all(d).ok();
+    }
+
+    /// audit item 10: a download folder deeper than MAX_PATH is writable. On Windows
+    /// this only works because the path is handed to the OS in verbatim form (and the
+    /// binaries carry the longPathAware manifest); before this it failed with
+    /// "The filename or extension is too long".
+    #[test]
+    fn a_path_longer_than_max_path_is_writable() {
+        let d = temp_dir("longpath");
+        let mut p = d.clone();
+        for i in 0..6 {
+            p.push(format!("segment-{}-{i}", "a".repeat(40)));
+        }
+        p.push("file.bin");
+        assert!(
+            p.as_os_str().len() > 260,
+            "the test path must exceed MAX_PATH: {}",
+            p.display()
+        );
+        write_atomic(&p, b"ok").unwrap();
+        assert_eq!(fs::read(crate::paths::for_io(&p)).unwrap(), b"ok");
+        fs::remove_dir_all(crate::paths::for_io(&d)).ok();
     }
 }

@@ -11,7 +11,8 @@ pub fn assemble(
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let tmp = final_path.with_extension("a72tmp");
-    let mut writer = BufWriter::new(std::fs::File::create(&tmp).map_err(|e| e.to_string())?);
+    let io_tmp = crate::paths::for_io(&tmp);
+    let mut writer = BufWriter::new(std::fs::File::create(&io_tmp).map_err(|e| e.to_string())?);
     let mut total: u64 = 0;
     for p in parts {
         let mut f =
@@ -36,7 +37,8 @@ pub fn assemble(
             ));
         }
     }
-    std::fs::rename(&tmp, final_path).map_err(|e| e.to_string())?;
+    std::fs::rename(crate::paths::for_io(&tmp), crate::paths::for_io(final_path))
+        .map_err(|e| e.to_string())?;
     // remove parts after a successful assembly
     for p in parts {
         std::fs::remove_file(p).ok();

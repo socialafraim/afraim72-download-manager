@@ -10,11 +10,14 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=../../installer/assets/afraim72.ico");
+    println!("cargo:rerun-if-changed=../../installer/app.manifest");
     println!("cargo:rerun-if-changed=build.rs");
     #[cfg(windows)]
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../../installer/assets/afraim72.ico");
+        // audit item 10: longPathAware, so >260-char download paths are legal
+        res.set_manifest_file("../../installer/app.manifest");
         res.set("ProductName", "AFRAIM72 Download Manager");
         res.set("FileDescription", "AFRAIM72 Download Manager");
         res.set("LegalCopyright", "AFRAIM72");

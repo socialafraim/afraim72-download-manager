@@ -32,8 +32,40 @@ pub const WEB_DIR_ENV: &str = "AFRAIM72_WEB_DIR";
 /// the executable's folder, never to the current working directory).
 pub const PORTABLE_DIR: &str = ".afraim72-data";
 
+/// v2.18.4 (audit item 10): the path to HAND TO THE OS.
+///
+/// Windows still refuses a path longer than MAX_PATH (260) for most APIs unless the
+/// caller either uses the `\\?\` verbatim form or the process carries a
+/// `longPathAware` manifest. The engine strips verbatim prefixes for comparison (see
+/// `download_engine::plain_verbatim`), so the prefix has to be re-added at the moment a
+/// file is opened. `for_io` does exactly that: an absolute path whose string is at or
+/// over 240 characters gets the prefix (UNC shares become `\\?\UNC\...`); everything
+/// else is returned unchanged, and a path that already carries the prefix is left alone.
+#[cfg(windows)]
+pub fn for_io(p: &Path) -> PathBuf {
+    let s = p.as_os_str().to_string_lossy();
+    if s.starts_with(r"\\?\") || s.starts_with(r"\\.\") {
+        return p.to_path_buf();
+    }
+    if s.len() < 240 || !p.is_absolute() {
+        return p.to_path_buf();
+    }
+    if let Some(rest) = s.strip_prefix(r"\\") {
+        // \\server\share\... -> \\?\UNC\server\share\...
+        return PathBuf::from(format!(r"\\?\UNC\{rest}"));
+    }
+    PathBuf::from(format!(r"\\?\{s}"))
+}
+
+/// On every other platform the length limit does not exist, so this is the identity.
+#[cfg(not(windows))]
+pub fn for_io(p: &Path) -> PathBuf {
+    p.to_path_buf()
+}
+
 /// Directory the running executable lives in.
 ///
+
 /// Failing to locate our own installation is reported, not guessed: the old `.` fallback
 /// silently made every derived path relative again, which is the exact bug this module
 /// exists to prevent.
@@ -240,5 +272,32 @@ mod tests {
             PathBuf::from("D:\\kit")
         );
         std::fs::remove_dir_all(&exe).ok();
+    }
+
+    /// audit item 10: the OS form of a path
+    #[test]
+    fn a_short_path_is_handed_over_unchanged() {
+        let p = PathBuf::from("downloads/a.bin");
+        assert_eq!(for_io(&p), p);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_long_absolute_path_gets_the_verbatim_prefix_once() {
+        let long = PathBuf::from(format!(r"C:\{}\file.bin", "x".repeat(260)));
+        let out = for_io(&long);
+        assert!(
+            out.as_os_str().to_string_lossy().starts_with(r"\\?\C:\"),
+            "{out:?}"
+        );
+        assert_eq!(for_io(&out), out, "already verbatim stays as it is");
+        let unc = PathBuf::from(format!(r"\\server\share\{}\f.bin", "y".repeat(260)));
+        let u = for_io(&unc);
+        assert!(
+            u.as_os_str()
+                .to_string_lossy()
+                .starts_with(r"\\?\UNC\server\share\"),
+            "{u:?}"
+        );
     }
 }
