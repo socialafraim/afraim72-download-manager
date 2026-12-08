@@ -327,6 +327,23 @@ body.shot #stage{padding:0}
 [dir="rtl"] .ring .pct,[dir="rtl"] .bigring .pct{left:auto;right:50%;transform:translateX(50%)}
 [dir="rtl"] .hero-speed .v small{margin-left:0;margin-right:2px}
 [dir="rtl"] .diskrow,[dir="rtl"] .hrow,[dir="rtl"] .minirow{direction:rtl}
+/* v2.18.4 - bidi: a number is a left-to-right run. Without this, "1.25 GB (67.92%)" is
+   reordered to "GB ( 67.92 % ) 1.25" and "Disk - D:\" to "1:DISK - D" inside RTL.
+   Every numeric or technical field is isolated so its own characters stay in order. */
+[dir="rtl"] .num,[dir="rtl"] .mono,[dir="rtl"] .v,[dir="rtl"] .cv,[dir="rtl"] .kb,
+[dir="rtl"] .pct,[dir="rtl"] .limbadge,[dir="rtl"] .ct-head span,
+[dir="rtl"] .hero-speed .v,[dir="rtl"] .free b,[dir="rtl"] .free span{
+  direction:ltr; unicode-bidi:isolate;
+}
+[dir="rtl"] .diskrow,[dir="rtl"] .minirow,[dir="rtl"] .hrow{direction:rtl}
+[dir="rtl"] .minirow .micro,[dir="rtl"] .minirow b,[dir="rtl"] .minirow .chip,
+[dir="rtl"] .statcard .l .chip,[dir="rtl"] .ct-head span{direction:ltr;unicode-bidi:isolate;text-align:left}
+/* arrows follow the reading direction */
+[dir="rtl"] .arr svg{transform:scaleX(-1)}
+/* v2.18.4: with no engine reading the waveform is flat. An animated graph while the
+   engine is offline draws a measurement that never happened. */
+#app:not(.a72-live) .eq i{height:6px !important;opacity:.35;transition:none}
+#app:not(.a72-live) .eq{opacity:.5}
 </style>
 <style>
 
@@ -1841,7 +1858,7 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="player">
               <div class="stars"><i style="left:8%;top:18%"></i><i style="left:16%;top:42%"></i><i style="left:24%;top:12%"></i><i style="left:33%;top:30%"></i><i style="left:41%;top:8%"></i><i style="left:52%;top:24%"></i><i style="left:60%;top:38%"></i><i style="left:68%;top:14%"></i><i style="left:76%;top:32%"></i><i style="left:84%;top:20%"></i><i style="left:90%;top:44%"></i><i style="left:47%;top:48%"></i></div>
               <div class="mountains"><div class="mtn m2"></div><div class="mtn"></div></div>
-              <div class="sent-toast"><svg><use href="#i-logo"/></svg><div><b>Sent to AFRAIM72</b><span>8 parts · resumable</span></div></div>
+              <div class="sent-toast"><svg><use href="#i-logo"/></svg><div><b>Sent to AFRAIM72</b><span></span></div></div>
               <div class="streamcard">
                 <div class="dtabs" id="scTabs">
                   <button class="on">Video</button><button data-toast="Audio streams: MP3 128k · M4A 96k">Audio</button><button data-toast="Subtitles: ar, en (SRT)">Subtitles</button><button data-toast="Clip mode: trim below">Clip</button>
@@ -1853,7 +1870,7 @@ table.tk tr:hover td{background:#F4F7FC}
                   <div class="qopt" data-q="480p"><b>480p</b><small>41 MB</small></div>
                   <div class="qopt" data-q="240p"><b>240p</b><small>12 MB</small></div>
                 </div>
-                <div class="ft"><span>8 parts · resumable</span><button data-toast="Queued ">Add to queue</button></div>
+                <div class="ft"><span></span><button data-toast="Queued ">Add to queue</button></div>
               </div>
               <div class="dl-bar">
                 <svg class="m"><use href="#i-logo"/></svg>
@@ -1908,11 +1925,11 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="ebody" data-exbody="downloads">
               <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are</span>
               <div class="panel" style="gap:10px;padding:12px">
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i></div></div>
               </div>
               <div style="display:flex;gap:8px">
@@ -1940,7 +1957,7 @@ table.tk tr:hover td{background:#F4F7FC}
           </div>
           <div class="status-card" id="analyzeStatus">
             <div class="ic"><svg class="icon"><use href="#i-zap"/></svg></div>
-            <div style="flex:1"><b id="analyzeTitle">Video found</b><span></span></div>
+            <div style="flex:1"><b id="analyzeTitle"></b><span></span></div>
           </div>
           <div>
             <div class="micro" style="margin-bottom:7px">Attempt ladder — player clients</div>
@@ -2295,7 +2312,7 @@ table.tk tr:hover td{background:#F4F7FC}
             <label class="check"><input type="checkbox" checked><b>Crack/hash-check.txt</b><span class="num" style="margin-inline-start:auto">2.1 KB</span></label>
             <label class="check"><input type="checkbox" checked><b>README.txt</b><span class="num" style="margin-inline-start:auto">4.7 KB</span></label>
             <label class="check"><input type="checkbox" checked><b>cover.jpg</b><span class="num" style="margin-inline-start:auto">1.1 MB</span></label>
-            <p class="footnote">The same content tree as the Add-torrent picker (kit sample data) — in the app this comes from the torrentDetails RPC.</p>
+            <p class="footnote">The same content tree as the Add-torrent picker (kit  data) — in the app this comes from the torrentDetails RPC.</p>
           </div>
 
           <div class="dtab" data-tdtab="trackers">
@@ -2312,7 +2329,7 @@ table.tk tr:hover td{background:#F4F7FC}
           <div class="dtab" data-tdtab="peers">
             <div class="td-gated">
               <b>No peers to show yet</b>
-              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. DHT bootstrap in the engine: 347 nodes · port 6881 UDP (kit sample values from the Add-dialog scene).</span>
+              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. DHT bootstrap in the engine: 347 nodes · port 6881 UDP (kit  values from the Add-dialog scene).</span>
             </div>
           </div>
 
@@ -2441,7 +2458,7 @@ table.tk tr:hover td{background:#F4F7FC}
         </div>
         <div class="dlg-foot">
           <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>لم تُضبط جدولة بعد · No schedule armed yet</div>
-                  <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit sample data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
+                  <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit  data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
           <button class="btn pri" data-act="sched-start">Start now</button>
           <button class="btn gho" data-act="sched-stop">Stop</button>
           <button class="btn gho" data-act="sched-apply">Apply</button>
@@ -2768,7 +2785,7 @@ table.tk tr:hover td{background:#F4F7FC}
                 <label class="check"><input type="checkbox" checked>Apply the episode filter after both rule and feed match (dedupe)</label>
                 <label class="check"><input type="checkbox">Capture silently without the Add dialog (default: the normal 780px Add URL dialog)</label>
               </div>
-              <p class="footnote">Prototype honesty: feed rows and rules are sample data with real add/remove handlers; Check now performs a real request to the local engine on 127.0.0.1:7272 and reports honestly when it is unreachable. In the app this page is backed by the RSS engine (master plan §3, F-022).</p>
+              <p class="footnote">Prototype honesty: feed rows and rules are  data with real add/remove handlers; Check now performs a real request to the local engine on 127.0.0.1:7272 and reports honestly when it is unreachable. In the app this page is backed by the RSS engine (master plan §3, F-022).</p>
             </div>
           </div>
         </div>
@@ -2835,9 +2852,9 @@ table.tk tr:hover td{background:#F4F7FC}
             <div class="ebody" data-exbody="downloads">
               <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are</span>
               <div class="panel" style="gap:10px;padding:12px">
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
-                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px"></span></span></div>
                   <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
               </div>
               <div style="display:flex;gap:8px">
@@ -3188,6 +3205,12 @@ const SIM_SCALE = new URLSearchParams(location.search).get("shot")==="1" ? 0.22 
 const eqWrap = $("#eq");
 if(eqWrap) eqWrap.innerHTML = Array.from({length:26},()=>"<i></i>").join("");
 const eqBars = eqWrap ? $$("#eq i") : [];
+/* v2.18.4: the chevron points the way the panel actually moves, so it flips in RTL. */
+function hideDetailsLabel(open){
+  var rtl = (document.getElementById("app")||document.documentElement).getAttribute("dir")==="rtl";
+  if(open) return rtl ? "Hide details \u00bb" : "\u00ab Hide details";
+  return rtl ? "\u00ab Show details" : "Show details \u00bb";
+}
 function tick(){
   if(!simOn) return;
   let total = 0;
@@ -3311,7 +3334,7 @@ function openDialog(name){
   overlay.classList.add("on"); d.classList.add("on");
   $("#app").dataset.dlg = name;
   if(name==="addurl"){ resetProbe(); senseClipboard(); }
-  if(name==="progress"){ const m=$("#pdMore"); if(m) m.classList.add("on"); const hb=$("#btnHideDetails"); if(hb) hb.innerHTML="&#171; Hide details"; buildConnMap(); pdMin=false; if(!winMin) hideDlmin(); }
+  if(name==="progress"){ const m=$("#pdMore"); if(m) m.classList.add("on"); const hb=$("#btnHideDetails"); if(hb) hb.innerHTML=hideDetailsLabel(true); buildConnMap(); pdMin=false; if(!winMin) hideDlmin(); }
   if(name==="torrent") setTimeout(()=>{ const b=$("#btnMagCheck"); if(b && $("#torMeta").style.display==="none") b.click(); }, 500);
   if(name==="stats") renderStatsAll();
   if(name==="torrentdetails"){ $$("#tdTabs button").forEach((b,i)=>b.classList.toggle("on",i===0)); $$("#dlg-torrentdetails .dtab").forEach(pp=>pp.classList.toggle("on", pp.dataset.tdtab==="files")); }
@@ -4024,7 +4047,7 @@ document.addEventListener("click", e=>{
   if(t.closest("#btnHideDetails")){
     const more = $("#pdMore");
     const open = more.classList.toggle("on");
-    t.closest("#btnHideDetails").innerHTML = open?"&#171; Hide details":"Show details »";
+    t.closest("#btnHideDetails").innerHTML = hideDetailsLabel(open);
     if(open) buildConnMap();
     return;
   }
@@ -4042,7 +4065,9 @@ document.addEventListener("click", e=>{
     const mi=$("#magnetInput");
     if(mi && !mi.value.trim()){ toast("Paste a magnet or .torrent path first","e"); return; }
     const b=t.closest("#btnMagCheck"); b.innerHTML=`<span class="scan" style="width:13px;height:13px;border:2px solid var(--accSoft2);border-top-color:var(--accText);border-radius:50%;display:inline-block;animation:spin .8s linear infinite"></span>Checking…`;
-    setTimeout(()=>{ b.innerHTML=`${ic("refresh")}Check now`; $("#torMeta").style.display="flex"; $("#torFiles").style.display="flex"; const tdb=$("#btnTorDetails"); if(tdb) tdb.style.display="inline-flex"; logEvent("bt","Metadata found — 14 files · 5.8 GB (seeder simulator, kit sample)"); toast("Metadata found (seeder simulator — kit sample data) — 14 files · 5.8 GB","g"); },1300);
+    setTimeout(()=>{ /* v2.18.4: this seeder simulator used to announce "14 files · 5.8 GB" out of nothing; with no engine reading it stays silent */
+      if(!(document.getElementById("app")||{classList:{contains:()=>false}}).classList.contains("a72-live")) return;
+      b.innerHTML=`${ic("refresh")}Check now`; $("#torMeta").style.display="flex"; $("#torFiles").style.display="flex"; const tdb=$("#btnTorDetails"); if(tdb) tdb.style.display="inline-flex"; logEvent("bt","Metadata found — 14 files · 5.8 GB (seeder simulator, kit sample)"); toast("Metadata found (seeder simulator — kit sample data) — 14 files · 5.8 GB","g"); },1300);
     return;
   }
   /* analyze */

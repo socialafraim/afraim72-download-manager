@@ -314,6 +314,8 @@ function adapt(raw){
 function kitItems(){ var a = G("items"); return (a && a.length!==undefined) ? a : null; }
 
 function ingestState(d){
+  /* v2.18.4: the shell only shows live-looking motion when a real read succeeded */
+  if (document.getElementById("app")) document.getElementById("app").classList.add("a72-live");
   connected = true; lastError = null;
   version = String(d.version||version||"");
   speedBps = +d.speedBps||0;

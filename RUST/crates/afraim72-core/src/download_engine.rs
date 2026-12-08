@@ -1344,6 +1344,11 @@ impl DownloadEngine {
             .map(|(i, s)| (i, s.received))
             .collect();
         let parts_present = parts_meet_counted(&parts_probe, &counted);
+        let keep_plan = !existing_seg.is_empty()
+            && persisted_total == total
+            && total > 0
+            && existing_seg.len() as i64 == seg_count
+            && parts_present;
         if !keep_plan && !existing_seg.is_empty() {
             // Say it plainly: progress is about to be thrown away, and the user must not
             // be surprised by an item that restarts from zero (audit item 13).
@@ -1352,11 +1357,6 @@ impl DownloadEngine {
                 "resume plan dropped for {id}: {counted_bytes} bytes were counted but a part file is missing or shorter than that; restarting this item from zero"
             ));
         }
-        let keep_plan = !existing_seg.is_empty()
-            && persisted_total == total
-            && total > 0
-            && existing_seg.len() as i64 == seg_count
-            && parts_present;
         // apply (block 3)
         {
             let Some(item) = self.store.find_mut(id) else {
@@ -2429,7 +2429,7 @@ impl DownloadEngine {
                     download_names::refuse_symlink_components(std::path::Path::new(&folder), &t)?;
                 }
             }
-            std::fs::create_dir_all(crate::paths::for_io(&folder))
+            std::fs::create_dir_all(crate::paths::for_io(std::path::Path::new(&folder)))
                 .map_err(|e| format!("cannot create folder {folder}: {e}"))?;
             if old_final.exists() {
                 move_file(&old_final, &std::path::Path::new(&folder).join(&name))?;
