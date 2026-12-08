@@ -153,7 +153,7 @@ mod tests {
         let exe = temp_dir("plain");
         let d = default_data_dir_for(&exe);
         assert!(
-            d.is_absolute() || d == PathBuf::from(PORTABLE_DIR),
+            d.is_absolute() || d.as_os_str() == std::ffi::OsStr::new(PORTABLE_DIR),
             "{d:?} must be absolute"
         );
         std::fs::remove_dir_all(&exe).ok();

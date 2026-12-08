@@ -30,8 +30,13 @@ jobs:
       - name: cargo check (all targets)
         run: cargo check --workspace --all-targets
 
+      # Same gate as windows-build: without this the desktop workflow went green while
+      # main's clippy step was red, which is a false signal on a branch.
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
       - name: cargo test
-        run: cargo test --workspace
+        run: cargo test --workspace --all-targets --no-fail-fast
 
       - name: cargo build --release
         run: cargo build --release --workspace
