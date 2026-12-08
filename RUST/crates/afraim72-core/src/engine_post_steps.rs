@@ -1,21 +1,49 @@
 //! Ported from EnginePostSteps.cs — post-download OS actions and metadata marks.
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt as _;
-
 pub fn open_file(path: &std::path::Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("file does not exist: {}", path.display()));
     }
     #[cfg(windows)]
     {
-        let mut cmd = std::process::Command::new("cmd");
-        cmd.args(["/C", "start", "", path.to_str().unwrap_or("")]);
-        // cmd.exe is a console program: without CREATE_NO_WINDOW the shell window flashes
-        // in front of the user every time a finished download is opened (v2.18.3).
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        cmd.spawn().map_err(|e| e.to_string())?;
+        // ShellExecuteW takes the path as ONE UTF-16 string: no shell, no quoting rules,
+        // so a file called `a&calc.exe&.txt` opens itself and nothing else. The old
+        // `cmd /C start "" <path>` ran the file name through cmd.exe, where `&` starts a
+        // new command — the Open file button was a command-injection surface (audit
+        // item 9). A path that is not valid UTF-16-representable is refused, never
+        // replaced with an empty string.
+        use std::os::windows::ffi::OsStrExt as _;
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        if wide.len() <= 1 {
+            return Err(format!(
+                "refusing to open an empty path: {}",
+                path.display()
+            ));
+        }
+        let verb: Vec<u16> = "open\0".encode_utf16().collect();
+        let rc = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                wide.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        } as isize;
+        // ShellExecuteW documents a return value above 32 as success.
+        if rc <= 32 {
+            return Err(format!(
+                "ShellExecuteW could not open {} (code {rc})",
+                path.display()
+            ));
+        }
         Ok(())
     }
     #[cfg(target_os = "macos")]

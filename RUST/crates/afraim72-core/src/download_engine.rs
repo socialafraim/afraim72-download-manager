@@ -183,10 +183,28 @@ fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<(), String>
     if std::fs::rename(crate::paths::for_io(from), crate::paths::for_io(to)).is_ok() {
         return Ok(());
     }
-    std::fs::copy(from, to)
+    std::fs::copy(crate::paths::for_io(from), crate::paths::for_io(to))
         .map_err(|e| format!("move {} -> {} failed: {e}", from.display(), to.display()))?;
     std::fs::remove_file(crate::paths::for_io(from))
         .map_err(|e| format!("move cleanup of {} failed: {e}", from.display()))
+}
+
+/// Every part still has to hold the bytes the store counted for it (audit item 13).
+/// Existence alone is not enough: resuming into a part that is shorter than its counted
+/// prefix writes the next bytes past a hole. A part that is missing, unreadable or short
+/// makes the whole plan unusable, and the item is re-planned from zero instead.
+fn parts_meet_counted(parts: &[std::path::PathBuf], counted: &[(usize, i64)]) -> bool {
+    counted.iter().all(|(i, received)| {
+        *received <= 0
+            || parts
+                .get(*i)
+                .map(|p| {
+                    std::fs::metadata(crate::paths::for_io(p))
+                        .map(|m| m.len() as i64 >= *received)
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+    })
 }
 
 /// Windows `fs::canonicalize` returns verbatim `\\?\C:\...` paths. The engine stores the
@@ -1320,17 +1338,20 @@ impl DownloadEngine {
         // store counted would be resumed past a hole. Compare the real length, and when
         // it is short the plan is dropped and the item re-planned from zero — an honest
         // re-download instead of a file with a silent gap in the middle.
-        let parts_present = existing_seg.iter().enumerate().all(|(i, s)| {
-            s.received <= 0
-                || parts_probe
-                    .get(i)
-                    .map(|p| {
-                        std::fs::metadata(crate::paths::for_io(p))
-                            .map(|m| m.len() as i64 >= s.received)
-                            .unwrap_or(false)
-                    })
-                    .unwrap_or(false)
-        });
+        let counted: Vec<(usize, i64)> = existing_seg
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (i, s.received))
+            .collect();
+        let parts_present = parts_meet_counted(&parts_probe, &counted);
+        if !keep_plan && !existing_seg.is_empty() {
+            // Say it plainly: progress is about to be thrown away, and the user must not
+            // be surprised by an item that restarts from zero (audit item 13).
+            let counted_bytes: i64 = existing_seg.iter().map(|s| s.received).sum();
+            app_log::warn(&format!(
+                "resume plan dropped for {id}: {counted_bytes} bytes were counted but a part file is missing or shorter than that; restarting this item from zero"
+            ));
+        }
         let keep_plan = !existing_seg.is_empty()
             && persisted_total == total
             && total > 0
@@ -3772,6 +3793,38 @@ impl DownloadEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_or_missing_part_drops_the_carried_plan() {
+        // Audit item 13: a plan may only be carried when every part still holds the bytes
+        // the store counted for it. Existence alone used to be the test, which resumed a
+        // 400 MB count over a 380 MB file and left a silent gap.
+        let d = std::env::temp_dir().join(format!("a72-parts-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("f.a72s0");
+        std::fs::write(&p, vec![0u8; 4]).unwrap();
+        assert!(
+            parts_meet_counted(&[p.clone()], &[(0, 4)]),
+            "exact length is usable"
+        );
+        assert!(
+            parts_meet_counted(&[p.clone()], &[(0, 2)]),
+            "a part longer than the count is usable (the pump clamps it down)"
+        );
+        assert!(
+            !parts_meet_counted(&[p.clone()], &[(0, 5)]),
+            "a part shorter than the count must drop the plan"
+        );
+        assert!(
+            !parts_meet_counted(&[d.join("missing.a72s0")], &[(0, 1)]),
+            "a missing part must drop the plan"
+        );
+        assert!(
+            parts_meet_counted(&[d.join("missing.a72s0")], &[(0, 0)]),
+            "nothing counted means nothing to verify"
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("a72-engine-{tag}-{}", Uuid::new_v4()));

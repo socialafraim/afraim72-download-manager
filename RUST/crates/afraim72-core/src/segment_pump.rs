@@ -108,15 +108,8 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
         .read(true)
         .open(crate::paths::for_io(&task.part_path))
         .map_err(|e| format!("segment {} open part failed: {e}", task.index))?;
-    // A part may never hold MORE than the store counted: a stale tail past the resume
-    // point would sit between the resumed bytes and the ones written now. Never extend
-    // (set_len to a larger size would zero-fill the exact silent gap this fixes).
-    let on_disk = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let counted = task.already_received.max(0) as u64;
-    if on_disk > counted {
-        file.set_len(counted)
-            .map_err(|e| format!("segment {} clamp part failed: {e}", task.index))?;
-    }
+    clamp_part_to_counted(&mut file, task.already_received.max(0) as u64)
+        .map_err(|e| format!("segment {} clamp part failed: {e}", task.index))?;
     // the part file holds ONLY this segment's bytes: write at the segment-relative offset
     file.seek(SeekFrom::Start(task.already_received as u64))
         .map_err(|e| e.to_string())?;
@@ -205,9 +198,57 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
     Ok(written)
 }
 
+/// A part may never hold MORE than the store counted: a stale tail past the resume point
+/// would sit between the resumed bytes and the ones written now. Returns whether the file
+/// was shortened. It never extends — `set_len` to a larger size would zero-fill the exact
+/// silent gap this function exists to close (audit item 13).
+fn clamp_part_to_counted(file: &mut std::fs::File, counted: u64) -> std::io::Result<bool> {
+    let on_disk = file.metadata().map(|m| m.len()).unwrap_or(0);
+    if on_disk > counted {
+        file.set_len(counted)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_is_clamped_down_to_the_counted_bytes_and_never_extended() {
+        // Audit item 13: the store counts bytes, the disk holds what survived the cut.
+        // A part may be shortened to the count, never grown to it: growing would
+        // zero-fill exactly the silent gap this guards against.
+        let d = std::env::temp_dir().join(format!("a72-clamp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("part.a72s0");
+        std::fs::write(&p, vec![7u8; 10]).unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .read(true)
+            .open(&p)
+            .unwrap();
+        assert!(
+            clamp_part_to_counted(&mut f, 4).unwrap(),
+            "a longer part is shortened"
+        );
+        assert_eq!(std::fs::metadata(&p).unwrap().len(), 4);
+        assert!(
+            !clamp_part_to_counted(&mut f, 8).unwrap(),
+            "a short part is left alone"
+        );
+        assert_eq!(
+            std::fs::metadata(&p).unwrap().len(),
+            4,
+            "set_len must never extend the file with zeros"
+        );
+        assert!(
+            !clamp_part_to_counted(&mut f, 4).unwrap(),
+            "an equal part is untouched"
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     /// A loopback server that answers 200 with `total` bytes (no Range support).
     fn serve_plain_200(total: usize) -> (u16, Arc<AtomicBool>) {
