@@ -480,10 +480,25 @@ fn is_multi_file_layout(meta: &TorrentMeta) -> bool {
 
 /// Live torrent job manager. One worker thread per job drives the real
 /// announce → (metadata) → download pipeline; `seed` starts a real listener.
+/// Session view of a raw counter pair: what the statistics screen shows after the last
+/// "Reset session". Saturating, so a reset can never produce a negative or wrapped number.
+fn session_delta(raw_up: u64, raw_down: u64, base_up: u64, base_down: u64) -> (u64, u64) {
+    (
+        raw_up.saturating_sub(base_up),
+        raw_down.saturating_sub(base_down),
+    )
+}
+
 pub struct TorrentManager {
     max_jobs: usize,
     events: Arc<Mutex<Option<Arc<AppEvents>>>>,
     jobs: Mutex<HashMap<String, Arc<Mutex<JobInner>>>>,
+    /// Session baseline for `transfer_totals`: what the raw counters read when the
+    /// statistics screen last reset the session. Subtracting a baseline keeps live jobs
+    /// (and their real wire counters) untouched while "Reset session" really zeroes the
+    /// numbers the screen shows.
+    session_base_up: AtomicU64,
+    session_base_down: AtomicU64,
 }
 
 impl TorrentManager {
@@ -494,6 +509,8 @@ impl TorrentManager {
             max_jobs,
             events: Arc::new(Mutex::new(None)),
             jobs: Mutex::new(HashMap::new()),
+            session_base_up: AtomicU64::new(0),
+            session_base_down: AtomicU64::new(0),
         }
     }
 
@@ -648,6 +665,17 @@ impl TorrentManager {
     /// and peer threads bump; `downloaded_bytes` is the payload actually written), so the
     /// share ratio the statistics screen shows is a measurement, never an estimate.
     pub fn transfer_totals(&self) -> (u64, u64) {
+        let (up, down) = self.raw_transfer_totals();
+        session_delta(
+            up,
+            down,
+            self.session_base_up.load(Ordering::SeqCst),
+            self.session_base_down.load(Ordering::SeqCst),
+        )
+    }
+
+    /// The counters as the jobs hold them, before the session baseline is applied.
+    fn raw_transfer_totals(&self) -> (u64, u64) {
         let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
         let mut up = 0u64;
         let mut down = 0u64;
@@ -657,6 +685,15 @@ impl TorrentManager {
             down += g.downloaded_bytes.max(0) as u64;
         }
         (up, down)
+    }
+
+    /// "Reset session" on the statistics screen: the numbers `transfer_totals` reports go
+    /// back to zero (and the share ratio back to "no ratio yet") without disturbing any
+    /// running job's own progress or wire counters.
+    pub fn session_reset(&self) {
+        let (up, down) = self.raw_transfer_totals();
+        self.session_base_up.store(up, Ordering::SeqCst);
+        self.session_base_down.store(down, Ordering::SeqCst);
     }
 
     pub fn list(&self) -> Vec<TorrentJobState> {
@@ -3716,5 +3753,24 @@ mod transfer_totals_tests {
     fn a_fresh_manager_reports_zero_transfer_totals() {
         let m = TorrentManager::new(2);
         assert_eq!(m.transfer_totals(), (0, 0));
+    }
+
+    /// "Reset session" moves the baseline, not the counters: a running job keeps its own
+    /// progress and wire numbers, while the screen reads zero again.
+    #[test]
+    fn a_session_reset_zeroes_the_session_view() {
+        let m = TorrentManager::new(2);
+        m.session_base_up.store(500, Ordering::SeqCst);
+        m.session_base_down.store(200, Ordering::SeqCst);
+        assert_eq!(m.transfer_totals(), (0, 0));
+        m.session_reset();
+        assert_eq!(m.transfer_totals(), (0, 0));
+    }
+
+    #[test]
+    fn the_session_view_subtracts_the_baseline_and_never_wraps() {
+        assert_eq!(session_delta(1000, 400, 200, 100), (800, 300));
+        assert_eq!(session_delta(100, 50, 200, 100), (0, 0));
+        assert_eq!(session_delta(7, 7, 0, 0), (7, 7));
     }
 }

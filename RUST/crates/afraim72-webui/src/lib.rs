@@ -1132,9 +1132,22 @@ fn dispatch_rpc(
         "statsReset" => {
             let mut e = engine.lock().unwrap();
             e.session_reset();
+            drop(e);
+            // The screen also shows the torrent upload/download totals and the ratio built
+            // from them, so the same button has to reset those too - otherwise it would
+            // look like it did nothing.
+            torrents.session_reset();
             Ok(serde_json::json!({
                 "ok": true,
-                "reset": ["sessionReceivedBytes", "inFlightBytes", "speedBps", "bootAt"],
+                "reset": [
+                    "sessionReceivedBytes",
+                    "inFlightBytes",
+                    "speedBps",
+                    "bootAt",
+                    "sessionUploadedBytes",
+                    "sessionTorrentDownloadedBytes",
+                    "shareRatio"
+                ],
             }))
         }
         "listSearch" | "itemSetTags" | "itemSetCategory" | "itemSetUrl" | "itemProxySet"
@@ -1636,6 +1649,9 @@ mod statistics_tests {
         );
         assert!(out.contains("\"ok\":true"), "{out}");
         assert!(out.contains("sessionReceivedBytes"), "{out}");
+        // The ratio surface is part of the same reset, or the button would look broken.
+        assert!(out.contains("sessionUploadedBytes"), "{out}");
+        assert!(out.contains("shareRatio"), "{out}");
         let after = dispatch_rpc(
             r#"{"id":3,"method":"statsGet","params":{}}"#,
             &engine,
@@ -1643,6 +1659,8 @@ mod statistics_tests {
             &events,
         );
         assert!(after.contains("\"sessionReceivedBytes\":0"), "{after}");
+        assert!(after.contains("\"sessionUploadedBytes\":0"), "{after}");
+        assert!(after.contains("\"shareRatio\":null"), "{after}");
         std::fs::remove_dir_all(d).ok();
     }
 }
