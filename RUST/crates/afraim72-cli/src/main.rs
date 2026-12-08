@@ -13,9 +13,9 @@ use afraim72_core::cli::{Refusal, EXIT_IO, EXIT_OK, EXIT_USAGE};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let data_dir = std::env::var_os("AFRAIM72_DATA_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(".afraim72-data"));
+    // One data folder for every binary (afraim72_core::paths): absolute, never the cwd,
+    // so this pidfile guard and the server it spawns look at the same place.
+    let data_dir = afraim72_core::paths::data_dir();
     std::fs::create_dir_all(&data_dir).ok();
     // MCP JSON-RPC over stdio (§9.5) and the extension native-messaging host (6-EXT §2)
     // are real entry points of this binary, not dead library code.
@@ -330,9 +330,9 @@ fn serve_launch(plan: &ServePlan) -> i32 {
     // early declarative refusal: if THIS data dir's pidfile holds a live afraim72
     // process, refuse BEFORE spawning (the child re-checks after its bind — bind
     // remains the final arbiter, the pidfile the declarative one)
-    let data_dir = std::env::var_os("AFRAIM72_DATA_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(".afraim72-data"));
+    // One data folder for every binary (afraim72_core::paths): absolute, never the cwd,
+    // so this pidfile guard and the server it spawns look at the same place.
+    let data_dir = afraim72_core::paths::data_dir();
     if let Err(e) = precheck_serve_pidfile(&data_dir) {
         eprintln!("serve refused: {e}");
         return EXIT_IO;

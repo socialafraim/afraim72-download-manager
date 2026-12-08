@@ -90,9 +90,9 @@ pub fn run() -> i32 {
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .unwrap_or_else(|| PathBuf::from("."));
-    let data_dir = std::env::var_os("AFRAIM72_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| exe_dir.join(".afraim72-data"));
+    // Same folder as the web server and the CLI (afraim72_core::paths), otherwise the
+    // window would show an empty list next to a server that already has the downloads.
+    let data_dir = afraim72_core::paths::data_dir();
     let web_dir = std::env::var_os("AFRAIM72_WEB_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| exe_dir.join("web"));

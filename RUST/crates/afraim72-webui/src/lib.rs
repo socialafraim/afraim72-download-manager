@@ -460,9 +460,7 @@ impl Options {
                     .and_then(|p| p.parse().ok())
             })
             .unwrap_or(8080);
-        let data_dir = std::env::var_os("AFRAIM72_DATA_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(default_data_dir);
+        let data_dir = afraim72_core::paths::data_dir();
         let web_dir = std::env::var_os("AFRAIM72_WEB_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("web"));
@@ -923,44 +921,6 @@ fn request_has_token(head: &str, token: &str) -> bool {
         }
         k.eq_ignore_ascii_case("x-a72-token") && v.trim() == token
     })
-}
-
-/// Owner decision (2026-12-08): the data folder is ABSOLUTE and never the current
-/// working directory. `AFRAIM72_DATA_DIR` wins, then a `portable` marker next to the
-/// executable, then `%LOCALAPPDATA%\Afraim72` (`$XDG_DATA_HOME/afraim72` elsewhere).
-fn default_data_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            if dir.join("portable").exists() || dir.join("portable.txt").exists() {
-                return dir.join(".afraim72-data");
-            }
-        }
-    }
-    #[cfg(windows)]
-    {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            return PathBuf::from(local).join("Afraim72");
-        }
-        if let Some(profile) = std::env::var_os("USERPROFILE") {
-            return PathBuf::from(profile)
-                .join("AppData")
-                .join("Local")
-                .join("Afraim72");
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-            return PathBuf::from(xdg).join("afraim72");
-        }
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home)
-                .join(".local")
-                .join("share")
-                .join("afraim72");
-        }
-    }
-    PathBuf::from(".afraim72-data")
 }
 
 fn dispatch_rpc(
@@ -1619,19 +1579,8 @@ mod http_security_tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    #[test]
-    fn the_default_data_dir_is_absolute_or_explicitly_overridden() {
-        if std::env::var_os("AFRAIM72_DATA_DIR").is_none() {
-            let d = default_data_dir();
-            #[cfg(windows)]
-            assert!(d.is_absolute(), "{d:?} must be absolute");
-            #[cfg(not(windows))]
-            assert!(
-                d.is_absolute() || d == PathBuf::from(".afraim72-data"),
-                "{d:?}"
-            );
-        }
-    }
+    // The data-folder rules moved to afraim72_core::paths (one resolver for every
+    // binary); their tests live there now.
 }
 
 /// The statistics surface as the kit sees it: real torrent totals, a real ratio, and a

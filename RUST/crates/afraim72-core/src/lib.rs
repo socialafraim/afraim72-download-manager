@@ -31,6 +31,7 @@ pub mod launch_host;
 pub mod mcp_server;
 pub mod models;
 pub mod native_launch_host;
+pub mod paths;
 pub mod playlist_job;
 pub mod post_download_pipeline;
 pub mod power_guard;
