@@ -7465,6 +7465,19 @@ fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
     )
 }
 
+/// The engine's `on_finish` enum as the words the reference shows. A value this build does not
+/// know is printed exactly as the engine sent it rather than guessed at, so a newer engine shows
+/// its own word instead of a wrong one.
+fn finish_word(app: &App, raw: &str) -> String {
+    match raw {
+        "Nothing" => app.tr("t.nothing"),
+        "ExitApp" => app.tr("t.close-afraim72"),
+        "ShutdownPc" => app.tr("t.shut-down"),
+        "Hibernate" => app.tr("t.hibernate"),
+        other => other.to_string(),
+    }
+}
+
 fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(children, 10.0))
@@ -8295,7 +8308,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 rows.push(set_row(
                     app,
                     name,
-                    &ltr_run(&format!("{count} · {conc} · {fin}")),
+                    &ltr_run(&format!("{count} · {conc} · {}", finish_word(app, fin))),
                     // Running is derived from the engine's own items in this queue; Idle is
                     // the absence of one. Scheduled and Paused have no field in the settings
                     // reply, so they are not painted at all.
@@ -8347,10 +8360,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                         app.rtl(),
                                         vec![
                                             txt_c(
-                                                sv.queues
-                                                    .first()
-                                                    .map(|q| q.2.clone())
-                                                    .unwrap_or_default(),
+                                                finish_word(
+                                                    app,
+                                                    &sv.queues
+                                                        .first()
+                                                        .map(|q| q.2.clone())
+                                                        .unwrap_or_default(),
+                                                ),
                                                 11.5,
                                                 TXT,
                                             ),
@@ -8374,6 +8390,40 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             true,
                         ),
                     ]),
+                    // The reference has Open scheduler at the foot of this page. There is no
+                    // scheduler surface in this build for it to open, so it is shown disabled
+                    // with the engine's own sentence rather than left out or wired to nothing.
+                    Element::from(
+                        Container::new(col_of(
+                            vec![
+                                Element::from(
+                                    Container::new(txt_c(
+                                        app.tr("t.open-scheduler"),
+                                        11.5,
+                                        TXT3,
+                                    ))
+                                    .padding([6, 12])
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(CARD.into()),
+                                        border: iced::border::Border {
+                                            color: LINE,
+                                            width: 1.0,
+                                            radius: 9.0.into(),
+                                        },
+                                        ..Default::default()
+                                    }),
+                                ),
+                                txt_c(app.tr("t.eng-err-scheduler"), 10.5, TXT3),
+                            ],
+                            6.0,
+                        ))
+                        .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
+                    ),
                 ],
                 14.0,
             )
