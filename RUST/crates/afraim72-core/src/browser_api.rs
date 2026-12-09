@@ -1683,17 +1683,18 @@ pub fn inspect_rpc(
         .category_by_ref(&item.category)
         .map(|c| c.id_or_slug());
     let queue_id = e.settings.queue_by_ref(&item.queue).map(|q| q.id_or_slug());
-    Ok(serde_json::json!({
+    // The two ids ride in after the literal rather than inside it: adding them to this
+    // json! pushed the macro past the crate's recursion limit, and the limit is not the
+    // thing to raise.
+    let mut item_json = serde_json::json!({
         "id": id.to_string(),
         // ── the item's own fields ──
         "url": item.url,
         "fileName": item.file_name,
         "folder": item.folder,
         "category": item.category,
-        "categoryId": category_id,
         "description": item.description,
         "queue": item.queue,
-        "queueId": queue_id,
         "state": serde_json::to_value(item.state).unwrap_or_default(),
         "autoStart": item.auto_start,
         "segmentsPlanned": item.segments_planned,
@@ -1741,7 +1742,12 @@ pub fn inspect_rpc(
             "mirrors": mirrors,
         },
         "freeSpaceBytes": crate::disk_guard::free_bytes(std::path::Path::new(&item.folder)),
-    }))
+    });
+    if let Some(obj) = item_json.as_object_mut() {
+        obj.insert("categoryId".into(), serde_json::json!(category_id));
+        obj.insert("queueId".into(), serde_json::json!(queue_id));
+    }
+    Ok(item_json)
 }
 
 // ─────────────────── item 37: appExit (pause-all + ExitRequested) ───────────────────
