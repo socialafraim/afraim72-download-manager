@@ -594,6 +594,71 @@ pub fn state_label(tr: impl Fn(&str) -> String, state: &str) -> String {
 // The ring (the page draws an SVG circle with a stroked arc)
 // ---------------------------------------------------------------------------
 
+/// The collapsible rows' leading marks, drawn as paths for the same reason the
+/// header icon is: a typed glyph is a tofu box wherever the font lacks it.
+struct Glyph {
+    kind: u8,
+}
+
+impl canvas::Program<Msg> for Glyph {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        let p = |x: f32, y: f32| iced::Point::new(w * x, h * y);
+        match self.kind {
+            0 => {
+                let pts = [p(0.58, 0.02), p(0.20, 0.56), p(0.46, 0.56), p(0.40, 0.98), p(0.80, 0.42), p(0.54, 0.42)];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(pts[0]);
+                        for q in &pts[1..] {
+                            b.line_to(*q);
+                        }
+                        b.close();
+                    }),
+                    TXT3,
+                );
+            }
+            1 => {
+                let pts = [p(0.70, 0.06), p(0.94, 0.30), p(0.34, 0.90), p(0.08, 0.94), p(0.14, 0.66)];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(pts[0]);
+                        for q in &pts[1..] {
+                            b.line_to(*q);
+                        }
+                        b.close();
+                    }),
+                    TXT3,
+                );
+            }
+            _ => {
+                frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), TXT3);
+                frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), CARD);
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn glyph(kind: u8) -> Element<'static, Msg> {
+    Element::from(
+        canvas::Canvas::new(Glyph { kind })
+            .width(Length::Fixed(11.0))
+            .height(Length::Fixed(12.0)),
+    )
+}
+
 struct Ring {
     value: f32,
 }
@@ -1777,12 +1842,12 @@ fn square_affordance(glyph: &str) -> Element<'static, Msg> {
     )
 }
 
-fn collapse_row(app: &App, glyph: &str, key: &str) -> Element<'static, Msg> {
+fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
     let inner = row_of(
         order(
             app.rtl(),
             vec![
-                txt_c(glyph.to_string(), 12.0, TXT3),
+                glyph(mark),
                 txt_c(app.tr(key), 12.5, TXT),
                 filler(),
                 txt_c("⌄", 12.0, TXT3),
@@ -1983,14 +2048,14 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             remember,
             field(app, "t.description"),
             input(&app.note, Msg::NoteChanged),
-            collapse_row(app, "⚡", "t.connections-speed"),
-            collapse_row(app, "✎", "t.login"),
-            collapse_row(app, "☾", "t.cookies-referrer"),
+            collapse_row(app, 0, "t.connections-speed"),
+            collapse_row(app, 1, "t.login"),
+            collapse_row(app, 2, "t.cookies-referrer"),
         ],
         12.0,
     );
 
-    let body = row_of(
+    let body = row_top(
         order(
             app.rtl(),
             vec![
@@ -2026,7 +2091,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
 
     Element::from(
         Container::new(col_of(vec![header, body, footer], 16.0))
-            .width(Length::Fixed(700.0))
+            .width(Length::Fixed(600.0))
             .padding(20)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
