@@ -151,6 +151,8 @@ impl view::Source for EngineSource {
                 let g = e.lock().unwrap();
                 view::SettingsView {
                     folder: g.settings.downloads_dir.clone(),
+                    start_with_windows: g.settings.start_with_windows,
+                    clipboard_monitor: g.settings.clipboard_monitor,
                     max_downloads: g.settings.max_downloads.max(0) as u32,
                     language: g.settings.language.clone(),
                     theme: g.settings.theme.clone(),
@@ -158,6 +160,8 @@ impl view::Source for EngineSource {
             }
             None => view::SettingsView {
                 folder: String::new(),
+                start_with_windows: false,
+                clipboard_monitor: false,
                 max_downloads: 0,
                 language: String::new(),
                 theme: String::new(),

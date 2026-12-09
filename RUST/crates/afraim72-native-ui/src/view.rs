@@ -20,8 +20,8 @@ use std::sync::Mutex;
 
 use iced::widget::text::Shaping;
 use iced::widget::{
-    button, canvas, checkbox, container, progress_bar, scrollable, text, text_input, Column,
-    Container, Row,
+    button, canvas, checkbox, container, mouse_area, progress_bar, scrollable, text, text_input,
+    Column, Container, Row,
 };
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
@@ -123,6 +123,8 @@ pub struct Details {
 #[derive(Debug, Clone)]
 pub struct SettingsView {
     pub folder: String,
+    pub start_with_windows: bool,
+    pub clipboard_monitor: bool,
     pub max_downloads: u32,
     pub language: String,
     pub theme: String,
@@ -267,6 +269,7 @@ pub enum Dialog {
     NoSpace,
     Changed,
     Progress,
+    Settings,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -325,6 +328,8 @@ pub enum Msg {
     MagnetChanged(String),
     DetailsTab(DetailsTab),
     Filter(QueueFilter),
+    SetPage(u8),
+    SetToggle(&'static str, bool),
 }
 
 pub struct App {
@@ -353,6 +358,7 @@ pub struct App {
     pd_item: Option<String>,
     pd_tab: u8,
     pd_limit_mb: u32,
+    set_page: u8,
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -2170,6 +2176,7 @@ impl App {
             pd_item: None,
             pd_tab: 0,
             pd_limit_mb: 10,
+            set_page: 0,
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -2214,6 +2221,13 @@ impl App {
                 app.pd_item = app.items.first().map(|i| i.id.clone());
                 app.dialog = Some(Dialog::Progress);
                 app.pd_tab = std::env::var("AFRAIM72_PD_TAB")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+            }
+            "10" => {
+                app.dialog = Some(Dialog::Settings);
+                app.set_page = std::env::var("AFRAIM72_SET_PAGE")
                     .ok()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0);
@@ -2308,6 +2322,19 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::TrimFromChanged(v) => app.trim_from = v,
         Msg::PickFormat(i) => app.video_picked = i,
         Msg::GrabTab(t) => app.grab_tab = t,
+        Msg::SetPage(p) => app.set_page = p,
+        Msg::SetToggle(key, on) => {
+            // The engine's own answer decides: an unlisted key comes back as its
+            // "unknown settings keys" error and that is what the footer shows.
+            let patch = serde_json::json!({ key: on });
+            match app
+                .src
+                .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+            {
+                Ok(_) => app.refresh(),
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
         Msg::PdTab(t) => app.pd_tab = t,
         Msg::PdLimitSlide(v) => app.pd_limit_mb = v,
         Msg::PdLimitOn(on) => {
@@ -2546,6 +2573,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Grabber) => video_grabber_dialog(app),
             Some(Dialog::NoSpace) => no_space_dialog(app),
             Some(Dialog::Progress) => progress_dialog(app),
+            Some(Dialog::Settings) => settings_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -5375,6 +5403,595 @@ fn screens_are_all_reachable(app: &App) -> [&'static str; 4] {
         Screen::Settings.key(),
         Screen::About.key(),
     ]
+}
+
+// ---------------------------------------------------------------------------
+// Options (dlg-settings). Card 1100x706, rail 238px, main padding 18/20 and an
+// 800px page measure, all from styles-screens.css:36-54.
+// ---------------------------------------------------------------------------
+
+const SET_BG: Color = c(0xFB, 0xFC, 0xFE); // .panel, styles-ui.css:103
+const NAV_BG: Color = c(0xFA, 0xFB, 0xFE); // .set-nav, styles-screens.css:38
+
+/// The ten pages of the Options dialog, in the reference's order, with the
+/// sub line the reference shows for each.
+const SET_PAGES: [(&str, &str); 10] = [
+    ("t.general", "t.startup-tray-and-capture-behavior"),
+    ("t.connection", "t.concurrency-protocol-behavior-and-proxy"),
+    (
+        "t.downloads",
+        "t.safety-net-integrity-staging-and-disk-checks",
+    ),
+    (
+        "t.categories",
+        "t.each-category-has-its-own-folder-and-extensions",
+    ),
+    ("t.queues-scheduler", "t.defaults-for-all-queues"),
+    (
+        "t.browser-integration",
+        "t.connector-2-5-chrome-edge-firefox",
+    ),
+    ("t.language", "set.language-sub"),
+    (
+        "t.appearance",
+        "t.light-navy-themes-mini-monitor-rtl-mirror",
+    ),
+    (
+        "t.security-tools",
+        "t.dpapi-vault-video-engine-and-maintenance",
+    ),
+    (
+        "t.rss",
+        "t.smart-feeds-auto-downloader-rules-with-episode-f",
+    ),
+];
+
+fn vline() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(1.0))
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(LINE.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn stroke(f: &mut canvas::Frame, path: canvas::Path, color: Color, w: f32) {
+    f.stroke(
+        &path,
+        canvas::Stroke::default().with_color(color).with_width(w),
+    );
+}
+
+/// The rail's marks, drawn as paths for the same reason the header icon is: a
+/// typed glyph is a tofu box wherever the font lacks it.
+struct NavIcon {
+    kind: u8,
+    color: Color,
+}
+
+impl canvas::Program<Msg> for NavIcon {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut f = canvas::Frame::new(renderer, bounds.size());
+        let (w, h) = (bounds.width, bounds.height);
+        let mid = iced::Point::new(w / 2.0, h / 2.0);
+        let col = self.color;
+        let r = w.min(h) * 0.28;
+        match self.kind {
+            // gear: a ring with four teeth
+            0 => {
+                stroke(&mut f, canvas::Path::circle(mid, r), col, 1.5);
+                for (dx, dy) in [(0.0f32, -1.0f32), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+                    let a = iced::Point::new(mid.x + dx * w * 0.46, mid.y + dy * h * 0.46);
+                    let b = iced::Point::new(mid.x + dx * r, mid.y + dy * r);
+                    stroke(&mut f, canvas::Path::line(a, b), col, 1.6);
+                }
+            }
+            // zap
+            1 => {
+                let p = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(w * 0.58, h * 0.06));
+                    b.line_to(iced::Point::new(w * 0.24, h * 0.56));
+                    b.line_to(iced::Point::new(w * 0.48, h * 0.56));
+                    b.line_to(iced::Point::new(w * 0.40, h * 0.94));
+                    b.line_to(iced::Point::new(w * 0.76, h * 0.44));
+                    b.line_to(iced::Point::new(w * 0.52, h * 0.44));
+                    b.close();
+                });
+                f.fill(&p, col);
+            }
+            // download: a shaft, a head and a tray
+            2 => {
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(mid.x, h * 0.14),
+                        iced::Point::new(mid.x, h * 0.60),
+                    ),
+                    col,
+                    1.6,
+                );
+                let head = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(mid.x - w * 0.17, h * 0.42));
+                    b.line_to(iced::Point::new(mid.x, h * 0.62));
+                    b.line_to(iced::Point::new(mid.x + w * 0.17, h * 0.42));
+                });
+                stroke(&mut f, head, col, 1.6);
+                stroke(
+                    &mut f,
+                    canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(w * 0.18, h * 0.80));
+                        b.line_to(iced::Point::new(w * 0.82, h * 0.80));
+                    }),
+                    col,
+                    1.6,
+                );
+            }
+            // grid: four cells
+            3 => {
+                for (dx, dy) in [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+                    f.fill_rectangle(
+                        iced::Point::new(w * (0.14 + dx * 0.40), h * (0.14 + dy * 0.40)),
+                        iced::Size::new(w * 0.30, h * 0.30),
+                        col,
+                    );
+                }
+            }
+            // calendar: a frame, two hangers and a date line
+            4 => {
+                f.fill_rectangle(
+                    iced::Point::new(w * 0.14, h * 0.24),
+                    iced::Size::new(w * 0.72, h * 0.62),
+                    col,
+                );
+                f.fill_rectangle(
+                    iced::Point::new(w * 0.14, h * 0.42),
+                    iced::Size::new(w * 0.72, h * 0.06),
+                    CARD,
+                );
+                for x in [0.34f32, 0.62] {
+                    f.fill_rectangle(
+                        iced::Point::new(w * x, h * 0.10),
+                        iced::Size::new(w * 0.06, h * 0.22),
+                        col,
+                    );
+                }
+            }
+            // globe: a disc with a meridian and a parallel
+            5 => {
+                stroke(&mut f, canvas::Path::circle(mid, r * 1.35), col, 1.5);
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(mid.x - r * 1.35, mid.y),
+                        iced::Point::new(mid.x + r * 1.35, mid.y),
+                    ),
+                    col,
+                    1.2,
+                );
+                stroke(&mut f, canvas::Path::circle(mid, r * 0.55), col, 1.2);
+            }
+            // language: two strokes and a bar, an A
+            6 => {
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(w * 0.20, h * 0.84),
+                        iced::Point::new(mid.x, h * 0.16),
+                    ),
+                    col,
+                    1.7,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(mid.x, h * 0.16),
+                        iced::Point::new(w * 0.80, h * 0.84),
+                    ),
+                    col,
+                    1.7,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(w * 0.32, h * 0.60),
+                        iced::Point::new(w * 0.68, h * 0.60),
+                    ),
+                    col,
+                    1.5,
+                );
+            }
+            // palette: a disc with three wells
+            7 => {
+                stroke(&mut f, canvas::Path::circle(mid, r * 1.4), col, 1.5);
+                for (dx, dy) in [(-0.5f32, -0.35f32), (0.5, -0.35), (0.0, 0.45)] {
+                    f.fill(
+                        &canvas::Path::circle(
+                            iced::Point::new(mid.x + dx * r, mid.y + dy * r),
+                            r * 0.24,
+                        ),
+                        col,
+                    );
+                }
+            }
+            // shield
+            8 => {
+                let p = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(mid.x, h * 0.08));
+                    b.line_to(iced::Point::new(w * 0.84, h * 0.26));
+                    b.line_to(iced::Point::new(w * 0.80, h * 0.62));
+                    b.line_to(iced::Point::new(mid.x, h * 0.94));
+                    b.line_to(iced::Point::new(w * 0.20, h * 0.62));
+                    b.line_to(iced::Point::new(w * 0.16, h * 0.26));
+                    b.close();
+                });
+                stroke(&mut f, p, col, 1.5);
+            }
+            // rss: a dot and two arcs
+            _ => {
+                f.fill(
+                    &canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.10),
+                    col,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.36),
+                    col,
+                    1.5,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.62),
+                    col,
+                    1.5,
+                );
+            }
+        }
+        vec![f.into_geometry()]
+    }
+}
+
+fn nav_icon(kind: u8, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        canvas::Canvas::new(NavIcon { kind, color })
+            .width(Length::Fixed(16.0))
+            .height(Length::Fixed(16.0)),
+    )
+}
+
+fn pill(on: bool, live: bool) -> Element<'static, Msg> {
+    let knob = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(18.0))
+            .height(Length::Fixed(18.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        Container::new(knob)
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(22.0))
+            .padding(2)
+            .align_x(if on { Alignment::End } else { Alignment::Start })
+            .style(move |_t: &Theme| container::Style {
+                background: Some(
+                    if on && live {
+                        ACC
+                    } else if on {
+                        c(0xC3, 0xCC, 0xDE)
+                    } else {
+                        TRACK
+                    }
+                    .into(),
+                ),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+fn set_tgl(on: bool, live: bool, msg: Msg) -> Element<'static, Msg> {
+    let p = pill(on, live);
+    if live {
+        Element::from(mouse_area(p).on_press(msg))
+    } else {
+        p
+    }
+}
+
+fn set_box(value: String, live: bool, mono: bool) -> Element<'static, Msg> {
+    let fg = if live { TXT } else { TXT3 };
+    let body = if mono {
+        txt_c(value, 11.0, fg)
+    } else {
+        txt_c(value, 11.5, fg)
+    };
+    Element::from(
+        Container::new(body)
+            .padding([6, 10])
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if live { CARD } else { CHIP_BG }.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 9.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// One `.srow`: the label and its sub line on one side, the control on the
+/// other, with the panel's hairline under everything but the last row.
+fn set_row(
+    app: &App,
+    title: &str,
+    sub: &str,
+    ctl: Element<'static, Msg>,
+    note: Option<&str>,
+    last: bool,
+) -> Element<'static, Msg> {
+    let mut info: Vec<Element<'static, Msg>> = vec![
+        bold(app.tr(title), 13.0, TXT),
+        txt_c(app.tr(sub), 11.5, TXT3),
+    ];
+    if let Some(n) = note {
+        info.push(txt_c(app.tr(n), 10.5, TXT3));
+    }
+    let row = Element::from(
+        Container::new(row_of(
+            order(app.rtl(), vec![wide(col_of(info, 1.0)), ctl]),
+            14.0,
+        ))
+        .padding([11, 0])
+        .width(Length::Fill),
+    );
+    if last {
+        row
+    } else {
+        col_of(vec![row, hline()], 0.0)
+    }
+}
+
+fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(children, 10.0))
+            .padding([12, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SET_BG.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 13.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+fn set_nav(app: &App, i: u8, label: &'static str, live: bool) -> Element<'static, Msg> {
+    let on = app.set_page == i;
+    let fg = if on {
+        ACC
+    } else if live {
+        TXT2
+    } else {
+        TXT3
+    };
+    let content = row_of(
+        order(
+            app.rtl(),
+            vec![
+                nav_icon(i, if on { ACC } else { TXT3 }),
+                txt_c(app.tr(label), 13.0, fg),
+            ],
+        ),
+        11.0,
+    );
+    let b = button(Container::new(content).width(Length::Fill).padding([9, 12]))
+        .width(Length::Fill)
+        .padding(0)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+            border: iced::border::Border {
+                color: if on {
+                    c(0xD6, 0xE4, 0xFA)
+                } else {
+                    Color::TRANSPARENT
+                },
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            ..Default::default()
+        });
+    if live {
+        Element::from(b.on_press(Msg::SetPage(i)))
+    } else {
+        Element::from(b)
+    }
+}
+
+fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
+    col_of(
+        vec![bold(app.tr(h2), 17.0, TXT), txt_c(app.tr(sub), 12.0, TXT3)],
+        6.0,
+    )
+}
+
+fn settings_page(app: &App) -> Element<'static, Msg> {
+    let sv = app.src.settings();
+    let (h2, sub) = SET_PAGES[(app.set_page as usize).min(9)];
+    match app.set_page {
+        0 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "t.start-with-windows",
+                        "t.launch-minimized-in-the-system-tray",
+                        set_tgl(
+                            sv.start_with_windows,
+                            true,
+                            Msg::SetToggle("start_with_windows", !sv.start_with_windows),
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.show-balloons",
+                        "t.download-finished-queue-events-errors",
+                        pill(true, false),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.event-sounds",
+                        "t.custom-sounds-per-event",
+                        set_box(app.tr("t.default"), false, false),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.clipboard-monitor",
+                        "t.catch-copied-links-automatically",
+                        set_tgl(
+                            sv.clipboard_monitor,
+                            true,
+                            Msg::SetToggle("clipboard_monitor", !sv.clipboard_monitor),
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.auto-capture-extensions",
+                        "t.comma-separated",
+                        set_box("—".into(), false, true),
+                        Some("set.no-backing"),
+                        true,
+                    ),
+                ]),
+            ],
+            14.0,
+        ),
+        _ => col_of(vec![set_head(app, h2, sub)], 14.0),
+    }
+}
+
+fn settings_dialog(app: &App) -> Element<'static, Msg> {
+    let (_, sub) = SET_PAGES[(app.set_page as usize).min(9)];
+    let gear = Element::from(
+        Container::new(nav_icon(0, ACC))
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(13),
+                ..Default::default()
+            }),
+    );
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    gear,
+                    col_of(
+                        vec![
+                            bold(app.tr("t.options"), 15.0, TXT),
+                            txt_c(app.tr(sub), 11.5, TXT3),
+                        ],
+                        2.0,
+                    ),
+                    filler(),
+                    Element::from(
+                        button(txt_c("✕", 13.0, TXT3))
+                            .padding([4, 7])
+                            .on_press(Msg::CloseDialog)
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: None,
+                                text_color: TXT3,
+                                ..Default::default()
+                            }),
+                    ),
+                ],
+            ),
+            12.0,
+        ))
+        .padding([16, 20])
+        .width(Length::Fill),
+    );
+    // Only the General page is built so far; the rest of the rail is inert and
+    // says so by its colour rather than pretending to open an empty page.
+    let mut nav_items: Vec<Element<'static, Msg>> = Vec::new();
+    for (i, (label, _)) in SET_PAGES.iter().enumerate() {
+        nav_items.push(set_nav(app, i as u8, label, i == 0));
+    }
+    let nav = Element::from(
+        Container::new(col_of(nav_items, 3.0))
+            .width(Length::Fixed(238.0))
+            .height(Length::Fill)
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAV_BG.into()),
+                ..Default::default()
+            }),
+    );
+    let main = Element::from(
+        Container::new(scrollable(settings_page(app)).height(Length::Fill))
+            .width(Length::Fill)
+            .padding([18, 20]),
+    );
+    let body = Element::from(
+        Row::with_children(order(app.rtl(), vec![nav, vline(), main])).height(Length::Fill),
+    );
+    let foot = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    wide(txt_c(app.tr("set.foot"), 10.5, TXT3)),
+                    btn(app.tr("t.ok"), true, Msg::CloseDialog),
+                    btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+                ],
+            ),
+            8.0,
+        ))
+        .padding([12, 20])
+        .width(Length::Fill),
+    );
+    Element::from(
+        Container::new(Column::with_children(vec![head, body, foot]).height(Length::Fill))
+            .width(Length::Fixed(1100.0))
+            .height(Length::Fixed(706.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(16),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
 }
 
 #[cfg(test)]

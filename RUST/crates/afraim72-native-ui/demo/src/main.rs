@@ -134,6 +134,8 @@ impl view::Source for Fixture {
     fn settings(&self) -> view::SettingsView {
         view::SettingsView {
             folder: r"D:\Downloads".into(),
+            start_with_windows: true,
+            clipboard_monitor: true,
             max_downloads: 4,
             language: "ar".into(),
             theme: "dark".into(),
