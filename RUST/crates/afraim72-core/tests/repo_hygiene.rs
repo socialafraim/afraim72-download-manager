@@ -212,7 +212,7 @@ fn the_shipped_kit_file_names_are_unique() {
 /// is what a build without that flag ships — it must be the same number, not a stale one.
 #[test]
 fn the_program_version_is_the_workspace_version_and_nothing_else() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let v = env!("CARGO_PKG_VERSION");
     assert_eq!(
         v, "0.1.0",
