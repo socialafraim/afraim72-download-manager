@@ -1319,6 +1319,7 @@
   "set.no-categories": "No categories yet. The engine's list paints these rows.",
   "set.not-a-number": "That is not a whole number.",
   "set.notify-gap": "The engine has no setting for this yet.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Timeout and Buffer are not settings the engine carries.",
   "set.packs": "language packs — the interface follows the chosen one",
   "set.path-hint": "Leave empty to use the copy the engine ships with.",
   "set.pd-overrides-gap": "The engine keeps only a description and a speed limit per item, so headers, user-agent and referrer per download cannot be edited here.",

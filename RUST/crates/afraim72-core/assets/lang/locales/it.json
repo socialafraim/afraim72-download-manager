@@ -1319,6 +1319,7 @@
   "set.no-categories": "Ancora nessuna categoria. È l'elenco del motore a disegnare queste righe.",
   "set.not-a-number": "Non è un numero intero.",
   "set.notify-gap": "Il motore non ha ancora un'impostazione per questo.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Timeout e Buffer non sono impostazioni del motore.",
   "set.packs": "pacchetti lingua — l'interfaccia segue quello scelto",
   "set.path-hint": "Lascia vuoto per usare la copia fornita con il motore.",
   "set.pd-overrides-gap": "Il motore conserva per elemento solo una descrizione e un limite di velocità, quindi intestazioni, user-agent e referrer di ogni singolo download non sono modificabili qui.",

@@ -1319,6 +1319,7 @@
   "set.no-categories": "Inga kategorier än. Det är motorns lista som ritar de här raderna.",
   "set.not-a-number": "Det är inte ett heltal.",
   "set.notify-gap": "Motorn har ingen inställning för detta än.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Tidsgräns och buffert är inte inställningar i motorn.",
   "set.packs": "språkpaket — gränssnittet följer det valda",
   "set.path-hint": "Lämna tomt för att använda kopian som följer med motorn.",
   "set.pd-overrides-gap": "Motorn sparar bara en beskrivning och en hastighetsgräns per objekt, så rubriker, user-agent och referrer per nedladdning går inte att redigera här.",

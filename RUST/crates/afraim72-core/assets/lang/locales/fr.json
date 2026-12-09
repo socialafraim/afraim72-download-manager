@@ -1319,6 +1319,7 @@
   "set.no-categories": "Pas encore de catégories. C'est la liste du moteur qui peint ces lignes.",
   "set.not-a-number": "Ce n'est pas un nombre entier.",
   "set.notify-gap": "Le moteur n'a pas encore de réglage pour cela.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Le Délai et le Tampon ne sont pas des réglages du moteur.",
   "set.packs": "packs de langue — l'interface suit celui qui est choisi",
   "set.path-hint": "Laissez vide pour utiliser la copie fournie avec le moteur.",
   "set.pd-overrides-gap": "Le moteur ne garde qu'une description et une limite de vitesse par élément, donc les en-têtes, l'user-agent et le referrer par téléchargement ne peuvent pas être modifiés ici.",

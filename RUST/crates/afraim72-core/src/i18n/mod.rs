@@ -432,6 +432,7 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "set.no-categories",
     "set.not-a-number",
     "set.notify-gap",
+    "set.timeout-and-buffer-are-not-settings-the-engine-carries",
     "set.packs",
     "set.path-hint",
     "set.pd-overrides-gap",

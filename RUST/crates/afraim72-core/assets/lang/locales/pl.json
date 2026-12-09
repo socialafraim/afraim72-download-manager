@@ -1319,6 +1319,7 @@
   "set.no-categories": "Nie ma jeszcze kategorii. Te wiersze rysuje lista silnika.",
   "set.not-a-number": "To nie jest liczba całkowita.",
   "set.notify-gap": "Silnik nie ma jeszcze dla tego ustawienia.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Limit czasu i bufor nie są ustawieniami silnika.",
   "set.packs": "pakiety językowe — interfejs podąża za wybranym",
   "set.path-hint": "Pozostaw puste, aby użyć kopii dostarczanej z silnikiem.",
   "set.pd-overrides-gap": "Silnik przechowuje dla każdej pozycji tylko opis i limit prędkości, więc nagłówków, user-agent i referrer dla pojedynczego pobierania nie można tu edytować.",

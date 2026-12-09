@@ -1319,6 +1319,7 @@
   "set.no-categories": "Henüz kategori yok. Bu satırları motorun listesi çizer.",
   "set.not-a-number": "Bu bir tam sayı değil.",
   "set.notify-gap": "Motorda bunun için henüz bir ayar yok.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Zaman aşımı ve tampon motorun taşıdığı ayarlar değildir.",
   "set.packs": "dil paketleri — arayüz seçileni izler",
   "set.path-hint": "Motorla birlikte gelen kopyayı kullanmak için boş bırakın.",
   "set.pd-overrides-gap": "Motor her öğe için yalnızca bir açıklama ve bir hız sınırı saklar; bu yüzden indirme başına başlıklar, user-agent ve referrer burada düzenlenemez.",
