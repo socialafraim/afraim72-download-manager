@@ -117,8 +117,8 @@ function deSeed() {
     Array.prototype.forEach.call(td.querySelectorAll("*"), function (n) {
       if (n.children.length) return;
       var t = n.textContent || "";
-      if (/SIMULATOR/i.test(t)) n.textContent = isAr() ? "لم يُنفَّذ أي فحص محلي" : "No local lookup was run";
-      else if (/347\s*nodes/i.test(t)) n.textContent = "DHT —";
+      if (/SIMULATOR/i.test(t)) n.textContent = isAr() ? T("t.msg-3916ec") : T("t.no-local-lookup-was-run");
+      else if (/347\s*nodes/i.test(t)) n.textContent = T("t.dht-3");
     });
   }
   var vi = document.getElementById("dlg-videoinfo");
@@ -176,12 +176,12 @@ function deSeed() {
     if (id === "dlg-stats" || id === "dlg-scheduler" || id === "dlg-torrent") return;
     var b = d.querySelector(".dlg-head .t b");
     var sp = d.querySelector(".dlg-head .t span");
-    if (b) b.textContent = isAr() ? "لا يوجد عنصر محدد" : "No item selected";
+    if (b) b.textContent = isAr() ? T("t.msg-b0fedd") : T("t.no-item-selected");
     if (sp) sp.textContent = "—";
     var chip = d.querySelector(".dlg-head .chip");
     if (chip) { chip.className = "chip static"; chip.textContent = "—"; }
     var url = d.querySelector("input#pageUrl");
-    if (url) { url.value = ""; url.placeholder = isAr() ? "الصق رابط الصفحة" : "Paste the page link"; }
+    if (url) { url.value = ""; url.placeholder = isAr() ? T("t.msg-1e83ea") : T("t.paste-the-page-link"); }
   });
   /* Torrent details carried a staged scene: another product's file tree, three tracker URLs
      and a repack name. None of that is read from this engine, and a details screen that
@@ -194,15 +194,11 @@ function deSeed() {
       if (tr.querySelector("td")) tr.remove();   /* the header row stays */
     });
     var fh = td.querySelector('[data-tdtab="files"] .ph b');
-    if (fh) fh.textContent = isAr() ? "المحتوى" : "Content";
+    if (fh) fh.textContent = isAr() ? T("t.msg-d3c846") : T("t.content");
     var fn = td.querySelector('[data-tdtab="files"] .footnote');
-    if (fn) fn.textContent = isAr()
-      ? "قائمة الملفات تأتي من torrentDetails — لا يُعرض شيء حتى تصل"
-      : "The file list comes from torrentDetails — nothing is shown until it answers";
+    if (fn) fn.textContent = isAr() ? T("t.torrentdetails") : T("t.the-file-list-comes-from-torrentdetails-nothing");
     var tn = td.querySelector('[data-tdtab="trackers"] .footnote');
-    if (tn) tn.textContent = isAr()
-      ? "لا صفوف trackers حتى يصل مصدر حقيقي"
-      : "No tracker rows until a real source answers";
+    if (tn) tn.textContent = isAr() ? T("t.trackers-2") : T("t.no-tracker-rows-until-a-real-source-answers");
   }
   /* a staged 40-hex string is a fabricated torrent identity, and the content picker shows
      it in a .mono span the number scrubber never touched. Nothing is shown until the
@@ -221,21 +217,21 @@ function deSeed() {
     /* the staged file tree itself: one .tf-row per fake file */
     Array.prototype.forEach.call(tfl.querySelectorAll(".tf-row"), function (n) { n.remove(); });
     var sum = tfl.querySelector("#taSumN");
-    if (sum) sum.textContent = isAr() ? "لا ملفات" : "No files";
+    if (sum) sum.textContent = isAr() ? T("t.msg-3983e8") : T("t.no-files");
     var th = tfl.querySelector(".ph b");
-    if (th) th.textContent = isAr() ? "المحتوى" : "Content";
+    if (th) th.textContent = isAr() ? T("t.msg-d3c846") : T("t.content");
     var th2 = tfl.querySelector(".dlg-head .t b");
-    if (th2) th2.textContent = isAr() ? "محتوى التورنت" : "Torrent content";
+    if (th2) th2.textContent = isAr() ? T("t.msg-3d6d9d") : T("t.torrent-content");
     var ths = tfl.querySelector(".dlg-head .t span");
-    if (ths) ths.textContent = isAr() ? "يأتي من torrentDetails — لا يُعرض شيء حتى يصل" : "Comes from torrentDetails — nothing is shown until it arrives";
+    if (ths) ths.textContent = isAr() ? T("t.torrentdetails-2") : T("t.comes-from-torrentdetails-nothing-is-shown-until");
     var tchip = tfl.querySelector(".dlg-head .chip");
     if (tchip) { tchip.className = "chip static"; tchip.textContent = "—"; }
     var tfoot = tfl.querySelector(".dlg-foot .note") || tfl.querySelector(".dlg-foot span");
-    if (tfoot) tfoot.textContent = isAr() ? "لا تورنت محمّل" : "No torrent loaded";
+    if (tfoot) tfoot.textContent = isAr() ? T("t.msg-50d06a") : T("t.no-torrent-loaded");
     /* the save path is the engine's, not a staged C:\Users\ name; the two picks below were
        staged values (Games / Original), so they start unset instead of pretending a choice */
     var saveAt = tfl.querySelector('.ibrowse input:not([readonly])');
-    if (saveAt) { saveAt.value = ""; saveAt.placeholder = isAr() ? "من إعدادات المحرك" : "from the engine's settings"; }
+    if (saveAt) { saveAt.value = ""; saveAt.placeholder = isAr() ? T("t.msg-edafb0") : T("t.from-the-engine-s-settings"); }
     var stageIn = tfl.querySelector("#taStage input[readonly]");
     if (stageIn) stageIn.value = "%APPDATA%\\Afraim72\\staging\\";
     function clearPick(labelText) {
@@ -281,7 +277,7 @@ function a72Toast(text, kind, mark){
   if (!box){ console.log("[A72]", text); return; }
   var d = document.createElement("div");
   d.className = "toast"+(kind?" "+kind:"");
-  d.innerHTML = '<span class="tick">'+(mark||"✓")+'</span><span>'+esc(text)+'</span>';
+  d.innerHTML = T("t.msg-9e4d87", [(mark||"✓"), esc(text)]);
   box.appendChild(d);
   setTimeout(function(){ d.classList.add("out"); setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 300); }, 4200);
 }
@@ -587,7 +583,7 @@ function paintActiveInPlace(){              /* mirrors the kit's tick() visuals,
     var p = q(".ring .pct", card); if (p) p.textContent = Math.round(pct*100)+"%";
     var sb = q(".spd b", card); if (sb) sb.textContent = fmtSpeed(it.speed);
     var ss = q(".spd span", card);
-    if (ss) ss.textContent = (it.size>0 ? "of "+fmtSize(it.size) : "size unknown") + (it.speed>0 ? " · ETA "+fmtEta((it.size-it.done)/it.speed) : "");
+    if (ss) ss.textContent = (it.size>0 ? T("t.of-2", [fmtSize(it.size)]) : "size unknown") + (it.speed>0 ? T("t.eta", [fmtEta((it.size-it.done)/it.speed)]) : "");
     qa(".seg8 i", card).forEach(function(el, ix){
       var pt = it.parts[ix]; if (pt) el.className = pt.frac>=1 ? "on" : (pt.frac>0 ? "on act" : "");
     });
@@ -598,7 +594,7 @@ function paintActiveInPlace(){              /* mirrors the kit's tick() visuals,
       var have = q(".achip.acc", chips);
       if (it.resumable && !have){
         var acc = document.createElement("span");
-        acc.className = "achip acc"; acc.textContent = "resumable";
+        acc.className = "achip acc"; acc.textContent = T("t.resumable-2");
         chips.insertBefore(acc, chips.firstChild);
       } else if (!it.resumable && have){
         have.parentNode.removeChild(have);
@@ -642,7 +638,7 @@ function paintCounts(){                     /* honest counts — no kit "+3" */
   rawItems.forEach(function(r){ if (r.created_at && new Date(r.created_at).toDateString()===todayStr) today += segRecv(r); });
   if (chips[1]) chips[1].textContent = String(queued);
   if (chips[2]) chips[2].textContent = connected ? fmtSize(today) : "—";
-  var see = q(".seeall"); if (see) see.textContent = "See all "+active;
+  var see = q(".seeall"); if (see) see.textContent = T("t.see-all", [active]);
   /* filter chip counts — real */
   qa("#filterChips .qchip").forEach(function(c){
     var f = c.dataset.filter, cn = q(".cn", c), n = 0;
@@ -666,10 +662,10 @@ function paintProgressNow(){
   function set(id, fn){ var el = q(id); if (el) fn(el); }
   set("#pdRing", function(el){ el.style.strokeDashoffset = (PD_C*(1-pct)).toFixed(1); });
   set("#pdPct", function(el){ el.textContent = Math.round(pct*100)+"%"; });
-  set("#pdDone", function(el){ el.innerHTML = fmtSize(it.done)+' <em>( '+(pct*100).toFixed(2)+' % )</em>'; });
+  set("#pdDone", function(el){ el.innerHTML = T("t.msg-f67758", [fmtSize(it.done), (pct*100).toFixed(2)]); });
   set("#pdRate", function(el){ el.textContent = fmtSpeed(it.speed); });
   set("#pdEta", function(el){ el.textContent = it.speed>0 ? fmtEta((it.size-it.done)/it.speed) : "—"; });
-  set("#pdConns", function(el){ el.textContent = it.conns+" of 64"; });
+  set("#pdConns", function(el){ el.textContent = T("t.of-64", [it.conns]); });
   set("#pdLineBar", function(el){ el.style.width = (pct*100).toFixed(1)+"%"; });
   set("#pdStatus", function(el){
     var map = { downloading:"Receiving data…", paused:"Paused — resume to continue",
@@ -678,7 +674,7 @@ function paintProgressNow(){
     var want = (map[it.status]||it.status) + (it.engineState && it.engineState.toLowerCase()!==it.status ? " · engine: "+it.engineState : "");
     if (el.dataset.cur!==want){
       el.dataset.cur = want;
-      el.innerHTML = '<span class="dot '+(it.status==="downloading"?"pulse":"g")+'"></span>'+esc(want);
+      el.innerHTML = T("t.msg-484730", [(it.status==="downloading"?"pulse":"g"), esc(want)]);
       el.style.color = it.status==="downloading"?"var(--accInk)":(it.status==="complete"?"var(--good)":(it.status==="failed"||it.status==="missing"?"var(--bad)":"var(--warn)"));
     }
   });
@@ -687,7 +683,7 @@ function paintProgressNow(){
     var b = el.querySelector(".a72-honest");
     if (it.err){
       if (!b){ b=document.createElement("div"); b.className="a72-honest"; el.insertBefore(b, el.firstChild); }
-      b.textContent = "⚠ Engine: "+it.err;
+      b.textContent = T("t.engine", [it.err]);
     } else if (b){ b.parentNode.removeChild(b); }
   });
   /* connection map — real segments */
@@ -705,7 +701,7 @@ function paintProgressNow(){
       return '<div class="ct-row '+st+'" style="animation-delay:'+(i*45)+'ms"><span class="n num">'+(i+1)+
              '</span><span class="kb num">'+fmtSize(p.frac*p.size)+'</span><span class="inf"><span class="mini"></span>'+inf+'</span></div>';
     }).join("");
-    var cnt = q("#pdConnCount"); if (cnt) cnt.textContent = it.parts.length+" connections"+(it.size>0 ? " · "+fmtSize(it.size) : "");
+    var cnt = q("#pdConnCount"); if (cnt) cnt.textContent = T("t.connections-3", [it.parts.length, (it.size>0 ? " · "+fmtSize(it.size) : "")]);
   }
 }
 function paintMiniNow(){
@@ -721,7 +717,7 @@ function paintMiniNow(){
     var rv = q("#dlmRingVal"); if (rv) rv.style.strokeDashoffset = (81.7*(1-pct)).toFixed(1);
     var dp = q("#dlmPct"); if (dp) dp.textContent = Math.round(pct*100)+"%";
     var ds = q("#dlmSpeed"); if (ds) ds.textContent = fmtSpeed(it.speed);
-    var dst = q("#dlmState"); if (dst) dst.textContent = it.status==="complete" ? "completed" : (it.status==="downloading" ? "downloading in background" : it.status);
+    var dst = q("#dlmState"); if (dst) dst.textContent = it.status==="complete" ? T("t.completed") : (it.status==="downloading" ? T("t.downloading-in-background") : it.status);
     var nm = q("#dlmin b"); if (nm) nm.textContent = it.name;
   }
 }
@@ -746,12 +742,12 @@ function engineChipCheck(){
   var chip = q("#bridgeChip"), txt = q("#bridgeTxt");
   if (!chip || !txt) return;
   if (connected){
-    txt.textContent = "Engine RPC · live" + (version ? " · v"+version : "");
-    chip.title = "POST /rpc + GET /api/state answered in "+Math.round(latencyMs)+" ms — real engine state, no simulation";
+    txt.textContent = T("t.engine-rpc-live", [(version ? " · v"+version : "")]);
+    chip.title = T("t.post-rpc-get-api-state-answered-in-ms-real-engin", [Math.round(latencyMs)]);
     chip.classList.add("a72-live");
   } else {
-    txt.textContent = "Engine offline — retrying…";
-    chip.title = "Engine unreachable: "+(lastError||"…")+" — the UI reports errors instead of pretending";
+    txt.textContent = T("t.engine-offline-retrying");
+    chip.title = T("t.engine-unreachable-the-ui-reports-errors-instead", [(lastError||"…")]);
     chip.classList.remove("a72-live");
   }
 }
@@ -774,16 +770,16 @@ function probePageLinks(){
       var num = q(".num", row); if (!num) return;
       var r = map[u];
       if (r){
-        num.textContent = (r.length!=null ? fmtSize(+r.length) : "size ?") + " · HTTP " + r.status + " · " + r.latency_ms + " ms";
-        row.title = "measured by engine probeLinks — "+(r.accept_ranges?"resumable":"no range support")+" · "+(r.content_type||"type ?");
+        num.textContent = T("t.http-ms", [(r.length!=null ? fmtSize(+r.length) : "size ?"), r.status, r.latency_ms]);
+        row.title = T("t.measured-by-engine-probelinks", [(r.accept_ranges?"resumable":"no range support"), (r.content_type||"type ?")]);
       } else {
-        num.textContent = "— unmeasured";
-        row.title = "the engine got no answer for this URL — value not invented";
+        num.textContent = T("t.unmeasured");
+        row.title = T("t.the-engine-got-no-answer-for-this-url-value-not");
       }
     });
     toastOk("Page links measured by the engine: "+Object.keys(map).length+"/"+urls.length+" — sizes are real values now");
   }).catch(function(err){
-    qa(".linkrow .num").forEach(function(num){ num.textContent = "— unmeasured"; });
+    qa(".linkrow .num").forEach(function(num){ num.textContent = T("t.unmeasured"); });
     toastErr("probeLinks failed — "+err.message+" (static sizes replaced with an honest dash)");
   });
 }
@@ -862,16 +858,13 @@ function realProbe(){
   var url = (urlEl && urlEl.value || "").trim();
   if (!url){ if (window.resetProbe) window.resetProbe(); return; }
   p.className="probe";
-  p.innerHTML = '<span class="scan"></span><span>Probing <b style="font-family:var(--mono);font-size:10px">'+esc(url.slice(0,42))+'…</b></span>';
+  p.innerHTML = T("t.probing", [esc(url.slice(0,42))]);
   paintProbeAsidePending();
   rpc("probe", { url:url }).then(function(r){
     var eng = r && r.latency_ms!=null ? r.latency_ms+" ms" : "—";
     var len = r && r.length!=null ? fmtSize(+r.length) : (isAr()?"الحجم غير معلوم":"size unknown");
     p.className="probe done";
-    p.innerHTML = '<b>✓ HTTP '+(r&&r.status!=null?r.status:"?")+'</b>'
-      + '<code>final: '+esc(String((r&&r.final_url)||url).slice(0,48))+'</code>'
-      + '<code>type: '+esc((r&&r.content_type)||"—")+'</code>'
-      + '<span>'+len+' · '+eng+' · <b>'+(r&&r.accept_ranges?"resumable":"no range support")+'</b></span>';
+    p.innerHTML = T("t.http-final-type", [(r&&r.status!=null?r.status:"?"), esc(String((r&&r.final_url)||url).slice(0,48)), esc((r&&r.content_type)||"—"), len, eng, (r&&r.accept_ranges?"resumable":"no range support")]);
     paintProbeAside(r);
     /* suggest a real filename from the probe (never invented — only when the engine measured one) */
     if (r && r.content_disposition){
@@ -885,7 +878,7 @@ function realProbe(){
     }
   }).catch(function(err){
     p.className="probe";
-    p.innerHTML = '<b style="color:var(--bad)">✗ '+(isAr()?"فشل الفحص":"Probe failed")+' — '+esc(err.message)+'</b><span>'+(isAr()?"لا شيء مُختلق — المحرك لم يستطع قياس هذا الرابط":"nothing invented — the engine could not measure this URL")+'</span>';
+    p.innerHTML = T("t.msg-298fc8", [(isAr()?"فشل الفحص":"Probe failed"), esc(err.message), (isAr()?"لا شيء مُختلق — المحرك لم يستطع قياس هذا الرابط":"nothing invented — the engine could not measure this URL")]);
     paintProbeAside(null);
   });
 }
@@ -893,7 +886,7 @@ function paintProbeAside(r){
   var tile = q("#dlg-addurl .fi-file"); if (!tile) return;
   var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
   if (r){
-    if (b) b.textContent = r.length!=null ? fmtSize(+r.length) : (isAr()?"الحجم غير معلوم":"size unknown");
+    if (b) b.textContent = r.length!=null ? fmtSize(+r.length) : (isAr() ? T("t.msg-bdc437") : T("t.size-unknown"));
     if (sp) sp.textContent = (r.content_type||"—").split(";")[0];
     if (vc){
       /* a missing field is "—", not a ✗ that claims the server refused ranges */
@@ -905,7 +898,7 @@ function paintProbeAside(r){
     }
   } else {
     if (b) b.textContent = "—";
-    if (vc) vc.innerHTML = '<span class="vchip">'+(isAr()?"لا قياسات — فشل الفحص":"no measurements — probe failed")+'</span>';
+    if (vc) vc.innerHTML = T("t.msg-6915b4", [(isAr()?"لا قياسات — فشل الفحص":"no measurements — probe failed")]);
   }
 }
 window.runProbe = realProbe;
@@ -1097,11 +1090,11 @@ function paintSettings(s){
     var t = b.textContent.trim();
     if (t==="yt-dlp" && s.ytdlp_path!==undefined){
       var sp = q(".info span", row);
-      if (sp) sp.textContent = "engine: "+(s.ytdlp_enabled?"enabled":"disabled")+(s.ytdlp_path?(" · "+s.ytdlp_path):" · no path set");
+      if (sp) sp.textContent = T("t.engine-2", [(s.ytdlp_enabled?"enabled":"disabled"), (s.ytdlp_path?(" · "+s.ytdlp_path):" · no path set")]);
     }
     if (t==="FFmpeg" && s.ffmpeg_path!==undefined){
       var sp2 = q(".info span", row);
-      if (sp2) sp2.textContent = "engine: "+(s.ffmpeg_enabled?"enabled":"disabled")+(s.ffmpeg_path?(" · "+s.ffmpeg_path):" · no path set");
+      if (sp2) sp2.textContent = T("t.engine-2", [(s.ffmpeg_enabled?"enabled":"disabled"), (s.ffmpeg_path?(" · "+s.ffmpeg_path):" · no path set")]);
     }
   });
   /* real engine settings JSON — live read */
@@ -1109,8 +1102,7 @@ function paintSettings(s){
   var host = d && (q(".set-main", d)||q(".dlg-body", d)||d);
   if (host && !q("#a72EngSet", host)){
     var det = document.createElement("details"); det.id="a72EngSet"; det.className="seg-group";
-    det.innerHTML = '<summary>Engine settings — live read</summary><div class="sg-body"><pre class="mono" style="font-size:10.5px;max-height:180px;overflow:auto;margin:0">'+
-      esc(JSON.stringify(s, null, 2))+'</pre></div>';
+    det.innerHTML = T("t.engine-settings-live-read", [esc(JSON.stringify(s, null, 2))]);
     host.appendChild(det);
   }
   paintSettingsControls(s, a72ShellCfg);
@@ -1222,7 +1214,7 @@ function a72MarkNoBacking(row, why, text){
   var sp = q(".info span", row);
   if (sp){
     if (sp.dataset.a72orig === undefined) sp.dataset.a72orig = sp.textContent;
-    sp.textContent = text || ((isAr() ? "غير متاح في هذه النسخة — لا يوجد مفتاح في المحرك يخزّنه" : "Not available in this build — the engine has no key behind it") + (why ? (" · " + why) : ""));
+    sp.textContent = text || ((isAr() ? T("t.msg-f66008") : "Not available in this build — the engine has no key behind it") + (why ? (" · " + why) : ""));
   }
 }
 function a72Unmark(row){
@@ -1278,7 +1270,7 @@ function paintSettingsControls(s, cfg){
   var ts = q("#tglSpeed");
   if (ts) ts.classList.toggle("on", !!s.speed_limit_enabled);
   var lb = q("#limBadge");
-  if (lb) lb.textContent = s.speed_limit_enabled ? (Math.round((+s.speed_limit_kbps || 0) / 1024 * 10) / 10) + " MB/s cap" : "uncapped";
+  if (lb) lb.textContent = s.speed_limit_enabled ? T("t.mb-s-cap", [(Math.round((+s.speed_limit_kbps || 0) / 1024 * 10) / 10)]) : T("t.uncapped");
   var tc = q("#tglClip");
   if (tc) tc.classList.toggle("on", !!s.clipboard_monitor);
   /* categories: the real ones from the engine, nothing invented */
@@ -1302,10 +1294,10 @@ function paintSettingsControls(s, cfg){
     var sp = q(".info span", row), chip = q(".chip", row);
     if (!qu){ row.style.display = "none"; return; }
     var b = q(".info b", row); if (b) b.textContent = qu.name || name;
-    if (sp) sp.textContent = "max_concurrent: " + (qu.max_concurrent === undefined ? "—" : qu.max_concurrent);
+    if (sp) sp.textContent = T("t.max-concurrent", [(qu.max_concurrent === undefined ? "—" : qu.max_concurrent)]);
     if (chip){
       var on = qu.enabled === undefined ? true : !!qu.enabled;
-      chip.textContent = on ? (isAr() ? "مفعّلة" : "enabled") : (isAr() ? "موقوفة" : "disabled");
+      chip.textContent = on ? (isAr() ? T("t.msg-dfbc39") : T("t.enabled")) : (isAr() ? T("t.msg-4655f1") : T("t.disabled"));
       chip.className = "chip static" + (on ? "" : " s-warn");
     }
   });
@@ -1396,15 +1388,15 @@ function paintProbeAsideIdle(){
   var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
   if (b) b.textContent = "—";
   if (sp) sp.textContent = "—";
-  if (vc) vc.innerHTML = '<span class="vchip">' + (isAr() ? "لم يُفحص بعد" : "Not probed yet") + "</span>";
+  if (vc) vc.innerHTML = T("t.msg-6915b4", [(isAr() ? "لم يُفحص بعد" : "Not probed yet")]);
 }
 /* the aside starts with no measurements — the kit's staged 19.79 MB / ETag chips are gone */
 function paintProbeAsidePending(){
   var tile = q("#dlg-addurl .fi-file"); if (!tile) return;
   var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
   if (b) b.textContent = "—";
-  if (sp) sp.textContent = isAr() ? "جارٍ الفحص" : "probing…";
-  if (vc) vc.innerHTML = '<span class="vchip">' + (isAr() ? "لا قياسات بعد" : "no measurements yet") + "</span>";
+  if (sp) sp.textContent = isAr() ? T("t.msg-565523") : T("t.probing-2");
+  if (vc) vc.innerHTML = T("t.msg-6915b4", [(isAr() ? "لا قياسات بعد" : "no measurements yet")]);
 }
 function paintAboutEngine(){
   var d = q("#dlg-about"); if (!d) return;
@@ -1414,13 +1406,13 @@ function paintAboutEngine(){
     el = document.createElement("div"); el.id="a72AboutEngine"; el.className="micro"; el.style.marginTop="8px";
     body.appendChild(el);
   }
-  el.textContent = "Engine RPC: "+(connected ? ("live · v"+(version||"?")+" · "+Math.round(latencyMs)+" ms") : "offline — "+(lastError||"…"));
+  el.textContent = T("t.engine-rpc", [(connected ? ("live · v"+(version||"?")+" · "+Math.round(latencyMs)+" ms") : "offline — "+(lastError||"…"))]);
   /* audit item 11: a real update path the owner can reach — the engine queries the
    * release, and a download is refused unless it matches the published SHA256SUMS.txt */
   if (!q("#a72UpdateBtn")){
     var btn = document.createElement("button");
     btn.id = "a72UpdateBtn"; btn.className = "btn gho sm"; btn.style.marginTop = "8px";
-    btn.textContent = isAr() ? "التحقّق من التحديثات" : "Check for updates";
+    btn.textContent = isAr() ? T("t.msg-32eee1") : T("t.check-for-updates");
     btn.addEventListener("click", function(){ window.a72CheckUpdate(); });
     (q(".dlg-body", d) || d).appendChild(btn);
   }
@@ -1611,14 +1603,14 @@ function onClickCapture(e){
     var card = bb.closest(".bcard");
     var st = card && q(".st", card);
     var t0 = performance.now();
-    if (st){ st.className="st verify"; st.innerHTML='<span class="dot b pulse"></span>Measuring engine RPC…'; }
+    if (st){ st.className="st verify"; st.innerHTML=T("t.measuring-engine-rpc"); }
     rpc("settings").then(function(s){
       var ms = Math.round(performance.now()-t0);
-      if (st){ st.className="st ok"; st.innerHTML='<span class="dot g"></span>Engine RPC answered · '+ms+' ms'; }
+      if (st){ st.className="st ok"; st.innerHTML=T("t.engine-rpc-answered-ms", [ms]); }
       toastOk("Engine RPC verified in "+ms+" ms — settings read succeeded");
       paintSettings(s);
     }).catch(function(err){
-      if (st){ st.className="st err"; st.innerHTML='<span class="dot"></span>Engine unreachable — '+esc(err.message); }
+      if (st){ st.className="st err"; st.innerHTML=T("t.engine-unreachable", [esc(err.message)]); }
       toastErr("Bridge check failed honestly — "+err.message);
     });
     return;
@@ -1639,7 +1631,7 @@ function onClickCapture(e){
     e.stopPropagation(); e.preventDefault();
     Gset("simOn = false");
     var sb = t.closest("#btn-sim");
-    sb.classList.remove("on"); sb.textContent = "Sim ✕ (real engine)";
+    sb.classList.remove("on"); sb.textContent = T("t.sim-real-engine");
     toastOk(isAr()?"المحاكاة مغلقة نهائيًا — كل الأرقام الآن حية من المحرك أو تفشل بأمانة"
                   :"Simulation permanently off — every number now comes from the engine (or fails honestly)");
     return;
@@ -1719,9 +1711,9 @@ window.rpc = rpc;
  * ever produced. It now shows what the engine reports, and a dash until it answers. */
 function paintVersion(){
   var about = q("#aboutVersion");
-  if (about) about.textContent = version ? ("Version " + version) : "Version —";
+  if (about) about.textContent = version ? (T("t.version-3", [version])) : T("t.version");
   var inst = q("#updState-app");
-  if (inst) inst.textContent = version ? ("installed " + version) : "installed —";
+  if (inst) inst.textContent = version ? (T("t.installed-2", [version])) : T("t.installed");
 }
 
 /* ================= boot ================= */

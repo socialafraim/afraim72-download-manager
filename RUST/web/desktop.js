@@ -52,13 +52,13 @@
 
   function needSel() {
     if (sel) return true;
-    toast("اختر تنزيلًا أولًا", "warn");
+    toast(T("t.msg-ba2fd5"), "warn");
     return false;
   }
 
   var KEYMAP = {
     F1: function () {
-      openDialog("about") || toast("Help", "i");
+      openDialog("about") || toast(T("t.help"), "i");
     },
     F2: function () {
       openDialog("addurl");
@@ -82,14 +82,14 @@
       var hit = null;
       for (var i = 0; i < items.length; i++) if (String(items[i].id) === String(sel)) hit = items[i];
       var url = hit && (hit.url || hit.src);
-      if (!url) return toast("لا يوجد رابط منسوخ لهذا العنصر", "warn");
+      if (!url) return toast(T("t.msg-8067eb"), "warn");
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(
           function () {
-            toast("تم نسخ الرابط", "g");
+            toast(T("t.msg-1515e6"), "g");
           },
           function () {
-            toast("تعذّر النسخ", "err");
+            toast(T("t.msg-2608a5"), "err");
           }
         );
       }
@@ -108,11 +108,11 @@
     "ctrl+a": function () {
       var rows = document.querySelectorAll("[data-id]");
       for (var i = 0; i < rows.length; i++) rows[i].classList.add("sel");
-      toast(rows.length + " عنصرًا محددًا", "i");
+      toast(T("t.msg-630c87", [rows.length]), "i");
     },
     "alt+enter": function () {
       if (!needSel()) return;
-      if (!openDialog("progress")) toast("خصائص العنصر غير متاحة في هذه الشاشة", "warn");
+      if (!openDialog("progress")) toast(T("t.msg-82bed4"), "warn");
     },
     delete: function () {
       if (!needSel()) return;
@@ -152,16 +152,16 @@
       "border-radius:12px;box-shadow:0 12px 32px rgba(10,30,65,.18);padding:12px 14px;max-width:420px;" +
       "font:12.5px/1.5 system-ui,Segoe UI,Arial;direction:rtl";
     var label = document.createElement("div");
-    label.textContent = "رابط في الحافظة — هل تريد تنزيله؟";
+    label.textContent = T("t.msg-82146a");
     label.style.cssText = "color:#0A1E41;font-weight:700;margin-bottom:4px";
     var u = document.createElement("div");
     u.textContent = url;
     u.style.cssText = "color:#5A6B87;font-size:11.5px;word-break:break-all;margin-bottom:8px;direction:ltr;text-align:left";
     var add = document.createElement("button");
-    add.textContent = "تنزيل";
+    add.textContent = T("t.msg-cef810");
     add.style.cssText = "background:#1B70DB;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;cursor:pointer";
     var no = document.createElement("button");
-    no.textContent = "تجاهل";
+    no.textContent = T("t.msg-c2fcc2");
     no.style.cssText = "background:#EEF3FA;color:#0A1E41;border:0;border-radius:8px;padding:6px 14px;margin-inline-start:8px;cursor:pointer";
     add.onclick = function () {
       rpcCall("add", { url: url, autoStart: true });
@@ -182,7 +182,7 @@
 
   /* ---- native dialogs + settings backup / restore ---- */
   window.a72PickTorrentFile = function () {
-    if (!shell) return toast("اختيار الملفات الأصلية متاح في نسخة سطح المكتب", "warn");
+    if (!shell) return toast(T("t.msg-8643d3"), "warn");
     return shell
       .openFiles({
         filters: [{ name: "Torrent", exts: [".torrent"] }],
@@ -199,17 +199,17 @@
   };
 
   window.a72PickDownloadsFolder = function () {
-    if (!shell) return toast("اختيار المجلد الأصلي متاح في نسخة سطح المكتب", "warn");
+    if (!shell) return toast(T("t.msg-99c7dd"), "warn");
     return shell.openFolder({}).then(function (p) {
       if (!p) return null;
       rpcCall("settingsWrite", { patch: { downloads_dir: p } });
-      toast("مجلد التنزيل: " + p, "g");
+      toast(T("t.msg-1637fd", [p]), "g");
       return p;
     });
   };
 
   window.a72BackupSettings = function () {
-    if (!shell) return toast("نسخ الإعدادات الاحتياطي متاح في نسخة سطح المكتب", "warn");
+    if (!shell) return toast(T("t.msg-ef8e87"), "warn");
     return shell
       .saveFile({
         filters: [{ name: "AFRAIM72 settings", exts: [".json"] }],
@@ -218,19 +218,19 @@
       .then(function (p) {
         if (!p) return null;
         rpcCall("settingsExport", { path: p });
-        toast("تم حفظ نسخة الإعدادات", "g");
+        toast(T("t.msg-f33f32"), "g");
         return p;
       });
   };
 
   window.a72RestoreSettings = function () {
-    if (!shell) return toast("استرجاع الإعدادات متاح في نسخة سطح المكتب", "warn");
+    if (!shell) return toast(T("t.msg-79a15a"), "warn");
     return shell
       .openFiles({ filters: [{ name: "AFRAIM72 settings", exts: [".json"] }], multiple: false })
       .then(function (paths) {
         if (!paths || !paths.length) return null;
         rpcCall("settingsRestore", { path: paths[0] });
-        toast("تم استرجاع الإعدادات — أعد تحميل الشاشة", "g");
+        toast(T("t.msg-d3be6d"), "g");
         return paths[0];
       });
   };

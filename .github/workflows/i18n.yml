@@ -1,0 +1,37 @@
+name: i18n
+
+# Three gates, in order of how cheap they are to fail:
+#   1. nothing user-visible is hard-coded any more (the extractor rewrites sources, so this
+#      check is what keeps the catalog honest after future edits);
+#   2. every locale is valid, has no empty or invented keys, and meets the coverage it claims;
+#   3. every language the registry lists actually loads, applies, and has the right direction.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  i18n:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: No hard-coded user-visible strings
+        run: node tools/i18n/extract.mjs --check
+
+      - name: Locale coverage and integrity
+        run: node tools/i18n/check.mjs
+
+      - name: Every listed language loads, applies and mirrors correctly
+        env:
+          CHROME: google-chrome
+        run: node tools/i18n/load.mjs --jobs=8

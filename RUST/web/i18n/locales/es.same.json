@@ -1,0 +1,23 @@
+[
+ "t.5-handshake-hmac-nonce-origin",
+ "t.audio",
+ "t.audio-mp3",
+ "t.connector",
+ "t.connector-2-5-chrome-edge-firefox",
+ "t.general",
+ "t.hindi",
+ "t.host",
+ "t.http-ms",
+ "t.manual",
+ "t.manual-2",
+ "t.normal",
+ "t.original",
+ "t.proxy",
+ "t.torrent",
+ "t.torrent-magnet",
+ "t.torrents",
+ "t.torrents-2",
+ "t.tracker",
+ "t.trackers",
+ "t.urdu"
+]

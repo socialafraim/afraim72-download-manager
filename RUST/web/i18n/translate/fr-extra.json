@@ -1,0 +1,20 @@
+{
+ "t.msg-torrent-engine": "Cette fonction nécessite le moteur de torrent — indisponible dans cette session.",
+ "t.msg-ytdlp": "Cette fonction nécessite yt-dlp — indisponible dans cette session.",
+ "t.msg-scheduler-write": "Modifier le planificateur nécessite la prise en charge de l'écriture côté moteur — indisponible dans cette session.",
+ "t.msg-settings-read": "Impossible de lire les paramètres depuis le moteur",
+ "t.msg-feedback-backend": "Envoyer un retour nécessite un service backend — indisponible dans cette session.",
+ "t.msg-native-dialogs": "Cela nécessite l'application bureau (dialogues natifs du système) — indisponible dans cette session.",
+ "t.msg-packs-desktop": "L'installation de packs de langues nécessite l'application bureau — les 8 langues intégrées basculent déjà à chaud.",
+ "t.msg-engine-write": "Le moteur n'a pas encore de RPC pour cela — le résultat ne sera pas inventé.",
+ "t.msg-bridge-native": "Le pont navigateur nécessite l'application native — cette session passe uniquement par le RPC du moteur ; la page de démonstration ne porte aucun vrai lien.",
+ "t.msg-no-rpc": "Aucun RPC du moteur n'existe pour cela — le résultat ne sera pas inventé.",
+ "t.msg-engine-offline": "Moteur hors ligne — les boutons signaleront les erreurs au lieu de simuler un succès.",
+ "t.empty-active": "Aucun téléchargement actif du moteur pour l'instant.",
+ "t.empty-queue": "Aucun élément de file du moteur pour l'instant.",
+ "t.empty-cats": "Aucune catégorie du moteur pour l'instant.",
+ "t.empty-chart": "Aucune mesure de vitesse du moteur pour l'instant.",
+ "t.empty-feeds": "Aucun flux RSS du moteur pour l'instant.",
+ "t.empty-rules": "Aucune règle auto RSS du moteur pour l'instant.",
+ "t.empty-conns": "Aucune connexion signalée par le moteur pour l'instant."
+}

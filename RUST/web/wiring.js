@@ -211,7 +211,7 @@
       .catch(function (e) {
         blankStats();
         logLine("statsGet فشل: " + (e && e.message ? e.message : e));
-        if (!window.__a72StatsToastShown) { window.__a72StatsToastShown = true; toast("تعذّر قراءة الإحصائيات من المحرك", "err"); }
+        if (!window.__a72StatsToastShown) { window.__a72StatsToastShown = true; toast(T("t.msg-9a5413"), "err"); }
       });
   }
 
@@ -225,12 +225,12 @@
       call("statsReset", {})
         .then(function (r) {
           var what = r && r.reset ? r.reset.join(", ") : "sessionReceivedBytes";
-          toast("تم تصفير عدّادات الجلسة: " + what, "ok");
+          toast(T("t.msg-8b8795", [what]), "ok");
           logLine("statsReset — " + what);
           return refreshStats();
         })
         .catch(function (e) {
-          toast("تعذّر تصفير الجلسة: " + (e && e.message ? e.message : e), "err");
+          toast(T("t.msg-98d615", [(e && e.message ? e.message : e)]), "err");
         });
     });
   }
@@ -319,7 +319,7 @@
       [0, 1, 2, 4, 7].forEach(function (p) {
         var o = document.createElement("option");
         o.value = String(p);
-        o.textContent = p === 0 ? "skip" : String(p);
+        o.textContent = p === 0 ? T("t.skip") : String(p);
         if (f.priority != null && Number(f.priority) === p) o.selected = true;
         sel.appendChild(o);
       });
@@ -330,12 +330,12 @@
           priorities: [{ index: idx, priority: Number(sel.value) }],
         })
           .then(function () {
-            toast("تم ضبط أولوية الملف " + idx + " على " + sel.value, "ok");
+            toast(T("t.msg-5c3c5a", [idx, sel.value]), "ok");
             logLine("torrentSetFilesPriority — file " + idx + " = " + sel.value);
             return refreshTorrentDetails();
           })
           .catch(function (e) {
-            toast("تعذّر ضبط الأولوية: " + (e && e.message ? e.message : e), "err");
+            toast(T("t.msg-66a763", [(e && e.message ? e.message : e)]), "err");
           });
       });
       cell.appendChild(sel);
@@ -403,7 +403,7 @@
         });
       })
       .catch(function (e) {
-        toast("تعذّر قراءة تفاصيل التورنت: " + (e && e.message ? e.message : e), "err");
+        toast(T("t.msg-239aca", [(e && e.message ? e.message : e)]), "err");
       });
   }
 
@@ -418,21 +418,18 @@
     var el = document.createElement("div");
     el.className = "feedrow";
     el.innerHTML =
-      '<span class="dot ' + dot + '"></span>' +
-      '<div class="fi"><b></b><span class="url"></span></div>' +
-      '<span class="st num"></span>' +
-      '<button class="rss-x" title="Remove feed">×</button>';
-    el.querySelector("b").textContent = f.name || "(بلا اسم)";
+      T("t.msg-5b70e0", [dot]);
+    el.querySelector("b").textContent = f.name || T("t.msg-c07f0d");
     el.querySelector("span.url").textContent = f.url || "";
     el.querySelector("span.st").textContent = when + (f.last_new_count ? " · " + f.last_new_count + " جديد" : "");
     el.querySelector("button.rss-x").addEventListener("click", function () {
       call("rssRemove", { url: f.url })
         .then(function () {
-          toast("تم حذف الخلاصة", "g");
+          toast(T("t.msg-530621"), "g");
           refreshRss();
         })
         .catch(function (e) {
-          toast("تعذّر الحذف: " + (e && e.message ? e.message : e), "err");
+          toast(T("t.msg-ec49e0", [(e && e.message ? e.message : e)]), "err");
         });
     });
     return el;
@@ -462,19 +459,19 @@
     rules.forEach(function (r) {
       var el = document.createElement("div");
       el.className = "rule";
-      el.innerHTML = '<div class="rh"><b></b><span class="chip static"></span><button class="rss-x" title="Remove rule">×</button></div>';
-      el.querySelector("b").textContent = r.name || r.title || r.id || "(قاعدة)";
+      el.innerHTML = T("t.msg-f0864c");
+      el.querySelector("b").textContent = r.name || r.title || r.id || T("t.msg-4b8883");
       var feed = r.feed || r.feedUrl || r.feed_url || "";
-      el.querySelector(".chip").textContent = feed ? "feed: " + feed : "—";
+      el.querySelector(".chip").textContent = feed ? T("t.feed", [feed]) : "—";
       var id = r.id || r.name;
       el.querySelector("button.rss-x").addEventListener("click", function () {
         call("rssRulesRemove", { id: id })
           .then(function () {
-            toast("تم حذف القاعدة", "g");
+            toast(T("t.msg-5ff04a"), "g");
             refreshRss();
           })
           .catch(function (e) {
-            toast("تعذّر حذف القاعدة: " + (e && e.message ? e.message : e), "err");
+            toast(T("t.msg-ac0eb2", [(e && e.message ? e.message : e)]), "err");
           });
       });
       host.appendChild(el);
@@ -487,7 +484,7 @@
         renderFeeds(d && d.feeds ? d.feeds : []);
       })
       .catch(function (e) {
-        toast("تعذّر قراءة الخلاصات من المحرك: " + (e && e.message ? e.message : e), "err");
+        toast(T("t.msg-1dff09", [(e && e.message ? e.message : e)]), "err");
       })
       .then(function () {
         return call("rssRulesList", {})
@@ -513,18 +510,18 @@
         ev.preventDefault();
         var url = (input.value || "").trim();
         if (!/^https?:\/\//i.test(url)) {
-          toast("رابط الخلاصة لازم يبدأ بـ http أو https", "warn");
+          toast(T("t.http-https"), "warn");
           return;
         }
         add.disabled = true;
         call("rssAdd", { url: url, name: "" })
           .then(function () {
             input.value = "";
-            toast("تمت إضافة الخلاصة", "g");
+            toast(T("t.msg-e06455"), "g");
             refreshRss();
           })
           .catch(function (e) {
-            toast("تعذّرت الإضافة: " + (e && e.message ? e.message : e), "err");
+            toast(T("t.msg-16e178", [(e && e.message ? e.message : e)]), "err");
           })
           .then(function () {
             add.disabled = false;
@@ -538,11 +535,11 @@
         check.disabled = true;
         call("rssRefresh", {})
           .then(function () {
-            toast("تم فحص الخلاصات", "g");
+            toast(T("t.msg-cf49a0"), "g");
             refreshRss();
           })
           .catch(function (e) {
-            toast("تعذّر الفحص: " + (e && e.message ? e.message : e), "err");
+            toast(T("t.msg-56f215", [(e && e.message ? e.message : e)]), "err");
           })
           .then(function () {
             check.disabled = false;
@@ -561,7 +558,7 @@
     var code = byId("pwCode");
     if (!code) return;
     code.textContent = "—";
-    code.title = "لا يوجد RPC للمزامنة في المحرك";
+    code.title = T("t.rpc");
     var wrap = code.parentElement;
     if (!wrap || wrap.querySelector(".a72-pair-note")) return;
     wrap.appendChild(
@@ -572,7 +569,7 @@
     );
     var btn = document.createElement("button");
     btn.className = "btn gho sm a72-pair-note";
-    btn.textContent = "تجديد توكن الجسر";
+    btn.textContent = T("t.msg-00fa9c");
     btn.style.marginTop = "6px";
     btn.addEventListener("click", function () {
       btn.disabled = true;
@@ -580,10 +577,10 @@
         .then(function (d) {
           var p = d && d.tokenFile ? d.tokenFile : "—";
           code.textContent = p;
-          toast("تم تجديد التوكن — أعد تشغيل الجسر ليُستخدم", "g");
+          toast(T("t.msg-fcf5ef"), "g");
         })
         .catch(function (e) {
-          toast("تعذّر التجديد: " + (e && e.message ? e.message : e), "err");
+          toast(T("t.msg-16814c", [(e && e.message ? e.message : e)]), "err");
         })
         .then(function () {
           btn.disabled = false;
@@ -628,7 +625,7 @@
       .then(function (info) {
         if (!pathNode || !info) return;
         pathNode.textContent = info.chrome || info.root || "—";
-        pathNode.title = "Connector " + (info.version || "?") + " — " + (info.root || "");
+        pathNode.title = T("t.connector", [(info.version || "?"), (info.root || "")]);
       })
       .catch(function (e) {
         if (pathNode) pathNode.textContent = "— (" + e.message + ")";
@@ -638,10 +635,10 @@
         copyBtn.disabled = true;
         call("copyExtension", { browser: "chrome" })
           .then(function (r) {
-            toast("تم نسخ الإكستنشن إلى " + r.path + " (" + r.files + " ملفاً)", "g");
+            toast(T("t.msg-cf16f8", [r.path, r.files]), "g");
           })
           .catch(function (e) {
-            toast("تعذّر نسخ الإكستنشن: " + e.message, "err");
+            toast(T("t.msg-f23bba", [e.message]), "err");
           })
           .then(function () {
             copyBtn.disabled = false;
@@ -651,10 +648,10 @@
       openBtn.addEventListener("click", function () {
         call("openExtensionFolder", { browser: "chrome" })
           .then(function (r) {
-            toast("فتحت مجلد الإكستنشن: " + r.path, "g");
+            toast(T("t.msg-7d55d0", [r.path]), "g");
           })
           .catch(function (e) {
-            toast("تعذّر فتح المجلد: " + e.message, "err");
+            toast(T("t.msg-53a658", [e.message]), "err");
           });
       });
   }

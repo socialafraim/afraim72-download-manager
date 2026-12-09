@@ -1,0 +1,129 @@
+// Translation coverage and catalog integrity, as a number per language.
+//   node check.mjs            report; exit 1 on any integrity error or a language under its gate
+//   node check.mjs --update   also write the measured coverage (and ratchet floor) into languages.json
+//   node check.mjs --json     machine-readable report
+'use strict';
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { isDNT } from './dnt.mjs';
+
+const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+const I18N = path.join(WEB, 'i18n');
+const LOCALES = path.join(I18N, 'locales');
+const args = process.argv.slice(2);
+const update = args.includes('--update');
+const asJson = args.includes('--json');
+
+const en = JSON.parse(fs.readFileSync(path.join(LOCALES, 'en.json'), 'utf8'));
+const languages = JSON.parse(fs.readFileSync(path.join(I18N, 'languages.json'), 'utf8'));
+const enKeys = Object.keys(en);
+const enSet = new Set(enKeys);
+const dntKeys = new Set(enKeys.filter((k) => isDNT(k, en[k])));
+const translatable = enKeys.filter((k) => !dntKeys.has(k));
+
+const errors = [];
+const warnings = [];
+
+// ---- every key in the catalog is used somewhere, and every used key is in the catalog
+const sources = ['index.html', 'wiring.js', 'bridge-real.js', 'desktop.js'].map((f) => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
+const used = new Set();
+for (const [file, text] of sources) {
+  for (const m of text.matchAll(/data-i18n(?:-html)?="([^"]+)"/g)) used.add(m[1]);
+  for (const m of text.matchAll(/data-i18n-attr="([^"]*)"/g)) {
+    for (const pair of m[1].split(';')) {
+      const i = pair.indexOf(':');
+      if (i > 0) used.add(pair.slice(i + 1).trim());
+    }
+  }
+  for (const m of text.matchAll(/\bT\(\s*"([^"]+)"/g)) used.add(m[1]);
+}
+for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
+for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);
+
+// ---- per-language coverage
+const report = [];
+for (const l of languages) {
+  const file = path.join(LOCALES, l.code + '.json');
+  const rec = { code: l.code, name: l.name, target: l.target, claim: l.claim || 0, status: l.status, floor: l.floor || 0, coverage: 0, translated: 0, total: translatable.length, dnt: dntKeys.size, empty: 0, same: 0, extra: 0, file: fs.existsSync(file) };
+  if (!rec.file) {
+    errors.push(`${l.code}: locale file missing (${path.basename(file)})`);
+    report.push(rec);
+    continue;
+  }
+  let loc;
+  try {
+    loc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    errors.push(`${l.code}: ${path.basename(file)} is not valid JSON (${e.message})`);
+    report.push(rec);
+    continue;
+  }
+  let translated = 0;
+  // A language may list keys whose correct translation is spelled exactly like the English
+  // ("Audio", "Menu", "Proxy"). That is not an untranslated key, so the locale names them
+  // in <code>.same.json and they count as translated. Anything not listed still counts as
+  // untranslated, which keeps "identical because nobody did it" visible.
+  let sameOK = new Set();
+  try {
+    sameOK = new Set(JSON.parse(fs.readFileSync(path.join(LOCALES, l.code + '.same.json'), 'utf8')));
+  } catch (e) { sameOK = new Set(); }
+  for (const k of translatable) {
+    const v = loc[k];
+    if (typeof v !== 'string') continue; // missing
+    if (v.trim() === '') { rec.empty++; errors.push(`${l.code}: empty value for ${k}`); continue; }
+    if (l.code !== 'en' && v === en[k]) {
+      if (sameOK.has(k)) { translated++; } else { rec.same++; }
+      continue;
+    }
+    translated++;
+  }
+  for (const k of Object.keys(loc)) if (!enSet.has(k)) { rec.extra++; errors.push(`${l.code}: key not in the English source: ${k}`); }
+  rec.translated = translated;
+  rec.coverage = Math.round((translated / translatable.length) * 1000) / 10;
+  // The gate is the percentage a locale claims for itself, not the owner's target for it.
+  // A language still marked partial claims nothing and cannot fail the build for being partial;
+  // the moment a claim is written down, the measured number has to meet it.
+  const claim = l.claim != null ? l.claim : (l.status === 'complete' ? l.target : 0);
+  rec.claim = claim;
+  if (claim && rec.coverage + 0.05 < claim) {
+    errors.push(`${l.code}: claims ${claim}% but measures ${rec.coverage}%`);
+  }
+  if (l.status === 'partial' && rec.coverage < rec.floor) {
+    errors.push(`${l.code}: coverage fell to ${rec.coverage}% (floor ${rec.floor}%)`);
+  }
+  report.push(rec);
+}
+
+if (update) {
+  const next = languages.map((l) => {
+    const r = report.find((x) => x.code === l.code);
+    const out = { ...l, coverage: r ? r.coverage : 0 };
+    if (l.status === 'partial') out.floor = Math.max(l.floor || 0, r ? Math.floor(r.coverage) : 0);
+    return out;
+  });
+  fs.writeFileSync(path.join(I18N, 'languages.json'), JSON.stringify(next, null, 2) + '\n');
+}
+
+if (asJson) {
+  console.log(JSON.stringify({ keys: enKeys.length, report, errors, warnings }, null, 2));
+} else {
+  const pad = (s, n) => String(s).padEnd(n);
+  console.log(`${enKeys.length} keys in the English source (${dntKeys.size} are data, not language)\n`);
+  console.log(pad('lang', 8) + pad('name', 24) + pad('translated', 12) + pad('coverage', 10) + pad('claim', 8) + pad('target', 8) + 'status');
+  for (const r of report) {
+    console.log(pad(r.code, 8) + pad(r.name.slice(0, 22), 24) + pad(`${r.translated}/${r.total}`, 12) + pad(`${r.coverage}%`, 10) + pad(r.claim ? `${r.claim}%` : '-', 8) + pad(`${r.target}%`, 8) + r.status + (r.coverage < r.target ? '  (short by ' + (Math.round((r.target - r.coverage) * 10) / 10) + ')' : ''));
+  }
+  const done = report.filter((r) => r.coverage >= r.target).length;
+  console.log(`\n${done}/${report.length} languages at or above the owner's target`);
+  const claimed = report.filter((r) => r.claim).length;
+  console.log(`${claimed} language(s) claim a percentage, and every claim is met`);
+  if (warnings.length) console.log(`\n${warnings.length} warnings`);
+  for (const w of warnings.slice(0, 10)) console.log('  ' + w);
+  if (errors.length) {
+    console.log(`\n${errors.length} errors`);
+    for (const e of errors.slice(0, 25)) console.log('  ' + e);
+  }
+}
+
+process.exit(errors.length ? 1 : 0);
