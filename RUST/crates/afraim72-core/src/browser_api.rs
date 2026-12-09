@@ -3815,10 +3815,11 @@ mod tests {
             .expect("mirror item");
         assert_eq!(mirror.infohash, fx.meta.infohash);
         assert_eq!(mirror.file_name, "fixture.bin");
-        assert_eq!(
-            mirror.folder,
-            engine.lock().unwrap().settings.downloads_dir.clone()
-        );
+        let want_dl = {
+            let dir = engine.lock().unwrap().settings.downloads_dir.clone();
+            std::fs::canonicalize(&dir).expect("canonical downloads dir")
+        };
+        assert_eq!(std::path::Path::new(&mirror.folder), want_dl.as_path());
         assert!(
             !mirror.auto_start,
             "the engine must never drive a torrent item itself"
@@ -4720,7 +4721,13 @@ mod tests {
             .expect("mirror item in engine store");
         assert_eq!(mirror.infohash, fx.meta.infohash);
         assert!(!mirror.auto_start);
-        assert_eq!(mirror.folder, engine.lock().unwrap().settings.downloads_dir);
+        // canonicalize both sides: the engine stores the verbatim form on Windows and the
+        // test's own downloads_dir is the 8.3 short spelling of the same folder.
+        let want_dl = {
+            let dir = engine.lock().unwrap().settings.downloads_dir.clone();
+            std::fs::canonicalize(&dir).expect("canonical downloads dir")
+        };
+        assert_eq!(std::path::Path::new(&mirror.folder), want_dl.as_path());
 
         // 2) torrentDetails: trackers verbatim, real pre-metadata state
         let (code, v) = rpc("torrentDetails", serde_json::json!({ "id": id }));

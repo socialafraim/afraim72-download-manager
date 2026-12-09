@@ -4158,7 +4158,11 @@ mod tests {
         // the store agrees (live + persisted reload) and the event names the new path
         let item = e.store.find(id).unwrap();
         assert_eq!(item.file_name, "new name.bin");
-        assert_eq!(item.folder, new_folder.to_string_lossy());
+        // canonicalize both sides: on Windows the engine stores the verbatim form
+        // (\\?\C:\Users\runneradmin\...) while the test's own path is the 8.3 short
+        // name (C:\Users\RUNNER~1\...). Same directory, two spellings.
+        let want_folder = std::fs::canonicalize(&new_folder).expect("canonical new folder");
+        assert_eq!(std::path::Path::new(&item.folder), want_folder.as_path());
         assert_eq!(item.full_path(), new_final);
         let reloaded = Store::new(&d);
         let it2 = reloaded.items().iter().find(|i| i.id == id).unwrap();
@@ -6961,7 +6965,11 @@ mod tests {
         assert!(err.starts_with("path-escape:"), "{err}");
         assert!(err.contains("escapes the downloads root"), "{err}");
         // the item still lives where it was
-        assert_eq!(e.store.find(id).unwrap().folder, dl.to_string_lossy());
+        let want_dl = std::fs::canonicalize(&dl).expect("canonical dl");
+        assert_eq!(
+            std::path::Path::new(&e.store.find(id).unwrap().folder),
+            want_dl.as_path()
+        );
         std::fs::remove_dir_all(d.parent().unwrap().join("a72-move-escape")).ok();
         std::fs::remove_dir_all(d).ok();
     }
