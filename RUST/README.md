@@ -5,17 +5,15 @@
 > build's numbers. This build's numbers live in the CI runs, and this file does not restate
 > them.
 >
-> **What the 0.1.0 installer ships:** `afraim72-webui.exe` (the local interface you open in a
-> browser) and `afraim72-cli.exe` (headless, `--mcp`, `--native-host`). That is the entry
-> point the Start-menu shortcut opens.
+> **What the 0.1.0 installer ships:** `afraim72.exe` (the desktop app: the `afraim72-ui`
+> shell hosting the iced window, with the engine in its own process), `afraim72-webui.exe`
+> (the browser surface and the local 127.0.0.1 server the extension talks to) and
+> `afraim72-cli.exe` (headless, `--mcp`, `--native-host`). The Start-menu shortcut, the
+> desktop icon, the autostart entry and the post-install run all open `afraim72.exe`.
 >
-> **What it does not ship: the native desktop shell.** `crates/afraim72-ui` is still a stub:
-> on Windows it prints "restore the full tao+wry body from the owner tree before shipping"
-> and exits 3, and the crate is `windows_subsystem = "windows"`, so a user who double-clicked
-> a shortcut to it would see nothing at all. The installer's entry point therefore stays on
-> `afraim72-webui.exe`, and `crates/afraim72-core/tests/repo_hygiene.rs` fails if the
-> installer is ever pointed at a stub. The shell moves to `afraim72-ui.exe` in the same
-> commit that gives it a real body.
+> The desktop shell is no longer a stub: the seam that gives it the iced window landed, and
+> `crates/afraim72-core/tests/repo_hygiene.rs` still fails if the installer is ever pointed
+> at a crate whose `main.rs` carries the stub marker.
 
 # AFRAIM72 — Rust port (R9 stamp, 2.19.0)
 

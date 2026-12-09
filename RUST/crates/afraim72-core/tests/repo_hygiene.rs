@@ -79,13 +79,16 @@ fn the_workspace_the_installer_and_the_portable_zip_share_one_version() {
 
 /// The installer's main entry point must not be a binary that exits 3.
 ///
-/// AFRAIM72-Setup.iss ships afraim72-cli.exe and afraim72-webui.exe, and the Start-menu
-/// entry points at the web UI. `afraim72-ui.exe` is in the package's reach but its Windows
-/// body is still the stub that prints "restore the full tao+wry body from the owner tree
-/// before shipping" and exits 3, with `windows_subsystem = "windows"` so even that message
-/// is invisible. Repointing the shortcut at it would ship an entry point that does nothing
-/// when double-clicked, which is the worst outcome this package can produce. When the real
-/// shell body lands, this test fails and the shortcut can move; until then it cannot.
+/// The Start-menu shortcut now opens `afraim72.exe`, the `afraim72-ui` crate's `[[bin]]`:
+/// the shell that hosts the iced window and boots the engine in its own process. The guard
+/// stays because the failure it catches is the worst one this package can produce - a
+/// shortcut that does nothing when double-clicked, with `windows_subsystem = "windows"` so
+/// even the message is invisible. It reads the crate the shortcut names and refuses if that
+/// crate's `main.rs` still carries the stub marker, whatever binary name it builds under.
+///
+/// `afraim72.exe` is not a crate name, so the mapping below is explicit: the shipped name
+/// comes from `[[bin]] name = "afraim72"` in `crates/afraim72-ui/Cargo.toml`, and a rename
+/// there without a rename here fails this test rather than shipping a broken shortcut.
 #[test]
 fn the_installer_entry_point_is_not_a_stub_binary() {
     let root = rust_root();
@@ -100,6 +103,9 @@ fn the_installer_entry_point_is_not_a_stub_binary() {
         .and_then(|rest| rest.split('"').next())
         .expect("the Start-menu entry names a binary");
     let crate_name = match target {
+        // The shell's binary is named afraim72, its crate is afraim72-ui ([[bin]] in its
+        // Cargo.toml). Keeping the pair here means a rename in either place fails loudly.
+        "afraim72.exe" => "afraim72-ui",
         "afraim72-ui.exe" => "afraim72-ui",
         "afraim72-webui.exe" => "afraim72-webui",
         "afraim72-cli.exe" => "afraim72-cli",
