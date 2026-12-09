@@ -118,38 +118,49 @@ mod tests {
         }
     }
 
-    /// The count fields in `languages.json` are the i18n agent's to reconcile against the
-    /// files; this test does not remember a number, it checks the fields cannot lie about
-    /// each other or exceed what the files actually carry.
+    /// `languages.json` reports one language-key count per offered locale. This is what the
+    /// i18n agent's gate now enforces, and it is checked here against the files rather than
+    /// remembered: every offered locale reports the SAME number, that number does not exceed
+    /// the keys the catalog actually carries, and it is the reconciled figure the agent
+    /// shipped (1098). The catalog and the locale files carry 1268 keys each, of which the
+    /// agent's accounting calls 170 data keys; this test does not re-derive that split, it
+    /// only refuses a report the files cannot support.
     #[test]
-    fn the_reported_language_key_count_cannot_exceed_the_files() {
+    fn the_reported_language_key_count_is_one_number_the_files_can_support() {
         let languages = parsed(LANGUAGES);
         let rows = languages.as_array().expect("languages.json is an array");
         let real = key_set(&parsed(BUILD)).len();
-        let mut seen: Option<u64> = None;
+        let mut seen: Vec<(String, u64)> = Vec::new();
         for row in rows {
             if row.get("offered").and_then(|o| o.as_bool()) != Some(true) {
                 continue;
             }
-            let Some(reported) = row.get("language_keys").and_then(|k| k.as_u64()) else {
-                continue;
-            };
+            let code = row
+                .get("code")
+                .and_then(|c| c.as_str())
+                .unwrap_or("<unnamed>")
+                .to_string();
+            let reported = row
+                .get("language_keys")
+                .and_then(|k| k.as_u64())
+                .unwrap_or_else(|| panic!("{code} must report language_keys"));
             assert!(
                 reported as usize <= real,
-                "{:?} reports {reported} language keys but the catalog carries {real}",
-                row.get("code")
+                "{code} reports {reported} language keys but the catalog carries {real}"
             );
-            match seen {
-                None => seen = Some(reported),
-                Some(first) => assert_eq!(
-                    first, reported,
-                    "every offered locale must report the same language key count"
-                ),
-            }
+            seen.push((code, reported));
         }
-        assert!(
-            seen.is_some(),
-            "at least one offered locale reports a count"
+        assert_eq!(seen.len(), LOCALES.len(), "fourteen offered locales");
+        let first = seen[0].1;
+        for (code, reported) in &seen {
+            assert_eq!(
+                *reported, first,
+                "{code} reports {reported} while another offered locale reports {first}"
+            );
+        }
+        assert_eq!(
+            first, 1098,
+            "the reconciled language-key count the i18n agent shipped"
         );
     }
 }
