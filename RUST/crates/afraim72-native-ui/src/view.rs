@@ -6111,17 +6111,32 @@ fn uptime_secs(boot_at: &str) -> Option<u64> {
     Some((now - stamp).max(0) as u64)
 }
 
-fn stat_num(app: &App, key: &str, value: String) -> Element<'static, Msg> {
-    col_of(
-        vec![
-            bold(value, 15.0, TXT),
-            Element::from(
-                Container::new(micro(app.tr(key)))
-                    .width(Length::Fill)
-                    .padding([2, 0]),
-            ),
-        ],
-        0.0,
+/// `.sess` — one cell of the session bar: the figure over its label.
+fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(vec![bold(value, 14.0, ACC_INK), micro(app.tr(key))], 2.0))
+            .width(Length::Fill)
+            .padding([8, 10])
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// One `#stCats` row: the engine's own state key, its bar, its count.
+fn state_row(app: &App, key: &str, n: u64, max: u64) -> Element<'static, Msg> {
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(txt_c(ltr_run(key), 11.5, TXT2), 88.0),
+                wide(pbar(n as f32 / max as f32)),
+                fixed(txt_c(n.to_string(), 11.5, ACC_INK), 28.0),
+            ],
+        ),
+        8.0,
     )
 }
 
@@ -6142,7 +6157,7 @@ fn stats_panel(app: &App, head_key: &str, right: String, body: Vec<Element<'stat
     Element::from(
         Container::new(col_of(kids, 7.0))
             .width(Length::Fill)
-            .padding([9, 12])
+            .padding([8, 10])
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_MD).width(1.0).color(LINE),
@@ -6156,16 +6171,15 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
     let field = |k: &str| stats.and_then(|v| v.get(k).cloned());
     let bytes = field("sessionReceivedBytes").and_then(|v| v.as_u64());
     let rate = field("speedBps").and_then(|v| v.as_u64());
-    let active = field("itemsByState")
-        .and_then(|v| v.as_object().map(|o| {
-            o.iter()
-                .filter(|(k, _)| {
-                    let k = k.to_ascii_lowercase();
-                    k.contains("download") || k.contains("connect")
-                })
-                .filter_map(|(_, n)| n.as_u64())
-                .sum::<u64>()
-        }));
+    let by = field("itemsByState")
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    let n_of = |k: &str| by.get(k).and_then(|n| n.as_u64()).unwrap_or(0);
+    // index.html:2271 `#stActive` reads "active / queued": downloading + probing +
+    // assembling over the queue, not one summed figure.
+    let active = n_of("downloading") + n_of("probing") + n_of("assembling");
+    let queued = n_of("queued");
+    let live = stats.is_some();
     let run = field("bootAt")
         .and_then(|v| v.as_str().map(str::to_string))
         .and_then(|s| uptime_secs(&s))
@@ -6221,27 +6235,27 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         0.0,
     );
 
-    let all_time = row_of(
-        order(
-            app.rtl(),
-            vec![
-                wide(stat_num(app, "t.all-time-downloaded", dash.clone())),
-                wide(stat_num(app, "t.all-time-uploaded", dash.clone())),
-                wide(stat_num(app, "t.completed-items", dash.clone())),
-            ],
-        ),
-        12.0,
-    );
-
+    // v2.18.4 removed the all-time cards and the disk/quota rows from the shipped dialog:
+    // statsGet sends no such field, so they could only ever read a dash. index.html:2251.
     let session = row_of(
         order(
             app.rtl(),
             vec![
-                wide(stat_num(app, "t.session-down", bytes.map(fmt_size).unwrap_or_else(|| dash.clone()))),
-                wide(stat_num(app, "t.session-up", dash.clone())),
-                wide(stat_num(app, "t.share-ratio", dash.clone())),
-                wide(stat_num(app, "t.running-time", run)),
-                wide(stat_num(app, "t.active-now", active.map(|n| n.to_string()).unwrap_or_else(|| dash.clone()))),
+                wide(sess_cell(
+                    app,
+                    bytes.map(fmt_size).unwrap_or_else(|| dash.clone()),
+                    "t.session-down",
+                )),
+                // statsGet carries no upload counter and no ratio (download_engine.rs:2816),
+                // so these two read the dash exactly as the page's own renderer does.
+                wide(sess_cell(app, dash.clone(), "t.session-up")),
+                wide(sess_cell(app, dash.clone(), "t.share-ratio")),
+                wide(sess_cell(app, run, "t.running-time")),
+                wide(sess_cell(
+                    app,
+                    if live { format!("{active} / {queued}") } else { dash.clone() },
+                    "t.active-now",
+                )),
             ],
         ),
         10.0,
@@ -6280,7 +6294,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
     let curve_card = Element::from(
         Container::new(curve)
             .width(Length::Fill)
-            .padding([9, 12])
+            .padding([8, 10])
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_MD).width(1.0).color(LINE),
@@ -6288,13 +6302,36 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             }),
     );
 
-    let cats = stats_panel(
+    // `#stCats`: the page's own state order, the states the engine actually reported, each
+    // bar scaled to the largest count and the sum in the head.
+    let states = [
+        "downloading",
+        "queued",
+        "paused",
+        "completed",
+        "failed",
+        "missing",
+        "probing",
+        "assembling",
+    ];
+    let max = states.iter().map(|k| n_of(k)).max().unwrap_or(0).max(1);
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    for k in states {
+        let n = n_of(k);
+        if n > 0 {
+            rows.push(state_row(app, k, n, max));
+        }
+    }
+    let sum: u64 = by.values().filter_map(|v| v.as_u64()).sum();
+    let by_state = stats_panel(
         app,
-        "t.by-category",
-        dash.clone(),
-        vec![micro(app.tr("t.empty-cats"))],
+        "t.by-state",
+        if live { sum.to_string() } else { dash.clone() },
+        rows,
     );
-    let month = stats_panel(app, "t.this-month-volume", String::new(), Vec::new());
+    // `#stCal` is empty in the shipped tree: nothing fills it and there is no `stCalToday`
+    // element, so the month panel is its head and nothing else (index.html:2273).
+    let month = stats_panel(app, "t.this-month-volume", dash.clone(), Vec::new());
 
     let chips = row_of(
         order(
@@ -6308,33 +6345,57 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         ),
         5.0,
     );
+    // `#stLogWrap .ct-head` — three columns, 62px / 1fr / 190px (index.html:1150).
     let log_head = row_of(
         order(
             app.rtl(),
             vec![
-                wide(txt_c(app.tr("t.time"), 10.5, TXT3)),
+                fixed(txt_c(app.tr("t.time"), 10.5, TXT3), 62.0),
                 wide(txt_c(app.tr("t.event"), 10.5, TXT3)),
-                txt_c(app.tr("t.channel"), 10.5, TXT3),
+                fixed(txt_c(app.tr("t.channel"), 10.5, TXT3), 190.0),
             ],
         ),
-        8.0,
+        10.0,
+    );
+    let log_head = Element::from(
+        Container::new(log_head)
+            .width(Length::Fill)
+            .height(Length::Fixed(32.0))
+            .padding([0, 12])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::rounded(0).width(0.0),
+                ..Default::default()
+            }),
+    );
+    // `#stLog` is 96px of engine-written rows; with no answer yet the body is empty.
+    let log_body = Element::from(
+        Container::new(text(" ").size(1.0))
+            .width(Length::Fill)
+            .height(Length::Fixed(96.0)),
     );
     let runlog = stats_panel(
         app,
         "t.run-log-this-session",
         String::new(),
-        vec![chips, hline(), log_head],
+        vec![chips, log_head, log_body],
     );
+
+    let duo = |a: Element<'static, Msg>, b: Element<'static, Msg>| {
+        row_of(order(app.rtl(), vec![wide(a), wide(b)]), 10.0)
+    };
 
     let body = col_of(
         vec![
-            all_time,
             session,
-            curve_card,
-            cats,
-            month,
-            runlog,
-            txt_c(app.tr("t.every-number-comes-from-the-engine"), 10.5, TXT3),
+            duo(curve_card, by_state),
+            duo(month, runlog),
+            txt_c(
+                app.tr("t.every-number-on-this-screen-comes-from-the-engin"),
+                11.0,
+                TXT3,
+            ),
         ],
         9.0,
     );
@@ -6358,9 +6419,11 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         8.0,
     );
 
+    // `.dialog.statsdlg{width:1000px;height:648px}` (index.html:1133)
     Element::from(
         Container::new(col_of(vec![head, hline(), body, hline(), footer], 12.0))
-            .width(Length::Fixed(1090.0))
+            .width(Length::Fixed(1000.0))
+            .height(Length::Fixed(648.0))
             .padding(16)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),

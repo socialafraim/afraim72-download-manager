@@ -13652,7 +13652,7 @@
     ]
   },
   "set.notify-gap": {
-    "en": "The engine has no setting for this yet.",
+    "en": "The engine has no notify-on-complete setting. The old shell had one, so this row is an open gap, not a dead control.",
     "sites": [
       "native-ui"
     ]
@@ -14115,24 +14115,6 @@
   },
   "t.every-number-comes-from-the-engine": {
     "en": "Every number on this screen comes from the engine's statsGet. When the engine cannot be reached, the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself.",
-    "sites": [
-      "native-ui"
-    ]
-  },
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": {
-    "en": "Engine counters — all-time totals, this session and the run log",
-    "sites": [
-      "native-ui"
-    ]
-  },
-  "set.delete-this-category-and-its-folder-mapping": {
-    "en": "Delete this category? Its folder mapping goes with it.",
-    "sites": [
-      "native-ui"
-    ]
-  },
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": {
-    "en": "Timeout and Buffer are not settings the engine carries.",
     "sites": [
       "native-ui"
     ]

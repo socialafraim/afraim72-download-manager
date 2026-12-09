@@ -1318,9 +1318,7 @@
   "set.no-backing": "Ningún ajuste del motor respalda esta fila.",
   "set.no-categories": "Aún no hay categorías. La lista del motor dibuja estas filas.",
   "set.not-a-number": "Eso no es un número entero.",
-  "set.notify-gap": "El motor aún no tiene un ajuste para esto.",
-  "set.delete-this-category-and-its-folder-mapping": "¿Eliminar esta categoría? Su asociación de carpeta se va con ella.",
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "El tiempo de espera y el búfer no son ajustes del motor.",
+  "set.notify-gap": "El motor no tiene un ajuste de notificación al completar. La antigua shell sí lo tenía, así que esta fila es un hueco abierto, no un control muerto.",
   "set.packs": "paquetes de idioma — la interfaz sigue el elegido",
   "set.path-hint": "Déjalo vacío para usar la copia que incluye el motor.",
   "set.pd-overrides-gap": "El motor solo guarda una descripción y un límite de velocidad por elemento, así que las cabeceras, el user-agent y el referrer por descarga no se pueden editar aquí.",
@@ -1397,6 +1395,5 @@
   "t.from-the-engine": "del motor",
   "t.queue-quota": "Cuota de la cola",
   "t.counters-from-the-engine-empty-until-it-answers": "Los contadores vienen del motor — vacíos hasta que responda",
-  "t.every-number-comes-from-the-engine": "Cada número de esta pantalla viene de statsGet del motor. Cuando no se puede acceder al motor, las tarjetas, las barras de categorías, la curva y la celda de hoy del calendario quedan vacías — aquí nada lo rellena la propia aplicación.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Contadores del motor — totales acumulados, esta sesión y el registro de ejecuciones"
+  "t.every-number-comes-from-the-engine": "Cada número de esta pantalla viene de statsGet del motor. Cuando no se puede acceder al motor, las tarjetas, las barras de categorías, la curva y la celda de hoy del calendario quedan vacías — aquí nada lo rellena la propia aplicación."
 }

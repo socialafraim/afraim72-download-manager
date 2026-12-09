@@ -1320,7 +1320,7 @@
   "set.no-backing": "978da0679a2ea217",
   "set.no-categories": "d4f286bd28e97e6c",
   "set.not-a-number": "5ae4898f8134d256",
-  "set.notify-gap": "46146c003ff5656a",
+  "set.notify-gap": "a27297caa0681c0b",
   "set.packs": "7135cef0166e76fc",
   "set.path-hint": "435a65f670e0b58d",
   "set.pd-overrides-gap": "f8b422ffa6e6b498",
@@ -1397,8 +1397,5 @@
   "t.from-the-engine": "d6161d624ca0c62c",
   "t.queue-quota": "01911006141e7c42",
   "t.counters-from-the-engine-empty-until-it-answers": "f0808ed3b7a245a9",
-  "t.every-number-comes-from-the-engine": "50bbb8ba37859050",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "96a412db283ae27e",
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "68ebcaf412879b54",
-  "set.delete-this-category-and-its-folder-mapping": "01c8e5f1b2528557"
+  "t.every-number-comes-from-the-engine": "50bbb8ba37859050"
 }

@@ -9,10 +9,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "ar",
@@ -24,10 +22,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "fr",
@@ -39,10 +35,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "zh",
@@ -54,10 +48,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "hi",
@@ -69,10 +61,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "de",
@@ -84,10 +74,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "it",
@@ -99,10 +87,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "ru",
@@ -114,10 +100,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "es",
@@ -129,10 +113,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "pt-BR",
@@ -145,9 +127,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "pt-PT",
@@ -160,9 +140,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "pt",
@@ -175,9 +153,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "gl",
@@ -190,9 +166,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "uk",
@@ -205,9 +179,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "sk",
@@ -220,9 +192,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "sr",
@@ -235,9 +205,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "az-Latn",
@@ -250,9 +218,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "sr-Latn",
@@ -265,9 +231,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "nb",
@@ -280,9 +244,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "lv",
@@ -295,9 +257,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ja",
@@ -310,9 +270,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "el",
@@ -325,9 +283,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "eu",
@@ -340,9 +296,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "sl",
@@ -355,9 +309,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "fi",
@@ -370,9 +322,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "en-AU",
@@ -385,9 +335,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ro",
@@ -400,9 +348,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "zh-HK",
@@ -415,9 +361,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "bg",
@@ -430,9 +374,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "lt",
@@ -445,9 +387,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "et",
@@ -460,9 +400,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "id",
@@ -475,9 +413,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ka",
@@ -490,9 +426,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ne",
@@ -505,9 +439,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "th",
@@ -520,9 +452,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "hi-IN",
@@ -535,9 +465,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ms",
@@ -550,9 +478,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "da",
@@ -565,9 +491,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "fa",
@@ -580,9 +504,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "hy",
@@ -595,9 +517,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ltg",
@@ -610,9 +530,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "eo",
@@ -625,9 +543,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "oc",
@@ -640,9 +556,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "sq",
@@ -655,9 +569,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "kk",
@@ -670,9 +582,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "bn",
@@ -685,9 +595,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "mn",
@@ -700,9 +608,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "uz-Latn",
@@ -715,9 +621,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "is",
@@ -730,9 +634,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ta",
@@ -745,9 +647,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "te",
@@ -760,9 +660,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "gu",
@@ -775,9 +673,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "mk",
@@ -790,9 +686,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ur",
@@ -805,9 +699,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "nko",
@@ -820,9 +712,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "af",
@@ -835,9 +725,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "si",
@@ -850,9 +738,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "yi",
@@ -865,9 +751,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "my",
@@ -880,9 +764,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "rm",
@@ -895,9 +777,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "jv",
@@ -910,9 +790,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ug",
@@ -925,9 +803,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "nl",
@@ -939,10 +815,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "be",
@@ -955,9 +829,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "bs",
@@ -970,9 +842,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ca",
@@ -985,9 +855,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "cs",
@@ -999,10 +867,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "he",
@@ -1015,9 +881,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "hr",
@@ -1030,9 +894,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "hu",
@@ -1045,9 +907,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "zh-TW",
@@ -1060,9 +920,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "ko",
@@ -1075,9 +933,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "vi",
@@ -1090,9 +946,7 @@
     "claim": 0,
     "coverage": 0.3,
     "translated": 4,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.0.0"
+    "language_keys": 1231
   },
   {
     "code": "sv",
@@ -1104,10 +958,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "pl",
@@ -1119,10 +971,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "tr",
@@ -1134,9 +984,7 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1234,
-    "language_keys": 1234,
-    "updated": "2026-12-09",
-    "version": "1.2.0"
+    "translated": 1231,
+    "language_keys": 1231
   }
 ]

@@ -1318,9 +1318,7 @@
   "set.no-backing": "Keine Einstellung im Motor steht hinter dieser Zeile.",
   "set.no-categories": "Noch keine Kategorien. Die Liste des Motors zeichnet diese Zeilen.",
   "set.not-a-number": "Das ist keine ganze Zahl.",
-  "set.notify-gap": "Der Motor hat dafür noch keine Einstellung.",
-  "set.delete-this-category-and-its-folder-mapping": "Diese Kategorie löschen? Ihre Ordnerzuordnung geht mit.",
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Zeitlimit und Puffer sind keine Einstellungen, die der Motor mitbringt.",
+  "set.notify-gap": "Der Motor hat keine Einstellung für Benachrichtigung bei Abschluss. Die alte Shell hatte eine, also ist diese Zeile eine offene Lücke und kein totes Bedienelement.",
   "set.packs": "Sprachpakete — die Oberfläche folgt dem gewählten",
   "set.path-hint": "Leer lassen, um die mit dem Motor gelieferte Kopie zu verwenden.",
   "set.pd-overrides-gap": "Der Motor speichert pro Element nur eine Beschreibung und ein Geschwindigkeitslimit, daher lassen sich Header, User-Agent und Referrer pro Download hier nicht bearbeiten.",
@@ -1397,6 +1395,5 @@
   "t.from-the-engine": "von der Engine",
   "t.queue-quota": "Warteschlangen-Kontingent",
   "t.counters-from-the-engine-empty-until-it-answers": "Zähler kommen von der Engine — leer, bis sie antwortet",
-  "t.every-number-comes-from-the-engine": "Jede Zahl auf dieser Seite kommt von statsGet der Engine. Ist die Engine nicht erreichbar, bleiben die Karten, die Kategoriebalken, die Kurve und das heutige Kalenderfeld leer — nichts hier wird von der App selbst gefüllt.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine-Zähler — Gesamtsummen, diese Sitzung und das Ausführungsprotokoll"
+  "t.every-number-comes-from-the-engine": "Jede Zahl auf dieser Seite kommt von statsGet der Engine. Ist die Engine nicht erreichbar, bleiben die Karten, die Kategoriebalken, die Kurve und das heutige Kalenderfeld leer — nichts hier wird von der App selbst gefüllt."
 }

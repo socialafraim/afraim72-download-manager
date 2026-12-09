@@ -1318,9 +1318,7 @@
   "set.no-backing": "Ingen inställning i motorn ligger bakom den här raden.",
   "set.no-categories": "Inga kategorier än. Det är motorns lista som ritar de här raderna.",
   "set.not-a-number": "Det är inte ett heltal.",
-  "set.notify-gap": "Motorn har ingen inställning för detta än.",
-  "set.delete-this-category-and-its-folder-mapping": "Ta bort den här kategorin? Mappkopplingen försvinner med den.",
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Tidsgräns och buffert är inte inställningar i motorn.",
+  "set.notify-gap": "Motorn har ingen inställning för att meddela vid slutförande. Det gamla skalet hade en, så den här raden är en öppen lucka, inte en död kontroll.",
   "set.packs": "språkpaket — gränssnittet följer det valda",
   "set.path-hint": "Lämna tomt för att använda kopian som följer med motorn.",
   "set.pd-overrides-gap": "Motorn sparar bara en beskrivning och en hastighetsgräns per objekt, så rubriker, user-agent och referrer per nedladdning går inte att redigera här.",
@@ -1397,6 +1395,5 @@
   "t.from-the-engine": "från motorn",
   "t.queue-quota": "Kökvot",
   "t.counters-from-the-engine-empty-until-it-answers": "Räknarna kommer från motorn — tomma tills den svarar",
-  "t.every-number-comes-from-the-engine": "Varje tal på den här skärmen kommer från motorns statsGet. När motorn inte går att nå förblir korten, kategoristaplarna, kurvan och dagens kalenderruta tomma — inget här fylls i av appen själv.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Motorns räknare — totalsummor, den här sessionen och körningsloggen"
+  "t.every-number-comes-from-the-engine": "Varje tal på den här skärmen kommer från motorns statsGet. När motorn inte går att nå förblir korten, kategoristaplarna, kurvan och dagens kalenderruta tomma — inget här fylls i av appen själv."
 }

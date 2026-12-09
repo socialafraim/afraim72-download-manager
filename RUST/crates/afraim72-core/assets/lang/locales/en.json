@@ -1318,9 +1318,7 @@
   "set.no-backing": "No setting in the engine backs this row.",
   "set.no-categories": "No categories yet. The engine's list paints these rows.",
   "set.not-a-number": "That is not a whole number.",
-  "set.notify-gap": "The engine has no setting for this yet.",
-  "set.delete-this-category-and-its-folder-mapping": "Delete this category? Its folder mapping goes with it.",
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Timeout and Buffer are not settings the engine carries.",
+  "set.notify-gap": "The engine has no notify-on-complete setting. The old shell had one, so this row is an open gap, not a dead control.",
   "set.packs": "language packs — the interface follows the chosen one",
   "set.path-hint": "Leave empty to use the copy the engine ships with.",
   "set.pd-overrides-gap": "The engine keeps only a description and a speed limit per item, so headers, user-agent and referrer per download cannot be edited here.",
@@ -1397,6 +1395,5 @@
   "t.from-the-engine": "from the engine",
   "t.queue-quota": "Queue quota",
   "t.counters-from-the-engine-empty-until-it-answers": "Counters come from the engine — empty until it answers",
-  "t.every-number-comes-from-the-engine": "Every number on this screen comes from the engine's statsGet. When the engine cannot be reached, the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine counters — all-time totals, this session and the run log"
+  "t.every-number-comes-from-the-engine": "Every number on this screen comes from the engine's statsGet. When the engine cannot be reached, the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself."
 }
