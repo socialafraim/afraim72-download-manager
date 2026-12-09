@@ -1,4 +1,6 @@
 {
+  "about.version": "\"version\" is the French word as well",
+  "nav.torrents": "the French word for torrents is \"torrents\"; the loanword is the ordinary term",
   "t.10-modes": "modes is spelt the same in French; the rest is a number",
   "t.audio": "audio is the French word too",
   "t.audio-mp3": "both words are French as they stand: audio, MP3",
@@ -7,6 +9,7 @@
   "t.description": "description is spelt the same in French",
   "t.documents": "documents is spelt the same in French",
   "t.graphite": "the colour name is graphite in French too",
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
   "t.http-ms": "a format string: the only word is HTTP and the unit ms",
   "t.indigo": "the colour name is indigo in French too",
   "t.maintenance": "maintenance is spelt the same in French",
@@ -28,8 +31,5 @@
   "t.trackers": "trackers is the word French uses for trackers",
   "t.version": "version is the French word too; the dash stands where the engine's number goes",
   "t.version-3": "version is the French word too; the rest is the engine's number",
-  "t.violet": "the colour name is violet in French too",
-  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
-  "nav.torrents": "the French word for torrents is \"torrents\"; the loanword is the ordinary term",
-  "about.version": "\"version\" is the French word as well"
+  "t.violet": "the colour name is violet in French too"
 }

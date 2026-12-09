@@ -20,7 +20,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -33,7 +33,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -46,7 +46,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -59,7 +59,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -72,7 +72,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -85,7 +85,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -98,7 +98,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -111,7 +111,7 @@
     "target": 99,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -813,7 +813,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -865,7 +865,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -956,7 +956,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -969,7 +969,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040
@@ -982,7 +982,7 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
+    "claim": 100,
     "coverage": 100,
     "translated": 1040,
     "language_keys": 1040

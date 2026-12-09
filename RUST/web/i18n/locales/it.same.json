@@ -1,18 +1,21 @@
 {
-  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "state.seeding": "Seeding is the Italian term this app already uses (\"Interrompa seeding\")",
+  "t.5-hmac-nonce-origin": "TLS terms: HMAC, nonce and origin are used untranslated in Italian",
   "t.audio": "Audio is the Italian word",
   "t.audio-mp3": "Audio and MP3 are the Italian words",
   "t.browser": "Browser is the Italian word",
   "t.buffer-kb": "Buffer is the Italian word; KB is a unit",
   "t.download": "Download is the Italian word",
-  "t.msg-cef810": "Download is the Italian word",
   "t.feed": "feed is the Italian word for an RSS feed",
   "t.feed-virtual-academy": "an RSS feed label with the proper name Virtual Academy",
   "t.feedback": "Feedback is the Italian word",
   "t.file": "File is the Italian word",
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
   "t.host": "host is the Italian networking term",
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
   "t.info": "Info is the Italian word",
   "t.menu": "Menu is the Italian word",
+  "t.msg-cef810": "Download is the Italian word",
   "t.neon": "Neon is the Italian colour name",
   "t.password": "Password is the Italian word",
   "t.proxy": "Proxy is the Italian word",
@@ -22,7 +25,5 @@
   "t.torrent-magnet": "Torrent and Magnet are protocol names",
   "t.tracker": "Tracker is the Italian word",
   "t.video": "Video is the Italian word",
-  "t.video-3": "Video is the Italian word; the badge is a number",
-  "t.5-hmac-nonce-origin": "TLS terms: HMAC, nonce and origin are used untranslated in Italian",
-  "t.hi-hindi": "Hindi is spelled Hindi in this language too"
+  "t.video-3": "Video is the Italian word; the badge is a number"
 }

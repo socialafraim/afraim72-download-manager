@@ -1,6 +1,9 @@
 {
-  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "about.version": "\"Version\" is the Swedish word as well",
+  "t.cal-fr": "Fr is the Swedish abbreviation for Friday, spelled exactly as English; the long form is fre (t.fri), and the scheduler day chip t.fr-fri shows the same Fr over fre",
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
   "t.host": "host is the Swedish networking term",
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
   "t.indigo": "Indigo is the Swedish colour name",
   "t.info": "Info is the Swedish word",
   "t.neon": "Neon is the Swedish word",
@@ -19,8 +22,5 @@
   "t.version": "Version is the Swedish word",
   "t.version-3": "Version is the Swedish word; only the placeholder carries the number",
   "t.video": "Video is the Swedish word",
-  "t.video-3": "Video is the Swedish word; the badge is a number",
-  "t.cal-fr": "Fr is the Swedish abbreviation for Friday, spelled exactly as English; the long form is fre (t.fri), and the scheduler day chip t.fr-fri shows the same Fr over fre",
-  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
-  "about.version": "\"Version\" is the Swedish word as well"
+  "t.video-3": "Video is the Swedish word; the badge is a number"
 }

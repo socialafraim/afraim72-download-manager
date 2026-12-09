@@ -1,6 +1,7 @@
 {
-  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
   "t.host": "host is the Polish networking term",
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
   "t.info": "Info is the Polish word",
   "t.menu": "Menu is the Polish word",
   "t.neon": "Neon is the Polish colour name",
@@ -10,6 +11,5 @@
   "t.system": "System is the Polish word",
   "t.torrent": "Torrent is a protocol name, not a translatable word",
   "t.torrent-magnet": "Torrent and Magnet are protocol names",
-  "t.tracker": "Tracker is the Polish word",
-  "t.hi-hindi": "Hindi is spelled Hindi in this language too"
+  "t.tracker": "Tracker is the Polish word"
 }

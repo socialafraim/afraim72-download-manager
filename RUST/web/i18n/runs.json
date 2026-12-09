@@ -1,9 +1,9 @@
 {
  "source": "catalog.json",
- "keys": 1247,
+ "keys": 1259,
  "summary": {
-  "keys": 1247,
-  "plain": 1080,
+  "keys": 1259,
+  "plain": 1092,
   "single_run": 7,
   "multi_run": 160,
   "with_placeholder": 119,
@@ -265,6 +265,30 @@
    "flags": [],
    "shape": "plain"
   },
+  "state.completed": {
+   "runs": [
+    {
+     "t": "Completed",
+     "s": []
+    }
+   ],
+   "plain": "Completed",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.downloading": {
+   "runs": [
+    {
+     "t": "Downloading",
+     "s": []
+    }
+   ],
+   "plain": "Downloading",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "state.missing": {
    "runs": [
     {
@@ -277,6 +301,18 @@
    "flags": [],
    "shape": "plain"
   },
+  "state.paused": {
+   "runs": [
+    {
+     "t": "Paused",
+     "s": []
+    }
+   ],
+   "plain": "Paused",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "state.probing": {
    "runs": [
     {
@@ -285,6 +321,54 @@
     }
    ],
    "plain": "Probing",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.queued": {
+   "runs": [
+    {
+     "t": "Queued",
+     "s": []
+    }
+   ],
+   "plain": "Queued",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.seeding": {
+   "runs": [
+    {
+     "t": "Seeding",
+     "s": []
+    }
+   ],
+   "plain": "Seeding",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.stopped": {
+   "runs": [
+    {
+     "t": "Stopped",
+     "s": []
+    }
+   ],
+   "plain": "Stopped",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.unknown": {
+   "runs": [
+    {
+     "t": "Unknown",
+     "s": []
+    }
+   ],
+   "plain": "Unknown",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
@@ -17047,6 +17131,18 @@
    "flags": [],
    "shape": "plain"
   },
+  "torrents.gone": {
+   "runs": [
+    {
+     "t": "That torrent job is no longer in the list.",
+     "s": []
+    }
+   ],
+   "plain": "That torrent job is no longer in the list.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "torrents.pick": {
    "runs": [
     {
@@ -17055,6 +17151,30 @@
     }
    ],
    "plain": "Pick a torrent job to see its details.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.bad_minutes": {
+   "runs": [
+    {
+     "t": "Stop after must be a whole number of minutes, 1 or more.",
+     "s": []
+    }
+   ],
+   "plain": "Stop after must be a whole number of minutes, 1 or more.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.bad_ratio": {
+   "runs": [
+    {
+     "t": "Stop at ratio must be a number, 0.1 or more.",
+     "s": []
+    }
+   ],
+   "plain": "Stop at ratio must be a number, 0.1 or more.",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
@@ -17103,6 +17223,30 @@
     }
    ],
    "plain": "Seed rule",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.saved": {
+   "runs": [
+    {
+     "t": "Seed rule saved. It applies to this job.",
+     "s": []
+    }
+   ],
+   "plain": "Seed rule saved. It applies to this job.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.stopped": {
+   "runs": [
+    {
+     "t": "Seeding stopped for this job.",
+     "s": []
+    }
+   ],
+   "plain": "Seeding stopped for this job.",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
