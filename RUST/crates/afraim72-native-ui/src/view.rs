@@ -6334,7 +6334,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             cats,
             month,
             runlog,
-            txt_c(app.tr("t.every-number-on-this-screen-comes-from-the-engin"), 10.5, TXT3),
+            txt_c(app.tr("t.every-number-comes-from-the-engine"), 10.5, TXT3),
         ],
         9.0,
     );
@@ -6346,7 +6346,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 dot(),
                 gap(6.0),
                 txt_c(
-                    app.tr("t.counters-come-from-the-engine-empty-until-it-ans"),
+                    app.tr("t.counters-from-the-engine-empty-until-it-answers"),
                     10.5,
                     TXT3,
                 ),
