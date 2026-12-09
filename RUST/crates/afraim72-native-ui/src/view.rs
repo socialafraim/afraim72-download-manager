@@ -2114,7 +2114,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         Element::from(
             Container::new(inner)
                 .width(Length::Fill)
-                .padding(14)
+                .padding(10)
                 .style(|_t: &Theme| container::Style {
                     background: Some(CARD.into()),
                     border: iced::border::rounded(R_MD).width(1.0).color(LINE),
@@ -2179,7 +2179,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             check(app.tr("t.use-another-path-for-incomplete-torrent"), false),
             check(app.tr("t.remember-last-used-save-path"), true),
         ],
-        10.0,
+        8.0,
     ));
 
     // --- torrent options
@@ -2190,7 +2190,16 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        col_of(vec![txt_c(app.tr("t.category"), 11.0, TXT2), select_row(app, app.tr("category.builtin.video"))], 6.0),
+                        Element::from(
+                            Container::new(col_of(
+                                vec![
+                                    txt_c(app.tr("t.category"), 11.0, TXT2),
+                                    select_row(app, app.tr("category.builtin.video")),
+                                ],
+                                6.0,
+                            ))
+                            .width(Length::Fixed(150.0)),
+                        ),
                         col_of(
                             vec![
                                 txt_c(app.tr("t.tags"), 11.0, TXT2),
@@ -2266,7 +2275,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 8.0,
             ),
         ],
-        10.0,
+        8.0,
     ));
 
     // --- torrent information
@@ -2279,10 +2288,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             kv(app.tr("t.info-hash-v2"), txt_c(app.tr("t.n-a"), 11.0, TXT)),
             kv(app.tr("t.comment"), txt_c("—", 11.0, TXT)),
         ],
-        9.0,
+        3.0,
     ));
 
-    let left = col_of(vec![save, options, info], 12.0);
+    let left = col_of(vec![save, options, info], 6.0);
 
     // --- content tree
     let rows: Vec<(u8, bool, &str, &str)> = vec![
@@ -2316,7 +2325,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 app.rtl(),
                 vec![
                     label,
-                    boxed(txt_c(size.to_string(), 10.5, TXT2), 78.0),
+                    Element::from(
+                        Container::new(txt_c(size.to_string(), 10.5, TXT2))
+                            .width(Length::Fixed(78.0))
+                            .align_x(Alignment::End),
+                    ),
                     boxed(select_row(app, app.tr("t.normal")), 104.0),
                 ],
             ),
@@ -2363,11 +2376,19 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
+                        Element::from(Container::new(txt_c(" ", 10.0, TXT3)).width(Length::Fixed(28.0))),
                         txt_c(app.tr("t.name"), 10.0, TXT3),
                         filler(),
-                        txt_c(app.tr("t.total-size"), 10.0, TXT3),
-                        boxed(txt_c(" ", 10.0, TXT3), 78.0),
-                        txt_c(app.tr("t.download-priority"), 10.0, TXT3),
+                        Element::from(
+                            Container::new(txt_c(app.tr("t.total-size"), 10.0, TXT3))
+                                .width(Length::Fixed(78.0))
+                                .align_x(Alignment::End),
+                        ),
+                        Element::from(
+                            Container::new(txt_c(app.tr("t.download-priority"), 10.0, TXT3))
+                                .width(Length::Fixed(104.0))
+                                .align_x(Alignment::End),
+                        ),
                     ],
                 ),
                 8.0,
@@ -2408,8 +2429,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             .width(Length::Fixed(22.0))
                             .height(Length::Fixed(22.0)),
                     ))
-                    .width(Length::Fixed(46.0))
-                    .height(Length::Fixed(46.0))
+                    .width(Length::Fixed(40.0))
+                    .height(Length::Fixed(40.0))
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center)
                     .style(|_t: &Theme| container::Style {
@@ -2478,10 +2499,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     Element::from(
-        Container::new(col_of(vec![header, rule(), body, rule(), footer], 12.0))
-            .width(Length::Fixed(1022.0))
+        Container::new(col_of(vec![header, rule(), body, rule(), footer], 10.0))
+            // the old app's rule is min(1180px, 96vw); at the 1200 render window that is 1152
+            .width(Length::Fixed(1152.0))
             .height(Length::Fixed(820.0))
-            .padding(18)
+            .padding(14)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_LG).width(1.0).color(LINE),
