@@ -76,7 +76,7 @@ mod imp {
         let bytes = s.as_bytes();
         // R7 fix (windows-sys 0.61): CRYPTOAPI_BLOB was renamed CRYPT_INTEGER_BLOB in the
         // windows-rs 0.58+ API — same layout (cbData/pbData), same DPAPI contract.
-        let mut blob_in = CRYPT_INTEGER_BLOB {
+        let blob_in = CRYPT_INTEGER_BLOB {
             cbData: bytes.len() as u32,
             pbData: bytes.as_ptr() as *mut u8,
         };
@@ -131,7 +131,7 @@ mod imp {
         };
         let bytes = crate::integrity::b64_decode(encoded)
             .ok_or_else(|| SecretError("bad base64".into()))?;
-        let mut blob_in = CRYPT_INTEGER_BLOB {
+        let blob_in = CRYPT_INTEGER_BLOB {
             cbData: bytes.len() as u32,
             pbData: bytes.as_ptr() as *mut u8,
         };

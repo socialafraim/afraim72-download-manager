@@ -248,7 +248,9 @@ mod tests {
     // BYTES BACK FROM DISK and compares them byte-exact.
     // ─────────────────────────────────────────────────────────────────────────
 
+    #[cfg(unix)]
     use std::sync::Arc;
+    #[cfg(unix)]
     use std::time::Duration;
 
     /// The engine-test wait loop (download_engine.rs wait_until pattern): each

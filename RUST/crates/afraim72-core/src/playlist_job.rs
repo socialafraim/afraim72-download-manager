@@ -703,6 +703,7 @@ mod tests {
     use super::*;
     // R7 fix: Write is used ONLY by the tests (writeln! into the fake yt-dlp script) —
     // moved here from module scope where the lib target flagged it unused.
+    #[cfg(unix)]
     use std::io::Write as _;
 
     /// Builds a fake yt-dlp script (unix) that echoes canned flat-playlist JSON.
