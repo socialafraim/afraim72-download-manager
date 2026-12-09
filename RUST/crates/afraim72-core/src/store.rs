@@ -7,7 +7,6 @@
 use crate::models::DownloadItem;
 use crate::secret_store::AtRestKeys;
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
