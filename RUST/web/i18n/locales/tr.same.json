@@ -1,16 +1,15 @@
-[
- "t.amber",
- "t.carbon",
- "t.connector",
- "t.connector-2-5-chrome-edge-firefox",
- "t.host",
- "t.http-ms",
- "t.neon",
- "t.normal",
- "t.proxy",
- "t.torrent",
- "t.torrent-magnet",
- "t.tracker",
- "t.video",
- "t.video-3"
-]
+{
+  "t.cal-sa": "Turkish Salı shortens to Sa, the same two letters as the English Sa for Saturday",
+  "t.connector": "Connector is the product name of the browser add-on; the rest is numbers",
+  "t.connector-2-5-chrome-edge-firefox": "product names stay as they are: Connector, Chrome, Edge, Firefox",
+  "t.host": "host is the Turkish word for it in a network address",
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "t.neon": "the colour name is neon in Turkish too",
+  "t.normal": "normal is the Turkish word too",
+  "t.proxy": "proxy is the Turkish word for it",
+  "t.torrent": "torrent is the Turkish word for it",
+  "t.torrent-magnet": "torrent and magnet are the Turkish words too",
+  "t.tracker": "tracker is the Turkish word for it",
+  "t.video": "video is the Turkish word too",
+  "t.video-3": "video is the Turkish word too; the rest is a number"
+}
