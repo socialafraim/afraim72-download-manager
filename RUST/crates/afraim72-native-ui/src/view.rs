@@ -792,7 +792,12 @@ fn fmt_eta(size: i64, progress: f32, speed_bps: u64) -> String {
     let left = (size as f64 * (1.0 - progress as f64)).max(0.0);
     let secs = (left / speed_bps as f64).round() as u64;
     if secs >= 3600 {
-        format!("{:02}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60)
+        format!(
+            "{:02}:{:02}:{:02}",
+            secs / 3600,
+            (secs % 3600) / 60,
+            secs % 60
+        )
     } else {
         format!("{:02}:{:02}", secs / 60, secs % 60)
     }
@@ -1362,9 +1367,12 @@ fn brand_mark_sized(size: f32, _glyph: f32) -> Element<'static, Msg> {
     // index.html #i-logo: a thick accent chevron with the small up arrow inside it, drawn on
     // the card, not a filled tile. `.brand .mark` is 26px (index.html:153).
     Element::from(
-        canvas::Canvas::new(NavIcon { kind: 14, color: ACC })
-            .width(Length::Fixed(size))
-            .height(Length::Fixed(size)),
+        canvas::Canvas::new(NavIcon {
+            kind: 14,
+            color: ACC,
+        })
+        .width(Length::Fixed(size))
+        .height(Length::Fixed(size)),
     )
 }
 
@@ -1451,12 +1459,9 @@ fn search_box(app: &App) -> Element<'static, Msg> {
         row_of(
             vec![
                 Element::from(
-                    Container::new(input(
-                        app,
-                        "t.search-downloads-ctrl-f",
-                        &query,
-                        |v| Msg::Edit("shell.search", v),
-                    ))
+                    Container::new(input(app, "t.search-downloads-ctrl-f", &query, |v| {
+                        Msg::Edit("shell.search", v)
+                    }))
                     .width(Length::Fixed(168.0)),
                 ),
                 btn,
@@ -1499,26 +1504,26 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
 fn titlebar(app: &App) -> Element<'static, Msg> {
     let tabs = Element::from(
         Container::new(row_of(
-        vec![
-            tab_pill_link(
-                app.tr("nav.downloads"),
-                app.screen == Screen::Downloads,
-                Msg::Screen(Screen::Downloads),
-            ),
-            tab_pill_link(
-                app.tr("t.queues"),
-                app.screen == Screen::Torrents,
-                Msg::Screen(Screen::Torrents),
-            ),
-            tab_pill(app.tr("t.video-grabber"), false),
-            tab_pill(app.tr("t.browser"), false),
-            tab_pill_link(
-                app.tr("nav.settings"),
-                app.screen == Screen::Settings,
-                Msg::Screen(Screen::Settings),
-            ),
-        ],
-        2.0,
+            vec![
+                tab_pill_link(
+                    app.tr("nav.downloads"),
+                    app.screen == Screen::Downloads,
+                    Msg::Screen(Screen::Downloads),
+                ),
+                tab_pill_link(
+                    app.tr("t.queues"),
+                    app.screen == Screen::Torrents,
+                    Msg::Screen(Screen::Torrents),
+                ),
+                tab_pill(app.tr("t.video-grabber"), false),
+                tab_pill(app.tr("t.browser"), false),
+                tab_pill_link(
+                    app.tr("nav.settings"),
+                    app.screen == Screen::Settings,
+                    Msg::Screen(Screen::Settings),
+                ),
+            ],
+            2.0,
         ))
         .padding(4)
         .style(|_t: &Theme| container::Style {
@@ -1585,7 +1590,11 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
                 Container::new(txt_c(
                     text.clone(),
                     11.5,
-                    if *err { c(0xFF, 0xD5, 0xD5) } else { Color::WHITE },
+                    if *err {
+                        c(0xFF, 0xD5, 0xD5)
+                    } else {
+                        Color::WHITE
+                    },
                 ))
                 .padding([8, 14])
                 .style(|_t: &Theme| container::Style {
@@ -2056,14 +2065,14 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
             vec![head, parts_bar(item.parts, item.progress)],
             7.0,
         ))
-            .padding(10)
-            .width(Length::Fill)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
-                shadow: card_shadow(),
-                ..Default::default()
-            }),
+        .padding(10)
+        .width(Length::Fill)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+            shadow: card_shadow(),
+            ..Default::default()
+        }),
     )
 }
 
@@ -2667,8 +2676,8 @@ impl App {
                 // the engine exports the document and the picker puts it where it points.
                 app.pick_mode = 2;
                 app.pick_name = "afraim72.a72list".to_string();
-                app.pick_dir = std::env::var("AFRAIM72_PICK_DIR")
-                    .unwrap_or_else(|_| ".".to_string());
+                app.pick_dir =
+                    std::env::var("AFRAIM72_PICK_DIR").unwrap_or_else(|_| ".".to_string());
                 pick_read(&mut app);
                 app.dialog = Some(Dialog::Picker);
                 pick_go(&mut app);
@@ -2819,9 +2828,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 .map(|i| i.id.clone())
                 .collect();
             for id in ids {
-                let _ = app
-                    .src
-                    .rpc("remove", serde_json::json!({ "id": id, "withFiles": false }));
+                let _ = app.src.rpc(
+                    "remove",
+                    serde_json::json!({ "id": id, "withFiles": false }),
+                );
             }
             app.refresh();
             app.menu = false;
@@ -3403,7 +3413,11 @@ fn pick_read(app: &mut App) {
     app.pick_entries.clear();
     match std::fs::read_dir(&app.pick_dir) {
         Ok(rd) => {
-            let want = if app.pick_mode == 1 { ".ef2" } else { ".a72list" };
+            let want = if app.pick_mode == 1 {
+                ".ef2"
+            } else {
+                ".a72list"
+            };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
                 if name.starts_with('.') {
@@ -3447,11 +3461,7 @@ fn pick_go(app: &mut App) {
                     .and_then(|x| x.as_str())
                     .unwrap_or_default()
                     .to_string();
-                if !path
-                    .to_string_lossy()
-                    .to_ascii_lowercase()
-                    .ends_with(ext)
-                {
+                if !path.to_string_lossy().to_ascii_lowercase().ends_with(ext) {
                     path = std::path::PathBuf::from(format!("{}{}", path.display(), ext));
                 }
                 match std::fs::write(&path, text) {
@@ -6700,7 +6710,12 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
         menu_rule(),
         menu_group(app, "t.view"),
         menu_line(app, "t.layout-cards", None, Some(Msg::ToggleLayout)),
-        menu_line(app, "t.mini-monitor", None, Some(Msg::MiniMon(!app.minimon))),
+        menu_line(
+            app,
+            "t.mini-monitor",
+            None,
+            Some(Msg::MiniMon(!app.minimon)),
+        ),
         menu_line(app, "t.statistics", None, Some(Msg::OpenStats)),
         menu_line(app, "t.themes", None, Some(Msg::MenuPick(7))),
         menu_rich(app, "t.looks-10-modes", Some(Msg::MenuPick(7))),
@@ -6722,7 +6737,12 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
             sub.push(menu_text(app, label, None, Some(Msg::Lang(l.code.clone()))));
         }
         sub.push(menu_rule());
-        sub.push(menu_line(app, "t.all-languages-packs", None, Some(Msg::MenuPick(6))));
+        sub.push(menu_line(
+            app,
+            "t.all-languages-packs",
+            None,
+            Some(Msg::MenuPick(6)),
+        ));
         items.push(Element::from(Container::new(col_of(sub, 2.0)).padding(
             iced::Padding {
                 top: 0.0,
@@ -6735,7 +6755,12 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
     items.push(menu_rule());
 
     items.push(menu_group(app, "t.help"));
-    items.push(menu_line(app, "t.check-for-updates", None, Some(Msg::CheckUpdates)));
+    items.push(menu_line(
+        app,
+        "t.check-for-updates",
+        None,
+        Some(Msg::CheckUpdates),
+    ));
 
     // index.html .appmenu: 264px wide, radius 14, padding 8, top 58, and the menu sits on the
     // side the reading direction starts from.
@@ -6752,15 +6777,15 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
                 // index.html .appmenu: overflow-y auto under max-height calc(100vh - 130px).
                 scrollable(Element::from(col_of(items, 0.0))).height(Length::Fill),
             ))
-                .width(Length::Fixed(264.0))
-                .max_height(620.0)
-                .padding(8)
-                .style(|_t: &Theme| container::Style {
-                    background: Some(CARD.into()),
-                    border: iced::border::rounded(14).width(1.0).color(LINE),
-                    shadow: card_shadow(),
-                    ..Default::default()
-                }),
+            .width(Length::Fixed(264.0))
+            .max_height(620.0)
+            .padding(8)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(14).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -6896,8 +6921,7 @@ fn month_calendar(boot_at: &str, uptime: u64) -> Option<Cal> {
         let (oh, om) = body.split_once(':').unwrap_or((body, "0"));
         sign * (oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60)
     };
-    let local = days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60 + s - offset
-        + uptime as i64;
+    let local = days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60 + s - offset + uptime as i64;
     let day = local.div_euclid(86_400);
     let (cy, cm, cd) = civil_from_days(day);
     let first = days_from_civil(cy, cm, 1);
@@ -6920,7 +6944,11 @@ fn lead(app: &App, child: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
         Container::new(child)
             .width(Length::Fill)
-            .align_x(if app.rtl() { Alignment::End } else { Alignment::Start }),
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
     )
 }
 
@@ -6934,13 +6962,13 @@ fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
             ],
             2.0,
         ))
-            .width(Length::Fill)
-            .padding([8, 10])
-            .style(|_t: &Theme| container::Style {
-                background: Some(ACC_SOFT.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
+        .width(Length::Fill)
+        .padding([8, 10])
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC_SOFT.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
     )
 }
 
@@ -6964,12 +6992,7 @@ fn cat_row(app: &App, name: &str, n: u64, max: u64) -> Element<'static, Msg> {
 
 /// `.statcard` — a value over its label, with the chip that says where the value would come
 /// from. The value is passed in so the dash is the caller's, never a number this view made up.
-fn stat_card(
-    app: &App,
-    value: String,
-    label_key: &str,
-    chip_key: &str,
-) -> Element<'static, Msg> {
+fn stat_card(app: &App, value: String, label_key: &str, chip_key: &str) -> Element<'static, Msg> {
     let label = row_of(
         order(
             app.rtl(),
@@ -6985,13 +7008,13 @@ fn stat_card(
             vec![lead(app, bold(value, 18.0, ACC_INK)), lead(app, label)],
             2.0,
         ))
-            .width(Length::Fill)
-            .padding([10, 12])
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
+        .width(Length::Fill)
+        .padding([10, 12])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
     )
 }
 
@@ -7015,15 +7038,13 @@ fn chip_xs(label: String, height: f32, size: f32, rtl: bool) -> Element<'static,
 /// `.minirow` — a 92px label, the track, the value and its chip. The bar is at zero because
 /// the engine sends neither the disk nor the quota figure, which is why the value is a dash.
 fn mini_row(app: &App, label_key: &str, chip_key: &str, top: f32) -> Element<'static, Msg> {
-    let bar = Element::from(
-        progress_bar(0.0..=1.0, 0.0)
-            .girth(8.0)
-            .style(|_t: &Theme| progress_bar::Style {
-                background: TRACK.into(),
-                bar: ACC.into(),
-                border: iced::border::rounded(99),
-            }),
-    );
+    let bar = Element::from(progress_bar(0.0..=1.0, 0.0).girth(8.0).style(|_t: &Theme| {
+        progress_bar::Style {
+            background: TRACK.into(),
+            bar: ACC.into(),
+            border: iced::border::rounded(99),
+        }
+    }));
     Element::from(
         Container::new(row_of(
             order(
@@ -7052,11 +7073,7 @@ fn stats_panel(
     let head = row_of(
         order(
             app.rtl(),
-            vec![
-                bold(app.tr(head_key), 12.5, TXT),
-                filler(),
-                right,
-            ],
+            vec![bold(app.tr(head_key), 12.5, TXT), filler(), right],
         ),
         6.0,
     );
@@ -7102,10 +7119,7 @@ fn month_panel(
         "t.cal-su", "t.cal-mo", "t.cal-tu", "t.cal-we", "t.cal-th", "t.cal-fr", "t.cal-sa",
     ];
     let mut grid: Vec<Element<'static, Msg>> = Vec::new();
-    let mut heads: Vec<Element<'static, Msg>> = names
-        .iter()
-        .map(|k| cal_head(app.tr(k)))
-        .collect();
+    let mut heads: Vec<Element<'static, Msg>> = names.iter().map(|k| cal_head(app.tr(k))).collect();
     if app.rtl() {
         heads.reverse();
     }
@@ -7173,7 +7187,11 @@ fn cal_cell(day: Option<u32>, figure: Option<String>, today: bool) -> Element<'s
     let (bg, border, ink) = if day.is_none() {
         (None, Color::TRANSPARENT, TXT3)
     } else if today {
-        (Some(ACC_SOFT), Color::from_rgba(0.72, 0.83, 0.97, 1.0), ACC_INK)
+        (
+            Some(ACC_SOFT),
+            Color::from_rgba(0.72, 0.83, 0.97, 1.0),
+            ACC_INK,
+        )
     } else {
         (Some(CARD), LINE, TXT3)
     };
@@ -7263,9 +7281,12 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 fixed(
                     Element::from(
                         Container::new(Element::from(
-                            canvas::Canvas::new(NavIcon { kind: 9, color: ACC })
-                                .width(Length::Fixed(20.0))
-                                .height(Length::Fixed(20.0)),
+                            canvas::Canvas::new(NavIcon {
+                                kind: 9,
+                                color: ACC,
+                            })
+                            .width(Length::Fixed(20.0))
+                            .height(Length::Fixed(20.0)),
                         ))
                         .width(Length::Fixed(46.0))
                         .height(Length::Fixed(46.0))
@@ -7286,7 +7307,9 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                         // The shipped markup's line, now a catalogue key in all fourteen
                         // languages (i18n-v2 f657d2d), so there is no English fallback left.
                         txt_c(
-                            app.tr("t.engine-counters-all-time-totals-this-session-and-the-run-log"),
+                            app.tr(
+                                "t.engine-counters-all-time-totals-this-session-and-the-run-log",
+                            ),
                             11.0,
                             TXT3,
                         ),
@@ -7315,9 +7338,24 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                wide(stat_card(app, dash.clone(), "t.all-time-downloaded", "t.from-the-engine")),
-                wide(stat_card(app, dash.clone(), "t.all-time-uploaded", "t.from-the-engine")),
-                wide(stat_card(app, dash.clone(), "t.completed-items", "t.from-the-engine")),
+                wide(stat_card(
+                    app,
+                    dash.clone(),
+                    "t.all-time-downloaded",
+                    "t.from-the-engine",
+                )),
+                wide(stat_card(
+                    app,
+                    dash.clone(),
+                    "t.all-time-uploaded",
+                    "t.from-the-engine",
+                )),
+                wide(stat_card(
+                    app,
+                    dash.clone(),
+                    "t.completed-items",
+                    "t.from-the-engine",
+                )),
             ],
         ),
         10.0,
@@ -7339,7 +7377,11 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 wide(sess_cell(app, run, "t.running-time")),
                 wide(sess_cell(
                     app,
-                    if live { format!("{active} / {queued}") } else { dash.clone() },
+                    if live {
+                        format!("{active} / {queued}")
+                    } else {
+                        dash.clone()
+                    },
                     "t.active-now",
                 )),
             ],
@@ -7369,9 +7411,11 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         vec![
             curve_head,
             Element::from(
-                canvas::Canvas::new(Spark { samples: app.spd_hist.clone() })
-                    .width(Length::Fill)
-                    .height(Length::Fixed(44.0)),
+                canvas::Canvas::new(Spark {
+                    samples: app.spd_hist.clone(),
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(44.0)),
             ),
             mini_row(app, "t.disk-downloads", "t.from-the-engine", 7.0),
             mini_row(app, "t.queue-quota", "t.90-safe", 5.0),
@@ -7483,7 +7527,12 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             .height(Length::Fixed(96.0))
             .padding([6, 12]),
     );
-    let runlog = stats_panel(app, "t.run-log-this-session", chips, vec![log_head, log_body]);
+    let runlog = stats_panel(
+        app,
+        "t.run-log-this-session",
+        chips,
+        vec![log_head, log_body],
+    );
 
     let duo = |a: Element<'static, Msg>, b: Element<'static, Msg>| {
         row_of(order(app.rtl(), vec![wide(a), wide(b)]), 10.0)
@@ -8263,7 +8312,12 @@ fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
                 f(2, 120.0),
                 act("btn.save", Msg::CatSave, ACC_SOFT, TXT2),
                 act("t.cancel", Msg::CatCancel, CHIP_BG, TXT2),
-                act("t.delete", Msg::CatDeleteAsk(i), CHIP_BG, c(0xB3, 0x2C, 0x2C)),
+                act(
+                    "t.delete",
+                    Msg::CatDeleteAsk(i),
+                    CHIP_BG,
+                    c(0xB3, 0x2C, 0x2C),
+                ),
             ],
         ),
         6.0,
@@ -8427,14 +8481,16 @@ fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
 fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
         Container::new(txt_c(app.tr(key), 12.0, TXT2))
-        .width(Length::Fill)
-        .padding(14)
-        .align_x(Alignment::Center)
-        .style(|_t: &Theme| container::Style {
-            background: Some(SURFACE3.into()),
-            border: iced::border::rounded(12).width(1.5).color(c(0xC7, 0xD0, 0xE2)),
-            ..Default::default()
-        }),
+            .width(Length::Fill)
+            .padding(14)
+            .align_x(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::rounded(12)
+                    .width(1.5)
+                    .color(c(0xC7, 0xD0, 0xE2)),
+                ..Default::default()
+            }),
     )
 }
 
@@ -8592,15 +8648,15 @@ fn pill_style(app: &App) -> Element<'static, Msg> {
             ),
             7.0,
         ))
-            .width(Length::Shrink)
-            .height(Length::Fixed(34.0))
-            .padding([0, 13])
-            .align_y(Alignment::Center)
-            .style(|_t: &Theme| container::Style {
-                background: Some(ACC.into()),
-                border: iced::border::rounded(99),
-                ..Default::default()
-            }),
+        .width(Length::Shrink)
+        .height(Length::Fixed(34.0))
+        .padding([0, 13])
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC.into()),
+            border: iced::border::rounded(99),
+            ..Default::default()
+        }),
     );
     let tab_demo = Element::from(
         Container::new(row_of(
@@ -8694,8 +8750,11 @@ fn field_col(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'sta
 /// A labelled field across the whole panel.
 fn field_col_full(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
-        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), wide(ctl)], 5.0))
-            .width(Length::Fill),
+        Container::new(col_of(
+            vec![txt_c(app.tr(label), 10.5, TXT3), wide(ctl)],
+            5.0,
+        ))
+        .width(Length::Fill),
     )
 }
 
@@ -8874,14 +8933,16 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                         TXT,
                                     ))
                                     .padding([4, 10])
-                                    .style(|_t: &Theme| container::Style {
-                                        background: Some(CARD.into()),
-                                        border: iced::border::Border {
-                                            color: LINE,
-                                            width: 1.0,
-                                            radius: 9.0.into(),
-                                        },
-                                        ..Default::default()
+                                    .style(|_t: &Theme| {
+                                        container::Style {
+                                            background: Some(CARD.into()),
+                                            border: iced::border::Border {
+                                                color: LINE,
+                                                width: 1.0,
+                                                radius: 9.0.into(),
+                                            },
+                                            ..Default::default()
+                                        }
                                     }),
                                 ),
                             ],
@@ -9022,7 +9083,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             order(
                                 app.rtl(),
                                 vec![
-                                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
+                                    edit_field(
+                                        app,
+                                        "downloads_dir",
+                                        sv.folder.clone(),
+                                        300.0,
+                                        false,
+                                    ),
                                     btn_off(app.tr("t.browse")),
                                 ],
                             ),
@@ -9053,18 +9120,22 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     if app.cat_edit == Some(i) {
                         cat_editor(app, i)
                     } else {
-                    row_of(order(app.rtl(), vec![
-                    Element::from(
-                        button(txt_c(app.tr("t.edit"), 11.0, TXT2))
-                            .padding([5, 10])
-                            .on_press(Msg::CatEditOpen(i))
-                            .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
-                                border: iced::border::rounded(9),
-                                ..Default::default()
-                            }),
-                    ),
-                    ]), 6.0)
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![Element::from(
+                                    button(txt_c(app.tr("t.edit"), 11.0, TXT2))
+                                        .padding([5, 10])
+                                        .on_press(Msg::CatEditOpen(i))
+                                        .style(|_t: &Theme, _s| button::Style {
+                                            background: Some(CHIP_BG.into()),
+                                            border: iced::border::rounded(9),
+                                            ..Default::default()
+                                        }),
+                                )],
+                            ),
+                            6.0,
+                        )
                     },
                     None,
                     i + 1 == n,
@@ -9233,10 +9304,12 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 ))
                                 .padding([5, 10])
                                 .on_press(Msg::QueueFinishAll)
-                                .style(|_t: &Theme, _s| button::Style {
-                                    background: Some(CARD.into()),
-                                    border: iced::border::rounded(9).width(1.0).color(LINE),
-                                    ..Default::default()
+                                .style(|_t: &Theme, _s| {
+                                    button::Style {
+                                        background: Some(CARD.into()),
+                                        border: iced::border::rounded(9).width(1.0).color(LINE),
+                                        ..Default::default()
+                                    }
                                 }),
                             ),
                             // This control now writes on_finish for every queue, so the
@@ -9616,33 +9689,201 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             };
             // Theme swatches: (name, gradient start, gradient end, ink, accent dot).
             let themes: Vec<Element<'static, Msg>> = vec![
-                tile(app.tr("t.ocean"), c(0xED,0xEF,0xF7), c(0xDC,0xE6,0xF6), c(0x1A, 0x25, 0x40), Some(c(0x1B, 0x70, 0xDB)), true),
-                tile(app.tr("t.emerald"), c(0xED,0xF7,0xF2), c(0xD7,0xEE,0xE2), c(0x1A, 0x25, 0x40), Some(c(0x18, 0x9A, 0x54)), false),
-                tile(app.tr("t.teal"), c(0xEC,0xF6,0xF6), c(0xD8,0xEC,0xEC), c(0x1A, 0x25, 0x40), Some(c(0x14, 0x91, 0x9B)), false),
-                tile(app.tr("t.violet"), c(0xF2,0xEF,0xFB), c(0xE4,0xDD,0xF7), c(0x1A, 0x25, 0x40), Some(c(0x7C, 0x3A, 0xED)), false),
-                tile(app.tr("t.amber"), c(0xFB,0xF3,0xE4), c(0xF6,0xE6,0xC8), c(0x1A, 0x25, 0x40), Some(c(0xD9, 0x82, 0x0B)), false),
-                tile(app.tr("t.indigo"), c(0xEE,0xEF,0xFB), c(0xDF,0xE2,0xF7), c(0x1A, 0x25, 0x40), Some(c(0x4F, 0x46, 0xE5)), false),
-                tile(app.tr("t.graphite"), c(0xF0,0xF2,0xF5), c(0xDF,0xE3,0xEA), c(0x1A, 0x25, 0x40), Some(c(0x64, 0x74, 0x8B)), false),
-                tile(app.tr("t.navy-dark"), c(0x0A,0x1E,0x41), c(0x0D,0x25,0x49), c(0xE8, 0xED, 0xF6), Some(c(0x4E, 0x96, 0xEE)), false),
-                tile(app.tr("t.teal-dark"), c(0x07,0x21,0x1D), c(0x0A,0x2E,0x28), c(0xE8, 0xED, 0xF6), Some(c(0x2D, 0xD4, 0xBF)), false),
-                tile(app.tr("t.violet-dark"), c(0x1B,0x16,0x36), c(0x24,0x1D,0x45), c(0xE8, 0xED, 0xF6), Some(c(0xA7, 0x8B, 0xFA)), false),
-                tile(app.tr("t.cyan-dark"), c(0x04,0x20,0x2B), c(0x07,0x30,0x3F), c(0xE8, 0xED, 0xF6), Some(c(0x22, 0xD3, 0xEE)), false),
-                tile(app.tr("t.amber-dark"), c(0x2A,0x1E,0x08), c(0x3A,0x2A,0x0C), c(0xE8, 0xED, 0xF6), Some(c(0xF5, 0x9E, 0x0B)), false),
-                tile(app.tr("t.indigo-dark"), c(0x14,0x1A,0x3C), c(0x1B,0x22,0x50), c(0xE8, 0xED, 0xF6), Some(c(0x81, 0x8C, 0xF8)), false),
-                tile(app.tr("t.slate-dark"), c(0x1A,0x22,0x30), c(0x23,0x2D,0x3F), c(0xE8, 0xED, 0xF6), Some(c(0x94, 0xA3, 0xB8)), false),
+                tile(
+                    app.tr("t.ocean"),
+                    c(0xED, 0xEF, 0xF7),
+                    c(0xDC, 0xE6, 0xF6),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0x1B, 0x70, 0xDB)),
+                    true,
+                ),
+                tile(
+                    app.tr("t.emerald"),
+                    c(0xED, 0xF7, 0xF2),
+                    c(0xD7, 0xEE, 0xE2),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0x18, 0x9A, 0x54)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.teal"),
+                    c(0xEC, 0xF6, 0xF6),
+                    c(0xD8, 0xEC, 0xEC),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0x14, 0x91, 0x9B)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.violet"),
+                    c(0xF2, 0xEF, 0xFB),
+                    c(0xE4, 0xDD, 0xF7),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0x7C, 0x3A, 0xED)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.amber"),
+                    c(0xFB, 0xF3, 0xE4),
+                    c(0xF6, 0xE6, 0xC8),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0xD9, 0x82, 0x0B)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.indigo"),
+                    c(0xEE, 0xEF, 0xFB),
+                    c(0xDF, 0xE2, 0xF7),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0x4F, 0x46, 0xE5)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.graphite"),
+                    c(0xF0, 0xF2, 0xF5),
+                    c(0xDF, 0xE3, 0xEA),
+                    c(0x1A, 0x25, 0x40),
+                    Some(c(0x64, 0x74, 0x8B)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.navy-dark"),
+                    c(0x0A, 0x1E, 0x41),
+                    c(0x0D, 0x25, 0x49),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x4E, 0x96, 0xEE)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.teal-dark"),
+                    c(0x07, 0x21, 0x1D),
+                    c(0x0A, 0x2E, 0x28),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x2D, 0xD4, 0xBF)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.violet-dark"),
+                    c(0x1B, 0x16, 0x36),
+                    c(0x24, 0x1D, 0x45),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0xA7, 0x8B, 0xFA)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.cyan-dark"),
+                    c(0x04, 0x20, 0x2B),
+                    c(0x07, 0x30, 0x3F),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x22, 0xD3, 0xEE)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.amber-dark"),
+                    c(0x2A, 0x1E, 0x08),
+                    c(0x3A, 0x2A, 0x0C),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0xF5, 0x9E, 0x0B)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.indigo-dark"),
+                    c(0x14, 0x1A, 0x3C),
+                    c(0x1B, 0x22, 0x50),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x81, 0x8C, 0xF8)),
+                    false,
+                ),
+                tile(
+                    app.tr("t.slate-dark"),
+                    c(0x1A, 0x22, 0x30),
+                    c(0x23, 0x2D, 0x3F),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x94, 0xA3, 0xB8)),
+                    false,
+                ),
             ];
             // Look tiles: (name, gradient start, gradient end, ink). No dot.
             let looks: Vec<Element<'static, Msg>> = vec![
-                tile(app.tr("t.flat"), Color::WHITE, Color::WHITE, c(0x1A, 0x25, 0x40), None, true),
-                tile(app.tr("t.soft"), Color::WHITE, Color::WHITE, c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.paper"), c(0xFA, 0xF6, 0xEE), c(0xFA, 0xF6, 0xEE), c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.ivory"), c(0xFD, 0xFB, 0xF4), c(0xF4, 0xED, 0xDC), c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.slate"), c(0xF1, 0xF4, 0xF8), c(0xD9, 0xE0, 0xEA), c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.glass"), c(0xE7, 0xEE, 0xF8), c(0xE7, 0xEE, 0xF8), c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.3d"), Color::WHITE, Color::WHITE, c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.clay"), Color::WHITE, c(0xE9, 0xED, 0xF5), c(0x1A, 0x25, 0x40), None, false),
-                tile(app.tr("t.neon"), c(0x0E, 0x18, 0x30), c(0x0E, 0x18, 0x30), c(0xE8, 0xED, 0xF6), None, false),
-                tile(app.tr("t.carbon"), c(0x20, 0x29, 0x3A), c(0x14, 0x1B, 0x28), c(0xE8, 0xED, 0xF6), None, false),
+                tile(
+                    app.tr("t.flat"),
+                    Color::WHITE,
+                    Color::WHITE,
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    true,
+                ),
+                tile(
+                    app.tr("t.soft"),
+                    Color::WHITE,
+                    Color::WHITE,
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.paper"),
+                    c(0xFA, 0xF6, 0xEE),
+                    c(0xFA, 0xF6, 0xEE),
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.ivory"),
+                    c(0xFD, 0xFB, 0xF4),
+                    c(0xF4, 0xED, 0xDC),
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.slate"),
+                    c(0xF1, 0xF4, 0xF8),
+                    c(0xD9, 0xE0, 0xEA),
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.glass"),
+                    c(0xE7, 0xEE, 0xF8),
+                    c(0xE7, 0xEE, 0xF8),
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.3d"),
+                    Color::WHITE,
+                    Color::WHITE,
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.clay"),
+                    Color::WHITE,
+                    c(0xE9, 0xED, 0xF5),
+                    c(0x1A, 0x25, 0x40),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.neon"),
+                    c(0x0E, 0x18, 0x30),
+                    c(0x0E, 0x18, 0x30),
+                    c(0xE8, 0xED, 0xF6),
+                    None,
+                    false,
+                ),
+                tile(
+                    app.tr("t.carbon"),
+                    c(0x20, 0x29, 0x3A),
+                    c(0x14, 0x1B, 0x28),
+                    c(0xE8, 0xED, 0xF6),
+                    None,
+                    false,
+                ),
             ];
             let theme_rows = vec![
                 row_of(
@@ -9882,14 +10123,15 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             };
             let tone = if live { GOOD } else { c(0xD9, 0x9B, 0x1C) };
             let state = strip_dot(&app.tr(state_key));
-            let card = |name: &str, first: &str| {
-                browser_card(app, name, &state, tone, first, live)
-            };
+            let card = |name: &str, first: &str| browser_card(app, name, &state, tone, first, live);
             col_of(
                 vec![
                     set_head(app, h2, sub),
                     row_of(
-                        vec![card("t.chrome", "t.reconnect"), card("t.firefox", "t.connect")],
+                        vec![
+                            card("t.chrome", "t.reconnect"),
+                            card("t.firefox", "t.connect"),
+                        ],
                         12.0,
                     ),
                     row_of(vec![card("t.edge", "t.reconnect"), filler()], 12.0),

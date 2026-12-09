@@ -32,3 +32,12 @@ by hand. Each new native key needs four touch points: `NATIVE_UI_KEYS` in core,
 `RUST/web/i18n/native-ui-keys.json` (same set, not just the same length), a `catalog.build.json`
 entry with `sites: ["native-ui"]`, and removal from `pending-consumer.json` once the page paints
 it. `manifest.mjs --write` is the tool's own remedy after the mirror changes.
+
+## Another agent's bundle is formatted before it lands
+
+Every bundle is fmt-dirty until proven otherwise: the gate is `cargo fmt --all -- --check` on the
+head, and CI is the judge, not the box the bundle was cut on. When `cargo fmt --all` only moves
+whitespace, commas and the braces around a closure body, the tree applies it as its own commit,
+and that commit carries its own evidence: the token counts before and after, a comparison with
+formatting removed, and the paren counts unchanged. A difference that survives the token
+comparison is a real edit and stops the commit.
