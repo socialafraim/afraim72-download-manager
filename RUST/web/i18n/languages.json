@@ -15,9 +15,9 @@
     "native": "العربية",
     "dir": "rtl",
     "target": 100,
-    "status": "partial",
+    "status": "complete",
     "coverage": 100,
-    "claim": 92
+    "claim": 100
   },
   {
     "code": "fr",
