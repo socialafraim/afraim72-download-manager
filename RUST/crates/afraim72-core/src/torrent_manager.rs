@@ -2153,10 +2153,7 @@ fn download_pieces_multi(
                     &mut stream,
                     &torrent_wire::extension_handshake(None),
                 );
-                let _ = torrent_wire::write_all_stream(
-                    &mut stream,
-                    &torrent_wire::ut_pex_message(&crate::torrent_pex::PexDelta::default()),
-                );
+
             }
         }
         if !unchoked {
@@ -4108,10 +4105,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "open finding, not a green test: libtorrent closes our connection with \
-                PEER_ERROR (libtorrent:104) invalid metadata message. Our request builder \
-                looks correct, and a raw dump shows we send no extended frame at all in the \
-                download path, so the sender of that frame is not yet attributed. Not proven"]
     fn our_engine_downloads_what_libtorrent_seeds() {
         if !libtorrent_available() {
             return;

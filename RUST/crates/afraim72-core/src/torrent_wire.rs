@@ -122,11 +122,58 @@ pub fn extension_handshake(metadata_size: Option<u32>) -> Vec<u8> {
     message_bytes(EXTENDED_ID, &payload)
 }
 
-/// Builds a full ut_pex extended message: [id 20][our ut_pex ext id][bencoded delta].
-pub fn ut_pex_message(delta: &PexDelta) -> Vec<u8> {
-    let mut payload = vec![UT_PEX_OUR_EXT_ID];
-    payload.extend_from_slice(&encode_ut_pex(delta));
-    message_bytes(EXTENDED_ID, &payload)
+/// The extension ids a PEER declared in their handshake — the only ids we may send under.
+/// BEP 9 and BEP 11 are explicit: an extended message carries the id the receiving side
+/// announced for that protocol, never the id we happen to use for our own receive path.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PeerExtensions {
+    pub ut_metadata: Option<u8>,
+    pub ut_pex: Option<u8>,
+}
+
+impl PeerExtensions {
+    /// Reads `m.ut_metadata` and `m.ut_pex` out of the peer's extended handshake dict.
+    pub fn from_handshake(dict: &crate::torrent_meta::BValue) -> PeerExtensions {
+        let m = dict.dict_get("m");
+        let id = |name: &str| {
+            m.and_then(|m| m.dict_get(name))
+                .and_then(|v| v.as_int())
+                .filter(|n| *n > 0 && *n < 256)
+                .map(|n| n as u8)
+        };
+        PeerExtensions {
+            ut_metadata: id("ut_metadata"),
+            ut_pex: id("ut_pex"),
+        }
+    }
+
+    /// The id to send `protocol` under, or `None` when the peer never declared it.
+    pub fn send_id(&self, protocol: &str) -> Option<u8> {
+        match protocol {
+            "ut_metadata" => self.ut_metadata,
+            "ut_pex" => self.ut_pex,
+            _ => None,
+        }
+    }
+}
+
+/// An extended message for a protocol the peer declared. `None` when they did not: we never
+/// send under our own id and never fall back to one. This is the single gate every extended
+/// send goes through, so a new protocol cannot quietly ship with the old bug.
+pub fn extended_message_for(
+    peer: &PeerExtensions,
+    protocol: &str,
+    body: &[u8],
+) -> Option<Vec<u8>> {
+    let id = peer.send_id(protocol)?;
+    let mut payload = vec![id];
+    payload.extend_from_slice(body);
+    Some(message_bytes(EXTENDED_ID, &payload))
+}
+
+/// A ut_pex message under the id the PEER declared. `None` when they did not declare ut_pex.
+pub fn ut_pex_message_for(peer: &PeerExtensions, delta: &PexDelta) -> Option<Vec<u8>> {
+    extended_message_for(peer, "ut_pex", &encode_ut_pex(delta))
 }
 
 /// What the ut_pex receive window picked up — deltas, honest refusals, and the negotiated id.
@@ -1073,11 +1120,11 @@ fn download_pieces_hinted(
             // `added` list would be fake data). Later deltas are peer-driven only.
             if peer_speaks_extensions && !our_pex_sent {
                 our_pex_sent = true;
+                // our own handshake only. A ut_pex delta goes out through ut_pex_message_for,
+                // under the id the peer declared, and only when there is something to say —
+                // the old code sent an empty delta under OUR id, which a strict client read
+                // as its own id-2 extension (libtorrent: "invalid metadata message").
                 let _ = write_all_stream(&mut stream, &extension_handshake(None));
-                let _ = write_all_stream(
-                    &mut stream,
-                    &ut_pex_message(&crate::torrent_pex::PexDelta::default()),
-                );
             }
         }
         if !unchoked {
@@ -1300,14 +1347,18 @@ mod tests {
             root.dict_get("metadata_size").and_then(BValue::as_int),
             Some(512)
         );
-        // the sender-side message framing: [id 20][our ext id][bencoded delta]
+        // the sender-side framing: [id 20][the PEER's declared ut_pex id][bencoded delta]
         let delta = PexDelta {
             added: vec!["127.0.0.1:6881".parse().unwrap()],
             ..Default::default()
         };
-        let message = ut_pex_message(&delta);
+        let peer = PeerExtensions {
+            ut_metadata: Some(4),
+            ut_pex: Some(7),
+        };
+        let message = ut_pex_message_for(&peer, &delta).expect("the peer declared ut_pex");
         assert_eq!(message[4], EXTENDED_ID);
-        assert_eq!(message[5], UT_PEX_OUR_EXT_ID);
+        assert_eq!(message[5], 7, "the peer's id, never ours");
         let parsed = parse_ut_pex(&message[6..]).expect("our own payload round-trips");
         assert_eq!(parsed.delta.added.len(), 1);
     }
@@ -1980,5 +2031,55 @@ fn written_ext_ids(written: &[u8]) -> Vec<u8> {
         let error = fetch_metadata_over(&mut script, "peer", 800)
             .expect_err("a 64 MiB metadata claim is refused");
         assert!(error.contains("metadata size"), "{error}");
+    }
+
+    // ── the gate: no extended message under an undeclared or our-own id ───────
+
+    #[test]
+    fn an_extended_message_is_never_sent_under_an_undeclared_or_our_own_id() {
+        let undeclared = PeerExtensions::default();
+        assert!(
+            extended_message_for(&undeclared, "ut_pex", b"x").is_none(),
+            "a peer that never declared ut_pex gets no ut_pex from us"
+        );
+        assert!(
+            extended_message_for(&undeclared, "ut_metadata", b"x").is_none(),
+            "and no ut_metadata either"
+        );
+        assert!(ut_pex_message_for(&undeclared, &PexDelta::default()).is_none());
+
+        let peer = PeerExtensions {
+            ut_metadata: Some(9),
+            ut_pex: Some(4),
+        };
+        let pex = extended_message_for(&peer, "ut_pex", b"d5:addedd0:7:droppedd0:e")
+            .expect("the peer declared ut_pex");
+        assert_eq!(pex[5], 4, "the peer's id");
+        assert_ne!(pex[5], UT_PEX_OUR_EXT_ID, "never our own id");
+
+        let md = extended_message_for(&peer, "ut_metadata", b"d1:msg_typei0e5:piecei0ee")
+            .expect("the peer declared ut_metadata");
+        assert_eq!(md[5], 9, "the peer's id");
+        assert_ne!(md[5], OUR_UT_METADATA_ID, "never our own id");
+
+        assert!(
+            extended_message_for(&peer, "ut_holepunch", b"x").is_none(),
+            "a protocol with no declared id sends nothing, not a guess"
+        );
+    }
+
+    #[test]
+    fn the_peer_extension_map_comes_from_their_handshake() {
+        let dict = crate::torrent_meta::parse(b"d1:md11:ut_metadatai4e6:ut_pexi7eee")
+            .expect("a handshake dict");
+        let peer = PeerExtensions::from_handshake(&dict);
+        assert_eq!(peer.ut_metadata, Some(4));
+        assert_eq!(peer.ut_pex, Some(7));
+        assert_eq!(peer.send_id("ut_pex"), Some(7));
+        assert_eq!(peer.send_id("ut_metadata"), Some(4));
+        assert_eq!(peer.send_id("ut_holepunch"), None);
+        // a handshake with no m dictionary declares nothing
+        let bare = crate::torrent_meta::parse(b"d13:metadata_sizei5ee").expect("a dict");
+        assert_eq!(PeerExtensions::from_handshake(&bare), PeerExtensions::default());
     }
 }
