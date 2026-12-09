@@ -2,19 +2,26 @@
 
 Anything that behaves differently or could not be ported, with reason.
 
-> **Numbering note (2026-12-09).** Entries run 1-4 and 34-52. Items **5-33 are absent and cannot be
+> **Numbering note (2026-12-09).** Entries run 1-4 and 34-55. Items **5-33 are absent and cannot be
 > recovered**: every revision in the repository starts with the same jump. The initial commit
 > `2f102dc`, which added the whole Rust tree, already goes from item 4 to item 34, and the v2.16 copy
 > of this file has the same hole, so there is no earlier text in git history to restore. The
 > numbering is left as it is rather than closed up, so references to "item 45" elsewhere in the kit
-> keep pointing at the same entry. Read the count as **23 entries present**, not 51.
+> keep pointing at the same entry. Read the count as **26 entries present**, not 55.
 >
 > **Corrections in this revision**, against commit `2415a477bb5600de2b2ac162bfae3e2d4d9c9c94`
 > (v2.19.0): item 3 lost its second half to a paste accident and is restored; the fragment welded
 > onto the end of item 4 is restored as item 52; items 42, 43, 44 and 47 had gone stale and are
-> corrected. Items 45, 46 and 48-51 were already accurate and are unchanged, except for two stale
+> corrected. Items 45, 46 and 48 were already accurate and are unchanged, except for two stale
 > `a72://` sentences inside 45 and 46, which are marked and replaced because that scheme does not
-> exist at this commit: the kit is served from the `web` folder beside the executable (item 43).
+> exist in the tree: the kit is served from the `web` folder beside the executable (item 43).
+>
+> **Later revisions.** At `9337076` items 49, 50 and 51 were replaced by the audit's text and three
+> entries were added: 53 (the DHT `announce_peer` token), 54 (the two wire-reading bounds) and 55
+> (the torrent row's size and progress). At `d0684ec` item 43 was rewritten again to name the exact
+> native-command set the shell answers and to point at the ten images in `docs/screenshots/`. So
+> from `9337076` on the entries present are 1-4 and 34-55, 26 in all, and a later entry takes the
+> next number rather than reopening a gap.
 
 1. `AppLog.Redact` (src/Afraim72.Core/AppLog.cs): the C# regex redacts only one token after a
    sensitive key, so `Authorization: Bearer SECRET` logs the secret. This is a security bug —
@@ -217,8 +224,17 @@ Anything that behaves differently or could not be ported, with reason.
     `DH_PRIME` is the specification's prime, `rc4_160` applies the discard, the keys are the full
     `SHA1("keyA"/"keyB" || S || SKEY)` with the infohash as SKEY, and the initiator scans up to
     616 bytes and the acceptor up to 628 bytes from the connection start for the VC and the req1
-    hash (each candidate offset starts a fresh keyB stream). The proof is a transcript generated
-    by a separate reference implementation written from the specification text: our initiator,
+    hash (each candidate offset starts a fresh keyB stream). The specification's own fail-fast figure
+    is 608 bytes for the packet, so 628 is that plus the 20-byte `SHA1("req1" || S)`, which is how
+    the code names it in the error it raises. The proof is a transcript: the `TR_*` constants in the
+    test module are bytes produced by a separate Python implementation written from the
+    wiki.vuze.com specification text, not by this module. That implementation is not checked in, so
+    how the bytes were made is a claim in a comment rather than something a reader can re-run; what a
+    reader can do, and what the sign-off review did, is re-derive them from the specification's prime
+    and formulas (public keys as `g^x mod P`, `S` from both sides, `keyA`/`keyB` as
+    `SHA1("keyA"/"keyB" || S || SKEY)`, `req1` as `SHA1("req1" || S)`, the `keyA` keystream after
+    the 1024-byte discard, and a payload that decrypts to `HELLO-FROM-B` at `keyB` offset 17), which
+    reproduces every one of them. Our initiator,
     driven with the reference's private key and PadA, must reproduce its public key, its req1
     hash and obfuscated infohash, decrypt its `VC`/`crypto_select`/PadD answer from behind its
     PadB and read its payload; our acceptor, driven with the reference's bytes, must answer with
@@ -262,12 +278,12 @@ Anything that behaves differently or could not be ported, with reason.
 52. Queue dispatch leaves items that need a later pipeline (an HLS playlist, a video page)
     **queued and skipped, not failed** — C# would have started them and failed them somewhere deep
     inside; leaving them queued means a later pipeline picks them up instead of a red row that has
-    to be restarted by hand. Three tests: two queued items both complete with every slot back, an
-    older FTP item stays queued while the HTTP one behind it runs (and a second drain does not loop
-    on it), and one row started on its own.
+    to be restarted by hand.
     This entry was recovered from the paste accident described at the top of this file: the text had
-    been welded onto the end of item 4. It is restored as written; its three tests were not re-run
-    against the 2415a47 tree for this revision.
+    been welded onto the end of item 4. It is restored as written, minus the claim that three tests
+    cover it: at `d0684ec` no test asserting this behaviour could be found (searches for the three
+    described cases in `download_engine.rs` came up empty), so treat the behaviour as described and
+    untested until someone points at the tests.
 
 53. The DHT's `announce_peer` used to accept any token, so any host could fill the peer store
     from a spoofed source address. It now requires the four-byte token this node issued to that

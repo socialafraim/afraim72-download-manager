@@ -1,16 +1,19 @@
 # Porting status · AFRAIM72 Download Manager (Rust)
 
-State of the Rust port at commit `2415a477bb5600de2b2ac162bfae3e2d4d9c9c94` (v2.19.0, the version
+State of the Rust port at commit `d0684ec013f447a9464131d7f4d961fb71b251ef` (v2.19.0, the version
 `RUST/Cargo.toml:18` declares and every crate inherits).
 
-**Suite numbers** come from the green CI run `48210703353` (job `147985877059`) on that exact
-commit: `cargo test --workspace --all-targets --no-fail-fast` = **790 passed · 0 failed · 2
-ignored**. The two ignored tests are the live FTP tests against `test.rebex.net` (no network fixture
-in CI), not failures.
+**Suite numbers** come from the green CI run on this commit, green on both Windows workflows
+(`windows-build` run `48219135271` job `148014511717`, `windows-desktop` run `48219135157` job
+`148014511575`): `cargo test --workspace --all-targets --no-fail-fast` = **809 passed · 0 failed · 2
+ignored**, split as 773 `afraim72-core` lib, 27 `afraim72-webui` lib, 5 `repo_hygiene`, 2
+`web_theme_contrast` and 2 `afraim72-cli`, with 802 named tests across the 75 modules. The two
+ignored tests are the live FTP tests against `test.rebex.net` (no network fixture in CI), not
+failures.
 
 **Per-module numbers** are static counts of `#[test]` functions in each file at the same commit,
-because the run reports suite totals only. They run higher than the run (861 `#[test]` in the
-workspace against 790 executed) because tests behind `#[cfg(unix)]` and the two ignored ones do not
+because the run reports suite totals only. They run higher than the run (880 `#[test]` in the
+workspace against 809 executed) because tests behind `#[cfg(unix)]` and the two ignored ones do not
 execute on Windows. Read the column as "tests written here", not "tests run here".
 
 ## Modules
@@ -26,7 +29,7 @@ gap, named by its DIFFERENCES entry; `no unit tests` = code present, no test in 
 | 2 | `app_log` | ported | 6 |
 | 3 | `assemble` | ported | 2 |
 | 4 | `bridge_signing` | ported | 16 |
-| 5 | `browser_api` | ported | 59 |
+| 5 | `browser_api` | ported | 61 |
 | 6 | `browser_integration` | ported | 12 |
 | 7 | `cli` | ported | 5 |
 | 8 | `cookie_jar` | ported | 9 |
@@ -34,7 +37,7 @@ gap, named by its DIFFERENCES entry; `no unit tests` = code present, no test in 
 | 10 | `credential_resolver` | ported | 12 |
 | 11 | `digest` | ported | 4 |
 | 12 | `disk_guard` | ported | 3 |
-| 13 | `download_engine` | ported | 90 |
+| 13 | `download_engine` | ported | 91 |
 | 14 | `download_names` | ported | 11 |
 | 15 | `durable` | ported | 3 |
 | 16 | `ef2_import` | ported | 10 |
@@ -79,23 +82,34 @@ gap, named by its DIFFERENCES entry; `no unit tests` = code present, no test in 
 | 55 | `thumbnail` | ported | 1 |
 | 56 | `tools_install` | ported | 2 |
 | 57 | `torrent_blocklist` | ported | 13 |
-| 58 | `torrent_dht` | partial (item 45) | 42 |
+| 58 | `torrent_dht` | partial (item 45) | 43 |
 | 59 | `torrent_files` | ported | 12 |
 | 60 | `torrent_limits` | ported | 13 |
-| 61 | `torrent_manager` | ported | 27 |
+| 61 | `torrent_manager` | ported | 29 |
 | 62 | `torrent_meta` | ported | 19 |
-| 63 | `torrent_mse` | partial (item 49) | 12 |
+| 63 | `torrent_mse` | partial (item 49) | 19 |
 | 64 | `torrent_pex` | ported | 10 |
 | 65 | `torrent_udp_tracker` | ported | 10 |
-| 66 | `torrent_utp` | partial (item 51) | 9 |
+| 66 | `torrent_utp` | partial (item 51) | 12 |
 | 67 | `torrent_webseed` | ported | 7 |
-| 68 | `torrent_wire` | ported | 17 |
+| 68 | `torrent_wire` | ported | 20 |
 | 69 | `trash` | ported | 11 |
 | 70 | `ui_fit` | ported | 3 |
 | 71 | `update_check` | ported | 5 |
 | 72 | `url_list` | ported | 46 |
 | 73 | `watched` | ported | 11 |
 | 74 | `yt_dlp` | ported | 10 |
+
+## Visual record
+
+`docs/screenshots/` holds ten images of the kit (`e48-*.png`) and `SCREENSHOTS-MANIFEST.md`, which
+records each file's size and the first sixteen characters of its SHA-256. Eight were rendered at
+`fdd0415` and the two `addp` ones re-rendered at `401eea5` after the save-path fix; the renderer was
+headless Chrome against a stub server on `127.0.0.1:8899`, and every page was captured in its real
+route after `deSeed()`, so what the image shows is what a user sees. They are renders of
+`RUST/web/index.html`, not captures of the wry window, and the two RTL images show layout direction
+only, because this build carries no translated strings. Opening the window on a real Windows
+desktop is still the G3 gate.
 
 ## Genuinely not ported
 
@@ -118,8 +132,8 @@ Each line is a gap that still exists at this commit. Everything else in the port
 ## Test debt
 
 - The C# suite is not in this repository, so "every C# test gets a Rust test with the same name"
-  cannot be audited from this tree. What can be counted: 861 `#[test]` functions, 790 of them green
-  on Windows, 2 ignored by design, and the rest mostly gated behind `#[cfg(unix)]` (96 such
+  cannot be audited from this tree. What can be counted: 880 `#[test]` functions, 809 of them
+  green on Windows, 2 ignored by design, and the rest mostly gated behind `#[cfg(unix)]` (96 such
   references in the core crate).
 - Two integration tests carry the non-functional contract. `tests/repo_hygiene.rs` reads the real
   `.gitignore` at compile time and fails if a runtime artifact (`bridge-token.txt`, `settings.json`,
@@ -145,4 +159,10 @@ run on `windows-latest` with the stable MSVC toolchain.
 - `windows-desktop`: the same, with `cargo check --workspace --all-targets` and
   `cargo build --release --workspace`, producing the `afraim72-win64` artifact.
 
-Status at `2415a47`: green on both workflows, 790 passed · 0 failed · 2 ignored.
+**Run history.** `2d03f57` was a red run, and the history is left visible on purpose: two new tests
+failed there, one exposing a real defect (`connect()` never adopted the peer window from the
+SYNACK, so a peer with a zero window was still sent data) and one carrying a wrong offset in the
+test itself. `d0684ec` fixes both and is the green head cited above, green on both workflows. There
+is no other red run between them.
+
+Status at `d0684ec`: green on both workflows, 809 passed · 0 failed · 2 ignored.
