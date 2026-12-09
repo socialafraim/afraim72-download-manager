@@ -13610,7 +13610,7 @@
     ]
   },
   "set.looks-gap": {
-    "en": "settingsWrite cannot write a look",
+    "en": "Preview only. Applying a look is not in this version.",
     "sites": [
       "native-ui"
     ]
@@ -13826,7 +13826,7 @@
     ]
   },
   "set.themes-gap": {
-    "en": "settingsWrite cannot write the theme",
+    "en": "Preview only. Applying a theme is not in this version.",
     "sites": [
       "native-ui"
     ]
