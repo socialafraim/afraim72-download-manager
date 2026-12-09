@@ -2046,7 +2046,6 @@ fn piece_size(index: usize, piece_len: usize, total: usize) -> usize {
 /// `length` torrent keeps its exact original route (only a `files` list — even a
 /// one-entry one, R5-TR-A-F challenge C3 — reaches this function).
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
 fn download_pieces_multi(
     meta: &TorrentMeta,
     peers: &[torrent_wire::PeerHint],
@@ -2287,6 +2286,7 @@ enum SeedSource {
 
 /// Seeding loop: accept leech connections and serve verified pieces; re-announce
 /// periodically with the real uploaded counter so trackers keep the seed listed.
+#[allow(clippy::too_many_arguments)]
 fn seed_thread(
     job: Arc<Mutex<JobInner>>,
     listener: TcpListener,
@@ -2441,7 +2441,7 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
     // handshake. libtorrent 2.1 never becomes interested without one, so it never sends a
     // request and the swarm stalls; our own client asked anyway, which hid this.
     let pieces = meta.pieces.len();
-    let mut bits = vec![0u8; (pieces + 7) / 8];
+    let mut bits = vec![0u8; pieces.div_ceil(8)];
     for k in 0..pieces {
         bits[k / 8] |= 1 << (7 - (k % 8));
     }
@@ -4354,10 +4354,8 @@ mod tests {
             .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
         let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
         let _ = child.wait();
-        for line in lines.by_ref() {
-            if let Ok(line) = line {
-                println!("{line}");
-            }
+        for line in lines.by_ref().flatten() {
+            println!("{line}");
         }
         assert!(
             landed,
@@ -4501,10 +4499,8 @@ mod tests {
             .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
         let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
         let _ = child.wait();
-        for line in lines.by_ref() {
-            if let Ok(line) = line {
-                println!("{line}");
-            }
+        for line in lines.by_ref().flatten() {
+            println!("{line}");
         }
         assert!(
             !landed,
@@ -4616,10 +4612,8 @@ mod tests {
         };
         let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
         let _ = child.wait();
-        for line in lines.by_ref() {
-            if let Ok(line) = line {
-                println!("{line}");
-            }
+        for line in lines.by_ref().flatten() {
+            println!("{line}");
         }
         let transport = outcome.expect("our engine connects to libtorrent");
         assert_eq!(

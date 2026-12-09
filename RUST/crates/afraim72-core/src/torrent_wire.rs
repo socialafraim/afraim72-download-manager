@@ -1010,6 +1010,7 @@ pub fn download_pieces_with_crypto(
 /// `download_pieces_with_crypto` under an explicit transport policy: a peer whose PEX entry
 /// advertised uTP (BEP 29) is opened over uTP first and falls back to TCP when that attempt
 /// fails; a peer that did not advertise it is never tried over uTP, whatever the policy says.
+#[allow(clippy::too_many_arguments)]
 pub fn download_pieces_with_transport(
     meta: &TorrentMeta,
     hints: &[PeerHint],
@@ -1027,6 +1028,7 @@ pub fn download_pieces_with_transport(
 
 /// The one download loop: same pieces, same per-piece SHA-1 verification and the same honest
 /// all-peers-failed error, whatever transport each peer is reached over.
+#[allow(clippy::too_many_arguments)]
 fn download_pieces_hinted(
     meta: &TorrentMeta,
     peers: &[PeerHint],
