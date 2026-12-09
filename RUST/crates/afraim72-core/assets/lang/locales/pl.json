@@ -1386,5 +1386,14 @@
   "td.subtitle": "Szczegóły torrenta · silnik BitTorrent — rzeczywiste wartości otwartego zadania",
   "td.torrent_note": "Tylko statyczne dane źródła: trackery pliku .torrent i tr= magnetu, tak jak niesie je źródło.",
   "td.trackers_note": "Dane trackerów pochodzą z pliku lub linku, dokładnie tak, jak niesie je źródło.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "bezpiecznie poniżej 90%",
+  "t.all-time-downloaded": "Łącznie pobrano",
+  "t.all-time-uploaded": "Łącznie wysłano",
+  "t.completed-items": "Ukończone elementy",
+  "t.disk-downloads": "Dysk — pobierania",
+  "t.from-the-engine": "z silnika",
+  "t.queue-quota": "Limit kolejki",
+  "t.counters-from-the-engine-empty-until-it-answers": "Liczniki pochodzą z silnika — puste, dopóki nie odpowie",
+  "t.every-number-comes-from-the-engine": "Każda liczba na tym ekranie pochodzi z statsGet silnika. Gdy silnik jest nieosiągalny, karty, paski kategorii, krzywa i dzisiejsza komórka kalendarza pozostają puste — nic tutaj nie jest wypełniane przez samą aplikację."
 }

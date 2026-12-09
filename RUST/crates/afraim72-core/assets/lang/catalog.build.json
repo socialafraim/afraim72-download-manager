@@ -14064,5 +14064,59 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "t.90-safe": {
+    "en": "<90% safe",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.all-time-downloaded": {
+    "en": "All-time downloaded",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.all-time-uploaded": {
+    "en": "All-time uploaded",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.completed-items": {
+    "en": "Completed items",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.disk-downloads": {
+    "en": "Disk — downloads",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.from-the-engine": {
+    "en": "from the engine",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.queue-quota": {
+    "en": "Queue quota",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.counters-from-the-engine-empty-until-it-answers": {
+    "en": "Counters come from the engine — empty until it answers",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.every-number-comes-from-the-engine": {
+    "en": "Every number on this screen comes from the engine's statsGet. When the engine cannot be reached, the cards, the category bars, the curve and today's calendar cell stay empty — nothing here is filled in by the app itself.",
+    "sites": [
+      "native-ui"
+    ]
   }
 }

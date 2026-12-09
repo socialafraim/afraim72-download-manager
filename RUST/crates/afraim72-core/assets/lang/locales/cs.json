@@ -1386,5 +1386,14 @@
   "td.subtitle": "Podrobnosti torrentu · engine BitTorrent — skutečné hodnoty otevřené úlohy",
   "td.torrent_note": "Jen statická data zdroje: trackery .torrent a tr= magnetu, jak je zdroj nese.",
   "td.trackers_note": "Data trackerů pocházejí ze souboru nebo odkazu, přesně jak je zdroj nese.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "bezpečné pod 90 %",
+  "t.all-time-downloaded": "Celkem staženo",
+  "t.all-time-uploaded": "Celkem odesláno",
+  "t.completed-items": "Dokončené položky",
+  "t.disk-downloads": "Disk — stahování",
+  "t.from-the-engine": "z enginu",
+  "t.queue-quota": "Kvóta fronty",
+  "t.counters-from-the-engine-empty-until-it-answers": "Počítadla pocházejí z enginu — prázdná, dokud neodpoví",
+  "t.every-number-comes-from-the-engine": "Každé číslo na této obrazovce pochází z statsGet enginu. Když engine není dostupný, karty, pruhy kategorií, křivka a dnešní buňka kalendáře zůstávají prázdné — nic zde nevyplňuje aplikace sama."
 }

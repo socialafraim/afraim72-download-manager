@@ -1388,5 +1388,14 @@
   "td.subtitle": "c654121e1e27479f",
   "td.torrent_note": "920f2006a48bd206",
   "td.trackers_note": "633cc21e6dc6b60d",
-  "unit.kbps": "1f01791cf8751512"
+  "unit.kbps": "1f01791cf8751512",
+  "t.90-safe": "24832132d43f6ea1",
+  "t.all-time-downloaded": "62cebf7cf1553011",
+  "t.all-time-uploaded": "8077029be1cec10d",
+  "t.completed-items": "b8308048c4ac5ee4",
+  "t.disk-downloads": "7b740a7399489369",
+  "t.from-the-engine": "d6161d624ca0c62c",
+  "t.queue-quota": "01911006141e7c42",
+  "t.counters-from-the-engine-empty-until-it-answers": "f0808ed3b7a245a9",
+  "t.every-number-comes-from-the-engine": "50bbb8ba37859050"
 }

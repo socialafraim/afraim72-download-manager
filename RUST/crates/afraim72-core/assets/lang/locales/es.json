@@ -1386,5 +1386,14 @@
   "td.subtitle": "Detalles del torrent · motor BitTorrent — los valores reales del trabajo abierto",
   "td.torrent_note": "Solo datos estáticos de la fuente: los trackers del .torrent y el tr= del magnet, tal como los lleva la fuente.",
   "td.trackers_note": "Los datos de los trackers vienen del archivo o del enlace, exactamente como los lleva la fuente.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "<90 % seguro",
+  "t.all-time-downloaded": "Total descargado",
+  "t.all-time-uploaded": "Total subido",
+  "t.completed-items": "Elementos completados",
+  "t.disk-downloads": "Disco — descargas",
+  "t.from-the-engine": "del motor",
+  "t.queue-quota": "Cuota de la cola",
+  "t.counters-from-the-engine-empty-until-it-answers": "Los contadores vienen del motor — vacíos hasta que responda",
+  "t.every-number-comes-from-the-engine": "Cada número de esta pantalla viene de statsGet del motor. Cuando no se puede acceder al motor, las tarjetas, las barras de categorías, la curva y la celda de hoy del calendario quedan vacías — aquí nada lo rellena la propia aplicación."
 }

@@ -1386,5 +1386,14 @@
   "td.subtitle": "Détails du torrent · moteur BitTorrent — les valeurs réelles de la tâche ouverte",
   "td.torrent_note": "Données de source statiques uniquement : les trackers du .torrent et le tr= du magnet, tels que la source les porte.",
   "td.trackers_note": "Les données de tracker viennent du fichier ou du lien, exactement comme la source les porte.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "<90 % sûr",
+  "t.all-time-downloaded": "Téléchargé au total",
+  "t.all-time-uploaded": "Envoyé au total",
+  "t.completed-items": "Éléments terminés",
+  "t.disk-downloads": "Disque — téléchargements",
+  "t.from-the-engine": "du moteur",
+  "t.queue-quota": "Quota de la file",
+  "t.counters-from-the-engine-empty-until-it-answers": "Les compteurs viennent du moteur — vides jusqu'à sa réponse",
+  "t.every-number-comes-from-the-engine": "Chaque nombre de cet écran vient de statsGet du moteur. Quand le moteur est injoignable, les cartes, les barres de catégories, la courbe et la case du jour du calendrier restent vides — rien ici n'est rempli par l'application elle-même."
 }

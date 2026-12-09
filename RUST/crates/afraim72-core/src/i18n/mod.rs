@@ -500,6 +500,16 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "td.torrent_note",
     "td.trackers_note",
     "unit.kbps",
+    // The Statistics dialog, last screen of the interface pass.
+    "t.90-safe",
+    "t.all-time-downloaded",
+    "t.all-time-uploaded",
+    "t.completed-items",
+    "t.counters-from-the-engine-empty-until-it-answers",
+    "t.disk-downloads",
+    "t.every-number-comes-from-the-engine",
+    "t.from-the-engine",
+    "t.queue-quota",
 ];
 
 impl Catalog {

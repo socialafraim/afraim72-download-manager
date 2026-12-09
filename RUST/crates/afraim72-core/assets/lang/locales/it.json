@@ -1386,5 +1386,14 @@
   "td.subtitle": "Dettagli torrent · motore BitTorrent — i valori reali del job aperto",
   "td.torrent_note": "Solo dati statici della fonte: i tracker del .torrent e il tr= del magnet, come li porta la fonte.",
   "td.trackers_note": "I dati dei tracker vengono dal file o dal link, esattamente come li porta la fonte.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "<90% sicuro",
+  "t.all-time-downloaded": "Totale scaricato",
+  "t.all-time-uploaded": "Totale inviato",
+  "t.completed-items": "Elementi completati",
+  "t.disk-downloads": "Disco — download",
+  "t.from-the-engine": "dal motore",
+  "t.queue-quota": "Quota della coda",
+  "t.counters-from-the-engine-empty-until-it-answers": "I contatori vengono dal motore — vuoti finché non risponde",
+  "t.every-number-comes-from-the-engine": "Ogni numero in questa schermata viene da statsGet del motore. Quando il motore non è raggiungibile, le schede, le barre delle categorie, la curva e la cella di oggi del calendario restano vuote — nulla qui viene riempito dall'app stessa."
 }

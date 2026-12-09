@@ -1386,5 +1386,14 @@
   "td.subtitle": "Torrent-Details · BitTorrent-Engine — die echten Werte des offenen Jobs",
   "td.torrent_note": "Nur statische Quellendaten: die Tracker der .torrent und das tr= des Magnet, so wie die Quelle sie trägt.",
   "td.trackers_note": "Tracker-Daten kommen aus der Datei oder dem Link, genau so, wie die Quelle sie trägt.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "<90 % sicher",
+  "t.all-time-downloaded": "Insgesamt heruntergeladen",
+  "t.all-time-uploaded": "Insgesamt hochgeladen",
+  "t.completed-items": "Abgeschlossene Elemente",
+  "t.disk-downloads": "Datenträger — Downloads",
+  "t.from-the-engine": "von der Engine",
+  "t.queue-quota": "Warteschlangen-Kontingent",
+  "t.counters-from-the-engine-empty-until-it-answers": "Zähler kommen von der Engine — leer, bis sie antwortet",
+  "t.every-number-comes-from-the-engine": "Jede Zahl auf dieser Seite kommt von statsGet der Engine. Ist die Engine nicht erreichbar, bleiben die Karten, die Kategoriebalken, die Kurve und das heutige Kalenderfeld leer — nichts hier wird von der App selbst gefüllt."
 }

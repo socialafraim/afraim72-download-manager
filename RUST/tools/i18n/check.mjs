@@ -110,6 +110,28 @@ if (declared) {
   for (const k of c) if (!d.has(k)) errors.push(`the catalog marks ${k} native-ui, but ${declared.file} does not declare it`);
 }
 const nativeSet = new Set([...catUi, ...catShell, ...(declared ? declared.keys : [])]);
+
+// ---- a native key carries no markup: a tag is the view's job, a catalog value is a sentence
+// The page's own fragments are full of spans and divs, and that is fine where the page paints them
+// as HTML. A native view renders the string itself, so a tag there would reach the screen as text.
+// Zero of the declared native keys carry one today; the rule is here so the first person who adds
+// a native key by copying a page string hears it from the gate rather than from a screen.
+const TAG = /<[a-zA-Z\/][^>]*>/;
+let taggedCatalogue = 0;
+for (const k of enKeys) if (typeof en[k] === 'string' && TAG.test(en[k])) taggedCatalogue++;
+let taggedNative = 0;
+for (const l of languages) {
+  const lf = path.join(LOCALES, `${l.code}.json`);
+  if (!fs.existsSync(lf)) continue;
+  const lv = JSON.parse(fs.readFileSync(lf, 'utf8'));
+  for (const k of nativeSet) {
+    const v = lv[k];
+    if (typeof v === 'string' && TAG.test(v)) {
+      taggedNative++;
+      errors.push(`${l.code}: ${k} is declared native-ui but carries markup (${(v.match(TAG) || [''])[0]}); a native view would paint the tag as text`);
+    }
+  }
+}
 for (const k of nativeSet) if (!enSet.has(k)) errors.push(`a native declaration names a key that is not in en.json: ${k}`);
 // Data keys (numbers and units the engine prints) are not language, so they are counted apart.
 const paintedKeys = enKeys.filter((k) => used.has(k) && !dntKeys.has(k));
@@ -255,10 +277,11 @@ if (update) {
 }
 
 if (asJson) {
-  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", report, errors, warnings }, null, 2));
+  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, report, errors, warnings }, null, 2));
 } else {
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`${enKeys.length} keys in the English source (${dntKeys.size} are data, not language)\n`);
+  console.log(`${taggedNative} native key value(s) carry markup (must be 0), against ${taggedCatalogue} catalogue value(s) that do and are painted by the page as HTML\n`);
   console.log(`${paintedKeys.length} keys painted by the page, ${nativeKeys.length + bothKeys.length} declared native (${declared ? declared.file : 'none'} plus the catalog\'s native-shell), ${neitherKeys.length} neither (must be 0)\n`);
   console.log(pad('lang', 8) + pad('name', 24) + pad('translated', 12) + pad('coverage', 10) + pad('claim', 8) + pad('target', 8) + 'status');
   for (const r of report) {

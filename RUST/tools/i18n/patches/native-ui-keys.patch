@@ -1,12 +1,12 @@
 diff --git a/RUST/crates/afraim72-core/src/i18n/mod.rs b/RUST/crates/afraim72-core/src/i18n/mod.rs
-index d016f19..a49b19d 100644
+index d016f19..6ddffe4 100644
 --- a/RUST/crates/afraim72-core/src/i18n/mod.rs
 +++ b/RUST/crates/afraim72-core/src/i18n/mod.rs
-@@ -401,6 +401,96 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
+@@ -401,6 +401,105 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
      "torrents.seed.stopped",
      "unit.mbps",
      "unit.parts",
-+    // The download-details and torrent-details screens, last of the interface pass.
++    // The Statistics dialog of the iced interface, whose markup printed these in English.
 +    "dlg.scheduler-sub",
 +    "fc.partial",
 +    "nd.sentence",
@@ -69,6 +69,15 @@ index d016f19..a49b19d 100644
 +    "set.use",
 +    "set.virus-cmd-hint",
 +    "set.ytdlp-path",
++    "t.90-safe",
++    "t.all-time-downloaded",
++    "t.all-time-uploaded",
++    "t.completed-items",
++    "t.counters-from-the-engine-empty-until-it-answers",
++    "t.disk-downloads",
++    "t.every-number-comes-from-the-engine",
++    "t.from-the-engine",
++    "t.queue-quota",
 +    "td.files_empty",
 +    "td.foot_note",
 +    "td.peers_note",

@@ -1386,5 +1386,14 @@
   "td.subtitle": "种子详情 · BitTorrent 引擎 — 当前任务的真实数值",
   "td.torrent_note": "仅静态来源数据：.torrent 的 tracker 和磁力链接的 tr=，与来源所载一致。",
   "td.trackers_note": "Tracker 数据来自文件或链接，与来源所载完全一致。",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "低于 90% 安全",
+  "t.all-time-downloaded": "累计下载",
+  "t.all-time-uploaded": "累计上传",
+  "t.completed-items": "已完成项目",
+  "t.disk-downloads": "磁盘 — 下载",
+  "t.from-the-engine": "来自引擎",
+  "t.queue-quota": "队列配额",
+  "t.counters-from-the-engine-empty-until-it-answers": "计数器来自引擎 — 在引擎响应前为空",
+  "t.every-number-comes-from-the-engine": "此屏幕上的每个数字都来自引擎的 statsGet。无法连接到引擎时，卡片、类别条、曲线和今天的日历格都保持为空 — 这里没有任何内容由应用自行填充。"
 }

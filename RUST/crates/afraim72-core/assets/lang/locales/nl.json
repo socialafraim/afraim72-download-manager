@@ -1386,5 +1386,14 @@
   "td.subtitle": "Torrentdetails · BitTorrent-engine — de echte waarden van de open taak",
   "td.torrent_note": "Alleen statische brongegevens: de trackers van de .torrent en de tr= van de magnet, zoals de bron ze bevat.",
   "td.trackers_note": "Trackergegevens komen uit het bestand of de link, precies zoals de bron ze bevat.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "<90% veilig",
+  "t.all-time-downloaded": "Totaal gedownload",
+  "t.all-time-uploaded": "Totaal geüpload",
+  "t.completed-items": "Voltooide items",
+  "t.disk-downloads": "Schijf — downloads",
+  "t.from-the-engine": "van de engine",
+  "t.queue-quota": "Wachtrijquotum",
+  "t.counters-from-the-engine-empty-until-it-answers": "Tellers komen van de engine — leeg tot die antwoordt",
+  "t.every-number-comes-from-the-engine": "Elk getal op dit scherm komt van statsGet van de engine. Als de engine niet bereikbaar is, blijven de kaarten, de categoriebalken, de curve en het vak van vandaag in de kalender leeg — niets hier wordt door de app zelf ingevuld."
 }

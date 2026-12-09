@@ -1386,5 +1386,14 @@
   "td.subtitle": "टोरेंट विवरण · BitTorrent इंजन — खुली जॉब के असली मान",
   "td.torrent_note": "केवल स्थिर स्रोत डेटा: .torrent के ट्रैकर और मैग्नेट का tr=, जैसे स्रोत उन्हें रखता है।",
   "td.trackers_note": "ट्रैकर डेटा फ़ाइल या लिंक से आता है, ठीक वैसे ही जैसे स्रोत उसे रखता है।",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "90% से कम सुरक्षित",
+  "t.all-time-downloaded": "अब तक कुल डाउनलोड",
+  "t.all-time-uploaded": "अब तक कुल अपलोड",
+  "t.completed-items": "पूर्ण आइटम",
+  "t.disk-downloads": "डिस्क — डाउनलोड",
+  "t.from-the-engine": "इंजन से",
+  "t.queue-quota": "कतार कोटा",
+  "t.counters-from-the-engine-empty-until-it-answers": "काउंटर इंजन से आते हैं — जवाब देने तक खाली",
+  "t.every-number-comes-from-the-engine": "इस स्क्रीन का हर नंबर इंजन के statsGet से आता है। जब इंजन तक नहीं पहुँचा जा सकता, तब कार्ड, श्रेणी पट्टियाँ, वक्र और आज की कैलेंडर कोठरी खाली रहती हैं — यहाँ कुछ भी ऐप स्वयं नहीं भरता।"
 }

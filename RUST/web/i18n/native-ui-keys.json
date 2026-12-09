@@ -167,5 +167,14 @@
   "td.subtitle",
   "td.torrent_note",
   "td.trackers_note",
-  "unit.kbps"
+  "unit.kbps",
+  "t.90-safe",
+  "t.all-time-downloaded",
+  "t.all-time-uploaded",
+  "t.completed-items",
+  "t.disk-downloads",
+  "t.from-the-engine",
+  "t.queue-quota",
+  "t.counters-from-the-engine-empty-until-it-answers",
+  "t.every-number-comes-from-the-engine"
 ]

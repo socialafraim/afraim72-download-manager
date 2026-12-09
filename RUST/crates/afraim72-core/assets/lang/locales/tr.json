@@ -1386,5 +1386,14 @@
   "td.subtitle": "Torrent ayrıntıları · BitTorrent motoru — açık işin gerçek değerleri",
   "td.torrent_note": "Yalnızca statik kaynak verisi: .torrent dosyasının tracker'ları ve magnetin tr= değeri, kaynağın taşıdığı gibi.",
   "td.trackers_note": "Tracker verileri dosyadan veya bağlantıdan gelir, kaynağın taşıdığı gibi.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "%90 altında güvenli",
+  "t.all-time-downloaded": "Toplam indirilen",
+  "t.all-time-uploaded": "Toplam yüklenen",
+  "t.completed-items": "Tamamlanan öğeler",
+  "t.disk-downloads": "Disk — indirmeler",
+  "t.from-the-engine": "motordan",
+  "t.queue-quota": "Kuyruk kotası",
+  "t.counters-from-the-engine-empty-until-it-answers": "Sayaçlar motordan gelir — yanıt verene kadar boş",
+  "t.every-number-comes-from-the-engine": "Bu ekrandaki her sayı motorun statsGet'inden gelir. Motora ulaşılamadığında kartlar, kategori çubukları, eğri ve takvimin bugünkü hücresi boş kalır — burada hiçbir şey uygulama tarafından doldurulmaz."
 }

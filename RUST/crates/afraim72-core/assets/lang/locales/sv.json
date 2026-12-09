@@ -1386,5 +1386,14 @@
   "td.subtitle": "Torrentdetaljer · BitTorrent-motor — den öppna jobbets riktiga värden",
   "td.torrent_note": "Bara statisk källdata: .torrent-filens trackers och magnetens tr=, precis som källan bär dem.",
   "td.trackers_note": "Trackerdata kommer från filen eller länken, precis som källan bär dem.",
-  "unit.kbps": "kbps"
+  "unit.kbps": "kbps",
+  "t.90-safe": "säkert under 90 %",
+  "t.all-time-downloaded": "Totalt nedladdat",
+  "t.all-time-uploaded": "Totalt uppladdat",
+  "t.completed-items": "Slutförda objekt",
+  "t.disk-downloads": "Disk — nedladdningar",
+  "t.from-the-engine": "från motorn",
+  "t.queue-quota": "Kökvot",
+  "t.counters-from-the-engine-empty-until-it-answers": "Räknarna kommer från motorn — tomma tills den svarar",
+  "t.every-number-comes-from-the-engine": "Varje tal på den här skärmen kommer från motorns statsGet. När motorn inte går att nå förblir korten, kategoristaplarna, kurvan och dagens kalenderruta tomma — inget här fylls i av appen själv."
 }
