@@ -3,6 +3,14 @@
 #[path = "../../../afraim72-core/src/i18n/mod.rs"]
 pub mod i18n;
 
+pub mod paths {
+    pub fn data_dir() -> std::path::PathBuf {
+        std::env::var("AFRAIM72_DATA_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("/tmp/data"))
+    }
+}
+
 #[path = "../../src/view.rs"]
 mod view;
 
@@ -93,11 +101,11 @@ impl view::Source for Fixture {
 }
 
 fn main() -> iced::Result {
-    let dir = std::env::var("AFRAIM72_LANG_DIR").unwrap_or_else(|_| "/tmp/lang".into());
+    let dir = std::env::var("AFRAIM72_LANG_DIR")
+        .unwrap_or_else(|_| "/tmp/data/lang".into());
     let catalog = i18n::Catalog::load(Path::new(&dir));
     let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or_else(|_| "en".into());
-    let drift = catalog.drift();
-    println!("i18n drift: {} keys resolved from the built-in file that the catalog also carries", drift.len());
+    println!("{}", catalog.drift_line(&["en", "ar", "fr"]));
     println!("locales loaded: {}", catalog.locales().len());
     view::run(Box::new(Fixture), catalog, lang, "dark".into())
 }

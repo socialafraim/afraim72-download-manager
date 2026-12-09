@@ -8,7 +8,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use iced::widget::text::Shaping;
-use iced::widget::{button, column, container, progress_bar, row, scrollable, text, text_input};
+use iced::widget::{
+    button, column, container, progress_bar, row, scrollable, text, text_input, Column, Row,
+};
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
 use crate::i18n::{style_map, Catalog};
@@ -182,7 +184,7 @@ impl App {
     }
 
     fn window_title(&self) -> String {
-        format!("{} {}", self.tr("app.title"), self.src.version())
+        format!("{} {}", BRAND.to_string(), self.src.version())
     }
 
     fn refresh(&mut self) {
@@ -310,21 +312,29 @@ fn txt_c<'a>(s: impl Into<String>, size: f32, color: Color) -> Element<'a, Msg> 
 /// A styled run from the catalog: the style comes from `style_map`, so no widget ever sees
 /// a class name.
 fn run_el<'a>(t: &crate::i18n::text::Template, lang_rtl: bool) -> Element<'a, Msg> {
-    let mut col = column(Vec::new()).spacing(2);
-    let mut line = row(Vec::new()).spacing(4);
+    let mut col = column(Vec::new()).spacing(2.0);
+    let mut line = row(Vec::new()).spacing(4.0);
     for (style, run) in &t.runs {
         match run {
             crate::i18n::text::Run::Text(s) => {
                 let st = *style;
-                let mut w = text(s.clone()).size(14.0).shaping(Shaping::Advanced);
-                if st.role != style_map::Role::Plain {
-                    w = w.color(role_color(st.role));
-                }
-                line = line.push(w.into());
+                let w = text(s.to_string()).size(14.0).shaping(Shaping::Advanced);
+                // The catalog's style flags are the whole vocabulary: a run is bold, dim,
+                // accented or plain, and nothing here ever sees a class name.
+                let w: Element<'a, Msg> = if st.accent {
+                    w.color(accent()).into()
+                } else if st.dim {
+                    w.color(muted()).into()
+                } else if st.warn {
+                    w.color(Color::from_rgb8(0xD9, 0x82, 0x0B)).into()
+                } else {
+                    w.into()
+                };
+                line = line.push(w);
             }
             crate::i18n::text::Run::Break => {
                 col = col.push(line);
-                line = row(Vec::new()).spacing(4);
+                line = row(Vec::new()).spacing(4.0);
             }
             crate::i18n::text::Run::Arg(_) => {}
         }
@@ -363,7 +373,7 @@ fn human_bytes(n: i64) -> String {
 
 fn card<'a>(content: Element<'a, Msg>) -> Element<'a, Msg> {
     container(content)
-        .padding(14)
+        .padding(14.0)
         .width(Length::Fill)
         .style(|_t: &Theme| container::Style {
             background: Some(Color::from_rgb8(0x12, 0x16, 0x1D).into()),
@@ -375,17 +385,27 @@ fn card<'a>(content: Element<'a, Msg>) -> Element<'a, Msg> {
 
 /// Children in reading order: reversed for a right-to-left locale, so the sidebar and the
 /// action groups mirror instead of the text alone.
-fn ordered<'a>(rtl: bool, mut kids: Vec<Element<'a, Msg>>) -> Vec<Element<'a, Msg>> {
+/// A row reads right to left in Arabic, so its children mirror. A column does not: the
+/// first child is the top one in every direction, and reversing it would put the heading at
+/// the bottom of the screen.
+fn mirrored<'a>(rtl: bool, mut kids: Vec<Element<'a, Msg>>) -> Vec<Element<'a, Msg>> {
     if rtl {
         kids.reverse();
     }
     kids
 }
 
+fn ordered<'a>(_rtl: bool, kids: Vec<Element<'a, Msg>>) -> Vec<Element<'a, Msg>> {
+    kids
+}
+
+/// The product name. Brand, so it is the same in every locale.
+const BRAND: &str = "AFRAIM72";
+
 fn nav_button<'a>(app: &App, s: Screen) -> Element<'a, Msg> {
     let active = app.screen == s;
     let label = app.tr(s.key());
-    let mut b = button(txt(label, 15)).width(Length::Fill).padding(10);
+    let mut b = button(txt(label, 15.0)).width(Length::Fill).padding(10.0);
     b = b.on_press(Msg::Screen(s));
     if active {
         b = b.style(|_t: &Theme, _s| button::Style {
@@ -409,11 +429,11 @@ fn sidebar(app: &App) -> Element<'_, Msg> {
     let rtl = app.rtl();
     let mut col = column(ordered(
         rtl,
-        vec![txt_c(app.tr("app.title"), 17, Color::WHITE)],
+        vec![txt_c(BRAND.to_string(), 17.0, Color::WHITE)],
     ))
-    .spacing(8)
+    .spacing(8.0)
     .width(Length::Fixed(236.0))
-    .padding(14);
+    .padding(14.0);
 
     for s in [
         Screen::Downloads,
@@ -423,7 +443,7 @@ fn sidebar(app: &App) -> Element<'_, Msg> {
     ] {
         col = col.push(nav_button(app, s));
     }
-    col = col.push(txt_c(format!("v{}", app.src.version()), 12, muted()));
+    col = col.push(txt_c(format!("v{}", app.src.version()), 12.0, muted()));
 
     container(col)
         .height(Length::Fill)
@@ -440,44 +460,44 @@ fn dashboard(app: &App) -> Element<'_, Msg> {
         column(ordered(
             rtl,
             vec![
-                txt_c(app.tr("col.speed"), 13, muted()),
-                txt_c(format!("{}/s", human_bytes(app.speed_bps as i64)), 30, accent()),
+                txt_c(app.tr("col.speed"), 13.0, muted()),
+                txt_c(format!("{}/s", human_bytes(app.speed_bps as i64)), 30.0, accent()),
             ],
         ))
-        .spacing(4)
+        .spacing(4.0)
         .into(),
     );
 
-    let mut list = column(Vec::new()).spacing(8).width(Length::Fill);
+    let mut list: Column<'_, Msg> = column(Vec::new()).spacing(8.0).width(Length::Fill);
     if app.items.is_empty() {
-        list = list.push(txt_c(app.tr("empty.downloads"), 14, muted()));
+        list = list.push(txt_c(app.tr("empty.downloads"), 14.0, muted()));
     }
     for item in &app.items {
         let running = matches!(item.state.as_str(), "Downloading" | "Probing" | "Assembling");
         let label = if running {
-            app.tr("btn.pause")
+            app.tr("t.pause")
         } else {
-            app.tr("btn.resume")
+            app.tr("t.resume")
         };
-        let head = row(ordered(
+        let head = row(mirrored(
             rtl,
             vec![
-                txt(item.name.clone(), 15),
-                txt_c(item.state.clone(), 12, muted()),
+                txt(item.name.clone(), 15.0),
+                txt_c(item.state.clone(), 12.0, muted()),
             ],
         ))
-        .spacing(12);
-        let meta = row(ordered(
+        .spacing(12.0);
+        let meta = row(mirrored(
             rtl,
             vec![
-                txt_c(human_bytes(item.size), 12, muted()),
-                txt_c(format!("{:.0}%", item.progress * 100.0), 12, muted()),
-                button(txt(label, 13))
+                txt_c(human_bytes(item.size), 12.0, muted()),
+                txt_c(format!("{:.0}%", item.progress * 100.0), 12.0, muted()),
+                button(txt(label, 13.0))
                     .on_press(Msg::TogglePause(item.id.clone(), running))
                     .into(),
             ],
         ))
-        .spacing(12);
+        .spacing(12.0);
         list = list.push(card(
             column(ordered(
                 rtl,
@@ -487,7 +507,7 @@ fn dashboard(app: &App) -> Element<'_, Msg> {
                     progress_bar(0.0..=1.0, item.progress).into(),
                 ],
             ))
-            .spacing(8)
+            .spacing(8.0)
             .into(),
         ));
     }
@@ -495,28 +515,28 @@ fn dashboard(app: &App) -> Element<'_, Msg> {
     let body = column(ordered(
         rtl,
         vec![
-            txt(app.tr("nav.downloads"), 22),
+            txt(app.tr("nav.downloads"), 22.0),
             hero,
             list.into(),
         ],
     ))
-    .spacing(14)
+    .spacing(14.0)
     .width(Length::Fill);
 
-    scrollable(container(body).padding(18).width(Length::Fill)).height(Length::Fill).into()
+    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
 }
 
 fn torrents_screen(app: &App) -> Element<'_, Msg> {
     let rtl = app.rtl();
-    let mut jobs = column(Vec::new()).spacing(6).width(Length::Fill);
+    let mut jobs: Column<'_, Msg> = column(Vec::new()).spacing(6.0).width(Length::Fill);
     if app.torrents.is_empty() {
-        jobs = jobs.push(txt_c(app.tr("empty.torrents"), 14, muted()));
+        jobs = jobs.push(txt_c(app.tr("empty.torrents"), 14.0, muted()));
     }
     for t in &app.torrents {
         let selected = app.selected.as_deref() == Some(t.id.as_str());
-        let mut b = button(txt(format!("{}  ·  {}", t.name, t.state), 14))
+        let mut b = button(txt(format!("{}  ·  {}", t.name, t.state), 14.0))
             .width(Length::Fill)
-            .padding(10);
+            .padding(10.0);
         b = b.on_press(Msg::SelectTorrent(t.id.clone()));
         if selected {
             b = b.style(|_t: &Theme, _s| button::Style {
@@ -526,36 +546,37 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
                 ..Default::default()
             });
         }
-        jobs = jobs.push(b.into());
+        let el: Element<'_, Msg> = b.into();
+        jobs = jobs.push(el);
     }
 
     let panel: Element<Msg> = match &app.details {
-        None => card(txt_c(app.tr("torrents.pick"), 14, muted())),
+        None => card(txt_c(app.tr("torrents.pick"), 14.0, muted())),
         Some(d) => {
             let ratio = if app.seed_ratio.is_empty() {
-                app.tr("torrents.seed.not_reported")
+                app.tr("torrents.seed.none")
             } else {
                 app.seed_ratio.clone()
             };
             let minutes = if app.seed_minutes.is_empty() {
-                app.tr("torrents.seed.not_reported")
+                app.tr("torrents.seed.none")
             } else {
                 app.seed_minutes.clone()
             };
             let mut seed: Vec<Element<Msg>> = vec![
-                txt_c(app.tr("torrents.seed.rule"), 14, Color::WHITE),
-                row(ordered(
+                txt_c(app.tr("torrents.seed.rule"), 14.0, Color::WHITE),
+                row(mirrored(
                     rtl,
                     vec![
-                        txt_c(app.tr("torrents.seed.ratio"), 13, muted()),
-                        txt_c(ratio, 13, accent()),
-                        txt_c(app.tr("torrents.seed.minutes"), 13, muted()),
-                        txt_c(minutes, 13, accent()),
+                        txt_c(app.tr("torrents.seed.ratio"), 13.0, muted()),
+                        txt_c(ratio, 13.0, accent()),
+                        txt_c(app.tr("torrents.seed.minutes"), 13.0, muted()),
+                        txt_c(minutes, 13.0, accent()),
                     ],
                 ))
-                .spacing(10)
+                .spacing(10.0)
                 .into(),
-                row(ordered(
+                row(mirrored(
                     rtl,
                     vec![
                         text_input("0", &app.seed_ratio)
@@ -566,18 +587,18 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
                             .on_input(Msg::SeedMinutes)
                             .width(Length::Fixed(110.0))
                             .into(),
-                        button(txt(app.tr("btn.save"), 13))
+                        button(txt(app.tr("btn.save"), 13.0))
                             .on_press(Msg::SaveSeedRule)
                             .into(),
                     ],
                 ))
-                .spacing(8)
+                .spacing(8.0)
                 .into(),
             ];
             // Drawn only while the engine reports Seeding. Nothing else makes it appear.
             if d.seeding() {
                 seed.push(
-                    button(txt(app.tr("btn.stop_seeding"), 13))
+                    button(txt(app.tr("btn.stop_seeding"), 13.0))
                         .on_press(Msg::StopSeed)
                         .into(),
                 );
@@ -586,7 +607,7 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
                 column(ordered(
                     rtl,
                     vec![
-                        txt(d.name.clone(), 17),
+                        txt(d.name.clone(), 17.0),
                         txt_c(
                             format!(
                                 "{}  ·  {} / {}  ·  {} peers",
@@ -595,13 +616,13 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
                                 human_bytes(d.total),
                                 d.peers
                             ),
-                            12,
+                            12.0,
                             muted(),
                         ),
-                        column(ordered(rtl, seed)).spacing(8).into(),
+                        column(ordered(rtl, seed)).spacing(8.0).into(),
                     ],
                 ))
-                .spacing(8)
+                .spacing(8.0)
                 .into(),
             )
         }
@@ -611,7 +632,7 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
     if let Some((is_err, msg)) = &app.notice {
         notice.push(txt_c(
             msg.clone(),
-            12,
+            12.0,
             if *is_err {
                 role_color(style_map::Role::Danger)
             } else {
@@ -623,65 +644,64 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
     let body = column(ordered(
         rtl,
         vec![
-            txt(app.tr("nav.torrents"), 22),
+            txt(app.tr("nav.torrents"), 22.0),
             jobs.into(),
             panel,
-            column(ordered(rtl, notice)).spacing(6).into(),
+            column(ordered(rtl, notice)).spacing(6.0).into(),
         ],
     ))
-    .spacing(14)
+    .spacing(14.0)
     .width(Length::Fill);
 
-    scrollable(container(body).padding(18).width(Length::Fill)).height(Length::Fill).into()
+    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
 }
 
 fn settings_screen(app: &App) -> Element<'_, Msg> {
     let rtl = app.rtl();
     let s = app.src.settings();
     let mut rows: Vec<Element<Msg>> = vec![
-        txt_c(format!("{}: {}", app.tr("settings.folder"), s.folder), 13, Color::WHITE),
+        txt_c(format!("{}: {}", app.tr("settings.folder"), s.folder), 13.0, Color::WHITE),
         txt_c(
             format!("{}: {}", app.tr("settings.max_downloads"), s.max_downloads),
-            13,
+            13.0,
             Color::WHITE,
         ),
         txt_c(
             format!("{}: {}", app.tr("settings.language"), s.language),
-            13,
+            13.0,
             Color::WHITE,
         ),
-        txt_c(format!("{}: {}", app.tr("settings.theme"), s.theme), 13, Color::WHITE),
-        txt_c(app.tr("settings.catalog"), 14, Color::WHITE),
+        txt_c(format!("{}: {}", app.tr("settings.theme"), s.theme), 13.0, Color::WHITE),
+        txt_c(app.tr("settings.catalog"), 14.0, Color::WHITE),
     ];
     let menu = app.catalog.menu();
     if menu.is_empty() {
-        rows.push(txt_c(app.tr("settings.no_catalog"), 12, muted()));
+        rows.push(txt_c(app.tr("settings.no_catalog"), 12.0, muted()));
     } else {
-        let mut chips = row(Vec::new()).spacing(8);
+        let mut chips: Row<'_, Msg> = row(Vec::new()).spacing(8.0);
         for l in menu {
             let label = format!("{} · {}%", l.native, l.coverage);
-            chips = chips.push(
-                button(txt(label, 13))
-                    .padding(6)
-                    .on_press(Msg::Lang(l.code))
-                    .into(),
-            );
+            let chip: Element<'_, Msg> = button(txt(label, 13.0))
+                .padding(6.0)
+                .on_press(Msg::Lang(l.code))
+                .into();
+            chips = chips.push(chip);
         }
         rows.push(chips.into());
     }
-    rows.push(txt_c(app.tr("settings.readonly"), 12, muted()));
+    rows.push(txt_c(app.tr("settings.readonly"), 12.0, muted()));
 
     let body = column(ordered(
         rtl,
         vec![
-            txt(app.tr("nav.settings"), 22),
-            card(column(ordered(rtl, rows)).spacing(8).into()),
+            txt(app.tr("nav.settings"), 22.0),
+            card(column(ordered(rtl, rows)).spacing(8.0).into()),
         ],
     ))
-    .spacing(14)
+    .spacing(14.0)
     .width(Length::Fill);
 
-    scrollable(container(body).padding(18).width(Length::Fill)).height(Length::Fill).into()
+    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
 }
 
 fn about_screen(app: &App) -> Element<'_, Msg> {
@@ -689,33 +709,33 @@ fn about_screen(app: &App) -> Element<'_, Msg> {
     let body = column(ordered(
         rtl,
         vec![
-            txt(app.tr("nav.about"), 22),
+            txt(app.tr("nav.about"), 22.0),
             card(
                 column(ordered(
                     rtl,
                     vec![
-                        txt_c(app.tr("app.title"), 16, Color::WHITE),
+                        txt_c(BRAND.to_string(), 16.0, Color::WHITE),
                         txt_c(
                             format!("{}: {}", app.tr("about.version"), app.src.version()),
-                            13,
+                            13.0,
                             muted(),
                         ),
                         txt_c(
                             format!("{}: {}", app.tr("about.items"), app.items.len()),
-                            13,
+                            13.0,
                             muted(),
                         ),
                     ],
                 ))
-                .spacing(6)
+                .spacing(6.0)
                 .into(),
             ),
         ],
     ))
-    .spacing(14)
+    .spacing(14.0)
     .width(Length::Fill);
 
-    scrollable(container(body).padding(18).width(Length::Fill)).height(Length::Fill).into()
+    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
 }
 
 fn view(app: &App) -> Element<'_, Msg> {
@@ -725,7 +745,7 @@ fn view(app: &App) -> Element<'_, Msg> {
         Screen::Settings => settings_screen(app),
         Screen::About => about_screen(app),
     };
-    let kids = ordered(app.rtl(), vec![sidebar(app), content]);
+    let kids = mirrored(app.rtl(), vec![sidebar(app), content]);
     container(row(kids).height(Length::Fill))
         .width(Length::Fill)
         .height(Length::Fill)
