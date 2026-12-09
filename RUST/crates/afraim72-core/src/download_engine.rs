@@ -2297,8 +2297,19 @@ impl DownloadEngine {
             }
             // R3 transfer (R7 line: sweep-empty-dirs): walk up from the item folder to
             // the downloads root and remove directories left empty by the removal.
-            let root = std::path::PathBuf::from(&self.settings.downloads_dir);
+            //
+            // Both ends are canonicalized before the walk. add() stores an absolute
+            // folder in its canonical form, which on Windows is the \\?\ verbatim
+            // spelling, while the downloads root is whatever the settings hold, so a raw
+            // starts_with compared two spellings of the same directory, never matched,
+            // and the sweep did nothing at all on Windows: the emptied folders stayed.
+            // Normalise both sides, never one.
+            let raw_root = std::path::PathBuf::from(&self.settings.downloads_dir);
+            let root = std::fs::canonicalize(&raw_root).unwrap_or(raw_root);
             let mut cur = std::path::PathBuf::from(&folder);
+            if let Ok(canonical) = std::fs::canonicalize(&cur) {
+                cur = canonical;
+            }
             while cur.starts_with(&root) && cur != root {
                 let empty = cur
                     .read_dir()
