@@ -36,6 +36,7 @@ export function staleKeys(code, loc) {
   const out = [];
   for (const [k, v] of Object.entries(loc)) {
     if (typeof v !== 'string' || typeof en[k] !== 'string') continue;
+    if (k.startsWith('_')) continue;
     if (!(k in src) || src[k] !== hash(en[k])) out.push(k);
   }
   return out;
@@ -48,6 +49,8 @@ function main() {
     for (const l of targets) {
       const loc = JSON.parse(fs.readFileSync(path.join(LOCALES, l.code + '.json'), 'utf8'));
       const out = {};
+      out._seeded_at = new Date().toISOString();
+      out._note = 'sha256 (first 16 hex) of the English value this locale was translated from, taken at _seeded_at. A mismatch means the English moved and this value was not retranslated.';
       for (const k of Object.keys(loc)) if (typeof en[k] === 'string') out[k] = hash(en[k]);
       fs.writeFileSync(path.join(LOCALES, l.code + '.source.json'), JSON.stringify(out, null, 2) + '\n');
       n += Object.keys(out).length;

@@ -1,4 +1,6 @@
 {
+  "_seeded_at": "2026-12-09T07:33:27.555Z",
+  "_note": "sha256 (first 16 hex) of the English value this locale was translated from, taken at _seeded_at. A mismatch means the English moved and this value was not retranslated.",
   "t.0-b": "4558e6463a13409a",
   "t.01-dec": "25e2bf4f3b6737c3",
   "t.02-nov-2026-06-nov-2026": "a7b678f78b04be9d",
