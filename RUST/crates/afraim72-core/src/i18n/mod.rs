@@ -405,6 +405,28 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "torrents.seed.stopped",
     "unit.mbps",
     "unit.parts",
+    // The video-info and video-grabber screens: same rule as above, the page never paints
+    // them, so the list and the catalog own them.
+    "vg.analyze_first",
+    "vg.downloads_empty",
+    "vg.empty_hint",
+    "vg.formats_from_engine",
+    "vg.links_empty",
+    "vg.no_page",
+    "vg.no_video",
+    "vg.subtitles_none",
+    "vi.clip_suffix",
+    "vi.ladder_none",
+    "vi.ladder_note",
+    "vi.need_url",
+    "vi.status_empty",
+    "vi.status_note",
+    "vi.title",
+    "vi.trim_from_hint",
+    "vi.trim_hint",
+    "vi.trim_to_hint",
+    "vi.unavailable",
+    "vi.url_hint",
     // The Add torrent content and settings screens the interface built after the first pass.
     // Same rule as above: the page never paints them, so only this list and the catalog's
     // native-ui site can own them.

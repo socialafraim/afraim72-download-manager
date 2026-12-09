@@ -122,10 +122,10 @@ mod tests {
     /// i18n agent's gate now enforces, and it is checked here against the files rather than
     /// remembered: every offered locale reports the SAME number, that number does not exceed
     /// the keys the catalog actually carries, and it is the reconciled figure the agent
-    /// shipped (1189 after round 1 of the catalogue and the dnt rule that followed it). The
-    /// catalog and the locale files carry 1352 keys each, of which the agent's accounting
-    /// calls 163 data keys. Before round 1 the same split was 1129 of 1299, so the round
-    /// added 53 keys and the rule that followed it moved 8 of them into the denominator.
+    /// shipped (1207 after round 2 of the catalogue). The catalog and the locale files carry
+    /// 1372 keys each, of which the agent's accounting calls 165 data keys. Before round 1
+    /// the same split was 1129 of 1299: round 1 added 53 keys, the dnt rule that followed it
+    /// moved 8 of them into the denominator, and round 2 added the 20 vi.* and vg.* keys.
     /// This test does not re-derive that split, it only refuses a report the files cannot
     /// support.
     #[test]
@@ -161,8 +161,8 @@ mod tests {
                 "{code} reports {reported} while another offered locale reports {first}"
             );
         }
-        let pinned: u64 = 1189;
-        let previous_pin: u64 = 1129;
+        let pinned: u64 = 1207;
+        let previous_pin: u64 = 1189;
         assert_eq!(
             first,
             pinned,
