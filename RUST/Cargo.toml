@@ -21,7 +21,7 @@ field_reassign_with_default = "allow"
 unused_dependencies = "deny"
 
 [workspace.package]
-version = "2.19.0" # torrent web seeds (BEP 19), resume/checkpoint hardening, honest screens
+version = "0.1.0" # the Rust-native line: the interface is being rebuilt in Rust, so the program restarts at 0.1.0
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Eng. Afraim Malak"]

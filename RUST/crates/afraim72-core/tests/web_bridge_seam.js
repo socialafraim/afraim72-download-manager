@@ -147,7 +147,7 @@ function replyFor(method) {
         total_size: 1000,
         seg: [{ start: 0, end: 999, received: 500 }]
       }],
-      version: '2.19.0',
+      version: '0.1.0',
       speedBps: 0,
       latencyMs: 1
     };
@@ -224,7 +224,7 @@ function finish() {
     }
     /* ---- 3. the bridge's poll, and what it painted ---- */
     const about = elements.get('#aboutVersion') || elements.get('sel:#aboutVersion');
-    if (!about || String(about.textContent).indexOf('2.19.0') === -1) {
+    if (!about || String(about.textContent).indexOf('0.1.0') === -1) {
       fail('the engine version was never painted into #aboutVersion; it holds ' +
         JSON.stringify(about ? about.textContent : null));
     }

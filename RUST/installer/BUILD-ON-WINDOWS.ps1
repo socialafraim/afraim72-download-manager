@@ -3,7 +3,8 @@
 # Nothing stops silently. Run: powershell -ExecutionPolicy Bypass -File BUILD-ON-WINDOWS.ps1
 # Expected environment (owner-stated): Windows 10/11 · Rust 1.100.0 · VS2022 Build Tools (C++)
 # · Inno Setup 6.7.3 (iscc on PATH) · WebView2 runtime pv>=90.
-# Expected unit tests: the tree is 790 tests green on Windows at workspace 2.19.0 (commit 2415a47)
+# Expected unit tests: 790 was the count at commit 2415a47, which was the 2.19.0 workspace.
+# This tree is 0.1.0: read the count from this run's own report, never from this line.
 #      measured by the windows-build job, run 48210703353:
 #      754 afraim72-core lib + 5 repo_hygiene + 2 web_theme_contrast + 27 afraim72-webui
 #      + 2 afraim72-cli = 790 passed / 0 failed / 2 ignored, EXIT=0.

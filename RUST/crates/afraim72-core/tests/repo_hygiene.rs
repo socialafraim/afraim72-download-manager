@@ -205,3 +205,29 @@ fn the_shipped_kit_file_names_are_unique() {
         );
     }
 }
+
+/// The program version is one number: the workspace version the engine reads through
+/// `env!("CARGO_PKG_VERSION")` (About row, CLI, MCP, crash reports, web-seed user agent).
+/// A build passes it to the installer with `/DAppVersion`, so the installer's own default
+/// is what a build without that flag ships — it must be the same number, not a stale one.
+#[test]
+fn the_program_version_is_the_workspace_version_and_nothing_else() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let v = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        v, "0.1.0",
+        "the program version is 0.1.0 (the Rust-native line); this tree reports {v}"
+    );
+    let iss = std::fs::read_to_string(repo.join("RUST/installer/AFRAIM72-Setup.iss"))
+        .expect("read RUST/installer/AFRAIM72-Setup.iss");
+    let default = iss
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("#define AppVersion \""))
+        .and_then(|rest| rest.split('"').next())
+        .expect("AFRAIM72-Setup.iss must define a default AppVersion");
+    assert_eq!(
+        default, v,
+        "the installer's default AppVersion ({default}) is not the program version ({v}): \
+         a build that does not pass /DAppVersion would ship a number the About row never shows"
+    );
+}
