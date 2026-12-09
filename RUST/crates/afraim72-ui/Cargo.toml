@@ -16,15 +16,17 @@ path = "src/main.rs"
 # portable zip expect.
 
 [dependencies]
-# Only for afraim72_core::paths: the shell, the server and the CLI must agree on one
-# data folder, and that resolver lives in core.
-afraim72-core = { path = "../afraim72-core" }
 serde_json.workspace = true
 
 # The GUI stack is Windows-only on purpose: the Linux gate (and any headless
 # build) never pulls tao/wry/rfd, so the crate still compiles there as the honest
 # stub in src/main.rs.
 [target."cfg(windows)".dependencies]
+# Only for afraim72_core::paths: the shell, the server and the CLI must agree on one
+# data folder, and that resolver lives in core. Every use of it is inside desktop.rs,
+# which is `#[cfg(windows)]`, so on Linux the crate had an unused dependency and cargo
+# said so. Declared where it is used, like afraim72-webui below.
+afraim72-core = { path = "../afraim72-core" }
 # The embedded server is reached only from `desktop.rs`, which is `#[cfg(windows)]`:
 # on any other target this crate has no use for it, and cargo says so ("unused
 # dependency"). Declaring it where it is used keeps the Linux build honest instead

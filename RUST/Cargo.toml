@@ -14,6 +14,12 @@ members = [
 [workspace.lints.clippy]
 field_reassign_with_default = "allow"
 
+# Cargo's own lints are not rustc lints: `-D warnings` on the command line cannot reach
+# them, which is how "warning: unused dependency" lived under a green clippy step. Deny
+# them here so the next one fails the build instead of printing a line nobody reads.
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
 [workspace.package]
 version = "2.19.0" # torrent web seeds (BEP 19), resume/checkpoint hardening, honest screens
 edition = "2021"
