@@ -1319,6 +1319,7 @@
   "set.no-categories": "لا فئات بعد. قائمة المحرك هي التي ترسم هذه الصفوف.",
   "set.not-a-number": "هذا ليس عددًا صحيحًا.",
   "set.notify-gap": "لا يوجد إعداد في المحرك يسند هذا الصف.",
+  "set.delete-this-category-and-its-folder-mapping": "هل تريد حذف هذه الفئة؟ سيُحذف معها ربط المجلد.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "المهلة والمخزن المؤقت ليستا إعدادين يحملهما المحرك.",
   "set.packs": "حزمة لغات — الواجهة تتبع اللغة المختارة",
   "set.path-hint": "اتركه فارغًا لاستخدام النسخة التي يشحنها المحرك.",

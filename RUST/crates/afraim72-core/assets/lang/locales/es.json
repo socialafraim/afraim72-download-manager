@@ -1319,6 +1319,7 @@
   "set.no-categories": "Aún no hay categorías. La lista del motor dibuja estas filas.",
   "set.not-a-number": "Eso no es un número entero.",
   "set.notify-gap": "El motor aún no tiene un ajuste para esto.",
+  "set.delete-this-category-and-its-folder-mapping": "¿Eliminar esta categoría? Su asociación de carpeta se va con ella.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "El tiempo de espera y el búfer no son ajustes del motor.",
   "set.packs": "paquetes de idioma — la interfaz sigue el elegido",
   "set.path-hint": "Déjalo vacío para usar la copia que incluye el motor.",

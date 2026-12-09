@@ -14125,6 +14125,12 @@
       "native-ui"
     ]
   },
+  "set.delete-this-category-and-its-folder-mapping": {
+    "en": "Delete this category? Its folder mapping goes with it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": {
     "en": "Timeout and Buffer are not settings the engine carries.",
     "sites": [
