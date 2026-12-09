@@ -775,6 +775,7 @@ mod tests {
         std::fs::remove_dir_all(data).ok();
     }
 
+    #[cfg(unix)]
     fn launcher_path(dir: &Path) -> PathBuf {
         dir.join("afraim72-host-launcher.sh")
     }

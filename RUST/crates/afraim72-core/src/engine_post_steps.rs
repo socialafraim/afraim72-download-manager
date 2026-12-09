@@ -43,7 +43,7 @@ pub fn open_file(path: &std::path::Path) -> Result<(), String> {
                 file.as_ptr(),
                 std::ptr::null(),
                 std::ptr::null(),
-                windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL as i32,
+                windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
             )
         };
         let code = instance as isize;

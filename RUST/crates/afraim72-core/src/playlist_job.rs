@@ -706,6 +706,7 @@ mod tests {
     use std::io::Write as _;
 
     /// Builds a fake yt-dlp script (unix) that echoes canned flat-playlist JSON.
+    #[cfg(unix)]
     fn fake_ytdlp(dir: &std::path::Path, json: &str) -> crate::yt_dlp::YtDlp {
         let p = dir.join("yt-dlp-fake");
         let mut f = std::fs::File::create(&p).unwrap();

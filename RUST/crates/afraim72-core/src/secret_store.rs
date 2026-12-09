@@ -86,7 +86,7 @@ mod imp {
         };
         let ok = unsafe {
             CryptProtectData(
-                &mut blob_in,
+                &blob_in,
                 std::ptr::null(),
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
@@ -141,7 +141,7 @@ mod imp {
         };
         let ok = unsafe {
             CryptUnprotectData(
-                &mut blob_in,
+                &blob_in,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),

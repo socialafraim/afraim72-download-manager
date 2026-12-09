@@ -253,6 +253,7 @@ mod tests {
 
     /// The engine-test wait loop (download_engine.rs wait_until pattern): each
     /// poll drives one engine tick — the same pump the real host loop runs.
+    #[cfg(unix)]
     fn e2e_wait_until(mut pred: impl FnMut() -> bool) -> bool {
         for _ in 0..600 {
             if pred() {
@@ -265,6 +266,7 @@ mod tests {
 
     /// Builds a REAL zip in memory from (entry name, content) pairs; nested names
     /// ("beta/beta.txt") are real nested entries.
+    #[cfg(unix)]
     fn real_zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
         use std::io::Write as _;
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -277,6 +279,7 @@ mod tests {
     }
 
     /// Builds a REAL tar.gz in memory from the same shape (tar::Builder + flate2).
+    #[cfg(unix)]
     fn real_tar_gz_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         let mut tar = tar::Builder::new(enc);
@@ -294,6 +297,7 @@ mod tests {
     /// configure the engine (downloads_dir = the test folder, auto_extract on/off),
     /// add + auto-start, then pump ticks until the item settles. Returns the
     /// settled item (Completed or Failed — the caller asserts which and why).
+    #[cfg(unix)]
     fn run_e2e_download(
         tag: &str,
         mount_path: &str,
@@ -354,6 +358,7 @@ mod tests {
     /// The byte-exact on-disk extraction asserts shared by the zip/tar positives:
     /// the archive is intact AND every entry landed inside the destination root
     /// with its exact original bytes.
+    #[cfg(unix)]
     fn assert_extracted_on_disk(item: &DownloadItem, entries: &[(&str, &[u8])]) {
         use crate::models::DownloadState;
         assert_eq!(
