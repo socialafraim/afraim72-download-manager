@@ -2959,7 +2959,7 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// R7-8: the whitelist lives at module level so the settings backup module can name
 /// the same list — an export that picked keys from anywhere else would be a second,
 /// drifting definition of "what a settings write may touch".
-pub(crate) const SETTINGS_WHITELIST: [&str; 19] = [
+pub(crate) const SETTINGS_WHITELIST: [&str; 23] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -2981,7 +2981,38 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 19] = [
     "ytdlp_enabled",
     "ytdlp_path",
     "clipboard_monitor",
+    // Second pass: the settings pages write these. `theme` and `look` are bounded strings
+    // on purpose: the interface draws the themes and owns their names, so a list here
+    // would drift from it.
+    "max_downloads",
+    "min_free_mb",
+    "theme",
+    "look",
 ];
+
+/// A replace of `categories` or `queues` rewrites every entry, so a field this engine
+/// does not know would be dropped without a word. Refuse it by name instead.
+fn refuse_unknown_fields(
+    entry: &serde_json::Value,
+    what: &str,
+    known: &[&str],
+) -> Result<(), String> {
+    if let Some(o) = entry.as_object() {
+        let extra: Vec<&str> = o
+            .keys()
+            .map(String::as_str)
+            .filter(|k| !known.contains(k))
+            .collect();
+        if !extra.is_empty() {
+            return Err(format!(
+                "unknown {what} fields: {} (known: {})",
+                extra.join(", "),
+                known.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
 
 pub(crate) fn apply_settings_patch(
     patch: &serde_json::Value,
@@ -3060,6 +3091,18 @@ pub(crate) fn apply_settings_patch(
             })?;
         let mut parsed = Vec::new();
         for c in arr {
+            refuse_unknown_fields(
+                c,
+                "category",
+                &[
+                    "id",
+                    "name",
+                    "folder",
+                    "extensions",
+                    "site_pattern",
+                    "parent",
+                ],
+            )?;
             let cat: Category = serde_json::from_value(c.clone())
                 .map_err(|e| format!("bad category entry: {e}"))?;
             if cat.name.trim().is_empty() {
@@ -3080,6 +3123,18 @@ pub(crate) fn apply_settings_patch(
             .ok_or_else(|| "queues must be an array of {name, max_concurrent, speed_limit_kbps, on_finish, enabled} objects".to_string())?;
         let mut parsed = Vec::new();
         for q in arr {
+            refuse_unknown_fields(
+                q,
+                "queue",
+                &[
+                    "id",
+                    "name",
+                    "max_concurrent",
+                    "speed_limit_kbps",
+                    "on_finish",
+                    "enabled",
+                ],
+            )?;
             let queue: QueueConfig =
                 serde_json::from_value(q.clone()).map_err(|e| format!("bad queue entry: {e}"))?;
             if queue.name.trim().is_empty() {
@@ -3196,6 +3251,46 @@ pub(crate) fn apply_settings_patch(
             None => ytdlp_path = Some(None),
         }
     }
+    let mut max_downloads: Option<i32> = None;
+    if obj.contains_key("max_downloads") {
+        let v = obj
+            .get("max_downloads")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "max_downloads must be an integer".to_string())?;
+        if !(1..=32).contains(&v) {
+            return Err(format!("max_downloads must be 1..=32, got {v}"));
+        }
+        max_downloads = Some(v as i32);
+    }
+    let mut min_free_mb: Option<u64> = None;
+    if obj.contains_key("min_free_mb") {
+        let v = obj
+            .get("min_free_mb")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "min_free_mb must be an integer number of MiB".to_string())?;
+        if !(0..=1_000_000).contains(&v) {
+            return Err(format!(
+                "min_free_mb must be 0..=1000000 (0 = the disk guard is off), got {v}"
+            ));
+        }
+        min_free_mb = Some(v as u64);
+    }
+    let mut theme: Option<String> = None;
+    if obj.contains_key("theme") {
+        let v = require_str("theme")?;
+        if v.is_empty() || v.chars().count() > 32 {
+            return Err("theme must be a non-empty string of at most 32 characters".into());
+        }
+        theme = Some(v);
+    }
+    let mut look: Option<String> = None;
+    if obj.contains_key("look") {
+        let v = require_str("look")?;
+        if v.is_empty() || v.chars().count() > 32 {
+            return Err("look must be a non-empty string of at most 32 characters".into());
+        }
+        look = Some(v);
+    }
     // A scan switch without a command is the false "scanning on" state the settings
     // loader normalizes off; refuse it by name here instead of saving it and reporting it on.
     {
@@ -3294,6 +3389,18 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = clipboard_monitor {
         e.settings.clipboard_monitor = v;
+    }
+    if let Some(v) = max_downloads {
+        e.settings.max_downloads = v;
+    }
+    if let Some(v) = min_free_mb {
+        e.settings.min_free_mb = v;
+    }
+    if let Some(v) = theme {
+        e.settings.theme = v;
+    }
+    if let Some(v) = look {
+        e.settings.look = v;
     }
     e.settings.start_with_windows = start_with_windows.unwrap_or(e.settings.start_with_windows);
     // R8 cross-check fix (minor #5): the settings PERSIST FIRST — applying the
@@ -4072,6 +4179,118 @@ mod tests {
         let body = serde_json::json!({ "id": 1, "method": method, "params": params }).to_string();
         let reply = dispatch_rpc(&body, &ctx_of(engine, torrents, events));
         serde_json::from_str(&reply).unwrap_or_else(|_| serde_json::json!({ "raw": reply }))
+    }
+
+    #[test]
+    fn the_four_second_pass_settings_round_trip_through_settings_write() {
+        let (_d, engine, torrents, events) = rig("four-keys");
+        let patch = serde_json::json!({
+            "max_downloads": 5,
+            "min_free_mb": 2048,
+            "theme": "ocean",
+            "look": "paper",
+        });
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": patch.clone() }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["result"].is_object(), "{v}");
+        for (k, want) in patch.as_object().unwrap() {
+            assert_eq!(&v["result"][k], want, "{k} in the reply: {v}");
+        }
+        let e = engine.lock().unwrap();
+        assert_eq!(e.settings.max_downloads, 5);
+        assert_eq!(e.settings.min_free_mb, 2048);
+        assert_eq!(
+            (e.settings.theme.as_str(), e.settings.look.as_str()),
+            ("ocean", "paper")
+        );
+        let saved = std::fs::read_to_string(e.data_dir.join("settings.json")).unwrap();
+        assert!(
+            saved.contains("ocean") && saved.contains("paper") && saved.contains("2048"),
+            "{saved}"
+        );
+        drop(e);
+        // 0 is a real value: it turns the disk guard off
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "min_free_mb": 0 } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["min_free_mb"], 0, "{v}");
+    }
+
+    #[test]
+    fn the_four_second_pass_settings_and_the_list_shapes_refuse_by_name() {
+        let (_d, engine, torrents, events) = rig("four-refuse");
+        let long = "x".repeat(33);
+        for (patch, needle) in [
+            (
+                serde_json::json!({ "max_downloads": 0 }),
+                "max_downloads must be 1..=32",
+            ),
+            (
+                serde_json::json!({ "max_downloads": 33 }),
+                "max_downloads must be 1..=32",
+            ),
+            (
+                serde_json::json!({ "max_downloads": "3" }),
+                "max_downloads must be an integer",
+            ),
+            (
+                serde_json::json!({ "min_free_mb": -1 }),
+                "min_free_mb must be 0..=1000000",
+            ),
+            (
+                serde_json::json!({ "min_free_mb": 1_000_001 }),
+                "min_free_mb must be 0..=1000000",
+            ),
+            (
+                serde_json::json!({ "theme": "" }),
+                "theme must be a non-empty string",
+            ),
+            (
+                serde_json::json!({ "theme": long.clone() }),
+                "theme must be a non-empty string",
+            ),
+            (
+                serde_json::json!({ "look": "  " }),
+                "look must be a non-empty string",
+            ),
+            (
+                serde_json::json!({ "look": 4 }),
+                "must be a non-empty string",
+            ),
+            (
+                serde_json::json!({ "categories": [ { "name": "A", "colour": "red" } ] }),
+                "unknown category fields: colour",
+            ),
+            (
+                serde_json::json!({ "queues": [ { "name": "Main", "priority": 1 } ] }),
+                "unknown queue fields: priority",
+            ),
+        ] {
+            let v = call(
+                "settingsWrite",
+                serde_json::json!({ "patch": patch }),
+                &engine,
+                &torrents,
+                &events,
+            );
+            let msg = v["error"]["message"].as_str().unwrap_or("").to_string();
+            assert!(msg.contains(needle), "wanted {needle:?}, got {v}");
+        }
+        let e = engine.lock().unwrap();
+        assert_eq!(
+            e.settings.max_downloads, 3,
+            "nothing is written on a refusal"
+        );
+        assert_ne!(e.settings.theme, long);
     }
 
     #[test]
