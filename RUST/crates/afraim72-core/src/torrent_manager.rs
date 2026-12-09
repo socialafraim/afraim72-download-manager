@@ -148,6 +148,17 @@ struct JobInner {
     /// last one was refused.
     seed_refused: u64,
     seed_last_refusal: Option<String>,
+    /// BEP 16: whether this seed hands out one piece per peer at a time and chokes a peer
+    /// that asks for anything else. Read when the seed starts.
+    super_seed: bool,
+    /// How many pieces this seed put on the table, and how many requests it refused for
+    /// asking for a piece that was not offered. Real counters; zero for a normal seed.
+    super_seed_offers: u64,
+    super_seed_refusals: u64,
+    /// The copy ledger this seed run chooses from: how many times each piece has left this
+    /// machine. `None` until a seed starts, and `None` for a normal seed, which has no such
+    /// bookkeeping to report.
+    super_seed_ledger: Option<Arc<crate::torrent_superseed::CopyLedger>>,
     /// When this seed started, why it stopped on its own if it did, and which listener it
     /// is serving on.
     seed_started: Option<Instant>,
@@ -530,6 +541,10 @@ pub struct TorrentManager {
     seeding_rules: Arc<Mutex<SeedingRules>>,
     /// Whether a finished download starts serving on its own (`AFRAIM72_AUTO_SEED`).
     auto_seed: Arc<AtomicBool>,
+    /// Whether a seed this manager starts runs in BEP 16 super-seed mode: one piece on the
+    /// table per peer at a time, nothing advertised, and a choke for a peer that asks for
+    /// more. Off unless a person turns it on for the run.
+    super_seed: Arc<AtomicBool>,
     /// The local-discovery socket this manager owns: `Some` while it is running (BEP 14).
     lsd: LsdServe,
 }
@@ -547,6 +562,7 @@ impl TorrentManager {
             dht_serve: Arc::new(Mutex::new(crate::torrent_dht::serving_enabled_from_env())),
             seed_limits: Arc::new(Mutex::new(SeedLimits::from_env())),
             auto_seed: Arc::new(AtomicBool::new(auto_seed_from_env())),
+            super_seed: Arc::new(AtomicBool::new(false)),
             seeding_rules: Arc::new(Mutex::new(SeedingRules::from_env())),
             lsd: Arc::new(Mutex::new(None)),
         }
@@ -632,6 +648,18 @@ impl TorrentManager {
 
     pub fn auto_seed(&self) -> bool {
         self.auto_seed.load(Ordering::SeqCst)
+    }
+
+    /// Turns BEP 16 super-seeding on for the seeds this manager starts from now on. Off by
+    /// default: it is a swarm-wide trade (slower for one peer, fairer for the swarm), and a
+    /// mode that changes how pieces are handed out must be asked for, not assumed. A seed
+    /// already running keeps the mode it started with.
+    pub fn set_super_seed(&self, on: bool) {
+        self.super_seed.store(on, Ordering::SeqCst);
+    }
+
+    pub fn super_seed(&self) -> bool {
+        self.super_seed.load(Ordering::SeqCst)
     }
 
     /// Turns the DHT serving node on or off. Off refuses to start one; an already running
@@ -757,6 +785,10 @@ impl TorrentManager {
             seed_started: None,
             seed_stop_reason: None,
             seed_listener: None,
+            super_seed: false,
+            super_seed_offers: 0,
+            super_seed_refusals: 0,
+            super_seed_ledger: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = inner.name.clone();
@@ -816,6 +848,10 @@ impl TorrentManager {
             seed_started: None,
             seed_stop_reason: None,
             seed_listener: None,
+            super_seed: false,
+            super_seed_offers: 0,
+            super_seed_refusals: 0,
+            super_seed_ledger: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = meta.name.clone();
@@ -1223,6 +1259,7 @@ impl TorrentManager {
         let source = seed_source_for(&job, id, &meta)?;
         let crypto = self.crypto_policy();
         let limits = self.seed_limits();
+        let super_seed = self.super_seed();
         start_seed_run(
             &job,
             id,
@@ -1230,6 +1267,7 @@ impl TorrentManager {
             source,
             gen,
             crypto,
+            super_seed,
             &Arc::clone(&self.lsd),
             limits,
             &Arc::clone(&self.seeding_rules),
@@ -1266,6 +1304,7 @@ impl TorrentManager {
             limits: Arc::clone(&self.seed_limits),
             rules: Arc::clone(&self.seeding_rules),
             auto: self.auto_seed.load(Ordering::SeqCst),
+            super_seed: self.super_seed.load(Ordering::SeqCst),
         };
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
@@ -1559,7 +1598,16 @@ fn maybe_auto_seed(job: &Arc<Mutex<JobInner>>, gen: u64, ctx: &SeedCtx) {
     let gen_now = { lock_ok(job).generation };
     let limits = *lock_ok(&ctx.limits);
     if let Err(e) = start_seed_run(
-        job, &id, meta, source, gen_now, ctx.crypto, &ctx.lsd, limits, &ctx.rules,
+        job,
+        &id,
+        meta,
+        source,
+        gen_now,
+        ctx.crypto,
+        ctx.super_seed,
+        &ctx.lsd,
+        limits,
+        &ctx.rules,
     ) {
         let mut g = lock_ok(job);
         if g.generation == gen_now {
@@ -2762,6 +2810,9 @@ struct SeedCtx {
     limits: Arc<Mutex<SeedLimits>>,
     rules: Arc<Mutex<SeedingRules>>,
     auto: bool,
+    /// BEP 16 for a seed this run starts on its own: the mode is read when the worker is
+    /// spawned, so an automatic seed obeys what was set at that moment.
+    super_seed: bool,
 }
 
 fn publish_to_job(job: &Arc<Mutex<JobInner>>, ev: AppEvent) {
@@ -2846,6 +2897,7 @@ fn start_seed_run(
     source: SeedSource,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
+    super_seed: bool,
     lsd: &LsdServe,
     limits: SeedLimits,
     rules: &Arc<Mutex<SeedingRules>>,
@@ -2873,6 +2925,7 @@ fn start_seed_run(
         g.seed_started = Some(Instant::now());
         g.seed_stop_reason = None;
         g.seed_listener = Some(listener_kind.to_string());
+        g.super_seed = super_seed;
     }
     // fresh announce as a seed: left = 0, real port, real uploaded counter
     announce_round(job, "started", 0, port, 5000, gen);
@@ -2894,6 +2947,16 @@ fn start_seed_run(
     // says off
     let admission = SeedAdmission::new(limits);
     let rules = Arc::clone(rules);
+    // BEP 16 hands out the scarcest piece first, and "scarcest" is a fact about the whole
+    // run, not about one connection: the ledger is created once here and shared by every
+    // peer thread this seed will serve.
+    let ledger = crate::torrent_superseed::CopyLedger::new(meta.pieces.len());
+    if super_seed {
+        // the run keeps its ledger where a report can read it: which pieces went out, and how
+        // many times each one
+        let mut g = lock_ok(job);
+        g.super_seed_ledger = Some(Arc::clone(&ledger));
+    }
     std::thread::Builder::new()
         .name(format!("torrent-seed-{id}"))
         .spawn(move || {
@@ -2906,6 +2969,8 @@ fn start_seed_run(
                 uploaded,
                 gen,
                 crypto,
+                super_seed,
+                ledger,
                 admission,
                 rules,
             )
@@ -2934,6 +2999,8 @@ fn seed_thread(
     uploaded: Arc<AtomicU64>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
+    super_seed: bool,
+    ledger: Arc<crate::torrent_superseed::CopyLedger>,
     admission: Arc<SeedAdmission>,
     rules: Arc<Mutex<SeedingRules>>,
 ) {
@@ -2987,12 +3054,18 @@ fn seed_thread(
                         SeedSource::SingleFile(p) => SeedSource::SingleFile(p.clone()),
                         SeedSource::MultiRoot(p) => SeedSource::MultiRoot(p.clone()),
                     };
-                    let uploaded = uploaded.clone();
+                    let serve = SeedServe {
+                        uploaded: Arc::clone(&uploaded),
+                        crypto,
+                        super_seed,
+                        ledger: Arc::clone(&ledger),
+                        job: Arc::clone(&job),
+                    };
                     let spawned = std::thread::Builder::new()
                         .name(format!("seedpeer-{listen_port}"))
                         .spawn(move || {
                             let _permit = permit;
-                            serve_seed_connection(stream, &meta, &source, &uploaded, crypto)
+                            serve_seed_connection(stream, &meta, &source, &serve)
                         });
                     if spawned.is_err() {
                         let mut g = lock_ok(&job);
@@ -3032,6 +3105,30 @@ fn seed_thread(
     }
 }
 
+/// Everything one seeding connection needs that is not the torrent itself: where uploaded
+/// bytes are counted, which crypto policy the run started with, and — for BEP 16 — the mode,
+/// the run-wide copy ledger and the job the counters land in.
+#[derive(Clone)]
+struct SeedServe {
+    uploaded: Arc<AtomicU64>,
+    crypto: crate::torrent_wire::PeerCrypto,
+    super_seed: bool,
+    ledger: Arc<crate::torrent_superseed::CopyLedger>,
+    job: Arc<Mutex<JobInner>>,
+}
+
+/// Records one piece put on the table by a super-seed run.
+fn record_super_seed_offer(serve: &SeedServe) {
+    let mut g = lock_ok(&serve.job);
+    g.super_seed_offers = g.super_seed_offers.saturating_add(1);
+}
+
+/// Records one request refused for asking for a piece that was not offered.
+fn record_super_seed_refusal(serve: &SeedServe) {
+    let mut g = lock_ok(&serve.job);
+    g.super_seed_refusals = g.super_seed_refusals.saturating_add(1);
+}
+
 /// One seeding connection: BT handshake (echo check), unchoke, then real piece
 /// replies read from the verified file(s). Single-file jobs read the one file with
 /// `seek` exactly as before; multi-file jobs read each requested range across the
@@ -3042,8 +3139,7 @@ fn serve_seed_connection(
     mut stream: TcpStream,
     meta: &TorrentMeta,
     source: &SeedSource,
-    uploaded: &Arc<AtomicU64>,
-    crypto: crate::torrent_wire::PeerCrypto,
+    serve: &SeedServe,
 ) {
     use crate::torrent_wire::PeerCrypto;
     let _ = stream.set_nonblocking(false);
@@ -3069,13 +3165,14 @@ fn serve_seed_connection(
             if encrypted { "mse" } else { "plaintext" }
         );
     }
+    let crypto = serve.crypto;
     if !encrypted {
         // a peer that will not encrypt is refused when the policy requires encryption:
         // "we encrypt" and "we refuse plaintext" are two different promises
         if crypto == PeerCrypto::RequireEncrypted {
             return;
         }
-        serve_seed_stream(&mut stream, meta, source, uploaded);
+        serve_seed_stream(&mut stream, meta, source, serve);
         return;
     }
     if crypto == PeerCrypto::Off {
@@ -3096,7 +3193,7 @@ fn serve_seed_connection(
             if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
                 eprintln!("[seed] mse handshake complete, serving encrypted");
             }
-            serve_seed_stream(&mut mse, meta, source, uploaded);
+            serve_seed_stream(&mut mse, meta, source, serve);
         }
         Ok((_, other)) => {
             if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
@@ -3120,7 +3217,7 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
     stream: &mut S,
     meta: &TorrentMeta,
     source: &SeedSource,
-    uploaded: &Arc<AtomicU64>,
+    serve: &SeedServe,
 ) {
     let mut hs = [0u8; 68];
     if stream.read_exact(&mut hs).is_err() {
@@ -3141,19 +3238,50 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
     if stream.write_all(&reply).is_err() {
         return;
     }
+    let pieces = meta.pieces.len();
+    let piece_len = meta.piece_length.max(1) as usize;
+    // BEP 16: a super-seeder advertises nothing and names one piece at a time. Everything
+    // else about the connection is identical, which is why the mode is one branch here
+    // rather than a second protocol.
+    let mut superseed = if serve.super_seed {
+        Some(crate::torrent_superseed::SuperSeeder::new(
+            pieces,
+            piece_len,
+            meta.total_size.max(0) as usize,
+            Arc::clone(&serve.ledger),
+        ))
+    } else {
+        None
+    };
     // BEP 3: a peer that has pieces announces them with a bitfield immediately after the
     // handshake. libtorrent 2.1 never becomes interested without one, so it never sends a
-    // request and the swarm stalls; our own client asked anyway, which hid this.
-    let pieces = meta.pieces.len();
+    // request and the swarm stalls; our own client asked anyway, which hid this. In
+    // super-seed mode the bitfield is all zeros on purpose: the pieces are ours to hand
+    // out one at a time, and a full bitfield would invite a request for any of them.
     let mut bits = vec![0u8; pieces.div_ceil(8)];
-    for k in 0..pieces {
-        bits[k / 8] |= 1 << (7 - (k % 8));
+    if superseed.is_none() {
+        for k in 0..pieces {
+            bits[k / 8] |= 1 << (7 - (k % 8));
+        }
     }
     if stream
         .write_all(&torrent_wire::message_bytes(5, &bits))
         .is_err()
     {
         return;
+    }
+    if let Some(s) = superseed.as_mut() {
+        if let Some(first) = s.next_offer() {
+            // the one piece on the table, named by a HAVE: a zeroed bitfield plus a single
+            // HAVE is exactly what BEP 16 asks for, and it is what a peer can act on
+            if stream
+                .write_all(&torrent_wire::message_bytes(4, &first.to_be_bytes()))
+                .is_err()
+            {
+                return;
+            }
+            record_super_seed_offer(serve);
+        }
     }
     if stream
         .write_all(&torrent_wire::message_bytes(1, &[]))
@@ -3170,7 +3298,6 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
         },
         SeedSource::MultiRoot(_) => None,
     };
-    let piece_len = meta.piece_length as usize;
     for _ in 0..65536 {
         let mut lb = [0u8; 4];
         if stream.read_exact(&mut lb).is_err() {
@@ -3185,10 +3312,37 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
             return;
         }
         match body[0] {
+            4 if body.len() >= 5 => {
+                // the peer's HAVE: it holds this piece now, so it is not ours to give it
+                if let Some(s) = superseed.as_mut() {
+                    let index = u32::from_be_bytes([body[1], body[2], body[3], body[4]]);
+                    s.on_peer_have(index);
+                }
+            }
+            5 if body.len() > 1 => {
+                // a peer that arrives holding pieces keeps them: they are never offered back
+                if let Some(s) = superseed.as_mut() {
+                    s.on_peer_bitfield(&body[1..]);
+                }
+            }
             6 if body.len() >= 13 => {
                 let index = u32::from_be_bytes([body[1], body[2], body[3], body[4]]) as usize;
                 let begin = u32::from_be_bytes([body[5], body[6], body[7], body[8]]) as usize;
                 let length = u32::from_be_bytes([body[9], body[10], body[11], body[12]]) as usize;
+                if let Some(s) = superseed.as_mut() {
+                    // BEP 16: only the piece on the table may be served. Anything else is a
+                    // peer asking for what it was not given, and the answer is a choke, not
+                    // a piece — that refusal is the whole point of the mode.
+                    if s.on_request(index as u32) == crate::torrent_superseed::Verdict::Refuse {
+                        record_super_seed_refusal(serve);
+                        eprintln!(
+                            "[superseed] choked a peer that asked for piece {index}, which was \
+                             not on the table"
+                        );
+                        let _ = stream.write_all(&torrent_wire::message_bytes(0, &[]));
+                        return;
+                    }
+                }
                 let offset = index * piece_len + begin;
                 if length == 0 || offset + length > meta.total_size.max(0) as usize {
                     return; // invalid request: close instead of serving wrong bytes
@@ -3211,7 +3365,7 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
                 } else {
                     return;
                 };
-                uploaded.fetch_add(length as u64, Ordering::SeqCst);
+                serve.uploaded.fetch_add(length as u64, Ordering::SeqCst);
                 let mut msg = Vec::with_capacity(9 + length);
                 msg.extend_from_slice(&body[1..9]); // index + begin, already big-endian
                 msg.extend_from_slice(&block);
@@ -3220,6 +3374,23 @@ fn serve_seed_stream<S: std::io::Read + std::io::Write>(
                     .is_err()
                 {
                     return;
+                }
+                if let Some(s) = superseed.as_mut() {
+                    if s.on_served(index as u32, begin, length) {
+                        // the piece is complete: the next one may go on the table. The offer
+                        // moves on delivery, not on the peer's HAVE, because clients that
+                        // never send HAVE exist (ours is one) and a seeder that waits for a
+                        // message the peer never sends stalls the swarm.
+                        if let Some(next) = s.next_offer() {
+                            if stream
+                                .write_all(&torrent_wire::message_bytes(4, &next.to_be_bytes()))
+                                .is_err()
+                            {
+                                return;
+                            }
+                            record_super_seed_offer(serve);
+                        }
+                    }
                 }
             }
             20 => {
@@ -3270,8 +3441,19 @@ pub(crate) mod live_fixtures {
     /// Hand-built single-file torrent: `name`, 16384-byte pieces of deterministic
     /// pseudo-random data, real SHA-1 piece hashes, trackers in tier order.
     pub fn build_fixture(name: &str, trackers: &[String]) -> FixtureTorrent {
-        let payload = fixture_payload(32768);
-        let piece_len = 16384usize;
+        build_fixture_sized(name, 32768, 16384, trackers)
+    }
+
+    /// The same document with the size and the piece length chosen by the caller. Used where
+    /// the NUMBER of pieces is the subject: a super-seed hands out one piece at a time, which
+    /// a two-piece torrent cannot show.
+    pub fn build_fixture_sized(
+        name: &str,
+        total: usize,
+        piece_len: usize,
+        trackers: &[String],
+    ) -> FixtureTorrent {
+        let payload = fixture_payload(total);
         let mut piece_hashes = Vec::new();
         for chunk in payload.chunks(piece_len) {
             let d = Sha1::digest(chunk);
@@ -4125,6 +4307,320 @@ mod tests {
         assert_eq!(std::fs::read(&path).expect("leech file"), fx.payload);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    /// One wire message from a peer: its id and its payload. `None` when the stream closed,
+    /// so a test that expects a message fails on the missing message instead of hanging on a
+    /// read timeout.
+    fn read_wire_message<S: std::io::Read>(stream: &mut S) -> Option<(u8, Vec<u8>)> {
+        let mut len_bytes = [0u8; 4];
+        stream.read_exact(&mut len_bytes).ok()?;
+        let len = u32::from_be_bytes(len_bytes) as usize;
+        if len == 0 {
+            return Some((255, Vec::new())); // keep-alive
+        }
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).ok()?;
+        let kind = body[0];
+        Some((kind, body[1..].to_vec()))
+    }
+
+    /// BEP 16 over real TCP, with a client that speaks the wire protocol by hand. Our own
+    /// leecher is deliberately not used: it never sends the bitfield/HAVE conversation this
+    /// mode is about, so a test built on it would pass whether or not the seeder hid anything.
+    #[test]
+    fn super_seeding_hands_out_one_piece_at_a_time_and_chokes_the_rest() {
+        use std::io::Write as _;
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("superseed");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        mgr.set_super_seed(true);
+        assert!(
+            mgr.super_seed(),
+            "the mode has to be on for the seeds this manager starts"
+        );
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr
+            .seed(&id)
+            .expect("seeding accepted with a verified file");
+        let handshake =
+            crate::torrent_wire::handshake_bytes(&fx.meta.infohash, b"-AF72-SSPEER-0000001")
+                .expect("handshake");
+
+        // ── peer 1: asks for a piece that was never put on the table ──────────
+        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        s.set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("read timeout");
+        s.set_write_timeout(Some(Duration::from_secs(10)))
+            .expect("write timeout");
+        s.write_all(&handshake).expect("send handshake");
+        let mut reply = [0u8; 68];
+        s.read_exact(&mut reply).expect("handshake reply");
+        assert_eq!(
+            hex::encode(&reply[28..48]),
+            fx.meta.infohash,
+            "the seeder answers for our torrent"
+        );
+        let (kind, body) = read_wire_message(&mut s).expect("the bitfield arrives");
+        assert_eq!(kind, 5, "the first message is the bitfield, not a piece");
+        assert!(
+            body.iter().all(|b| *b == 0),
+            "BEP 16 advertises nothing, so every bit is zero: {body:?}"
+        );
+        let (kind, body) = read_wire_message(&mut s).expect("a HAVE arrives");
+        assert_eq!(kind, 4, "the seeder names its first piece with a HAVE");
+        assert_eq!(body.len(), 4, "a HAVE carries one piece index");
+        let first = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
+        assert_eq!(first, 0, "the first offer is the scarcest piece, 0");
+        let (kind, _) = read_wire_message(&mut s).expect("the unchoke arrives");
+        assert_eq!(
+            kind, 1,
+            "the peer is unchoked so it can ask for the offered piece"
+        );
+
+        let mut req = Vec::new();
+        req.extend_from_slice(&1u32.to_be_bytes()); // piece 1: never offered
+        req.extend_from_slice(&0u32.to_be_bytes());
+        req.extend_from_slice(&crate::torrent_wire::BLOCK_SIZE.to_be_bytes());
+        s.write_all(&crate::torrent_wire::message_bytes(6, &req))
+            .expect("send the request for an unoffered piece");
+        let (kind, _) = read_wire_message(&mut s).expect("an answer to the refused request");
+        assert_eq!(
+            kind, 0,
+            "a peer that asks for a piece that was not offered is choked, not served"
+        );
+        let _ = s.shutdown(std::net::Shutdown::Both);
+        drop(s);
+
+        // ── peer 2: takes the whole torrent, one offered piece at a time ──────
+        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        s.set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("read timeout");
+        s.set_write_timeout(Some(Duration::from_secs(10)))
+            .expect("write timeout");
+        s.write_all(&handshake).expect("send handshake");
+        s.read_exact(&mut reply).expect("handshake reply");
+        let mut landed = vec![0u8; fx.payload.len()];
+        let mut served: Vec<u32> = Vec::new();
+        let mut open_offer: Option<u32> = None;
+        let mut messages = 0;
+        while served.len() < fx.meta.pieces.len() && messages < 64 {
+            messages += 1;
+            let Some((kind, body)) = read_wire_message(&mut s) else {
+                break;
+            };
+            match kind {
+                4 => {
+                    assert_eq!(body.len(), 4, "a HAVE carries one piece index");
+                    let index = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
+                    assert!(
+                        open_offer.is_none(),
+                        "a second piece was offered while {open_offer:?} was still open"
+                    );
+                    open_offer = Some(index);
+                    let left = fx.meta.total_size as usize - index as usize * fx.piece_len;
+                    let this_piece = left.min(fx.piece_len);
+                    let mut begin = 0;
+                    while begin < this_piece {
+                        let take =
+                            (crate::torrent_wire::BLOCK_SIZE as usize).min(this_piece - begin);
+                        let mut req = Vec::new();
+                        req.extend_from_slice(&index.to_be_bytes());
+                        req.extend_from_slice(&(begin as u32).to_be_bytes());
+                        req.extend_from_slice(&(take as u32).to_be_bytes());
+                        s.write_all(&crate::torrent_wire::message_bytes(6, &req))
+                            .expect("send a block request for the offered piece");
+                        begin += take;
+                    }
+                }
+                7 => {
+                    let index = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize;
+                    let begin = u32::from_be_bytes([body[4], body[5], body[6], body[7]]) as usize;
+                    let offset = index * fx.piece_len + begin;
+                    let data = &body[8..];
+                    landed[offset..offset + data.len()].copy_from_slice(data);
+                    let left = fx.meta.total_size as usize - index * fx.piece_len;
+                    let this_piece = left.min(fx.piece_len);
+                    if begin + data.len() == this_piece {
+                        served.push(index as u32);
+                        open_offer = None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(
+            served,
+            vec![0, 1],
+            "each piece arrived exactly once, in the order it was offered"
+        );
+        assert_eq!(
+            landed, fx.payload,
+            "the bytes the peer assembled are the file, byte for byte"
+        );
+
+        let counters = {
+            let jobs = lock_ok(&mgr.jobs);
+            let job = jobs.get(&id).cloned().expect("job listed");
+            drop(jobs);
+            let g = lock_ok(&job);
+            (g.super_seed, g.super_seed_offers, g.super_seed_refusals)
+        };
+        assert!(
+            counters.0,
+            "the run reports the mode it actually started with"
+        );
+        assert_eq!(
+            counters.2, 1,
+            "exactly one request was refused: the one for the piece that was not offered"
+        );
+        assert_eq!(
+            counters.1, 3,
+            "one offer to the refused peer, then one offer per piece to the honest one"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The mode is off unless someone turns it on: a normal seed still advertises every piece
+    /// it holds, which is what every client that is not expecting BEP 16 relies on.
+    #[test]
+    fn a_seed_without_super_seeding_still_advertises_every_piece() {
+        use std::io::Write as _;
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("plain-seed");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        assert!(!mgr.super_seed(), "super-seeding is off by default");
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr.seed(&id).expect("seeding accepted");
+        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        s.set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("read timeout");
+        let handshake =
+            crate::torrent_wire::handshake_bytes(&fx.meta.infohash, b"-AF72-PLAINPEER-0001")
+                .expect("handshake");
+        s.write_all(&handshake).expect("send handshake");
+        let mut reply = [0u8; 68];
+        s.read_exact(&mut reply).expect("handshake reply");
+        let (kind, body) = read_wire_message(&mut s).expect("the bitfield arrives");
+        assert_eq!(kind, 5);
+        assert_eq!(
+            body,
+            vec![0b1100_0000],
+            "both pieces of the fixture are advertised in the bitfield"
+        );
+        let counters = {
+            let jobs = lock_ok(&mgr.jobs);
+            let job = jobs.get(&id).cloned().expect("job listed");
+            drop(jobs);
+            let g = lock_ok(&job);
+            (g.super_seed_offers, g.super_seed_refusals)
+        };
+        assert_eq!(
+            counters,
+            (0, 0),
+            "a normal seed puts nothing on a table and refuses nothing"
+        );
+        let _ = s.shutdown(std::net::Shutdown::Both);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same mode against a real client: libtorrent 2.1.3 downloads the whole torrent from
+    /// our super-seeding listener and hash-checks every piece itself. It is never told what
+    /// the seeder holds — the only piece it can learn about is the one our HAVE names — so a
+    /// byte-exact copy plus "one offer per piece, zero refusals" is the conversation working.
+    #[test]
+    fn libtorrent_downloads_from_a_super_seed() {
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let fx = build_fixture_sized("fixture.bin", 8 * 16384, 16384, &[]);
+        let dir = temp_test_dir("superseed-lt");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let save = temp_test_dir("superseed-lt-leech");
+        let log = harness_log("libtorrent-leeches-from-superseed");
+        let mgr = TorrentManager::new(4);
+        mgr.set_super_seed(true);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr.seed(&id).expect("seeding accepted");
+        let torrent_path = save.join("fixture.torrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_leech_from_superseed.py"))
+            .arg(&save)
+            .arg(&torrent_path)
+            .arg(&log)
+            .arg(port.to_string())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        // the pipe is drained to the end rather than abandoned at the verdict: closing it
+        // under the script's last write turns a passing run into a traceback in the log
+        let mut verdict = String::from("the script printed no verdict");
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
+            if line.starts_with("VERIFIED") || line.starts_with("FAILED") {
+                verdict = line.clone();
+            }
+            if !line.contains("peerlog") {
+                println!("{line}");
+            }
+        }
+        let _ = child.wait();
+        assert!(
+            verdict.starts_with("VERIFIED"),
+            "libtorrent did not finish a super-seeded download ({verdict}); log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(save.join("fixture.bin")).expect("downloaded file"),
+            fx.payload,
+            "libtorrent's copy is our file, byte for byte"
+        );
+        let (offers, refusals, ledger) = {
+            let jobs = lock_ok(&mgr.jobs);
+            let job = jobs.get(&id).cloned().expect("job listed");
+            drop(jobs);
+            let g = lock_ok(&job);
+            (
+                g.super_seed_offers,
+                g.super_seed_refusals,
+                g.super_seed_ledger
+                    .clone()
+                    .expect("the run kept its ledger"),
+            )
+        };
+        assert!(
+            offers >= fx.meta.pieces.len() as u64,
+            "every piece had to be offered at least once, {offers} offers for {} pieces",
+            fx.meta.pieces.len()
+        );
+        assert_eq!(
+            refusals, 0,
+            "libtorrent never asked for a piece it had not been offered"
+        );
+        assert_eq!(
+            ledger.snapshot(),
+            vec![1u32; fx.meta.pieces.len()],
+            "each piece left this machine exactly once, so nothing was on the table twice"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&save);
     }
 
     /// The limits are a pure rule, so they are pinned as one before any thread is

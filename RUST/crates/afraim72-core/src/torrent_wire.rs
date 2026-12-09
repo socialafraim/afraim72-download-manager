@@ -1016,6 +1016,147 @@ pub fn announce(
 /// address + port) and `peers6` is 18 (BEP 7: 16-byte IPv6 address + port). A reply may
 /// carry either, both, or - when the swarm really is empty - neither, which is an empty
 /// list and not an error; only a malformed length is refused.
+/// BEP 48: the scrape endpoint derived from an announce URL.
+///
+/// The convention is the last path segment `announce` replaced by `scrape`, with the query
+/// string carried over. A URL whose last segment is anything else has no derivable scrape
+/// endpoint, so this refuses instead of guessing a path the tracker never published.
+pub fn scrape_url(base: &str) -> Result<String, String> {
+    let (path_part, query) = match base.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (base, None),
+    };
+    let slash = path_part
+        .rfind('/')
+        .ok_or_else(|| format!("{base} has no path segment to derive a scrape endpoint from"))?;
+    let (head, last) = path_part.split_at(slash + 1);
+    if last != "announce" {
+        return Err(format!(
+            "the announce URL's last path segment is {last:?}, not \"announce\": BEP 48 derives \
+             scrape by replacing that segment, and any other guess asks a tracker for a path it \
+             never published"
+        ));
+    }
+    let mut out = String::with_capacity(base.len() + 8);
+    out.push_str(head);
+    out.push_str("scrape");
+    if let Some(q) = query {
+        out.push('?');
+        out.push_str(q);
+    }
+    Ok(out)
+}
+
+/// One torrent's swarm numbers as the tracker reports them: seeders, leechers, and how many
+/// times the torrent was completed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SwarmStats {
+    pub complete: u32,
+    pub incomplete: u32,
+    pub downloaded: u32,
+}
+
+/// Percent-encodes one infohash for a scrape query, byte for byte, the way announce does:
+/// trackers read `info_hash` as 20 raw bytes, not as a 40-character hex string.
+fn encoded_infohash(infohash_hex: &str) -> Result<String, String> {
+    let raw = hex::decode(infohash_hex).map_err(|e| format!("bad infohash: {e}"))?;
+    if raw.len() != 20 {
+        return Err(format!(
+            "an infohash is 20 bytes, this one is {}",
+            raw.len()
+        ));
+    }
+    let mut out = String::with_capacity(60);
+    for b in raw {
+        out.push('%');
+        out.push_str(&format!("{b:02X}"));
+    }
+    Ok(out)
+}
+
+/// Reads a BEP 48 scrape reply: a `files` dict keyed by the raw 20-byte infohash, each value
+/// carrying `complete` (seeders), `incomplete` (leechers) and `downloaded` (snatches).
+///
+/// A tracker may leave out torrents it does not know, so the answer is whatever it really
+/// returned, in its own order — nothing here invents a zero row for a torrent it did not
+/// mention, because "unknown" and "no peers" are different facts.
+pub fn parse_scrape_reply(bytes: &[u8]) -> Result<Vec<(String, SwarmStats)>, String> {
+    let v =
+        crate::torrent_meta::parse(bytes).map_err(|e| format!("scrape reply unreadable: {e}"))?;
+    if let Some(reason) = v.dict_get("failure reason").and_then(|x| x.as_str()) {
+        return Err(format!("tracker refused the scrape: {reason}"));
+    }
+    let files = match v.dict_get("files") {
+        Some(crate::torrent_meta::BValue::Dict(entries)) => entries,
+        Some(_) => return Err("the scrape reply's files is not a dict".to_string()),
+        None => return Err("the scrape reply has no files dict".to_string()),
+    };
+    let mut out = Vec::with_capacity(files.len());
+    for (key, value) in files {
+        if key.len() != 20 {
+            return Err(format!(
+                "the scrape reply is keyed by {}-byte infohashes, not 20-byte ones",
+                key.len()
+            ));
+        }
+        let number = |name: &str| {
+            value
+                .dict_get(name)
+                .and_then(|x| x.as_int())
+                .unwrap_or(0)
+                .max(0) as u32
+        };
+        out.push((
+            hex::encode(key),
+            SwarmStats {
+                complete: number("complete"),
+                incomplete: number("incomplete"),
+                downloaded: number("downloaded"),
+            },
+        ));
+    }
+    Ok(out)
+}
+
+/// Asks a tracker for the swarm numbers of the given torrents (BEP 48), over real HTTP.
+///
+/// This is the HTTP half of the scrape the engine already speaks over UDP (BEP 15): the same
+/// three numbers, asked of the trackers that only answer on HTTP.
+pub fn scrape(
+    base: &str,
+    infohashes: &[&str],
+    timeout_ms: u64,
+) -> Result<Vec<(String, SwarmStats)>, String> {
+    if infohashes.is_empty() {
+        return Err("a scrape asks about at least one infohash".to_string());
+    }
+    let url = scrape_url(base)?;
+    let mut query = String::new();
+    for ih in infohashes {
+        if !query.is_empty() {
+            query.push('&');
+        }
+        query.push_str("info_hash=");
+        query.push_str(&encoded_infohash(ih)?);
+    }
+    let sep = if url.contains('?') { '&' } else { '?' };
+    let full = format!("{url}{sep}{query}");
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_millis(timeout_ms))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get(&full)
+        .send()
+        .map_err(|e| format!("scrape failed: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("tracker answered HTTP {status} to the scrape"));
+    }
+    let body = resp.bytes().map_err(|e| e.to_string())?.to_vec();
+    parse_scrape_reply(&body)
+}
+
 pub fn parse_compact_peers(reply: &BValue) -> Result<Vec<std::net::SocketAddr>, String> {
     let mut out = Vec::new();
     if let Some(raw) = reply.dict_get("peers").and_then(|p| p.as_bytes()) {
@@ -1346,6 +1487,133 @@ mod tests {
         assert_eq!(r[4], 6);
         let idx = u32::from_be_bytes([r[5], r[6], r[7], r[8]]);
         assert_eq!(idx, 3);
+    }
+
+    #[test]
+    fn scrape_url_replaces_the_announce_segment_and_keeps_the_query() {
+        assert_eq!(
+            scrape_url("http://tracker.test/announce").unwrap(),
+            "http://tracker.test/scrape"
+        );
+        assert_eq!(
+            scrape_url("http://tracker.test/a/announce?key=abc").unwrap(),
+            "http://tracker.test/a/scrape?key=abc"
+        );
+        assert!(
+            scrape_url("http://tracker.test/tracker.php").is_err(),
+            "a URL with no announce segment has no scrape endpoint to derive"
+        );
+        assert!(
+            scrape_url("http://tracker.test/announce/").is_err(),
+            "a trailing slash means the last segment is empty, not announce"
+        );
+    }
+
+    #[test]
+    fn a_scrape_reply_is_read_key_by_key_and_a_failure_is_a_failure() {
+        use crate::torrent_meta::{encode, BValue};
+        let ih = [0xABu8; 20];
+        let doc = BValue::Dict(vec![(
+            b"files".to_vec(),
+            BValue::Dict(vec![(
+                ih.to_vec(),
+                BValue::Dict(vec![
+                    (b"complete".to_vec(), BValue::Int(7)),
+                    (b"incomplete".to_vec(), BValue::Int(3)),
+                    (b"downloaded".to_vec(), BValue::Int(41)),
+                ]),
+            )]),
+        )]);
+        let got = parse_scrape_reply(&encode(&doc)).expect("the reply parses");
+        assert_eq!(
+            got,
+            vec![(
+                hex::encode(ih),
+                SwarmStats {
+                    complete: 7,
+                    incomplete: 3,
+                    downloaded: 41,
+                }
+            )]
+        );
+        let failed = BValue::Dict(vec![(
+            b"failure reason".to_vec(),
+            BValue::Bytes(b"no such torrent".to_vec()),
+        )]);
+        let err = parse_scrape_reply(&encode(&failed)).expect_err("a failure is not a swarm");
+        assert!(err.contains("no such torrent"), "{err}");
+        let short_key = BValue::Dict(vec![(
+            b"files".to_vec(),
+            BValue::Dict(vec![(b"short".to_vec(), BValue::Dict(vec![]))]),
+        )]);
+        assert!(
+            parse_scrape_reply(&encode(&short_key)).is_err(),
+            "a key that is not a 20-byte infohash is refused, not hex-encoded as if it were one"
+        );
+        assert!(
+            parse_scrape_reply(b"not bencode").is_err(),
+            "an unreadable reply is an error, not an empty swarm"
+        );
+    }
+
+    #[test]
+    fn scrape_asks_a_real_http_tracker_and_reads_its_numbers() {
+        use crate::torrent_meta::{encode, BValue};
+        let ih_hex = "abababababababababababababababababababab";
+        let ih_bytes = hex::decode(ih_hex).expect("fixture infohash");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let seen_in_thread = std::sync::Arc::clone(&seen);
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..n]).to_string();
+            *seen_in_thread.lock().expect("lock") = request;
+            let doc = BValue::Dict(vec![(
+                b"files".to_vec(),
+                BValue::Dict(vec![(
+                    ih_bytes,
+                    BValue::Dict(vec![
+                        (b"complete".to_vec(), BValue::Int(12)),
+                        (b"incomplete".to_vec(), BValue::Int(4)),
+                        (b"downloaded".to_vec(), BValue::Int(99)),
+                    ]),
+                )]),
+            )]);
+            let body = encode(&doc);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        });
+        let base = format!("http://127.0.0.1:{port}/announce");
+        let got = scrape(&base, &[ih_hex], 5000).expect("the tracker answers the scrape");
+        assert_eq!(
+            got,
+            vec![(
+                ih_hex.to_string(),
+                SwarmStats {
+                    complete: 12,
+                    incomplete: 4,
+                    downloaded: 99,
+                }
+            )]
+        );
+        // the request itself is checked, not just the parse: a scrape sent to the announce
+        // path (or with a hex infohash) would still have parsed a hand-built reply
+        let request = seen.lock().expect("lock").clone();
+        assert!(
+            request.starts_with("GET /scrape?"),
+            "the scrape went to the wrong path: {request}"
+        );
+        assert!(
+            request.contains("%AB%AB"),
+            "the infohash must travel as raw percent-encoded bytes: {request}"
+        );
     }
 
     #[test]
