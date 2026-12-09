@@ -7607,7 +7607,11 @@ mod tests {
 
     #[test]
     fn an_uncapped_host_spawns_freely() {
-        let (port, _in_flight, _max_seen) = concurrency_fixture(2048, 120);
+        // 120 ms was still too narrow on a loaded Windows runner: the two pump GETs could
+        // miss each other and the high-water mark read 1, which looks exactly like a cap.
+        // The assertion is about the gate, so the overlap window is widened until a
+        // scheduling delay cannot fake one.
+        let (port, _in_flight, _max_seen) = concurrency_fixture(2048, 1500);
         let d = temp_dir("gate-free");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
         e.settings.max_concurrent_per_host = 0; // no settings cap, no row → 0 = unlimited
