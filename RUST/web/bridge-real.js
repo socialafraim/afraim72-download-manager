@@ -255,21 +255,23 @@ function deSeed() {
 }
 if (!shotMode) { try { deSeed(); } catch (e) { console.log("[A72] deSeed", e && e.message); } }
 
-/* ---------- honest message catalog (AR/EN twins) ---------- */
-var MSG = {
-  torrent:      { ar:"هذه الوظيفة تحتاج محرك التورنت — غير متاحة في هذه الجلسة", en:"This feature needs the torrent engine — not available in this session." },
-  ytdlp:        { ar:"هذه الوظيفة تحتاج أداة yt-dlp — غير متاحة في هذه الجلسة", en:"This feature needs yt-dlp — not available in this session." },
-  scheduler:    { ar:"تعديل المجدول يحتاج دعم كتابة في المحرك — غير متاح في هذه الجلسة", en:"Scheduler editing needs engine write support — not available in this session." },
-  settings:     { ar:"تعذّر قراءة الإعدادات من المحرك", en:"Could not read the settings from the engine" },
-  feedback:     { ar:"إرسال الملاحظات يحتاج خدمة خلفية — غير متاحة في هذه الجلسة", en:"Sending feedback needs a backend service — not available in this session." },
-  native:       { ar:"هذه الوظيفة تحتاج تطبيق سطح المكتب (حوارات النظام الأصلية) — غير متاحة في هذه الجلسة", en:"This needs the desktop app (native OS dialogs) — not available in this session." },
-  packs:        { ar:"تثبيت حزم اللغات يحتاج تطبيق سطح المكتب. اللغات المدمجة تغيّر اتجاه الواجهة وتخطيطها فقط — نصوص الواجهة نفسها إنجليزية حتى الآن", en:"Language-pack install needs the desktop app. The built-in languages change the interface direction and layout only — the interface text itself is still English." },
-  "engine-write":{ ar:"المحرك لا يوفر RPC لهذه الوظيفة بعد — لن تُزيَّف النتيجة", en:"The engine has no RPC for this yet — the result will not be faked." },
-  bridge:       { ar:"جسر المتصفح يحتاج التطبيق الأصلي — هذه الجلسة تعمل عبر RPC فقط؛ صفحة العرض لا تحمل رابطًا حقيقيًا", en:"The browser bridge needs the native app — this session works via engine RPC only; the demo page carries no real link." },
-  generic:      { ar:"لا يوجد RPC للمحرك لهذه الوظيفة — لن تُزيَّف النتيجة", en:"No engine RPC exists for this — the result will not be faked." },
-  offline:      { ar:"المحرك غير متصل — الأزرار ستبلغ بالخطأ بدل تزييف النجاح", en:"Engine offline — buttons will report errors instead of pretending success." }
-};
-function msg(key){ var m = MSG[key]||MSG.generic; return m[isAr()?"ar":"en"]; }
+/* ---------- honest failure messages: keys only, the catalog holds the words ---------- */
+function msg(key){
+  switch (key) {
+    case "torrent": return T("t.eng-err-torrent");
+    case "ytdlp": return T("t.eng-err-ytdlp");
+    case "scheduler": return T("t.eng-err-scheduler");
+    case "settings": return T("t.eng-err-settings");
+    case "feedback": return T("t.eng-err-feedback");
+    case "native": return T("t.eng-err-native");
+    case "packs": return T("t.eng-err-packs");
+    case "engine-write": return T("t.eng-err-engine-write");
+    case "bridge": return T("t.eng-err-bridge");
+    case "generic": return T("t.eng-err-generic");
+    case "offline": return T("t.eng-err-offline");
+    default: return T("t.eng-err-generic");
+  }
+}
 
 /* ---------- toasts (kit's #toasts) + error/warn kinds ---------- */
 function a72Toast(text, kind, mark){
