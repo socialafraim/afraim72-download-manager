@@ -232,6 +232,29 @@ function deSeed() {
     if (tchip) { tchip.className = "chip static"; tchip.textContent = "—"; }
     var tfoot = tfl.querySelector(".dlg-foot .note") || tfl.querySelector(".dlg-foot span");
     if (tfoot) tfoot.textContent = isAr() ? "لا تورنت محمّل" : "No torrent loaded";
+    /* the save path is the engine's, not a staged C:\Users\ name; the two picks below were
+       staged values (Games / Original), so they start unset instead of pretending a choice */
+    var saveAt = tfl.querySelector('.ibrowse input:not([readonly])');
+    if (saveAt) { saveAt.value = ""; saveAt.placeholder = isAr() ? "من إعدادات المحرك" : "from the engine's settings"; }
+    var stageIn = tfl.querySelector("#taStage input[readonly]");
+    if (stageIn) stageIn.value = "%APPDATA%\\Afraim72\\staging\\";
+    function clearPick(labelText) {
+      var rows = tfl.querySelectorAll(".field, .ta-stop");
+      for (var i = 0; i < rows.length; i++) {
+        var lab = rows[i].querySelector("label, span");
+        if (!lab || lab.textContent.trim().toLowerCase() !== labelText.toLowerCase()) continue;
+        var sel = rows[i].querySelector("select");
+        if (sel) {
+          var o = document.createElement("option");
+          o.textContent = "—"; o.value = "";
+          sel.insertBefore(o, sel.firstChild);
+          sel.selectedIndex = 0;
+        }
+        return;
+      }
+    }
+    clearPick("Category");
+    clearPick("Content layout");
   }
 }
 if (!shotMode) { try { deSeed(); } catch (e) { console.log("[A72] deSeed", e && e.message); } }
