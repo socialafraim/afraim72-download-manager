@@ -15,7 +15,7 @@ name: i18n
 
 on:
   push:
-    branches: [main, feat/i18n-loader]
+    branches: [main, r10, feat/i18n-loader]
   pull_request:
   workflow_dispatch:
 
