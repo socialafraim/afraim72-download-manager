@@ -634,7 +634,13 @@ mod tests {
     /// holds plaintext, which is how this survived.
     #[test]
     fn a_marker_prefixed_password_is_never_stored_in_the_clear() {
-        for pw in ["a72dpapi:typed-by-the-user", "a72plain:typed-by-the-user"] {
+        for pw in [
+            "a72dpapi:typed-by-the-user",
+            "a72plain:typed-by-the-user",
+            // the keyed-envelope marker: the at-rest twin had the same prefix-as-proof
+            // guard, so this case is red on Linux as well as Windows
+            "a72enc:v1:typed-by-the-user",
+        ] {
             let d = temp_dir("marker-clear");
             let mut s = Store::new(&d);
             s.add(DownloadItem {
