@@ -8,8 +8,8 @@
  *
  * So this harness proves the real path end to end, and it must not be able to pass while
  * proving nothing:
- *   - it loads bridge-real.js, then wiring.js, then desktop.js, in the order index.html
- *     loads them, and fails if any of the three throws;
+ *   - it loads i18n.js, bridge-real.js, wiring.js and desktop.js in the order index.html
+ *     loads them, and fails if any of them throws;
  *   - it clicks a control the wiring actually binds (#statsReset) and checks that the
  *     wiring's own call() reached POST /rpc with method statsReset;
  *   - it runs the bridge's poll callback once and checks that the state it received was
@@ -86,6 +86,7 @@ global.document = {
   getElementById(id) { return element('#' + id); },
   addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
   removeEventListener() {},
+  dispatchEvent() { return true; },
   createElement(tag) { return element('new:' + tag); },
   readyState: 'complete',
   cookie: ''
@@ -140,6 +141,27 @@ function replyFor(method) {
   }
   return {};
 }
+/* index.html loads i18n.js first, and i18n.js is what defines T. It reads its locale
+ * files with a synchronous XMLHttpRequest, so the harness serves them from the web dir:
+ * a harness that skipped the page's first script tested an order the page never has, and
+ * every boot-time paint that asks T for a word failed there and nowhere else. */
+global.XMLHttpRequest = function () {
+  const xhr = this;
+  xhr.status = 0;
+  xhr.responseText = '';
+  xhr.open = function (method, url) { xhr.url = String(url || ''); };
+  xhr.send = function () {
+    const rel = xhr.url.replace(/^[^?#]*?i18n\//, '');
+    try {
+      xhr.responseText = fs.readFileSync(path.join(dir, 'i18n', rel), 'utf8');
+      xhr.status = 200;
+    } catch (e) {
+      xhr.status = 404;
+      xhr.responseText = '';
+    }
+    if (typeof xhr.onload === 'function') xhr.onload();
+  };
+};
 global.fetch = function (url, options) {
   const body = options && options.body ? JSON.parse(options.body) : null;
   calls.push({ url: String(url), options: options || {}, body: body });
@@ -152,7 +174,7 @@ global.fetch = function (url, options) {
 };
 
 /* ---- 1. the bridge, in index.html's order ---- */
-['bridge-real.js', 'wiring.js', 'desktop.js'].forEach(function (file) {
+['i18n.js', 'bridge-real.js', 'wiring.js', 'desktop.js'].forEach(function (file) {
   try {
     (0, eval)(src(file));
   } catch (error) {

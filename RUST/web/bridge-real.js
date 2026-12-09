@@ -12,6 +12,18 @@
    url,error,...} into the kit's item shape and paints through the kit's own
    renderer (renderDashboard / renderCatBars / statChip / drawGraph ...).
    ===================================================================== */
+
+/* This file has to survive being loaded on its own. The bridge seam test in
+   crates/afraim72-core/tests loads it without i18n.js, exactly as a misordered page would,
+   and it must not throw at load time: a boot-time paint that calls T would take the whole
+   bridge down with a ReferenceError. With the loader present T is the real one; without it
+   the interface stays English rather than breaking. */
+var T = (typeof window.T === "function") ? window.T : function (key, vars) {
+  /* Without the loader the interface stays in English. The only English this file can
+     honestly produce on its own is the value the engine reported, so a key that carries
+     one renders it and anything else renders nothing rather than a raw key name. */
+  return (vars && vars.length) ? String(vars[0]) : "";
+};
 (function(){
 "use strict";
 if (window.__A72_BRIDGE__) return;           /* idempotent — safe to inline twice */
