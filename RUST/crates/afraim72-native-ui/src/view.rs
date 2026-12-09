@@ -9472,10 +9472,15 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             // 14px) in its top-right corner, and the name under the tile. Looks are the same
             // tile without the dot: the surface is the mode's own background and the Aa is
             // set in that mode's ink.
-            let swatch = move |bg: Color,
+            // index.html .sw: a two-stop linear gradient at 135deg in the theme's own colours,
+            // with "Aa" in the reference's ink at the tile's bottom-left and the accent dot
+            // 12px at its top-right corner (index.html:856-860 and 2658-2672). A look is the
+            // same tile without the dot, and ivory, slate, clay and carbon are gradients too
+            // (index.html:645-654).
+            let swatch = move |from: Color,
+                               to: Color,
                                ink: Color,
-                               dot: Option<Color>,
-                               edge: Color|
+                               dot: Option<Color>|
                   -> Element<'static, Msg> {
                 let mut inner: Vec<Element<'static, Msg>> = Vec::new();
                 match dot {
@@ -9486,11 +9491,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 filler(),
                                 Element::from(
                                     Container::new(text(" "))
-                                        .width(Length::Fixed(14.0))
-                                        .height(Length::Fixed(14.0))
+                                        .width(Length::Fixed(12.0))
+                                        .height(Length::Fixed(12.0))
                                         .style(move |_t: &Theme| container::Style {
                                             background: Some(d.into()),
-                                            border: iced::border::rounded(7),
+                                            border: iced::border::rounded(6),
                                             ..Default::default()
                                         }),
                                 ),
@@ -9499,13 +9504,16 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         0.0,
                     )),
                     None => inner.push(Element::from(
-                        Container::new(text(" ")).height(Length::Fixed(14.0)),
+                        Container::new(text(" ")).height(Length::Fixed(12.0)),
                     )),
                 }
                 inner.push(row_of(
                     order(false, vec![bold("Aa", 11.0, ink), filler()]),
                     0.0,
                 ));
+                let bg = iced::gradient::Linear::new(135.0_f32.to_radians())
+                    .add_stop(0.0, from)
+                    .add_stop(1.0, to);
                 Element::from(
                     Container::new(col_of(inner, 0.0))
                         .width(Length::Fill)
@@ -9513,25 +9521,22 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         .padding([2, 7])
                         .style(move |_t: &Theme| container::Style {
                             background: Some(bg.into()),
-                            border: iced::border::Border {
-                                color: edge,
-                                width: 1.0,
-                                radius: 8.0.into(),
-                            },
+                            border: iced::border::rounded(8),
                             ..Default::default()
                         }),
                 )
             };
             let tile = move |label: String,
-                             bg: Color,
+                             from: Color,
+                             to: Color,
                              ink: Color,
                              dot: Option<Color>,
-                             edge: Color|
+                             on: bool|
                   -> Element<'static, Msg> {
                 Element::from(
                     Container::new(col_of(
                         vec![
-                            swatch(bg, ink, dot, edge),
+                            swatch(from, to, ink, dot),
                             Element::from(
                                 Container::new(txt_c(label, 11.0, TXT2))
                                     .width(Length::Fill)
@@ -9542,12 +9547,21 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     ))
                     .width(Length::Fixed(106.0))
                     .padding(9)
-                    .style(|_t: &Theme| container::Style {
+                    .style(move |_t: &Theme| container::Style {
                         background: Some(CARD.into()),
                         border: iced::border::Border {
-                            color: LINE,
-                            width: 1.0,
+                            color: if on { ACC } else { LINE },
+                            width: if on { 1.5 } else { 1.0 },
                             radius: 12.0.into(),
+                        },
+                        shadow: if on {
+                            iced::Shadow {
+                                color: Color::from_rgba(0x1B as f32 / 255.0, 0x70 as f32 / 255.0, 0xDB as f32 / 255.0, 0.18),
+                                offset: iced::Vector::new(0.0, 0.0),
+                                blur_radius: 0.0,
+                            }
+                        } else {
+                            iced::Shadow::default()
                         },
                         ..Default::default()
                     }),
@@ -9567,35 +9581,35 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 }
                 col_of(lines, 9.0)
             };
-            // Theme swatches: (name, surface, ink, accent dot, edge).
+            // Theme swatches: (name, gradient start, gradient end, ink, accent dot).
             let themes: Vec<Element<'static, Msg>> = vec![
-                tile(app.tr("t.ocean"), c(0xED, 0xEF, 0xF7), c(0x1A, 0x25, 0x40), Some(ACC), LINE),
-                tile(app.tr("t.emerald"), c(0xED, 0xF7, 0xF2), c(0x16, 0x30, 0x2A), Some(GOOD), LINE),
-                tile(app.tr("t.teal"), c(0xEC, 0xF6, 0xF6), c(0x12, 0x30, 0x33), Some(c(0x14, 0x91, 0x9B)), LINE),
-                tile(app.tr("t.violet"), c(0xF2, 0xEF, 0xFB), c(0x22, 0x1A, 0x3B), Some(c(0x7C, 0x3A, 0xED)), LINE),
-                tile(app.tr("t.amber"), c(0xFB, 0xF3, 0xE4), c(0x33, 0x28, 0x0F), Some(c(0xD9, 0x82, 0x0B)), LINE),
-                tile(app.tr("t.indigo"), c(0xEE, 0xEF, 0xFB), c(0x1E, 0x1F, 0x3B), Some(c(0x4F, 0x46, 0xE5)), LINE),
-                tile(app.tr("t.graphite"), c(0xF0, 0xF2, 0xF5), c(0x23, 0x2A, 0x36), Some(c(0x64, 0x74, 0x8B)), LINE),
-                tile(app.tr("t.navy-dark"), c(0x0A, 0x1E, 0x41), c(0xE8, 0xED, 0xF6), Some(c(0x4E, 0x96, 0xEE)), c(0x1D, 0x36, 0x63)),
-                tile(app.tr("t.teal-dark"), c(0x07, 0x21, 0x1D), c(0xE6, 0xF4, 0xF1), Some(c(0x2D, 0xD4, 0xBF)), c(0x14, 0x3D, 0x36)),
-                tile(app.tr("t.violet-dark"), c(0x1B, 0x16, 0x36), c(0xED, 0xE9, 0xFE), Some(c(0xA7, 0x8B, 0xFA)), c(0x32, 0x2A, 0x5C)),
-                tile(app.tr("t.cyan-dark"), c(0x04, 0x20, 0x2B), c(0xE0, 0xF6, 0xFB), Some(c(0x22, 0xD3, 0xEE)), c(0x0B, 0x3C, 0x4E)),
-                tile(app.tr("t.amber-dark"), c(0x2A, 0x1E, 0x08), c(0xFB, 0xF0, 0xDA), Some(c(0xF5, 0x9E, 0x0B)), c(0x4A, 0x37, 0x14)),
-                tile(app.tr("t.indigo-dark"), c(0x14, 0x1A, 0x3C), c(0xE6, 0xE9, 0xFF), Some(c(0x81, 0x8C, 0xF8)), c(0x28, 0x31, 0x66)),
-                tile(app.tr("t.slate-dark"), c(0x1A, 0x22, 0x30), c(0xE8, 0xED, 0xF6), Some(c(0x94, 0xA3, 0xB8)), c(0x30, 0x3B, 0x4D)),
+                tile(app.tr("t.ocean"), c(0xED,0xEF,0xF7), c(0xDC,0xE6,0xF6), c(0x1A, 0x25, 0x40), Some(c(0x1B, 0x70, 0xDB)), true),
+                tile(app.tr("t.emerald"), c(0xED,0xF7,0xF2), c(0xD7,0xEE,0xE2), c(0x1A, 0x25, 0x40), Some(c(0x18, 0x9A, 0x54)), false),
+                tile(app.tr("t.teal"), c(0xEC,0xF6,0xF6), c(0xD8,0xEC,0xEC), c(0x1A, 0x25, 0x40), Some(c(0x14, 0x91, 0x9B)), false),
+                tile(app.tr("t.violet"), c(0xF2,0xEF,0xFB), c(0xE4,0xDD,0xF7), c(0x1A, 0x25, 0x40), Some(c(0x7C, 0x3A, 0xED)), false),
+                tile(app.tr("t.amber"), c(0xFB,0xF3,0xE4), c(0xF6,0xE6,0xC8), c(0x1A, 0x25, 0x40), Some(c(0xD9, 0x82, 0x0B)), false),
+                tile(app.tr("t.indigo"), c(0xEE,0xEF,0xFB), c(0xDF,0xE2,0xF7), c(0x1A, 0x25, 0x40), Some(c(0x4F, 0x46, 0xE5)), false),
+                tile(app.tr("t.graphite"), c(0xF0,0xF2,0xF5), c(0xDF,0xE3,0xEA), c(0x1A, 0x25, 0x40), Some(c(0x64, 0x74, 0x8B)), false),
+                tile(app.tr("t.navy-dark"), c(0x0A,0x1E,0x41), c(0x0D,0x25,0x49), c(0xE8, 0xED, 0xF6), Some(c(0x4E, 0x96, 0xEE)), false),
+                tile(app.tr("t.teal-dark"), c(0x07,0x21,0x1D), c(0x0A,0x2E,0x28), c(0xE8, 0xED, 0xF6), Some(c(0x2D, 0xD4, 0xBF)), false),
+                tile(app.tr("t.violet-dark"), c(0x1B,0x16,0x36), c(0x24,0x1D,0x45), c(0xE8, 0xED, 0xF6), Some(c(0xA7, 0x8B, 0xFA)), false),
+                tile(app.tr("t.cyan-dark"), c(0x04,0x20,0x2B), c(0x07,0x30,0x3F), c(0xE8, 0xED, 0xF6), Some(c(0x22, 0xD3, 0xEE)), false),
+                tile(app.tr("t.amber-dark"), c(0x2A,0x1E,0x08), c(0x3A,0x2A,0x0C), c(0xE8, 0xED, 0xF6), Some(c(0xF5, 0x9E, 0x0B)), false),
+                tile(app.tr("t.indigo-dark"), c(0x14,0x1A,0x3C), c(0x1B,0x22,0x50), c(0xE8, 0xED, 0xF6), Some(c(0x81, 0x8C, 0xF8)), false),
+                tile(app.tr("t.slate-dark"), c(0x1A,0x22,0x30), c(0x23,0x2D,0x3F), c(0xE8, 0xED, 0xF6), Some(c(0x94, 0xA3, 0xB8)), false),
             ];
-            // Look tiles: (name, surface, ink, edge). No dot: the surface is the preview.
+            // Look tiles: (name, gradient start, gradient end, ink). No dot.
             let looks: Vec<Element<'static, Msg>> = vec![
-                tile(app.tr("t.flat"), Color::WHITE, TXT, None, LINE),
-                tile(app.tr("t.soft"), Color::WHITE, TXT, None, LINE),
-                tile(app.tr("t.paper"), c(0xFA, 0xF6, 0xEE), TXT, None, c(0xE7, 0xDF, 0xC9)),
-                tile(app.tr("t.ivory"), c(0xF7, 0xF1, 0xE2), TXT, None, c(0xE7, 0xDF, 0xC9)),
-                tile(app.tr("t.slate"), c(0xE5, 0xEA, 0xF1), TXT, None, LINE),
-                tile(app.tr("t.glass"), c(0xED, 0xF2, 0xFA), TXT, None, Color::WHITE),
-                tile(app.tr("t.3d"), Color::WHITE, TXT, None, LINE),
-                tile(app.tr("t.clay"), c(0xF5, 0xF7, 0xFB), TXT, None, LINE),
-                tile(app.tr("t.neon"), c(0x0E, 0x18, 0x30), c(0xE8, 0xED, 0xF6), None, c(0x2A, 0x3E, 0x68)),
-                tile(app.tr("t.carbon"), c(0x1A, 0x22, 0x30), c(0xE8, 0xED, 0xF6), None, c(0x3A, 0x45, 0x57)),
+                tile(app.tr("t.flat"), Color::WHITE, Color::WHITE, c(0x1A, 0x25, 0x40), None, true),
+                tile(app.tr("t.soft"), Color::WHITE, Color::WHITE, c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.paper"), c(0xFA, 0xF6, 0xEE), c(0xFA, 0xF6, 0xEE), c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.ivory"), c(0xFD, 0xFB, 0xF4), c(0xF4, 0xED, 0xDC), c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.slate"), c(0xF1, 0xF4, 0xF8), c(0xD9, 0xE0, 0xEA), c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.glass"), c(0xE7, 0xEE, 0xF8), c(0xE7, 0xEE, 0xF8), c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.3d"), Color::WHITE, Color::WHITE, c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.clay"), Color::WHITE, c(0xE9, 0xED, 0xF5), c(0x1A, 0x25, 0x40), None, false),
+                tile(app.tr("t.neon"), c(0x0E, 0x18, 0x30), c(0x0E, 0x18, 0x30), c(0xE8, 0xED, 0xF6), None, false),
+                tile(app.tr("t.carbon"), c(0x20, 0x29, 0x3A), c(0x14, 0x1B, 0x28), c(0xE8, 0xED, 0xF6), None, false),
             ];
             let theme_rows = vec![
                 row_of(
