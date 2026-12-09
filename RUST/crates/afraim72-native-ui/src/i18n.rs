@@ -196,11 +196,6 @@ impl Catalog {
     /// The languages the menu offers: exactly those `languages.json` states are finished,
     /// in its order, and only when their locale file actually loaded. A locale the asset
     /// marks incomplete is not offered as if it were that language.
-    /// How many keys a pack carries.
-    pub fn key_count(&self, code: &str) -> usize {
-        self.langs.get(code).map(|m| m.len()).unwrap_or(0)
-    }
-
     pub fn menu(&self) -> Vec<LocaleInfo> {
         if self.offered.is_empty() {
             return self
