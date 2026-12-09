@@ -401,6 +401,137 @@ pub fn announce_udp_default(
     )
 }
 
+/// One torrent's swarm counts from a BEP 15 scrape reply, in request order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UdpScrapeEntry {
+    pub info_hash: [u8; 20],
+    /// Seeders the tracker counts (BEP 15's "complete").
+    pub seeders: u32,
+    /// Times the torrent was downloaded to completion.
+    pub completed: u32,
+    /// Leechers the tracker counts (BEP 15's "incomplete").
+    pub leechers: u32,
+}
+
+/// BEP 15 caps one scrape datagram at 74 infohashes (16-byte header + 74 × 20 bytes ≤ 1500).
+pub const MAX_SCRAPE_HASHES: usize = 74;
+
+/// Builds a BEP 15 scrape request (action 2): connection id, action, transaction, then one
+/// 20-byte infohash per torrent.
+pub fn build_scrape(
+    connection_id: u64,
+    transaction_id: u32,
+    hashes: &[[u8; 20]],
+) -> Result<Vec<u8>, String> {
+    if hashes.is_empty() {
+        return Err("a scrape request needs at least one infohash".into());
+    }
+    if hashes.len() > MAX_SCRAPE_HASHES {
+        return Err(format!(
+            "a scrape request carries at most {MAX_SCRAPE_HASHES} infohashes, got {}",
+            hashes.len()
+        ));
+    }
+    let mut out = Vec::with_capacity(16 + 20 * hashes.len());
+    out.extend_from_slice(&connection_id.to_be_bytes());
+    out.extend_from_slice(&ACTION_SCRAPE.to_be_bytes());
+    out.extend_from_slice(&transaction_id.to_be_bytes());
+    for hash in hashes {
+        out.extend_from_slice(hash);
+    }
+    Ok(out)
+}
+
+/// Parses a scrape reply: action + transaction, then 12 bytes per requested infohash
+/// (seeders, completed, leechers), all big-endian. A short body, a wrong action or a stale
+/// transaction is an explicit error, never a padded or guessed set of counts.
+pub fn parse_scrape_reply(
+    bytes: &[u8],
+    expected_transaction_id: u32,
+    hashes: &[[u8; 20]],
+) -> Result<Vec<UdpScrapeEntry>, String> {
+    if bytes.len() < 8 {
+        return Err(format!(
+            "a scrape reply of {} bytes is shorter than the 8-byte action+transaction header",
+            bytes.len()
+        ));
+    }
+    let action = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    if action == ACTION_ERROR {
+        let message = error_reply_message(bytes).unwrap_or_else(|| "no message".into());
+        return Err(format!("tracker refused the scrape: {message}"));
+    }
+    let transaction = u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    if transaction != expected_transaction_id {
+        return Err(format!(
+            "a stale scrape datagram: transaction {transaction} is not {expected_transaction_id}"
+        ));
+    }
+    if action != ACTION_SCRAPE {
+        return Err(format!(
+            "a scrape reply carries action {action}, not {ACTION_SCRAPE}"
+        ));
+    }
+    let body = &bytes[8..];
+    let needed = hashes.len() * 12;
+    if body.len() < needed {
+        return Err(format!(
+            "a scrape reply carried {} bytes of counts, short of the {needed} a {} hash request needs",
+            body.len(),
+            hashes.len()
+        ));
+    }
+    let mut entries = Vec::with_capacity(hashes.len());
+    for (index, hash) in hashes.iter().enumerate() {
+        let at = index * 12;
+        entries.push(UdpScrapeEntry {
+            info_hash: *hash,
+            seeders: u32::from_be_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]),
+            completed: u32::from_be_bytes([body[at + 4], body[at + 5], body[at + 6], body[at + 7]]),
+            leechers: u32::from_be_bytes([
+                body[at + 8],
+                body[at + 9],
+                body[at + 10],
+                body[at + 11],
+            ]),
+        });
+    }
+    Ok(entries)
+}
+
+/// Full BEP 15 scrape against `tracker_addr` over an existing socket: connect with retries,
+/// then scrape with retries. The same honest ladder as [`announce_udp`]: a silent tracker is
+/// an error after the table is spent, and a tracker that speaks (error action) fails fast.
+pub fn scrape_udp(
+    sock: &UdpSocket,
+    tracker_addr: SocketAddr,
+    hashes: &[[u8; 20]],
+    backoff_ms: &[u64],
+) -> Result<Vec<UdpScrapeEntry>, String> {
+    if hashes.is_empty() {
+        return Err("a scrape needs at least one infohash".into());
+    }
+    let connection_id = transact(
+        sock,
+        tracker_addr,
+        "connect",
+        &|transaction| build_connect(transaction).to_vec(),
+        &|bytes, transaction| parse_connect_reply(bytes, transaction),
+        backoff_ms,
+    )?;
+    transact(
+        sock,
+        tracker_addr,
+        "scrape",
+        &|transaction| {
+            build_scrape(connection_id, transaction, hashes).unwrap_or_else(|_| Vec::new())
+            // the emptiness check above already refused
+        },
+        &|bytes, transaction| parse_scrape_reply(bytes, transaction, hashes),
+        backoff_ms,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,5 +957,135 @@ mod tests {
         )
         .expect_err("event 99 is not a BEP 15 event");
         assert!(error.contains("unknown announce event 99"), "{error}");
+    }
+    /// A tracker that answers connect and then scrape, recording the requests it saw.
+    fn spawn_scrape_tracker() -> (SocketAddr, Arc<Mutex<Vec<Vec<u8>>>>) {
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = sock.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let recorder = seen.clone();
+        sock.set_read_timeout(Some(Duration::from_secs(3))).ok();
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 2048];
+            for _ in 0..4 {
+                let (size, from) = match sock.recv_from(&mut buffer) {
+                    Ok(value) => value,
+                    Err(_) => break,
+                };
+                let request = buffer[..size].to_vec();
+                recorder.lock().unwrap().push(request.clone());
+                if request.len() < 16 {
+                    continue;
+                }
+                let action = u32::from_be_bytes([request[8], request[9], request[10], request[11]]);
+                let transaction =
+                    u32::from_be_bytes([request[12], request[13], request[14], request[15]]);
+                let mut reply = Vec::new();
+                if action == ACTION_CONNECT {
+                    reply.extend_from_slice(&ACTION_CONNECT.to_be_bytes());
+                    reply.extend_from_slice(&transaction.to_be_bytes());
+                    reply.extend_from_slice(&0x0BADF00DCAFEBABEu64.to_be_bytes());
+                } else if action == ACTION_SCRAPE {
+                    reply.extend_from_slice(&ACTION_SCRAPE.to_be_bytes());
+                    reply.extend_from_slice(&transaction.to_be_bytes());
+                    for hash in request[16..].chunks_exact(20) {
+                        let seed = hash[0] as u32;
+                        reply.extend_from_slice(&seed.to_be_bytes());
+                        reply.extend_from_slice(&(seed + 1).to_be_bytes());
+                        reply.extend_from_slice(&(seed + 2).to_be_bytes());
+                    }
+                }
+                let _ = sock.send_to(&reply, from);
+            }
+        });
+        (addr, seen)
+    }
+
+    #[test]
+    fn build_scrape_is_the_bep15_layout() {
+        let hashes = [[0x01u8; 20], [0x02u8; 20]];
+        let request = build_scrape(0x1122334455667788, 0xAABBCCDD, &hashes).unwrap();
+        assert_eq!(request.len(), 16 + 40);
+        assert_eq!(&request[..8], &0x1122334455667788u64.to_be_bytes());
+        assert_eq!(&request[8..12], &ACTION_SCRAPE.to_be_bytes());
+        assert_eq!(&request[12..16], &0xAABBCCDDu32.to_be_bytes());
+        assert_eq!(&request[16..36], &hashes[0]);
+        assert_eq!(&request[36..56], &hashes[1]);
+        assert!(
+            build_scrape(1, 1, &[]).is_err(),
+            "an empty scrape is refused"
+        );
+        let too_many = vec![[0u8; 20]; MAX_SCRAPE_HASHES + 1];
+        assert!(build_scrape(1, 1, &too_many).is_err());
+    }
+
+    #[test]
+    fn a_scrape_reply_parses_its_counts_in_request_order() {
+        let hashes = [[0x07u8; 20], [0x09u8; 20]];
+        let mut reply = Vec::new();
+        reply.extend_from_slice(&ACTION_SCRAPE.to_be_bytes());
+        reply.extend_from_slice(&77u32.to_be_bytes());
+        for (seeders, completed, leechers) in [(10u32, 20u32, 30u32), (1, 2, 3)] {
+            reply.extend_from_slice(&seeders.to_be_bytes());
+            reply.extend_from_slice(&completed.to_be_bytes());
+            reply.extend_from_slice(&leechers.to_be_bytes());
+        }
+        let entries = parse_scrape_reply(&reply, 77, &hashes).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].info_hash, hashes[0]);
+        assert_eq!(
+            (
+                entries[0].seeders,
+                entries[0].completed,
+                entries[0].leechers
+            ),
+            (10, 20, 30)
+        );
+        assert_eq!(
+            (
+                entries[1].seeders,
+                entries[1].completed,
+                entries[1].leechers
+            ),
+            (1, 2, 3)
+        );
+        // a stale transaction, a wrong action and a short body are all explicit errors
+        assert!(parse_scrape_reply(&reply, 78, &hashes).is_err());
+        let mut wrong_action = reply.clone();
+        wrong_action[3] = ACTION_ANNOUNCE as u8;
+        assert!(parse_scrape_reply(&wrong_action, 77, &hashes).is_err());
+        assert!(parse_scrape_reply(&reply[..20], 77, &hashes).is_err());
+        // a tracker error reply keeps the tracker's own words
+        let mut refusal = Vec::new();
+        refusal.extend_from_slice(&ACTION_ERROR.to_be_bytes());
+        refusal.extend_from_slice(&77u32.to_be_bytes());
+        refusal.extend_from_slice(b"scrape disabled");
+        let error = parse_scrape_reply(&refusal, 77, &hashes).unwrap_err();
+        assert!(error.contains("scrape disabled"), "{error}");
+    }
+
+    #[test]
+    fn scrape_udp_reads_a_loopback_trackers_counts() {
+        let (addr, seen) = spawn_scrape_tracker();
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let hashes = [[0x05u8; 20], [0x0Au8; 20]];
+        let entries =
+            scrape_udp(&sock, addr, &hashes, &short_backoff()).expect("the scrape succeeds");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].seeders, 5);
+        assert_eq!(entries[1].leechers, 12);
+        let requests = seen.lock().unwrap();
+        assert_eq!(requests.len(), 2, "connect then scrape");
+        assert_eq!(
+            u32::from_be_bytes([
+                requests[1][8],
+                requests[1][9],
+                requests[1][10],
+                requests[1][11]
+            ]),
+            ACTION_SCRAPE
+        );
+        assert_eq!(&requests[1][16..36], &hashes[0]);
+        assert_eq!(&requests[1][36..56], &hashes[1]);
     }
 }
