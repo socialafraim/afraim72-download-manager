@@ -140,6 +140,8 @@ pub struct SettingsView {
     pub categories: Vec<(String, String, String)>,
     /// name, concurrency, and the queue's own finish action.
     pub queues: Vec<(String, u32, String)>,
+    pub ytdlp_enabled: bool,
+    pub ytdlp_path: String,
     pub max_downloads: u32,
     pub language: String,
     pub theme: String,
@@ -354,6 +356,7 @@ pub enum Msg {
     CatField(u8, String),
     CatSave,
     CatCancel,
+    SetLanguage(String),
     QueueFinish(usize),
     TextChanged(String),
 }
@@ -753,11 +756,30 @@ struct Glyph {
 struct LimitSlider {
     value: u32,
     rtl: bool,
+    /// Empty on the progress dialog; a settings key elsewhere, so a drag writes
+    /// that key through the same `settingsWrite` path as the text fields.
+    key: &'static str,
     /// False while the per-item cap is off, so the track reads as inert.
     live: bool,
 }
 
 impl LimitSlider {
+    fn slide(&self, v: u32) -> Msg {
+        if self.key.is_empty() {
+            Msg::PdLimitSlide(v)
+        } else {
+            Msg::Edit(self.key, v.to_string())
+        }
+    }
+
+    fn release(&self) -> Msg {
+        if self.key.is_empty() {
+            Msg::PdLimitApply
+        } else {
+            Msg::SetNum(self.key)
+        }
+    }
+
     const MIN: u32 = 1;
     const MAX: u32 = 64;
     /// Half the thumb, so the thumb never hangs over the edge of its track.
@@ -801,18 +823,18 @@ impl canvas::Program<Msg> for LimitSlider {
                 let at = cursor.position_over(bounds)?;
                 *dragging = true;
                 let v = self.value_at(at.x, bounds.width);
-                Some(canvas::Action::publish(Msg::PdLimitSlide(v)).and_capture())
+                Some(canvas::Action::publish(self.slide(v)).and_capture())
             }
             canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) if *dragging => {
                 let at = cursor.position()?;
                 let v = self.value_at(at.x, bounds.width);
-                Some(canvas::Action::publish(Msg::PdLimitSlide(v)).and_capture())
+                Some(canvas::Action::publish(self.slide(v)).and_capture())
             }
             canvas::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
                 if *dragging =>
             {
                 *dragging = false;
-                Some(canvas::Action::publish(Msg::PdLimitApply).and_capture())
+                Some(canvas::Action::publish(self.release()).and_capture())
             }
             _ => None,
         }
@@ -2402,6 +2424,16 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::CatCancel => app.cat_edit = None,
+        Msg::SetLanguage(code) => {
+            app.lang = code.clone();
+            match app.src.rpc(
+                "settingsWrite",
+                serde_json::json!({ "patch": { "language": code } }),
+            ) {
+                Ok(_) => app.refresh(),
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
         Msg::CatSave => {
             if let Some(mut arr) = settings_array(app, "categories") {
                 let exts: Vec<String> = app.cat_buf[2]
@@ -5051,6 +5083,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                         value: shown,
                                         rtl: app.rtl(),
                                         live: capped,
+                                        key: "",
                                     })
                                     .width(Length::Fill)
                                     .height(Length::Fixed(22.0)),
@@ -5921,13 +5954,19 @@ fn set_row(
     if let Some(n) = note {
         info.push(txt_c(app.tr(n), 10.5, TXT3));
     }
+    let info_col = Element::from(
+        Container::new(col_of(info, 1.0))
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+    );
     let row = Element::from(
-        Container::new(row_of(
-            order(app.rtl(), vec![wide(col_of(info, 1.0)), ctl]),
-            14.0,
-        ))
-        .padding([11, 0])
-        .width(Length::Fill),
+        Container::new(row_of(order(app.rtl(), vec![info_col, ctl]), 14.0))
+            .padding([11, 0])
+            .width(Length::Fill),
     );
     if last {
         row
@@ -6148,7 +6187,36 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "set.max-conn",
                         "t.1-64-dynamic-split",
-                        edit_field(app, "max_segments", sv.max_segments.to_string(), 90.0, true),
+                        row_of(
+                            order(app.rtl(), vec![
+                                Element::from(
+                                    canvas::Canvas::new(LimitSlider {
+                                        value: app
+                                            .edits
+                                            .get("max_segments")
+                                            .and_then(|v| v.parse().ok())
+                                            .unwrap_or(sv.max_segments.max(1)),
+                                        rtl: app.rtl(),
+                                        live: true,
+                                        key: "max_segments",
+                                    })
+                                    .width(Length::Fill)
+                                    .height(Length::Fixed(22.0)),
+                                ),
+                                bold(
+                                    ltr_run(&format!(
+                                        "{}",
+                                        app.edits
+                                            .get("max_segments")
+                                            .cloned()
+                                            .unwrap_or_else(|| sv.max_segments.to_string())
+                                    )),
+                                    12.0,
+                                    TXT,
+                                ),
+                            ]),
+                            12.0,
+                        ),
                         None,
                         false,
                     ),
@@ -6285,7 +6353,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     if app.cat_edit == Some(i) {
                         cat_editor(app)
                     } else {
-                    row_of(vec![
+                    row_of(order(app.rtl(), vec![
                     Element::from(
                         button(txt_c(app.tr("t.edit"), 11.0, TXT2))
                             .padding([5, 10])
@@ -6306,7 +6374,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 ..Default::default()
                             }),
                     ),
-                    ], 6.0)
+                    ]), 6.0)
                     },
                     None,
                     i + 1 == n,
@@ -6326,7 +6394,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 vec![
                     set_head(app, h2, sub),
                     set_panel(rows),
-                    row_of(
+                    Element::from(Container::new(row_of(
                         vec![Element::from(
                             button(txt_c(app.tr("t.add-category"), 11.5, TXT2))
                                 .padding([6, 12])
@@ -6338,7 +6406,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 }),
                         )],
                         8.0,
-                    ),
+                    )).width(Length::Fill).align_x(if app.rtl() { Alignment::End } else { Alignment::Start })),
                     set_panel(vec![
                         set_row(
                             app,
@@ -6444,6 +6512,61 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 14.0,
             )
         }
+        6 => {
+            let menu = app.catalog.menu();
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let n = menu.len();
+            for (i, l) in menu.iter().enumerate() {
+                let on = l.code == app.lang;
+                rows.push(set_row(
+                    app,
+                    &format!("{} · {}", l.native, l.code.to_uppercase()),
+                    &ltr_run(&format!("{}%", l.coverage)),
+                    if on {
+                        chip(app.tr("set.in-use"), Some(ACC))
+                    } else {
+                        Element::from(
+                            button(txt_c(app.tr("set.use"), 11.0, TXT2))
+                                .padding([5, 10])
+                                .on_press(Msg::SetLanguage(l.code.clone()))
+                                .style(|_t: &Theme, _s| button::Style {
+                                    background: Some(CHIP_BG.into()),
+                                    border: iced::border::rounded(9),
+                                    ..Default::default()
+                                }),
+                        )
+                    },
+                    None,
+                    i + 1 == n,
+                ));
+            }
+            if n == 0 {
+                rows.push(set_row(app, "t.language", "settings.no_catalog",
+                    set_box("—".into(), false, true, 90.0), None, true));
+            }
+            col_of(vec![set_head(app, h2, sub), set_panel(rows)], 14.0)
+        }
+        8 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(app, "set.ytdlp", "",
+                        set_tgl(sv.ytdlp_enabled, true,
+                            Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled)),
+                        None, false),
+                    set_row(app, "set.ytdlp-path", "",
+                        edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
+                        Some("set.path-hint"), false),
+                    set_row(app, "set.ffmpeg", "",
+                        set_box("—".into(), false, true, 90.0), Some("set.ffmpeg-gap"), true),
+                ]),
+                set_panel(vec![
+                    set_row(app, "set.maintenance", "",
+                        btn_off(app.tr("set.wipe")), Some("set.maintenance-gap"), true),
+                ]),
+            ],
+            14.0,
+        ),
         _ => col_of(vec![set_head(app, h2, sub)], 14.0),
     }
 }

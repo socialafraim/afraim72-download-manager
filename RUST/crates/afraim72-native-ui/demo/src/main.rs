@@ -148,6 +148,8 @@ impl view::Source for Fixture {
             auto_virus_scan: true,
             virus_cmd: String::new(),
             min_free_mb: 100,
+            ytdlp_enabled: true,
+            ytdlp_path: String::new(),
             categories: vec![
                 (
                     "Video".into(),

@@ -90,5 +90,15 @@
  "set.backoff": "Retry backoff ladder",
  "set.backoff-sub": "The engine's own ladder: base 30 s, doubled per strike, 60 s after a 403, capped at 3600 s.",
  "set.edit-hint": "Edit changes the name, the folder and the extensions.",
- "t.save": "Save"
+ "t.save": "Save",
+ "set.in-use": "In use",
+ "set.use": "Use",
+ "set.ytdlp": "yt-dlp",
+ "set.ytdlp-path": "Path to yt-dlp",
+ "set.path-hint": "Leave empty to use the copy the engine ships with.",
+ "set.ffmpeg": "FFmpeg",
+ "set.ffmpeg-gap": "The engine has an FFmpeg path, but the settings RPC cannot write it.",
+ "set.maintenance": "Maintenance",
+ "set.wipe": "Wipe staging files",
+ "set.maintenance-gap": "No RPC exists for staging cleanup or a settings reset."
 }

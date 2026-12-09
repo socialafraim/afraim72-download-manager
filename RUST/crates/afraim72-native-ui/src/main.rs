@@ -161,6 +161,8 @@ impl view::Source for EngineSource {
                     auto_virus_scan: g.settings.auto_virus_scan,
                     virus_cmd: g.settings.virus_cmd.clone().unwrap_or_default(),
                     min_free_mb: g.settings.min_free_mb,
+                    ytdlp_enabled: g.settings.ytdlp_enabled,
+                    ytdlp_path: g.settings.ytdlp_path.clone().unwrap_or_default(),
                     categories: g
                         .settings
                         .categories
@@ -195,6 +197,8 @@ impl view::Source for EngineSource {
                 auto_virus_scan: false,
                 virus_cmd: String::new(),
                 min_free_mb: 0,
+                ytdlp_enabled: false,
+                ytdlp_path: String::new(),
                 categories: Vec::new(),
                 queues: Vec::new(),
                 max_downloads: 0,
