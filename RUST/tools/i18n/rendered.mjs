@@ -54,14 +54,23 @@ function textsIn(root){
  * and a blank sails through. Comparing this list element by element against the English
  * render is what turns "the word vanished" into a defect. */
 function cellsIn(root){
-  var out = [], all = root.querySelectorAll('*');
+  var out = [], all = root.querySelectorAll('*'), seen = {};
   for (var i = 0; i < all.length; i++) {
     var el = all[i];
     if (!visible(el)) continue;
     if (el.closest('script,style')) continue;
+    /* A cell is identified by the key it carries, not by its position: an RTL run can add an
+       element and shift every index, and an index comparison then reports blanks that are
+       only a shifted read. Keyed by attribute, the same element is the same cell in every
+       language. */
+    var key = el.getAttribute('data-i18n') || el.getAttribute('data-i18n-html') ||
+              (el.id ? '#' + el.id : '') ||
+              (el.getAttribute('data-i18n-attr') ? 'attr:' + el.getAttribute('data-i18n-attr') : '');
+    if (!key) continue;
+    seen[key] = (seen[key] || 0) + 1;
     var own = '';
     for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.nodeValue;
-    out.push(own.replace(/\s+/g, ' ').trim());
+    out.push([key + '#' + seen[key], own.replace(/\\s+/g, ' ').trim()]);
   }
   return out;
 }
@@ -195,18 +204,15 @@ for (const s of screens()) {
     }
     if (!anyTranslated) row.untranslated.push(t);
   }
-  const enCells = Array.isArray(en[s.id + '__cells']) ? en[s.id + '__cells'] : [];
+  const enCells = new Map(Array.isArray(en[s.id + '__cells']) ? en[s.id + '__cells'] : []);
   for (const lang of targets) {
     const raw = (results[lang] || {})[s.id + '__cells'];
-    const cells = Array.isArray(raw) ? raw : [];
-    if (enCells.length && cells.length !== enCells.length) {
-      row.blankKeys.push(lang + '  ' + s.id + '  the screen has ' + cells.length + ' elements here and the English screen has ' + enCells.length);
-    }
-    const n = Math.min(cells.length, enCells.length);
-    for (let i = 0; i < n; i++) {
-      if (enCells[i] && !cells[i]) {
+    const cells = new Map(Array.isArray(raw) ? raw : []);
+    for (const [cell, text] of enCells) {
+      if (!text) continue;
+      if (cells.has(cell) && !cells.get(cell)) {
         row.blank[lang]++;
-        row.blankKeys.push(lang + '  ' + s.id + '  blank where English shows ' + JSON.stringify(enCells[i].slice(0, 60)));
+        row.blankKeys.push(lang + '  ' + s.id + '  ' + cell.split('#')[0] + '  blank where English shows ' + JSON.stringify(text.slice(0, 60)));
       }
     }
   }

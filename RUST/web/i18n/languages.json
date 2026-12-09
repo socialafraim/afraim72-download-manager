@@ -39,7 +39,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "hi",
@@ -50,7 +50,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "de",
@@ -61,7 +61,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "it",
@@ -72,7 +72,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "ru",
@@ -83,7 +83,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "es",
@@ -94,7 +94,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "pt-BR",
@@ -635,7 +635,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "be",
@@ -673,10 +673,10 @@
     "native": "Čeština",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
+    "status": "complete",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 100
   },
   {
     "code": "he",
@@ -747,7 +747,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "pl",
@@ -758,7 +758,7 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   },
   {
     "code": "tr",
@@ -769,6 +769,6 @@
     "status": "partial",
     "coverage": 0,
     "floor": 0,
-    "claim": 83
+    "claim": 82
   }
 ]

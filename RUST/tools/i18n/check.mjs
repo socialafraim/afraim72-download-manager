@@ -83,10 +83,16 @@ for (const l of languages) {
       }
     }
   } catch (e) { sameOK = new Set(); }
+  const holes = (t) => (String(t).match(/\{\d+\}/g) || []).sort().join(',');
   for (const k of translatable) {
     const v = loc[k];
     if (typeof v !== 'string') continue; // missing
     if (v.trim() === '') { rec.empty++; errors.push(`${l.code}: empty value for ${k}`); continue; }
+    // A translation that drops or renumbers {0} breaks the sentence wherever it lands.
+    if (holes(v) !== holes(en[k])) {
+      errors.push(`${l.code}: ${k} has placeholders [${holes(v)}] but the English source has [${holes(en[k])}]`);
+      continue;
+    }
     if (l.code !== 'en' && v === en[k]) {
       if (sameOK.has(k)) { translated++; } else { rec.same++; }
       continue;
@@ -94,6 +100,12 @@ for (const l of languages) {
     translated++;
   }
   for (const k of Object.keys(loc)) if (!enSet.has(k)) { rec.extra++; errors.push(`${l.code}: key not in the English source: ${k}`); }
+  // A same-list entry is a claim that the translation is spelled exactly like the English.
+  // When it is not, the claim is stale and is named rather than left to look verified.
+  for (const k of sameOK) {
+    if (typeof loc[k] === 'string' && loc[k] !== en[k]) warnings.push(`${l.code}: ${k} is declared identical but the value differs; the claim is stale`);
+    if (!(k in en)) warnings.push(`${l.code}: ${k} is declared identical but is not in the English source any more`);
+  }
   rec.translated = translated;
   rec.coverage = Math.round((translated / translatable.length) * 1000) / 10;
   // The gate is the percentage a locale claims for itself, not the owner's target for it.
