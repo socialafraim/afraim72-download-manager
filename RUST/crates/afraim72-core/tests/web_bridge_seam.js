@@ -161,6 +161,7 @@ function replyFor(method) {
   if (method === 'torrentDetails') {
     return {
       id: '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b', infohash: 'aa11', name: 'ubuntu.iso',
+      state: 'Seeding', seed_ratio: 1.5, seed_minutes: 60, seeded_bytes: 20, seed_elapsed_secs: 90,
       files: [{ name: 'a.bin', size: 10, priority: 1 }], trackers: [], peers: []
     };
   }
@@ -367,6 +368,46 @@ function finish() {
           JSON.stringify(calls.map(function (c) { return c.body && c.body.method; })));
       }
     }).then(function () {
+      /* ---- 8. the seed rule and Stop seeding reach the engine ---- */
+      const from = calls.length;
+      return window.a72Screens.torrentDetails().then(function () {
+        const byId = function (id) {
+          return created.filter(function (n) { return n.id === id; }).pop();
+        };
+        const stop = byId('tdStopSeed');
+        if (!stop) {
+          fail('a job the engine reports as Seeding drew no Stop seeding control, so the badge cannot be acted on');
+        }
+        stop.click();
+        const ratio = byId('tdSeedRatio');
+        const minutes = byId('tdSeedMinutes');
+        const save = byId('tdSaveSeedRule');
+        if (!ratio || !minutes || !save) {
+          fail('the seed rule fields are missing from the details panel');
+        }
+        if (String(ratio.value) !== '1.5' || String(minutes.value) !== '60') {
+          fail('the seed fields show ' + JSON.stringify([ratio.value, minutes.value]) + ' instead of the engine\'s 1.5 and 60');
+        }
+        ratio.value = '2';
+        minutes.value = '30';
+        save.click();
+        return new Promise(function (resolve) { setTimeoutReal(resolve, 80); });
+      }).then(function () {
+        const stopCall = calls.slice(from).filter(function (c) { return c.body && c.body.method === 'torrentStopSeed'; })[0];
+        if (!stopCall || String(stopCall.body.params && stopCall.body.params.id) !== '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b') {
+          fail('Stop seeding did not reach POST /rpc torrentStopSeed with the rendered id; saw ' +
+            JSON.stringify(calls.slice(from).map(function (c) { return c.body && c.body.method; })));
+        }
+        const ruleCall = calls.slice(from).filter(function (c) { return c.body && c.body.method === 'torrentSetSeedRule'; })[0];
+        if (!ruleCall) {
+          fail('saving the seed rule did not reach POST /rpc torrentSetSeedRule');
+        }
+        const p = ruleCall.body.params || {};
+        if (Number(p.ratio) !== 2 || Number(p.minutes) !== 30 || String(p.id) !== '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b') {
+          fail('torrentSetSeedRule carried ' + JSON.stringify(p));
+        }
+      });
+    }).then(function () {
       const pick = calls.filter(function (c) { return c.body && c.body.method === 'torrentSetFilesPriority'; })[0];
       if (!pick) {
         fail('choosing a priority never reached POST /rpc torrentSetFilesPriority; fetch saw ' +
@@ -385,7 +426,8 @@ function finish() {
         ', a row pause and remove acted on that row id ' + uuid +
         ', the Recheck button reached torrentRecheck for ' + '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b' +
         ', the content picker offered the -1..2 scale and sent skip as priority -1 for file 0' +
-        ', and the About row carried the engine\'s own yt-dlp answer and its install control reached ytDlpInstall');
+        ', the About row carried the engine\'s own yt-dlp answer and its install control reached ytDlpInstall' +
+        ', and the seed rule row showed the engine\'s 1.5/60 and its Stop seeding and save controls reached torrentStopSeed and torrentSetSeedRule');
     });
   });
 }

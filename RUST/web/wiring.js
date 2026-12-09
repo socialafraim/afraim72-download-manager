@@ -386,6 +386,59 @@
         .catch(function (e) { toast("فشل إعادة الفحص: " + (e && e.message ? e.message : e), "err"); });
     });
     box.appendChild(recheck);
+    /* The seed rule is the engine's (seed_policy): the two numbers it holds for this item,
+     * and a button that ends a session that is actually running. Both call the engine and
+     * then re-read torrentDetails — the panel never assumes the change took. */
+    var seedRow = document.createElement("div");
+    seedRow.style.cssText = "display:flex;gap:8px;align-items:center;margin:6px 0;direction:ltr";
+    function numInput(id, value) {
+      var i = document.createElement("input");
+      i.id = id;
+      i.type = "number";
+      i.min = "0";
+      i.step = "0.1";
+      i.value = String(value == null ? 0 : value);
+      i.style.cssText = "width:72px;font-size:11px;padding:1px 4px;border:1px solid #DCE3EF;border-radius:5px";
+      return i;
+    }
+    var ratioIn = numInput("tdSeedRatio", d.seed_ratio);
+    var minIn = numInput("tdSeedMinutes", d.seed_minutes);
+    var saveRule = document.createElement("button");
+    saveRule.className = "btn gho sm";
+    saveRule.id = "tdSaveSeedRule";
+    saveRule.textContent = "\u062d\u0641\u0638 \u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u0628\u0630\u0631";
+    saveRule.addEventListener("click", function () {
+      var id = td.id;
+      if (!id) { toast("\u0644\u0627 \u062a\u0648\u062c\u062f \u0648\u0638\u064a\u0641\u0629 \u0645\u062d\u062f\u062f\u0629", "err"); return; }
+      call("torrentSetSeedRule", { id: id, ratio: Number(ratioIn.value), minutes: Number(minIn.value) })
+        .then(function (r) {
+          var shown = r && r.seedRatio != null ? r.seedRatio : "?";
+          var mins = r && r.seedMinutes != null ? r.seedMinutes : "?";
+          toast("\u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u0628\u0630\u0631: " + shown + "\u00d7 / " + mins + " \u062f\u0642\u064a\u0642\u0629", "ok");
+          return refreshTorrentDetails();
+        })
+        .catch(function (e) { toast("\u062a\u0639\u0630\u0651\u0631 \u062d\u0641\u0638 \u0627\u0644\u0642\u0627\u0639\u062f\u0629: " + (e && e.message ? e.message : e), "err"); });
+    });
+    seedRow.appendChild(note("seed ratio"));
+    seedRow.appendChild(ratioIn);
+    seedRow.appendChild(note("minutes"));
+    seedRow.appendChild(minIn);
+    seedRow.appendChild(saveRule);
+    if (d.state === "Seeding") {
+      var stopSeed = document.createElement("button");
+      stopSeed.className = "btn dng sm";
+      stopSeed.id = "tdStopSeed";
+      stopSeed.textContent = "Stop seeding";
+      stopSeed.addEventListener("click", function () {
+        var id = td.id;
+        if (!id) return;
+        call("torrentStopSeed", { id: id })
+          .then(function () { toast("\u0623\u0648\u0642\u0641 \u0627\u0644\u0628\u0630\u0631", "ok"); return refreshTorrentDetails(); })
+          .catch(function (e) { toast("\u062a\u0639\u0630\u0651\u0631 \u0625\u064a\u0642\u0627\u0641 \u0627\u0644\u0628\u0630\u0631: " + (e && e.message ? e.message : e), "err"); });
+      });
+      seedRow.appendChild(stopSeed);
+    }
+    box.appendChild(seedRow);
     box.appendChild(filesTable(d, files || []));
     if (trackers.length) {
       box.appendChild(note("Trackers"));
