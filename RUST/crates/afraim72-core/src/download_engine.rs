@@ -623,7 +623,13 @@ impl DownloadEngine {
         std::fs::create_dir_all(crate::paths::for_io(&data_dir)).map_err(|e| e.to_string())?;
         crate::app_log::init(&data_dir);
         let mut settings = AppSettings::load(&data_dir, false);
-        settings.ensure_defaults(&data_dir, false);
+        // A unit test builds an engine on a throwaway data dir and expects its files inside
+        // it. `isolated` keeps that true: without it the default download folder is the OS
+        // one (<user>\Downloads), which on a Windows runner is a single real folder shared
+        // by every test, so three resume tests collided there and failed with "assembled N
+        // bytes but the server reported 65536" while the engine code itself was unchanged.
+        // A release build passes false, so the user still gets their real Downloads folder.
+        settings.ensure_defaults(&data_dir, cfg!(test));
         let _ = settings.save(&data_dir);
         let store = Store::new(&data_dir);
         let (trash, trash_load_note) = Trash::load(&data_dir);
