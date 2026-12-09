@@ -8444,39 +8444,20 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             true,
                         ),
                     ]),
-                    // The reference has Open scheduler at the foot of this page. There is no
-                    // scheduler surface in this build for it to open, so it is shown disabled
-                    // with the engine's own sentence rather than left out or wired to nothing.
-                    Element::from(
-                        Container::new(col_of(
+                    // The reference's Open scheduler (index.html:2579, a .btn.gho with
+                    // data-open="scheduler") opens the scheduler surface. The engine backs that
+                    // surface - schedulerGet reads the windows, schedulerSet writes them - and
+                    // the header's own button opens the same dialog, so this is a live control
+                    // rather than an inert one, and no sentence stands in for it.
+                    row_of(
+                        order(
+                            app.rtl(),
                             vec![
-                                Element::from(
-                                    Container::new(txt_c(
-                                        app.tr("t.open-scheduler"),
-                                        11.5,
-                                        TXT3,
-                                    ))
-                                    .padding([6, 12])
-                                    .style(|_t: &Theme| container::Style {
-                                        background: Some(CARD.into()),
-                                        border: iced::border::Border {
-                                            color: LINE,
-                                            width: 1.0,
-                                            radius: 9.0.into(),
-                                        },
-                                        ..Default::default()
-                                    }),
-                                ),
-                                txt_c(app.tr("t.eng-err-scheduler"), 10.5, TXT3),
+                                btn(app.tr("t.open-scheduler"), false, Msg::Scheduler),
+                                filler(),
                             ],
-                            6.0,
-                        ))
-                        .width(Length::Fill)
-                        .align_x(if app.rtl() {
-                            Alignment::End
-                        } else {
-                            Alignment::Start
-                        }),
+                        ),
+                        6.0,
                     ),
                 ],
                 14.0,
