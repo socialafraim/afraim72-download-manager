@@ -28,6 +28,29 @@ use crate::i18n::Catalog;
 // Tokens, copied from index.html
 // ---------------------------------------------------------------------------
 
+/// The page's own family: Segoe UI Variable Text with Noto Sans behind it. The file is loaded
+/// at startup when it is present, and every widget asks for this family by name, so bold and
+/// regular share metrics instead of drifting apart.
+const UI_FAMILY: &str = "Noto Sans";
+
+fn ui_font() -> iced::Font {
+    iced::Font {
+        family: iced::font::Family::Name(UI_FAMILY),
+        ..Default::default()
+    }
+}
+
+/// Loads the first font file that exists. On Windows that is Segoe UI Variable Text; in the
+/// sandbox it is Noto Sans, which is the page's own fallback.
+fn load_ui_font() -> Option<Vec<u8>> {
+    let candidates = [
+        "C:\\Windows\\Fonts\\SegUIVar.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    candidates.iter().find_map(|p| std::fs::read(p).ok())
+}
+
 const fn c(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
 }
@@ -195,6 +218,15 @@ static BOOT: Mutex<Option<(Box<dyn Source>, Catalog, String, String)>> = Mutex::
 // Pinned constructors: every child is an Element before it enters a Vec
 // ---------------------------------------------------------------------------
 
+/// A row reads right to left in Arabic; a column never reverses, because its first child is
+/// the top one in every direction.
+fn order<T>(rtl: bool, mut v: Vec<T>) -> Vec<T> {
+    if rtl {
+        v.reverse();
+    }
+    v
+}
+
 fn row_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
     Element::from(Row::with_children(children).spacing(gap).align_y(Alignment::Center))
 }
@@ -233,7 +265,7 @@ fn micro(s: impl Into<String>) -> Element<'static, Msg> {
             .size(10.5)
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..Default::default()
+                ..ui_font()
             })
             .color(TXT3)
             .shaping(Shaping::Advanced),
@@ -255,7 +287,7 @@ fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> 
             .color(color)
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..Default::default()
+                ..ui_font()
             })
             .shaping(Shaping::Advanced),
     )
@@ -273,7 +305,7 @@ fn card_shadow() -> iced::Shadow {
 fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
         Container::new(child)
-            .padding(14)
+            .padding(16)
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
@@ -417,20 +449,26 @@ impl canvas::Program<Msg> for Ring {
         let r = bounds.width.min(bounds.height) / 2.0 - 3.0;
         frame.stroke(
             &canvas::Path::circle(ctr, r),
-            canvas::Stroke::default().with_width(3.0).with_color(TRACK),
+            canvas::Stroke::default().with_width(4.0).with_color(TRACK),
         );
         let steps = (self.value.clamp(0.0, 1.0) * 120.0).round() as i32;
         for i in 0..steps {
             let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 120.0) * std::f32::consts::TAU;
             let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
-            frame.fill(&canvas::Path::circle(p, 1.6), ACC);
+            frame.fill(&canvas::Path::circle(p, 2.2), ACC);
         }
         vec![frame.into_geometry()]
     }
 }
 
 fn ring(value: f32) -> Element<'static, Msg> {
-    let pct = format!("{:.0}%", value * 100.0);
+    ring_or(value, format!("{:.0}%", value * 100.0))
+}
+
+/// The disk panel's ring has nothing to report until the engine answers, so it shows the
+/// page's dash rather than a confident 0%.
+fn ring_or(value: f32, label: String) -> Element<'static, Msg> {
+    let pct = label;
     let disc = Element::from(
         canvas::Canvas::new(Ring { value })
             .width(Length::Fixed(44.0))
@@ -574,8 +612,8 @@ fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg
     let label = label.into();
     let pip = Element::from(
         Container::new(text(" "))
-            .width(Length::Fixed(14.0))
-            .height(Length::Fixed(14.0))
+            .width(Length::Fixed(15.0))
+            .height(Length::Fixed(15.0))
             .style(move |_t: &Theme| container::Style {
                 background: Some(if on { ACC } else { TXT3 }.into()),
                 border: iced::border::rounded(4),
@@ -583,9 +621,9 @@ fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg
             }),
     );
     Element::from(
-        button(row_of(vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })], 8.0))
+        button(row_of(vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })], 9.0))
             .width(Length::Fill)
-            .padding([6, 8])
+            .padding([8, 9])
             .on_press(msg)
             .style(move |_t: &Theme, _s| button::Style {
                 background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
@@ -599,7 +637,7 @@ fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg
 fn sidebar(app: &App) -> Element<'static, Msg> {
     let mut col: Column<'static, Msg> = Column::new().spacing(2.0).width(Length::Fill);
     col = col.push(wide(bold(BRAND, 12.5, ACC)));
-    col = col.push(wide(micro("MAIN")));
+    col = col.push(Element::from(Container::new(micro("MAIN")).padding([16, 6]).width(Length::Fill)));
     col = col.push(nav_row(
         app.tr("nav.downloads"),
         app.screen == Screen::Downloads,
@@ -610,7 +648,7 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
         app.screen == Screen::Torrents,
         Msg::Screen(Screen::Torrents),
     ));
-    col = col.push(wide(micro("APP")));
+    col = col.push(Element::from(Container::new(micro("APP")).padding([16, 6]).width(Length::Fill)));
     col = col.push(nav_row(
         app.tr("nav.settings"),
         app.screen == Screen::Settings,
@@ -637,7 +675,7 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
 
 fn bottombar(app: &App) -> Element<'static, Msg> {
     let items = vec![
-        btn(format!("⏸  {}", app.tr("t.pause")), false, Msg::PauseAll),
+        btn(format!("⏸  {}", app.tr("t.pause-all")), false, Msg::PauseAll),
         btn("▶  Resume all".to_string(), false, Msg::ResumeAll),
         btn("⚙  Scheduler".to_string(), false, Msg::Scheduler),
         btn("+  Add URL".to_string(), true, Msg::AddUrl),
@@ -698,11 +736,11 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
             ),
             row_of(segs, 4.0),
             row_of(
-                vec![
+                order(app.rtl(), vec![
                     chip(format!("● {active} active"), None),
                     chip(format!("{queued} queued"), None),
                     chip(format!("{} today", human_bytes(app.speed_bps as i64)), None),
-                ],
+                ]),
                 6.0,
             ),
         ],
@@ -799,7 +837,7 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
             micro("DISK & LIMITS"),
             row_of(
                 vec![
-                    ring(0.0),
+                    ring_or(0.0, "—".to_string()),
                     col_of(
                         vec![
                             bold(free, 15.0, TXT),
@@ -842,13 +880,21 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             }),
     );
     let action = action_for(&item.state);
-    let mut control = button(txt_c("Ⅱ", 12.0, TXT3)).padding([4, 8]).style(|_t: &Theme, _s| {
-        button::Style {
-            background: Some(CHIP_BG.into()),
-            text_color: TXT3,
-            border: iced::border::rounded(99),
-            ..Default::default()
-        }
+    let mut control = button(
+        Element::from(
+            Container::new(txt_c("Ⅱ", 12.0, TXT3))
+                .width(Length::Fixed(30.0))
+                .height(Length::Fixed(30.0))
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center),
+        ),
+    )
+    .padding(0)
+    .style(|_t: &Theme, _s| button::Style {
+        background: Some(CHIP_BG.into()),
+        text_color: TXT3,
+        border: iced::border::rounded(99),
+        ..Default::default()
     });
     control = match action {
         Some(Act::Pause) => control.on_press(Msg::TogglePause(item.id.clone(), true)),
@@ -864,7 +910,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
     chips.push(chip(format!("{} parts", item.parts), None));
 
     let head = row_of(
-        vec![
+        order(app.rtl(), vec![
             badge,
             col_of(
                 vec![
@@ -875,11 +921,11 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             ),
             filler(),
             Element::from(control),
-        ],
+        ]),
         11.0,
     );
     let mid = row_of(
-        vec![
+        order(app.rtl(), vec![
             ring(item.progress),
             col_of(
                 vec![
@@ -889,10 +935,10 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                 1.0,
             ),
             filler(),
-        ],
+        ]),
         11.0,
     );
-    card(col_of(vec![head, mid, row_of(chips, 6.0), pbar(item.progress)], 10.0))
+    card(col_of(vec![head, mid, row_of(chips, 6.0), pbar(item.progress)], 12.0))
 }
 
 fn queue_panel(app: &App) -> Element<'static, Msg> {
@@ -991,11 +1037,11 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     ));
 
     body = body.push(row_of(
-        vec![
+        order(app.rtl(), vec![
             bold("Active now", 13.5, TXT),
             filler(),
             txt_c(format!("See all {}", app.items.len()), 11.5, ACC),
-        ],
+        ]),
         0.0,
     ));
 
@@ -1207,6 +1253,10 @@ impl App {
         self.catalog.t(&self.lang, key)
     }
 
+    fn rtl(&self) -> bool {
+        self.catalog.is_rtl(&self.lang)
+    }
+
     fn window_title(&self) -> String {
         format!("{BRAND} {}", self.src.version())
     }
@@ -1312,14 +1362,17 @@ fn view(app: &App) -> Element<'_, Msg> {
         vec![
             titlebar(app),
             row_of(
-                vec![
-                    sidebar(app),
-                    Element::from(
-                        Container::new(body)
-                            .width(Length::Fill)
-                            .height(Length::Fill),
-                    ),
-                ],
+                order(
+                    app.rtl(),
+                    vec![
+                        sidebar(app),
+                        Element::from(
+                            Container::new(body)
+                                .width(Length::Fill)
+                                .height(Length::Fill),
+                        ),
+                    ],
+                ),
                 0.0,
             ),
         ],
@@ -1395,12 +1448,16 @@ pub fn run(src: Box<dyn Source>, catalog: Catalog, lang: String, theme: String) 
     if let Ok(mut cell) = BOOT.lock() {
         *cell = Some((src, catalog, lang, theme));
     }
-    iced::application(App::boot, update, view)
+    let mut app = iced::application(App::boot, update, view)
         .title(|app: &App| app.window_title())
         .theme(theme_of)
         .subscription(subscription)
         .window_size(window_size())
-        .run()
+        .default_font(ui_font());
+    if let Some(bytes) = load_ui_font() {
+        app = app.font(bytes);
+    }
+    app.run()
 }
 
 #[allow(dead_code)]
