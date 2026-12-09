@@ -4308,7 +4308,7 @@ function renderStLog(){
   const rows = eventLog.filter(e=>stLogFilter==="all"||e.type===stLogFilter);
   wrap.innerHTML = rows.map(e=>{
     const hh=e.t.toTimeString().slice(0,8);
-    const ch = e.type==="dl"?"download":(e.type==="bt"?"torrent":"system");
+    const ch = e.type==="dl"?T("t.download"):(e.type==="bt"?T("t.torrent"):T("t.system"));
     return `<div class="ct-row"><span class="kb">${hh}</span><span class="inf" dir="auto">${esc(e.msg)}</span><span class="inf" style="color:var(--txt3)">${ch}</span></div>`;
   }).join("") || T("t.no-events-yet-they-log-as-they-really-happen");
   wrap.scrollTop = wrap.scrollHeight;

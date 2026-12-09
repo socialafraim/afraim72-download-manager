@@ -672,6 +672,10 @@
     "data:demo-stream": {
       "en": "vod.example.net · HLS",
       "why": "demo content the design preview carries, not interface text"
+    },
+    "rendered:tr-cal-tu": {
+      "en": "Sa",
+      "why": "the Turkish abbreviation for Salı (Tuesday) is Sa, the same two letters as the English Sa for Saturday; the calendar chip is correct in both languages"
     }
   }
 }

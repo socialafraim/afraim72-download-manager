@@ -43,6 +43,26 @@ for (const [file, raw] of sources) {
   // count every catalog key named as a string literal in the sources.
   for (const m of text.matchAll(/['"]t\.[a-z0-9-]+['"]/g)) used.add(m[0].slice(1, -1));
 }
+// ---- every language in languages.json has a name key the menu can paint
+// The fourteen language-name keys are reached only from a map in i18n.js, so a pass that rewrites
+// locale files could delete them and the menu would lose its own labels with every other gate green.
+const loader = fs.readFileSync(path.join(WEB, 'i18n.js'), 'utf8');
+const nameMap = new Map();
+const mapBlock = /var LANG_NAME_KEY = \{([\s\S]*?)\};/.exec(loader);
+if (mapBlock) {
+  for (const m of mapBlock[1].matchAll(/([a-zA-Z-]+)\s*:\s*['"](t\.[a-z0-9-]+)['"]/g)) nameMap.set(m[1], m[2]);
+} else {
+  errors.push('i18n.js has no LANG_NAME_KEY map; the language lists cannot be painted');
+}
+for (const l of languages) {
+  if (l.offered === false) continue; // not in the menu, so it needs no label
+  const key = nameMap.get(l.code);
+  if (!key) { errors.push(`${l.code}: no language-name key in i18n.js's LANG_NAME_KEY`); continue; }
+  if (!enSet.has(key)) errors.push(`${l.code}: language-name key ${key} is missing from en.json`);
+}
+for (const code of nameMap.keys()) {
+  if (!languages.some((l) => l.code === code)) warnings.push(`${code}: a language-name key is mapped but ${code} is not in languages.json`);
+}
 for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
 for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);
 
