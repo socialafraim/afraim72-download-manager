@@ -10,7 +10,7 @@ import { isDNT } from './dnt.mjs';
 import { scanLocale, allowProblems } from './embedded.mjs';
 import { staleKeys, hash } from './source.mjs';
 
-import { WEB, I18N, META, LOCALES } from './paths.mjs';
+import { WEB, I18N, META, LOCALES, CATALOG, REPO } from './paths.mjs';
 const args = process.argv.slice(2);
 const update = args.includes('--update');
 const asJson = args.includes('--json');
@@ -64,7 +64,61 @@ for (const code of nameMap.keys()) {
   if (!languages.some((l) => l.code === code)) warnings.push(`${code}: a language-name key is mapped but ${code} is not in languages.json`);
 }
 for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
-for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);
+
+// ---- every catalog key is claimed by the page, or declared native, and by nothing else
+// A native string can never be painted by the page, so "not used anywhere" was the wrong alarm for
+// it. Two things say a key is native: the catalog's own `sites` (native-ui, native-shell) and
+// NATIVE_UI_KEYS in the core crate, which is what the interface is built against. The two are
+// cross-checked in both directions, so neither can drift away from the other. A tree without the
+// Rust i18n module (this tooling's own branch) cross-checks against the checked-in mirror, and the
+// mirror and the Rust list must agree whenever both are present.
+// FOLLOW-UP: a hand-written list can only ever agree with itself. Once the interface sources are on
+// the loader branch, replace the const (and this read) with a scan of the Rust sources that
+// reference catalog keys, so this check measures use instead of a declaration.
+const catalogBuild = JSON.parse(fs.readFileSync(CATALOG, 'utf8'));
+const nativeSite = (site) => Object.entries(catalogBuild)
+  .filter(([, v]) => v && typeof v === 'object' && (v.sites || []).includes(site))
+  .map(([k]) => k);
+const catUi = nativeSite('native-ui');
+const catShell = nativeSite('native-shell');
+
+const rustNative = [];
+const crates = path.join(REPO, 'RUST', 'crates');
+if (fs.existsSync(crates)) {
+  for (const crate of fs.readdirSync(crates)) {
+    const f = path.join(crates, crate, 'src', 'i18n', 'mod.rs');
+    if (!fs.existsSync(f)) continue;
+    const m = /pub const NATIVE_UI_KEYS: &\[&str\] = &\[([\s\S]*?)\];/.exec(fs.readFileSync(f, 'utf8'));
+    if (m) rustNative.push({ file: path.relative(REPO, f), keys: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) });
+  }
+}
+if (rustNative.length > 1) errors.push(`more than one NATIVE_UI_KEYS list in the tree: ${rustNative.map((r) => r.file).join(', ')}`);
+const mirrorFile = path.join(META, 'native-ui-keys.json');
+const mirror = fs.existsSync(mirrorFile) ? JSON.parse(fs.readFileSync(mirrorFile, 'utf8')) : null;
+const declared = rustNative[0]
+  || (mirror ? { file: 'RUST/web/i18n/native-ui-keys.json (mirror: this tree has no Rust i18n module)', keys: mirror } : null);
+if (!declared) errors.push('no native-ui declaration: expected NATIVE_UI_KEYS in a crate i18n module, or RUST/web/i18n/native-ui-keys.json');
+if (rustNative[0] && mirror) {
+  const a = [...rustNative[0].keys].sort().join('\n');
+  const b = [...mirror].sort().join('\n');
+  if (a !== b) errors.push(`native-ui list drift: ${rustNative[0].file} and RUST/web/i18n/native-ui-keys.json name different keys`);
+}
+if (declared) {
+  const d = new Set(declared.keys);
+  const c = new Set(catUi);
+  for (const k of d) if (!c.has(k)) errors.push(`${declared.file} declares ${k} native-ui, but the catalog does not mark it native-ui`);
+  for (const k of c) if (!d.has(k)) errors.push(`the catalog marks ${k} native-ui, but ${declared.file} does not declare it`);
+}
+const nativeSet = new Set([...catUi, ...catShell, ...(declared ? declared.keys : [])]);
+for (const k of nativeSet) if (!enSet.has(k)) errors.push(`a native declaration names a key that is not in en.json: ${k}`);
+// Data keys (numbers and units the engine prints) are not language, so they are counted apart.
+const paintedKeys = enKeys.filter((k) => used.has(k) && !dntKeys.has(k));
+const nativeKeys = enKeys.filter((k) => !used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
+const bothKeys = enKeys.filter((k) => used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
+const neitherKeys = enKeys.filter((k) => !used.has(k) && !nativeSet.has(k) && !dntKeys.has(k));
+for (const k of neitherKeys) errors.push(`key in en.json that neither the page nor any native declaration names: ${k}`);
+for (const k of bothKeys) warnings.push(`key painted by the page and also declared native: ${k}`);
+if (catShell.length) warnings.push(`${catShell.length} native-shell key(s) are declared by the catalog with no consumer in this tree yet (the tray and shell port belongs to the interface): ${catShell.join(' ')}`);
 
 // ---- the allow-list audit: every excuse carries a narrow category, and a sentence is not one
 const allowDoc = JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8'));
@@ -201,10 +255,11 @@ if (update) {
 }
 
 if (asJson) {
-  console.log(JSON.stringify({ keys: enKeys.length, report, errors, warnings }, null, 2));
+  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", report, errors, warnings }, null, 2));
 } else {
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`${enKeys.length} keys in the English source (${dntKeys.size} are data, not language)\n`);
+  console.log(`${paintedKeys.length} keys painted by the page, ${nativeKeys.length + bothKeys.length} declared native (${declared ? declared.file : 'none'} plus the catalog\'s native-shell), ${neitherKeys.length} neither (must be 0)\n`);
   console.log(pad('lang', 8) + pad('name', 24) + pad('translated', 12) + pad('coverage', 10) + pad('claim', 8) + pad('target', 8) + 'status');
   for (const r of report) {
     console.log(pad(r.code, 8) + pad(r.name.slice(0, 22), 24) + pad(`${r.translated}/${r.total}`, 12) + pad(`${r.coverage}%`, 10) + pad(r.claim ? `${r.claim}%` : '-', 8) + pad(`${r.target}%`, 8) + r.status + (r.coverage < r.target ? '  (short by ' + (Math.round((r.target - r.coverage) * 10) / 10) + ')' : ''));

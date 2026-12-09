@@ -13399,6 +13399,66 @@
       "native-ui"
     ]
   },
+  "torrent.content.free_space_source": {
+    "en": "Free space is read from the engine",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.engine_source": {
+    "en": "BitTorrent engine — name, size and file tree come from the engine",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.items": {
+    "en": "Content · {n} items",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.selected_summary": {
+    "en": "{selected} of {total} selected · {size}",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.free_disk": {
+    "en": "Free on disk: {size}",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.metadata_note": {
+    "en": "Metadata retrieval runs in the engine — the result shows here",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.folder": {
+    "en": "Download folder",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.add_remove_hint": {
+    "en": "Click [+] to add/remove",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.files_selected": {
+    "en": "{done} of {total} files selected",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.content.size_of_total": {
+    "en": "{size} of {total_size}",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "torrents.gone": {
     "en": "That torrent job is no longer in the list.",
     "sites": [
