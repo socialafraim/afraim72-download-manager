@@ -57,9 +57,9 @@ RUST/                 شجرة Rust: crates/ + installer/ + web/ + tools/
   crates/afraim72-ui       سطح المكتب (tao/wry)
   web/                     كِت الواجهة المعتمد (index.html + bridge-real.js)
   installer/               سكربت Inno Setup + دليل البناء + البوابات
-14-EXTENSION-2.6.0/    إضافة المتصفح (Chrome/Edge MV3 + Firefox)
-webui-test/            كِت الواجهة الأصلي + تدقيق الأزرار (المصدر الذي نُسخ منه RUST/web)
-13-RUST-LIVE-EXPERIMENT/  تجربة Rust الحيّة الأولى (أرشيف مرجعي)
+14-EXTENSION-2.6.0/    إضافة المتصفح (Chrome/Edge MV3 + Firefox) — المصدر الوحيد للإكستنشن
+archive/               ما سبق: كِت الواجهة الأقدم (سلف RUST/web)، تجربة Rust الحيّة الأولى،
+                       نسختا الإكستنشن الأقدم، والنموذج الحيّ الأول — التفاصيل في archive/INDEX.md
 0-*.md .. 11-*.md      خطة البناء الرئيسية، المقارنة، تتبّع الواجهة، سجلات الجولات
 ```
 
