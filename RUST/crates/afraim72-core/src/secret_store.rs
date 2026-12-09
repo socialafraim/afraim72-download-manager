@@ -27,6 +27,18 @@
 //! `unprotect_with`'s legacy path; every keyed save re-protects from plaintext memory,
 //! so legacy values upgrade to `a72enc:v1:` on the next save automatically.
 //!
+//! RETIREMENT (stated, not left open-ended): this legacy read path lives only until every
+//! store file written by R4 has passed through ONE save cycle. One save is enough by
+//! construction, because `Store::save` re-protects from plaintext memory, and
+//! `store.rs::legacy_a72plain_values_load_and_upgrade_on_save` already proves an R4 file
+//! upgrades to `a72enc:v1:` with no marker, no plaintext and no base64 form left on disk.
+//! What retires it: the first release that can assume no supported install still writes
+//! these three shapes. At that point the shapes below are deleted together with that test,
+//! and a store still carrying them fails honestly at load instead of being read. Until
+//! that release ships, deleting them would destroy a real user's passwords on load, which
+//! is the one outcome this path exists to prevent. Do not extend this list: a new legacy
+//! shape needs its own retirement line here.
+//!
 //! The keyless `protect`/`unprotect` below keep R4's marker scheme verbatim: they are
 //! the documented no-keys path (emergency/fallback and callers that have no data_dir —
 //! e.g. settings.rs until it is wired to `AtRestKeys`), NOT the primary save path any

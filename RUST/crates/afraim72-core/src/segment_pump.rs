@@ -287,6 +287,47 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
+    /// A loopback server that answers `status` with the given `Retry-After` header.
+    fn serve_status_with_retry_after(status: u16, hint: &'static str) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 {status} Throttled\r\nRetry-After: {hint}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                s.write_all(head.as_bytes()).ok();
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn a_429_retry_after_hint_reaches_the_failure_text() {
+        // The limiter can only honour a server's Retry-After if the pump carries the
+        // header into the failure text the engine observes. Before this, the pump
+        // formatted the status alone, so `retry_after_secs` had nothing to read and the
+        // whole hint path was dead code that looked implemented.
+        let port = serve_status_with_retry_after(429, "7");
+        let dir = std::env::temp_dir().join(format!("a72-pump4-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let t = task_for(port, dir.join("f.a72s0"), true, 10);
+        let err = pump_segment(t).unwrap_err();
+        assert!(err.contains("429"), "the status stays in the text: {err}");
+        assert!(
+            err.contains("retry-after: 7"),
+            "the server's own hint must survive into the failure text: {err}"
+        );
+        assert_eq!(
+            crate::host_limits::retry_after_secs(&err),
+            Some(7),
+            "the engine reads the hint from this text: {err}"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
     #[test]
     fn a_windowed_200_stream_slices_only_its_span() {
         let total = 100_000;

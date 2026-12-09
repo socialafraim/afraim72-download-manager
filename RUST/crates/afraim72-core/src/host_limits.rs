@@ -678,7 +678,14 @@ mod tests {
         assert_eq!(
             retry_after_secs("retry-after: Fri, 31 Dec 1999 23:59:59 GMT"),
             None,
-            "the HTTP-date form teaches nothing (no invented clock math)"
+            // The HTTP-date form is deliberately not parsed: no invented clock math. This
+            // assertion records what that decision COSTS, so a later reader does not read it
+            // as the RFC being wrong. A server that states a future date gets the doubling
+            // schedule instead, so our next attempt can land EARLIER than the server asked
+            // for. It is a stated trade (simplicity for precision), not a rule.
+            "the HTTP-date form is deliberately unparsed (no invented clock math); the cost is \
+             that a server stating a future date gets the doubling schedule and we may retry \
+             sooner than it asked"
         );
         assert_eq!(retry_after_secs("segment 0 got HTTP 429"), None);
         let l = LearningLimiter::new();
@@ -707,6 +714,34 @@ mod tests {
         l.observe_hinted("plain.example", 429, None, t0);
         let plain = l.cap_for("plain.example", t0).unwrap();
         assert_eq!((plain.until - t0).num_seconds(), 30);
+    }
+
+    #[test]
+    fn a_zero_retry_after_hint_does_not_turn_the_ladder_off() {
+        // A server that answers `Retry-After: 0` asks for no wait at all. Honouring that
+        // literally makes the penalty zero seconds, which lets any response cancel the
+        // learned ladder the limiter exists to enforce. A hint of 0 is not evidence that
+        // zero delay is safe: it teaches nothing and the schedule applies, exactly like an
+        // unparseable hint.
+        assert_eq!(
+            retry_after_secs("segment 0 got HTTP 429 (retry-after: 0)"),
+            None,
+            "a zero hint must not become a zero-second penalty"
+        );
+        let l = LearningLimiter::new();
+        let t0 = Utc::now();
+        l.observe_hinted(
+            "zero.example",
+            429,
+            retry_after_secs("segment 0 got HTTP 429 (retry-after: 0)"),
+            t0,
+        );
+        let p = l.cap_for("zero.example", t0).unwrap();
+        assert_eq!(
+            (p.until - t0).num_seconds(),
+            30,
+            "the 30s throttled penalty must survive a zero hint"
+        );
     }
 
     #[test]
