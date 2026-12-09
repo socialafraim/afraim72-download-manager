@@ -1,19 +1,14 @@
-[
- "t.carbon",
- "t.connector",
- "t.connector-2-5-chrome-edge-firefox",
- "t.hindi",
- "t.host",
- "t.http-ms",
- "t.info",
- "t.menu",
- "t.neon",
- "t.ocean",
- "t.port",
- "t.proxy",
- "t.system",
- "t.torrent",
- "t.torrent-magnet",
- "t.tracker",
- "t.urdu"
-]
+{
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "t.host": "host is the Polish networking term",
+  "t.info": "Info is the Polish word",
+  "t.menu": "Menu is the Polish word",
+  "t.neon": "Neon is the Polish colour name",
+  "t.ocean": "Ocean is the name of the theme",
+  "t.port": "port is the Polish networking term",
+  "t.proxy": "Proxy is the Polish word",
+  "t.system": "System is the Polish word",
+  "t.torrent": "Torrent is a protocol name, not a translatable word",
+  "t.torrent-magnet": "Torrent and Magnet are protocol names",
+  "t.tracker": "Tracker is the Polish word"
+}
