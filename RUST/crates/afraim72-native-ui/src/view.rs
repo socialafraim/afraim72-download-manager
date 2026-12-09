@@ -399,6 +399,51 @@ pub enum Msg {
     ClearNotice,
 }
 
+/// What the Windows shell asks the window to do. Defined here rather than in lib.rs
+/// because the demo compiles this file by path; lib.rs re-exports them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShellEvent {
+    Show,
+    Hide,
+    Quit,
+    ClipboardUrl(String),
+}
+
+/// How the shell wants the window to behave at startup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellPrefs {
+    pub close_to_tray: bool,
+    pub notify_on_complete: bool,
+    pub start_hidden: bool,
+}
+
+impl Default for ShellPrefs {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+            notify_on_complete: true,
+            start_hidden: false,
+        }
+    }
+}
+
+/// The shell's channel, drained by a 200 ms timer: a tray click that takes a fifth of a
+/// second is invisible, and this needs no stream machinery the demo could not compile.
+static SHELL_EVENTS: Mutex<Option<std::sync::mpsc::Receiver<ShellEvent>>> = Mutex::new(None);
+
+impl ShellEvent {
+    /// A name for logs, and the reason the four variants are referenced by the code that
+    /// consumes them even in a build that has no shell to send any.
+    fn name(&self) -> &'static str {
+        match self {
+            ShellEvent::Show => "show",
+            ShellEvent::Hide => "hide",
+            ShellEvent::Quit => "quit",
+            ShellEvent::ClipboardUrl(_) => "clipboard-url",
+        }
+    }
+}
+
 pub struct App {
     src: Box<dyn Source>,
     catalog: Catalog,
