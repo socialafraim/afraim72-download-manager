@@ -6614,6 +6614,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     vec![
                         cell(300.0, txt_c(app.tr("set.col-language"), 10.0, TXT3)),
                         cell(190.0, txt_c(app.tr("set.col-native"), 10.0, TXT3)),
+                        cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, TXT3)),
                         cell(80.0, txt_c(app.tr("set.col-status"), 10.0, TXT3)),
                         filler(),
                     ],
@@ -6657,6 +6658,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         vec![
                             cell(300.0, name),
                             cell(190.0, txt_c(l.native.clone(), 12.0, TXT2)),
+                            cell(
+                                90.0,
+                                match app.catalog.coverage(&l.code) {
+                                    Some(c) => txt_c(ltr_run(&format!("{}%", c)), 12.0, TXT2),
+                                    None => txt_c("—", 12.0, TXT3),
+                                },
+                            ),
                             cell(80.0, status),
                             filler(),
                         ],
