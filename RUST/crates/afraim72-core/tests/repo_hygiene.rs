@@ -1,0 +1,72 @@
+//! Repo hygiene: the version a user sees is ONE number.
+//!
+//! This has already drifted in this repo: VERIFY-LOG.txt line 5029 records "Docs/README
+//! stamp v2.10-R3 · ledger 2.19.0" as a pass, so two different numbers were shipping as the
+//! version at the same time and nothing failed, because nothing compared them. These
+//! assertions are the comparison. Changing the version means changing every place below;
+//! that is the point, and it is why this test names the owner's decision instead of reading
+//! it from wherever it happens to be written first.
+
+use std::path::{Path, PathBuf};
+
+fn rust_root() -> PathBuf {
+    // CARGO_MANIFEST_DIR is RUST/crates/afraim72-core
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("the crate lives two levels below RUST")
+        .to_path_buf()
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn workspace_version(root: &Path) -> String {
+    let cargo = read(&root.join("Cargo.toml"));
+    cargo
+        .lines()
+        .find_map(|line| line.strip_prefix("version = \""))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the workspace package version")
+        .to_string()
+}
+
+#[test]
+fn the_workspace_the_installer_and_the_portable_zip_share_one_version() {
+    let root = rust_root();
+    let version = workspace_version(&root);
+    assert_eq!(
+        version, "0.1.0",
+        "the owner set this version (08:56); changing it is a decision, not a bump"
+    );
+
+    let iss = read(&root.join("installer/AFRAIM72-Setup.iss"));
+    for line in [
+        format!("AppVersion={version}"),
+        format!("AppVerName=AFRAIM72 Download Manager {version}"),
+        format!("UninstallDisplayName=AFRAIM72 Download Manager {version}"),
+        format!("OutputBaseFilename=AFRAIM72-Setup-{version}-win64"),
+    ] {
+        assert!(
+            iss.lines().any(|l| l.trim() == line),
+            "AFRAIM72-Setup.iss must carry `{line}`"
+        );
+    }
+
+    let steps = read(&root.join("crates/afraim72-tools/src/build_steps.rs"));
+    assert!(
+        steps.contains(&format!("pub const PORTABLE_VERSION: &str = \"{version}\";")),
+        "the portable zip name must use the same version"
+    );
+
+    // The installer ships this file and the Windows job stages it before iscc. It used to
+    // live only in build output, which is how a missing input could become a setup.exe that
+    // was quietly incomplete.
+    let first = root.join("installer/README-first.txt");
+    assert!(first.is_file(), "{} must exist", first.display());
+    assert!(
+        read(&first).contains(&format!("AFRAIM72 Download Manager {version}")),
+        "the shipped README must name the same version"
+    );
+}

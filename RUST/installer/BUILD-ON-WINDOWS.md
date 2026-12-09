@@ -1,4 +1,4 @@
-# BUILD-ON-WINDOWS — دليل بناء المثبت الرسمي عبر أدوات Rust (AFRAIM72 2.19.0 / R10)
+# BUILD-ON-WINDOWS — دليل بناء المثبت الرسمي عبر أدوات Rust (AFRAIM72 0.1.0 / R10)
 
 > **ما الذي تغيّر؟** سكربت `BUILD-ON-WINDOWS.ps1` (hardened v3) تحوّل في جولة R10 إلى
 > أداة Rust حقيقية: bin ‏`a72-build-windows`‏ في `crates/afraim72-tools` (المنطق كله في
@@ -8,7 +8,7 @@
 > صامتة، أول فشل يوقف التشغيل ويُسجَّل بالاسم.
 >
 > لماذا توجد هذه الصفحة أصلًا؟ بيئة التغليف لينكس بلا Inno Setup — تصريف
-> `AFRAIM72-Setup-2.19.0-win64.exe` خطوة ويندوز. أداة Rust تجعل كل الخطوات
+> `AFRAIM72-Setup-0.1.0-win64.exe` خطوة ويندوز. أداة Rust تجعل كل الخطوات
 > القابلة للتشغيل على أي مضيف قابلة للتشغيل فعليًا هنا، وتصرّح بأماكن ما لا يُنفَّذ
 > إلا على ويندوز.
 
@@ -51,7 +51,7 @@ cargo run -p afraim72-tools --bin a72-build-windows -- --report D:\run\WINDOWS-R
 | 5 | `test` | `cargo test --workspace --no-fail-fast` — يجمع أرقام `test result:` الحقيقية، بلا أرقام مزروعة | أي مضيف |
 | 6 | `windows-cross-check` | `cargo check --workspace --all-targets --target x86_64-pc-windows-gnu` مع `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc` (llvm-mingw) — يُثبت أن سطح ويندوز يتصرف حتى على مضيف غير ويندوزي | أي مضيف؛ `A72_SKIP_CROSS=1` يتخطاه بسطر صريح |
 | 7 | `iscc-installer` | `iscc AFRAIM72-Setup.iss` → `installer\Output\*.exe` | أي مضيف عليه iscc؛ غيابه = SKIP بسطر صريح (يبقى تصريف المُثبّت خطوة ويندوز) |
-| 8 | `portable-zip` | بناء `installer\portable\AFRAIM72-portable-v2.19.0-win64.zip` (cli + webui + ui إن وُجد + كِت web + README + LICENSE) + فحص ذاتي للمحتويات | يتطلب ثنائيات win64 PE بأسماء `.exe` — على ويندوز من الخطوة 2، وعلى لينكس بعد بناء cross موثّق: `cargo build --release --target x86_64-pc-windows-gnullvm -p afraim72-cli -p afraim72-webui` |
+| 8 | `portable-zip` | بناء `installer\portable\AFRAIM72-portable-v0.1.0-win64.zip` (cli + webui + ui إن وُجد + كِت web + README + LICENSE) + فحص ذاتي للمحتويات | يتطلب ثنائيات win64 PE بأسماء `.exe` — على ويندوز من الخطوة 2، وعلى لينكس بعد بناء cross موثّق: `cargo build --release --target x86_64-pc-windows-gnullvm -p afraim72-cli -p afraim72-webui` |
 | 9 | `sha256sums` | `SHA256SUMS.txt` لكل artifact + **تحقق ذاتي**: إعادة قراءة وإعادة حساب ومقارنة كل سطر | أي مضيف |
 
 التقرير: `WINDOWS-RUN-REPORT.txt` في جذر الشجرة — يُكتب عند كل حدود الخطوة، وكل مخرَج
@@ -76,7 +76,7 @@ cargo run -p afraim72-tools --bin a72-build-windows -- --report D:\run\WINDOWS-R
 ```bat
 cd /d installer
 iscc AFRAIM72-Setup.iss
-:: الناتج: installer\Output\AFRAIM72-Setup-2.19.0-win64.exe
+:: الناتج: installer\Output\AFRAIM72-Setup-0.1.0-win64.exe
 ```
 
 ثم G5 (فحص حي قبل العبوة) وG7 (install-check) كما في الجدول أعلاه — هذان قياسان
@@ -99,8 +99,8 @@ cargo run -p afraim72-tools --bin a72-webview2-check -- --keys :: يعرض ال�
 
 ## 6) ملاحظات صدق
 
-1. **إصدار**: R9 وحّد التسمية على 2.19.0 في `[Setup]` وفي الثنائيات وفي اسم الناتج؛
-   الحزمة المحمولة pinned ‏`2.19.0` (ps1 يومها ثبّت 2.15 — التاريخ في PORTING_STATUS.md).
+1. **إصدار**: R9 وحّد التسمية على 0.1.0 في `[Setup]` وفي الثنائيات وفي اسم الناتج؛
+   الحزمة المحمولة pinned ‏`0.1.0` (ps1 يومها ثبّت 2.15 — التاريخ في PORTING_STATUS.md).
 2. **توقُع sha256 للحزمة**: انتقل من نص ثابت داخل السكربت إلى متغير البيئة
    `A72_EXPECTED_PACKAGE_SHA256` (أو `SKIP_SHA=1` بنفس قديم السكربت) — بلا placeholder
    يُخدع كأنه تحقق.

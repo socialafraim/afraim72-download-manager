@@ -20,8 +20,10 @@
 //!   `A72_EXPECTED_PACKAGE_SHA256` env var (the ps1 default placeholder is kept);
 //! - the cross check step is new (see above) and honors `A72_SKIP_CROSS=1` with an
 //!   explicit WARN line — the same honesty pattern as the ps1's `SKIP_SHA=1`;
-//! - the portable zip version is pinned `2.19.0` (the ps1 pinned `2.15` in its day;
-//!   the R9 round unified the naming on 2.19.0 — see BUILD-ON-WINDOWS.md note 1);
+//! - the portable zip version is pinned to the workspace version (`0.1.0`, the owner's
+//!   decision at 08:56; the R lineage stamped 2.19.0 and the ps1 before it pinned 2.15).
+//!   `repo_hygiene` compares this constant with Cargo.toml and the .iss so the three
+//!   cannot drift;
 //! - artifact presence checks look at the host-appropriate release binary names, and
 //!   the portable zip REQUIRES win64 PE `.exe` names (the ps1 ran on Windows where
 //!   those are the host binaries; on a non-Windows host they only exist after the
@@ -40,7 +42,7 @@ use zip::ZipWriter;
 use crate::webview2;
 
 pub const REPORT_FILE_NAME: &str = "WINDOWS-RUN-REPORT.txt";
-pub const PORTABLE_VERSION: &str = "2.19.0";
+pub const PORTABLE_VERSION: &str = "0.1.0";
 /// The documented Windows cross-check target + linker env (llvm-mingw).
 pub const CROSS_TARGET: &str = "x86_64-pc-windows-gnu";
 pub const CROSS_LINKER_ENV: &str = "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER";
@@ -116,7 +118,7 @@ pub static STEPS: [Step; 10] = [
     Step {
         num: 8,
         name: "portable-zip",
-        title: "build portable package AFRAIM72-portable-v2.19.0-win64.zip",
+        title: "build portable package AFRAIM72-portable-v0.1.0-win64.zip",
         run: step_portable_zip,
     },
     Step {
@@ -1332,7 +1334,7 @@ mod tests {
         );
         assert!(portable_contract(&true, &false).contains(&"afraim72-ui.exe".to_string()));
         assert!(portable_contract(&false, &true).contains(&"LICENSE".to_string()));
-        assert_eq!(PORTABLE_VERSION, "2.19.0");
+        assert_eq!(PORTABLE_VERSION, "0.1.0");
     }
 
     /// Integration smoke: the cheapest REAL step (fmt --check) runs green through the

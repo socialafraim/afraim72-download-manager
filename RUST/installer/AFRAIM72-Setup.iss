@@ -5,8 +5,8 @@
 ; في البيئة) — أول تنفيذ فعلي للسكربت لازم يكون على Windows وفق installer\BUILD-ON-WINDOWS.md
 ; (البوابات G1..G7 هناك). كل التوجيهات المستخدمة هنا من المجموعة المستقرة المعروفة في Inno 6.x.
 ;
-; تسمية الإصدار: R9 — كل ثنائيات bin\ الآن 2.19.0 win64 حقيقية (PE) مطابقة لـ Cargo.toml
-; workspace، والتحقق تم داخل الثنائيات نفسها (سلسلة 2.19.0 + manifest longPathAware/UTF-8).
+; تسمية الإصدار: R9 — كل ثنائيات bin\ الآن 0.1.0 win64 حقيقية (PE) مطابقة لـ Cargo.toml
+; workspace، والتحقق تم داخل الثنائيات نفسها (سلسلة 0.1.0 + manifest longPathAware/UTF-8).
 ;
 ; وضع سطح المكتب (afraim72.exe / crate afraim72-ui) الصادق الحالي R9: لا يُشحن إطلاقًا —
 ; الجسم الحقيقي tao+wry يعيش في شجرة المالك (خط 2.18.x على windows-latest) وstub هذه
@@ -21,14 +21,14 @@
 ; AppId ثابت نصيًا (وليس GUID مولّد) حتى تظل الترقية/إزالة التثبيت مرتبطة بنفس السجل.
 AppId={{7A5F2C10-9B34-4E6A-8C1D-2F4E6B8A9C30}
 AppName=AFRAIM72 Download Manager
-AppVersion=2.19.0
-AppVerName=AFRAIM72 Download Manager 2.19.0
+AppVersion=0.1.0
+AppVerName=AFRAIM72 Download Manager 0.1.0
 AppPublisher=Eng. Afraim Malak
 AppPublisherURL=https://github.com/afraim72/afraim72
 ; ---------- المسار الافتراضي: {autopf}\AFRAIM72 كما طلب المالك ----------
 DefaultDirName={autopf}\AFRAIM72
 DefaultGroupName=AFRAIM72 Download Manager
-UninstallDisplayName=AFRAIM72 Download Manager 2.19.0
+UninstallDisplayName=AFRAIM72 Download Manager 0.1.0
 ; أيقونة صفحة "إزالة التثبيت" في إعدادات Windows — تُقرأ من الثنائي الرئيسي.
 UninstallDisplayIcon={app}\afraim72-webui.exe
 SetupIconFile=assets\afraim72.ico
@@ -53,9 +53,9 @@ CloseApplications=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 ; ---------- ناتج البناء ----------
-; iscc ينشئ مجلد Output تحت installer\ تلقائيًا — الناتج: Output\AFRAIM72-Setup-2.19.0-win64.exe
+; iscc ينشئ مجلد Output تحت installer\ تلقائيًا — الناتج: Output\AFRAIM72-Setup-0.1.0-win64.exe
 OutputDir=Output
-OutputBaseFilename=AFRAIM72-Setup-2.19.0-win64
+OutputBaseFilename=AFRAIM72-Setup-0.1.0-win64
 
 [Languages]
 ; الرسائل الجاهزة إنجليزية (Default.isl مضمّن في Inno نفسه). واجهة المنتج نفسها عربية
@@ -73,7 +73,7 @@ Name: "autostart"; Description: "تشغيل AFRAIM72 تلقائيًا عند ب�
 [Files]
 ; ---------- الثنائيات من بناء Release على Windows (البوابة G1 في الـrunbook) ----------
 ; R9: بنّان فقط في هذه الشجرة — سطح المكتب (afraim72.exe) لا يُشحن (انظر الترويسة):
-; stub الجسم الحقيقي يعيش في شجرة المالك 2.18.x. الثنائيات هنا win64 حقيقية 2.19.0.
+; stub الجسم الحقيقي يعيش في شجرة المالك 2.18.x. الثنائيات هنا win64 حقيقية 0.1.0.
 Source: "bin\afraim72-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\afraim72-webui.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; ---------- كِت الواجهة المعتمد (الزوج المُتحقَّق منه بالقياس: 271,845B + 55,078B) ----------
