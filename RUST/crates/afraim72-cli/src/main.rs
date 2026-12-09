@@ -67,6 +67,18 @@ fn main() {
     }
     // R5-TR-E (item 41): `serve [--tray] [--hidden] [--port N]` — parse here,
     // forward to the sibling webui (decision 1).
+    // The browser extension launches `Afraim72.exe --background`: engine and tray only, no
+    // window and no focus steal (CHANGELOG 2.6.0). That is the hidden serve start this tree
+    // already has, so the flag maps onto it instead of being refused as an unknown option.
+    if wants_background(&args) {
+        match parse_serve_args(&["--tray".to_string()]) {
+            Ok(plan) => std::process::exit(serve_launch(&plan)),
+            Err(r) => {
+                eprintln!("{}", r.message);
+                std::process::exit(r.code);
+            }
+        }
+    }
     if args.first().map(|a| a == "serve").unwrap_or(false) {
         match parse_serve_args(&args[1..]) {
             Ok(plan) => std::process::exit(serve_launch(&plan)),
@@ -83,6 +95,12 @@ fn main() {
 // ---------------------------------------------------------------------------
 // item 40: the afraim72:// dispatch
 // ---------------------------------------------------------------------------
+
+/// The extension's `--background` flag, recognized anywhere on the command line. A pure
+/// predicate so the acceptance rule is testable without starting a serve.
+fn wants_background(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--background")
+}
 
 fn protocol_url(args: &[String]) -> Option<String> {
     if args
@@ -466,6 +484,16 @@ mod tests {
         let d = std::env::temp_dir().join(format!("a72-cli-{tag}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn background_flag_is_recognized_and_maps_to_the_hidden_tray_plan() {
+        assert!(wants_background(&s(&["--background"])));
+        assert!(!wants_background(&s(&["--backgrounds"])));
+        assert!(!wants_background(&s(&["serve", "--hidden"])));
+        let plan = parse_serve_args(&s(&["--tray"])).expect("--tray plan");
+        assert!(plan.hidden, "--background must start hidden");
+        assert!(plan.tray, "--background keeps the tray");
     }
 
     #[test]
