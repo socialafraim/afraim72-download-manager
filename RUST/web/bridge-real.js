@@ -181,6 +181,33 @@ function deSeed() {
     var url = d.querySelector("input#pageUrl");
     if (url) { url.value = ""; url.placeholder = isAr() ? "الصق رابط الصفحة" : "Paste the page link"; }
   });
+  /* Torrent details carried a staged scene: another product's file tree, three tracker URLs
+     and a repack name. None of that is read from this engine, and a details screen that
+     shows a torrent the user never opened is a fabricated result. The tabs keep their
+     shape and say what is missing instead. */
+  var td = document.getElementById("dlg-torrentdetails");
+  if (td) {
+    Array.prototype.forEach.call(td.querySelectorAll(".dtab .check"), function (n) { n.remove(); });
+    Array.prototype.forEach.call(td.querySelectorAll(".dtab table.tk tr"), function (tr) {
+      if (tr.querySelector("td")) tr.remove();   /* the header row stays */
+    });
+    var fh = td.querySelector('[data-tdtab="files"] .ph b');
+    if (fh) fh.textContent = isAr() ? "المحتوى" : "Content";
+    var fn = td.querySelector('[data-tdtab="files"] .footnote');
+    if (fn) fn.textContent = isAr()
+      ? "قائمة الملفات تأتي من torrentDetails — لا يُعرض شيء حتى تصل"
+      : "The file list comes from torrentDetails — nothing is shown until it answers";
+    var tn = td.querySelector('[data-tdtab="trackers"] .footnote');
+    if (tn) tn.textContent = isAr()
+      ? "لا صفوف trackers حتى يصل مصدر حقيقي"
+      : "No tracker rows until a real source answers";
+  }
+  /* a staged 40-hex string is a fabricated torrent identity, and the content picker shows
+     it in a .mono span the number scrubber never touched. Nothing is shown until the
+     engine hands over a real infohash. */
+  Array.prototype.forEach.call(document.querySelectorAll(".ta-info .mono"), function (n) {
+    if (/^[0-9a-f]{40}$/i.test((n.textContent || "").trim())) n.textContent = "—";
+  });
 }
 if (!shotMode) { try { deSeed(); } catch (e) { console.log("[A72] deSeed", e && e.message); } }
 
