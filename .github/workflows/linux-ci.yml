@@ -72,7 +72,8 @@ jobs:
       - name: Build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config ffmpeg
+          ffmpeg -version | head -1
 
       - name: Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -90,4 +91,7 @@ jobs:
         run: set -o pipefail; cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
 
       - name: cargo test (this is where the cfg(not(windows)) tests run)
+        env:
+          # the thumbnail test must run against a real ffmpeg here, not skip
+          AFRAIM72_REQUIRE_FFMPEG: "1"
         run: set -o pipefail; cargo test --workspace 2>&1 | tee /tmp/test.log

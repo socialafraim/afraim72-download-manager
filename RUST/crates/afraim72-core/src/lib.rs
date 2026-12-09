@@ -56,6 +56,7 @@ pub mod store;
 pub mod strings;
 pub mod structured_log;
 pub mod theme_palette;
+pub mod thumbnail;
 pub mod tools_install;
 pub mod torrent_blocklist;
 pub mod torrent_dht;

@@ -1281,7 +1281,7 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
         | "videoDownload" | "bridgeRegenerate" | "feedbackSend" | "settingsExport"
-        | "settingsImport" | "ytDlpStatus" | "ytDlpInstall" => {
+        | "settingsImport" | "ytDlpStatus" | "ytDlpInstall" | "thumbnailGet" => {
             let r = settings_rpc(method, &params, engine).map_err(|e| (-32000, e));
             if r.is_ok() {
                 mark_sync_dirty(ctx, method, &params);
@@ -2426,6 +2426,15 @@ pub fn settings_rpc(
         "rssRefresh" => rss_refresh(params, engine),
         // D4: honest environment measurement + on-demand install with published-sum check.
         "ytDlpStatus" => Ok(crate::tools_install::status(engine)),
+        // S-23: thumbnail + computed metadata from the item's LOCAL file, ffmpeg-on-demand,
+        // honest absence, disk caps (count + bytes).
+        "thumbnailGet" => {
+            let id_s = get("id");
+            let Ok(id) = uuid::Uuid::parse_str(&id_s) else {
+                return Err(format!("bad id {id_s:?}"));
+            };
+            crate::thumbnail::generate_for_item(engine, id)
+        }
         "ytDlpInstall" => {
             // official release by default; explicit fixture urls are for tests/loopback
             let default_bin = if cfg!(windows) {
@@ -7060,5 +7069,163 @@ mod tests {
         assert_eq!(st["ffmpeg"]["source"], "settings", "{st}");
         assert_eq!(st["ffmpeg"]["version"], "2024.10.22", "{st}");
         let _ = d;
+    }
+
+    // ---- R7-9 (S-23): thumbnails + computed metadata from the LOCAL file, honest
+    //      without ffmpeg, capped on disk. Unix-gated fixture parts as before.
+
+    #[test]
+    fn thumbnail_get_refuses_honestly_without_ffmpeg() {
+        let (d, engine, _t, _e) = rig("thumb-absent");
+        // an item with a real file on disk (a fake video: bytes exist, that is enough
+        // for the ffmpeg gate to be the refusing layer)
+        let f = d.join("clip.mp4");
+        std::fs::write(&f, b"fixture-bytes-not-a-real-video").unwrap();
+        let id = {
+            let mut e = engine.lock().unwrap();
+            let id = e
+                .add(crate::download_engine::NewDownload {
+                    url: "https://v.test/clip.mp4".into(),
+                    file_name: "clip.mp4".into(),
+                    folder: d.to_string_lossy().into_owned(),
+                    category: "Video".into(),
+                    ..Default::default()
+                })
+                .expect("add");
+            e.store.save().ok();
+            id
+        };
+        // force the honest absence: a configured path that does not exist
+        {
+            let mut e = engine.lock().unwrap();
+            e.settings.ffmpeg_path = Some(d.join("no-ffmpeg-here").to_string_lossy().into_owned());
+        }
+        let err = super::settings_rpc(
+            "thumbnailGet",
+            &serde_json::json!({ "id": id.to_string() }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("ffmpeg is not installed"),
+            "the refusal names the missing binary: {err}"
+        );
+        let thumbs = d.join("thumbnails");
+        assert!(!thumbs.exists(), "a refusal writes nothing to disk");
+        // unknown item: refused by name too
+        let err = super::settings_rpc(
+            "thumbnailGet",
+            &serde_json::json!({ "id": "00000000-0000-0000-0000-000000000000" }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(err.contains("unknown item"), "{err}");
+        let _ = d;
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn thumbnail_get_generates_from_a_real_fixture_video_when_ffmpeg_exists() {
+        let (d, engine, _t, _e) = rig("thumb-live");
+        // the honest environment gate: ffmpeg measured like the product measures it
+        let e = engine.lock().unwrap();
+        let st = crate::tools_install::detect_tool("ffmpeg", &e.settings.ffmpeg_path, &e.data_dir);
+        drop(e);
+        if !st.available {
+            // CI installs ffmpeg and sets this, so there a missing binary is a failure,
+            // not a silent pass.
+            assert!(
+                std::env::var_os("AFRAIM72_REQUIRE_FFMPEG").is_none(),
+                "AFRAIM72_REQUIRE_FFMPEG is set but ffmpeg is absent: {:?}",
+                st.reason
+            );
+            eprintln!("SKIP (honest, named): ffmpeg is absent in this environment");
+            return;
+        }
+        // build a REAL fixture video with the measured binary (2s color bars)
+        let fixture = d.join("fixture.mp4");
+        let out = crate::process_runner::run(
+            st.path.as_deref().unwrap(),
+            &[
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=2:size=320x240:rate=10",
+                "-pix_fmt",
+                "yuv420p",
+                fixture.to_str().unwrap(),
+            ],
+            30_000,
+            None,
+        )
+        .expect("fixture generation with the measured ffmpeg");
+        assert!(out.code == 0, "fixture ffmpeg run: {}", out.stderr);
+        let fbytes = std::fs::metadata(&fixture).unwrap().len();
+        assert!(fbytes > 0, "the fixture video has bytes");
+        let id = {
+            let mut e = engine.lock().unwrap();
+            let id = e
+                .add(crate::download_engine::NewDownload {
+                    url: "https://v.test/fixture.mp4".into(),
+                    file_name: "fixture.mp4".into(),
+                    folder: d.to_string_lossy().into_owned(),
+                    category: "Video".into(),
+                    ..Default::default()
+                })
+                .expect("add");
+            e.store.save().ok();
+            id
+        };
+        let res = super::settings_rpc(
+            "thumbnailGet",
+            &serde_json::json!({ "id": id.to_string() }),
+            &engine,
+        )
+        .expect("a real video with ffmpeg present must answer");
+        assert_eq!(res["ok"], true, "{res}");
+        let tp = std::path::PathBuf::from(res["path"].as_str().unwrap());
+        let tb = std::fs::read(&tp).expect("the thumbnail is ON DISK before the reply");
+        assert!(tb.len() > 100, "a real JPEG thumbnail: {} bytes", tb.len());
+        assert_eq!(&tb[0..2], &[0xFF, 0xD8], "JPEG magic measured on the bytes");
+        // metadata computed from the ACTUAL file (truth law): 320x240, ~2s
+        assert_eq!(res["metadata"]["width"], 320, "{res}");
+        assert_eq!(res["metadata"]["height"], 240, "{res}");
+        let dur = res["metadata"]["durationSecs"].as_f64().unwrap_or(0.0);
+        assert!(dur > 1.0 && dur < 3.5, "measured duration ~2s: {dur}");
+    }
+
+    #[test]
+    fn thumbnail_caps_prune_oldest_beyond_the_cap() {
+        let d = std::env::temp_dir().join(format!("a72-thumbcap-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        // plant 6 fake thumbs with staggered mtimes, then prune with a count cap of 3
+        use std::time::Duration;
+        for i in 0..6 {
+            let f = d.join(format!("t{i}.jpg"));
+            std::fs::write(&f, vec![i as u8; 10]).unwrap();
+            // explicit mtimes: t0 is the oldest, t5 the newest (std, no new dep)
+            let stamp = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000 + i as u64 * 60);
+            let fh = std::fs::OpenOptions::new().write(true).open(&f).unwrap();
+            fh.set_modified(stamp).unwrap();
+        }
+        let (files, total) = crate::thumbnail::prune_thumbnails_with_caps(&d, 3, u64::MAX);
+        assert_eq!(files, 3, "count cap enforced");
+        let remaining: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        // the OLDEST (lowest mtime) are evicted: t0/t1/t2 go, t3..t5 stay
+        assert!(!remaining.iter().any(|n| n == "t0.jpg"), "{remaining:?}");
+        assert!(remaining.iter().any(|n| n == "t5.jpg"), "{remaining:?}");
+        let _ = total;
+        // byte cap: one 100-byte file against a 50-byte cap is evicted too
+        let d2 = std::env::temp_dir().join(format!("a72-thumbbyte-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d2).unwrap();
+        std::fs::write(d2.join("big.jpg"), vec![7u8; 100]).unwrap();
+        let (files, total) = crate::thumbnail::prune_thumbnails_with_caps(&d2, 50, 50);
+        assert_eq!(files, 0, "the byte cap evicts the file");
+        assert_eq!(total, 0);
     }
 }
