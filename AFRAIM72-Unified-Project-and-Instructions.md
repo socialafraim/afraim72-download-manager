@@ -1,7 +1,8 @@
 # AFRAIM72-Unified-Project-and-Instructions — الملف الموحد للوكيل المنفذ (v2.10 / تحديث R3 2026-12-05)
 > ملخص عربي للمالك: هذا هو «الملف الواحد» — حالة المشروع كاملة + تعليمات مرقمة للوكيل المنفذ التالي، وفيه خريطة صريحة: أي ملف من ملفات `AFRAIM72-ALL-IN-ONE-V2-v2.10.zip` يُستخدم في كل خطوة. النسخة الإنجليزية للتنفيذ، والعربية للمراجعة.
 > English: This file is the single handoff for the executor AI. Follow §6 step by step; every step names the exact package file(s) it must read.
-> **تحديث R6 (2026-12-05):** workspace **2.17.0** · الحزمة **v2.15** · السويت **712/0/2** — الحالة الحية الحديثة في `AFRAIM72-V2.15-ROUND-REPORT.md` و`0-START-HERE-V2.md` (نص هذا الملف يبقى كما خُتم في R3 تاريخيًا، والجولات تُلحق في نهايته append-only).
+> **ملاحظة (2026-12-09):** كل مسار `webui-test/...` في هذا الملف تاريخي — كِت الواجهة الحيّ الآن في `RUST/web/` (`index.html`, `bridge-real.js`, `desktop.js`, `wiring.js`).
+> **تحديث (2026-12-09):** workspace **2.19.0** · آخر سويت خضراء مقروءة **790/0/2** عند `2415a47` (run 48210703353) · الـcommits بعده (`8fdf090` … `8d024db`) لم تُقرأ نتائجها بعد، والعدد المتوقع أعلى باختبارين لم يشهدهما أي لوج حتى الآن.
 > **الأروطية (أمر المالك R6-6):** **14-EXTENSION-2.6.0 هي شجرة الشحن** (manifest 2.6.0)؛ **12-EXTENSION-MV3 أرشيف تاريخي لا يُشحن** (سجل قراءته في INSPECTION-LEDGER فقط).
 
 ## 1) Project overview
