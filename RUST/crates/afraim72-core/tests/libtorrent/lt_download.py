@@ -21,6 +21,11 @@ settings = {
 if enc == "plain":
     settings["out_enc_policy"] = 0   # pe_disabled: no MSE attempt, plaintext BT only
     settings["in_enc_policy"] = 0
+elif enc == "forced":
+    # pe_forced: libtorrent will not speak to a peer that cannot encrypt, so a successful
+    # download is proof the session really was encrypted, not a fallback
+    settings["out_enc_policy"] = 2
+    settings["in_enc_policy"] = 2
 ses = lt.session(settings)
 logline("libtorrent " + lt.version)
 ti = lt.torrent_info(torrent)
@@ -40,6 +45,13 @@ deadline = time.time() + int(os.environ.get("LT_DEADLINE", "90"))
 s = h.status()
 while time.time() < deadline:
     s = h.status()
+    try:
+        peers = h.get_peer_info()
+    except Exception as error:  # never hide a binding difference
+        peers = []
+        logline("peer info unavailable: %s" % error)
+    for peer in peers:
+        logline("peer %s flags=%s" % (peer.ip, peer.flags))
     if s.is_seeding:
         break
     for a in ses.pop_alerts():

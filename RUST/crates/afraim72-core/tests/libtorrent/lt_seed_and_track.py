@@ -18,9 +18,15 @@ def logline(msg):
         f.write(line + "\n")
 
 
+# The listen address is a knob so the same proof can run with our engine on a different
+# loopback address, which is the only way to exercise libtorrent's duplicate-peer rule the
+# way a real swarm does: two peers, two IPs. AFRAIM72_LT_LISTEN_HOST picks the address.
+listen_host = os.environ.get("AFRAIM72_LT_LISTEN_HOST", "127.0.0.1")
+
+
 def free_port():
     s = socket.socket()
-    s.bind(("127.0.0.1", 0))
+    s.bind((listen_host, 0))
     port = s.getsockname()[1]
     s.close()
     return port
@@ -29,11 +35,17 @@ def free_port():
 listen = free_port()
 tracker_port = free_port()
 settings = {
-    "listen_interfaces": "127.0.0.1:%d" % listen,
+    "listen_interfaces": "%s:%d" % (listen_host, listen),
     "enable_dht": False, "enable_lsd": False,
     "enable_upnp": False, "enable_natpmp": False,
 }
-if os.environ.get("LT_ENC", "plain") == "plain":
+enc_mode = os.environ.get("LT_ENC", "plain")
+if enc_mode == "forced":
+    # pe_forced: this seeder refuses to talk to a peer that cannot encrypt, so a completed
+    # transfer is proof the session was encrypted rather than a plaintext fallback
+    settings["out_enc_policy"] = lt.enc_policy.pe_forced
+    settings["in_enc_policy"] = lt.enc_policy.pe_forced
+elif enc_mode == "plain":
     # hypothesis 1: the seeder's default policy prefers MSE/PE outbound and resets a peer
     # that answers plaintext, so force plaintext on both directions for this test
     settings["out_enc_policy"] = lt.enc_policy.pe_enabled
@@ -43,8 +55,10 @@ if os.environ.get("LT_ENC", "plain") == "plain":
 settings["alert_mask"] = 0xFFFFFFFF
 # On loopback our engine and libtorrent share one IP, and libtorrent's default rule closes
 # EVERY connection from an IP it already has one from ("connected to ourselves"). That is a
-# harness artefact, not a product bug: allow it for this test only.
-settings["allow_multiple_connections_per_ip"] = True
+# harness artefact, not a product bug, so the default here is to allow it — but the knob
+# exists so the proof can also be run with libtorrent's real default and two loopback IPs.
+allow_multiple = os.environ.get("AFRAIM72_LT_ALLOW_MULTIPLE", "1") not in ("0", "false", "no")
+settings["allow_multiple_connections_per_ip"] = allow_multiple
 ses = lt.session(settings)
 logline("libtorrent " + lt.version + " enc=" + os.environ.get("LT_ENC", "plain"))
 # the pack that actually landed on the session, not the one we meant to build

@@ -37,7 +37,7 @@ use crate::torrent_meta::TorrentMeta;
 use crate::torrent_wire;
 use sha1::{Digest as _, Sha1};
 use std::collections::HashMap;
-use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -1169,10 +1169,23 @@ impl TorrentManager {
         announce_round(&job, "started", 0, port, 5000, gen);
         let uploaded = { lock_ok(&job).uploaded_bytes.clone() };
         let seed_job = job.clone();
+        // the seeding side answers with the policy the run started with: a peer that cannot
+        // encrypt is refused when this says require, and an encrypted one is refused when it
+        // says off
+        let crypto = self.crypto_policy();
         std::thread::Builder::new()
             .name(format!("torrent-seed-{id}"))
             .spawn(move || {
-                seed_thread(seed_job, listener, meta, source, seed_cancel, uploaded, gen)
+                seed_thread(
+                    seed_job,
+                    listener,
+                    meta,
+                    source,
+                    seed_cancel,
+                    uploaded,
+                    gen,
+                    crypto,
+                )
             })
             .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
         self.publish(AppEvent::ItemStateChanged {
@@ -2282,6 +2295,7 @@ fn seed_thread(
     cancel: Arc<AtomicBool>,
     uploaded: Arc<AtomicU64>,
     gen: u64,
+    crypto: crate::torrent_wire::PeerCrypto,
 ) {
     let _ = listener.set_nonblocking(true);
     let mut last_announce = Instant::now();
@@ -2298,7 +2312,7 @@ fn seed_thread(
                 };
                 let uploaded = uploaded.clone();
                 std::thread::spawn(move || {
-                    serve_seed_connection(stream, &meta, &source, &uploaded)
+                    serve_seed_connection(stream, &meta, &source, &uploaded, crypto)
                 });
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
@@ -2325,10 +2339,80 @@ fn serve_seed_connection(
     meta: &TorrentMeta,
     source: &SeedSource,
     uploaded: &Arc<AtomicU64>,
+    crypto: crate::torrent_wire::PeerCrypto,
 ) {
+    use crate::torrent_wire::PeerCrypto;
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    // BEP 8: an encrypted connection opens with a byte that may be anything, so 0x13 (the
+    // plaintext handshake's length prefix) is the only unambiguous marker there is. peek()
+    // rather than read(): the byte belongs to whichever handshake follows.
+    let mut first = [0u8; 1];
+    let encrypted = match stream.peek(&mut first) {
+        Ok(1) => first[0] != 19,
+        _ => return,
+    };
+    if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+        eprintln!(
+            "[seed] inbound first byte {:#04x} -> {}",
+            first[0],
+            if encrypted { "mse" } else { "plaintext" }
+        );
+    }
+    if !encrypted {
+        // a peer that will not encrypt is refused when the policy requires encryption:
+        // "we encrypt" and "we refuse plaintext" are two different promises
+        if crypto == PeerCrypto::RequireEncrypted {
+            return;
+        }
+        serve_seed_stream(&mut stream, meta, source, uploaded);
+        return;
+    }
+    if crypto == PeerCrypto::Off {
+        if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+            eprintln!("[seed] peer opened an encrypted handshake and the policy is off");
+        }
+        return; // the peer wants encryption and the policy forbids it
+    }
+    let mut infohash = [0u8; 20];
+    match hex::decode(&meta.infohash) {
+        Ok(raw) if raw.len() == 20 => infohash.copy_from_slice(&raw),
+        _ => return,
+    }
+    // the handshake names the torrent inside the encryption, so this is also the check that
+    // the peer asked for something we seed at all
+    match crate::torrent_mse::accept(stream, &[infohash], crate::torrent_mse::CRYPTO_PROVIDE_ALL) {
+        Ok((mut mse, matched)) if matched == infohash => {
+            if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                eprintln!("[seed] mse handshake complete, serving encrypted");
+            }
+            serve_seed_stream(&mut mse, meta, source, uploaded);
+        }
+        Ok((_, other)) => {
+            if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                eprintln!(
+                    "[seed] mse handshake named infohash {} which is not ours",
+                    hex::encode(other)
+                );
+            }
+        }
+        Err(error) => {
+            if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                eprintln!("[seed] mse handshake failed: {error}");
+            }
+        }
+    }
+}
+
+/// The seeding conversation itself, over whichever stream won the handshake: plaintext TCP
+/// or an MSE session. Everything below the handshake is identical, which is the point.
+fn serve_seed_stream<S: std::io::Read + std::io::Write>(
+    stream: &mut S,
+    meta: &TorrentMeta,
+    source: &SeedSource,
+    uploaded: &Arc<AtomicU64>,
+) {
     let mut hs = [0u8; 68];
     if stream.read_exact(&mut hs).is_err() {
         return;
