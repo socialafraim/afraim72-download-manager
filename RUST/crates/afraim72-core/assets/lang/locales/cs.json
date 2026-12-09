@@ -1318,7 +1318,8 @@
   "set.no-backing": "Za tímto řádkem nestojí žádné nastavení enginu.",
   "set.no-categories": "Zatím žádné kategorie. Tyto řádky kreslí seznam enginu.",
   "set.not-a-number": "To není celé číslo.",
-  "set.notify-gap": "Engine nemá nastavení oznámení po dokončení. Starý shell ho měl, takže tento řádek je otevřená mezera, ne mrtvý prvek.",
+  "set.notify-gap": "Engine pro to zatím nemá nastavení.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Časový limit a vyrovnávací paměť nejsou nastavení enginu.",
   "set.packs": "jazykové balíčky — rozhraní následuje zvolený",
   "set.path-hint": "Ponechte prázdné, chcete-li použít kopii dodávanou s enginem.",
   "set.pd-overrides-gap": "Engine ukládá u každé položky jen popis a limit rychlosti, takže hlavičky, user-agent a referrer pro jednotlivá stahování zde upravit nelze.",
@@ -1395,5 +1396,6 @@
   "t.from-the-engine": "z enginu",
   "t.queue-quota": "Kvóta fronty",
   "t.counters-from-the-engine-empty-until-it-answers": "Počítadla pocházejí z enginu — prázdná, dokud neodpoví",
-  "t.every-number-comes-from-the-engine": "Každé číslo na této obrazovce pochází z statsGet enginu. Když engine není dostupný, karty, pruhy kategorií, křivka a dnešní buňka kalendáře zůstávají prázdné — nic zde nevyplňuje aplikace sama."
+  "t.every-number-comes-from-the-engine": "Každé číslo na této obrazovce pochází z statsGet enginu. Když engine není dostupný, karty, pruhy kategorií, křivka a dnešní buňka kalendáře zůstávají prázdné — nic zde nevyplňuje aplikace sama.",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Počítadla enginu — celkové součty, toto sezení a protokol spuštění"
 }

@@ -176,5 +176,6 @@
   "t.from-the-engine",
   "t.queue-quota",
   "t.counters-from-the-engine-empty-until-it-answers",
-  "t.every-number-comes-from-the-engine"
+  "t.every-number-comes-from-the-engine",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log"
 ]

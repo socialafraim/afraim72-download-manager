@@ -1318,7 +1318,8 @@
   "set.no-backing": "Za tym wierszem nie stoi żadne ustawienie silnika.",
   "set.no-categories": "Nie ma jeszcze kategorii. Te wiersze rysuje lista silnika.",
   "set.not-a-number": "To nie jest liczba całkowita.",
-  "set.notify-gap": "Silnik nie ma ustawienia powiadamiania po ukończeniu. Stary shell je miał, więc ten wiersz to otwarta luka, a nie martwy element.",
+  "set.notify-gap": "Silnik nie ma jeszcze dla tego ustawienia.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Limit czasu i bufor nie są ustawieniami silnika.",
   "set.packs": "pakiety językowe — interfejs podąża za wybranym",
   "set.path-hint": "Pozostaw puste, aby użyć kopii dostarczanej z silnikiem.",
   "set.pd-overrides-gap": "Silnik przechowuje dla każdej pozycji tylko opis i limit prędkości, więc nagłówków, user-agent i referrer dla pojedynczego pobierania nie można tu edytować.",
@@ -1395,5 +1396,6 @@
   "t.from-the-engine": "z silnika",
   "t.queue-quota": "Limit kolejki",
   "t.counters-from-the-engine-empty-until-it-answers": "Liczniki pochodzą z silnika — puste, dopóki nie odpowie",
-  "t.every-number-comes-from-the-engine": "Każda liczba na tym ekranie pochodzi z statsGet silnika. Gdy silnik jest nieosiągalny, karty, paski kategorii, krzywa i dzisiejsza komórka kalendarza pozostają puste — nic tutaj nie jest wypełniane przez samą aplikację."
+  "t.every-number-comes-from-the-engine": "Każda liczba na tym ekranie pochodzi z statsGet silnika. Gdy silnik jest nieosiągalny, karty, paski kategorii, krzywa i dzisiejsza komórka kalendarza pozostają puste — nic tutaj nie jest wypełniane przez samą aplikację.",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Liczniki silnika — sumy łączne, ta sesja i dziennik uruchomień"
 }

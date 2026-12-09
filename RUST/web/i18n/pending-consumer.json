@@ -1,0 +1,10 @@
+{
+  "_note": "Catalog keys the interface has asked for while rebuilding a page, which this tree's page does not paint yet. A key listed here is a warning, not a dead string: check.mjs fails if a listed key is not in en.json, and fails again the moment the page paints it, so the list can only shrink. Each entry names the page that will paint it and why it exists.",
+  "keys": {
+    "set.timeout-and-buffer-are-not-settings-the-engine-carries": {
+      "page": "RUST/web/index.html, the Connection page the interface is rebuilding",
+      "since": "2026-12-09",
+      "reason": "asked for in round 6: the row's other field, Per-server limit, is a real engine setting, so the existing set.no-backing sentence cannot be reused"
+    }
+  }
+}
