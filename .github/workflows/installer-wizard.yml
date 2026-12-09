@@ -186,6 +186,13 @@ jobs:
           $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
           if (-not $setup) { throw "no setup exe was produced" }
           Write-Host "setup: $($setup.FullName) ($($setup.Length) bytes)"
+          # The third independent build of the same commit. Hash the setup and the two
+          # binaries it ships, so the three jobs can be compared byte for byte instead of
+          # by size alone.
+          Write-Host "setup sha256: $((Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower())"
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+            if (Test-Path $f) { Write-Host "$($f) sha256: $((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) size: $((Get-Item $f).Length)" }
+          }
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/LANG=arabic","/SP-" -PassThru
           # Inno extracts itself and relaunches from %TEMP% (AFRAIM72-Setup-*.tmp), so the
           # wizard window belongs to the CHILD, not to the process we started.

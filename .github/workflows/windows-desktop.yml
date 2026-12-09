@@ -176,6 +176,32 @@ jobs:
           if (-not (Get-ChildItem "RUST\installer\Output\*.exe")) { throw "the installer step produced no setup exe" }
           Get-ChildItem "RUST\installer\Output"
 
+      # Determinism and provenance, in one place. Two jobs of one commit have produced
+      # setups that differ by about 1 KB, and nothing in the log said whether the inputs
+      # differed or only the packaging: sizes matched, bytes were never compared. Every
+      # binary the setup ships is hashed here, the setup with them, and the hashes go into
+      # the artifact as SHA256SUMS.txt so the next run is compared byte for byte and the
+      # person who downloads the exe can check it against the build that produced it.
+      - name: hash the binaries and the setup
+        shell: pwsh
+        working-directory: .
+        run: |
+          $lines = @()
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+            if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            $leaf = Split-Path $f -Leaf
+            Write-Host ("{0}  {1,10}  {2}" -f $h, (Get-Item $f).Length, $leaf)
+            $lines += "$h  $leaf"
+          }
+          $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no setup exe to hash" }
+          $sh = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          Write-Host ("{0}  {1,10}  {2}" -f $sh, $setup.Length, $setup.Name)
+          $lines += "$sh  $($setup.Name)"
+          $lines | Set-Content "RUST\installer\Output\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "RUST\installer\Output\SHA256SUMS.txt"
+
       - uses: actions/upload-artifact@v4
         with:
           name: afraim72-win64
@@ -400,6 +426,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
           if (-not (Get-ChildItem "RUST\installer\Output\*.exe")) { throw "the installer step produced no setup exe" }
           Get-ChildItem "RUST\installer\Output"
+
+      # Determinism and provenance, in one place. Two jobs of one commit have produced
+      # setups that differ by about 1 KB, and nothing in the log said whether the inputs
+      # differed or only the packaging: sizes matched, bytes were never compared. Every
+      # binary the setup ships is hashed here, the setup with them, and the hashes go into
+      # the artifact as SHA256SUMS.txt so the next run is compared byte for byte and the
+      # person who downloads the exe can check it against the build that produced it.
+      - name: hash the binaries and the setup
+        shell: pwsh
+        working-directory: .
+        run: |
+          $lines = @()
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+            if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            $leaf = Split-Path $f -Leaf
+            Write-Host ("{0}  {1,10}  {2}" -f $h, (Get-Item $f).Length, $leaf)
+            $lines += "$h  $leaf"
+          }
+          $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no setup exe to hash" }
+          $sh = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          Write-Host ("{0}  {1,10}  {2}" -f $sh, $setup.Length, $setup.Name)
+          $lines += "$sh  $($setup.Name)"
+          $lines | Set-Content "RUST\installer\Output\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "RUST\installer\Output\SHA256SUMS.txt"
 
       - uses: actions/upload-artifact@v4
         with:
