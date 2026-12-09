@@ -951,22 +951,44 @@ pub fn announce(
     parse_compact_peers(&v)
 }
 
+/// The compact peer list of an HTTP announce reply: `peers` is 6 bytes per peer (IPv4
+/// address + port) and `peers6` is 18 (BEP 7: 16-byte IPv6 address + port). A reply may
+/// carry either, both, or - when the swarm really is empty - neither, which is an empty
+/// list and not an error; only a malformed length is refused.
 pub fn parse_compact_peers(reply: &BValue) -> Result<Vec<std::net::SocketAddr>, String> {
-    let raw = reply
-        .dict_get("peers")
-        .and_then(|p| p.as_bytes())
-        .ok_or("tracker reply has no compact peers")?;
-    if raw.len() % 6 != 0 {
-        return Err(format!(
-            "compact peers length {} is not a multiple of 6",
-            raw.len()
-        ));
-    }
     let mut out = Vec::new();
-    for chunk in raw.chunks(6) {
-        let ip = std::net::Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3]);
-        let port = u16::from_be_bytes([chunk[4], chunk[5]]);
-        out.push(std::net::SocketAddr::from((ip, port)));
+    if let Some(raw) = reply.dict_get("peers").and_then(|p| p.as_bytes()) {
+        if raw.len() % 6 != 0 {
+            return Err(format!(
+                "compact peers length {} is not a multiple of 6",
+                raw.len()
+            ));
+        }
+        for chunk in raw.chunks(6) {
+            let ip = std::net::Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3]);
+            let port = u16::from_be_bytes([chunk[4], chunk[5]]);
+            out.push(std::net::SocketAddr::from((ip, port)));
+        }
+    }
+    if let Some(raw) = reply.dict_get("peers6").and_then(|p| p.as_bytes()) {
+        if raw.len() % 18 != 0 {
+            return Err(format!(
+                "compact peers6 length {} is not a multiple of 18",
+                raw.len()
+            ));
+        }
+        for chunk in raw.chunks(18) {
+            let mut octets = [0u8; 16];
+            octets.copy_from_slice(&chunk[..16]);
+            let port = u16::from_be_bytes([chunk[16], chunk[17]]);
+            out.push(std::net::SocketAddr::from((
+                std::net::Ipv6Addr::from(octets),
+                port,
+            )));
+        }
+    }
+    if out.is_empty() && reply.dict_get("peers").is_none() && reply.dict_get("peers6").is_none() {
+        return Err("tracker reply has no compact peers".to_string());
     }
     Ok(out)
 }
@@ -1299,6 +1321,56 @@ mod tests {
         let peers = parse_compact_peers(&reply).unwrap();
         assert_eq!(peers[0].to_string(), "127.0.0.1:5200");
         assert_eq!(peers[1].to_string(), "10.0.0.2:8080");
+    }
+
+    /// BEP 7: the IPv6 list is `peers6`, 18 bytes per peer, and it may arrive with the
+    /// IPv4 list, without it, or not at all.
+    #[test]
+    fn compact_peers_read_peers6_as_well_as_peers() {
+        let v4 = [127u8, 0, 0, 1, 0x14, 0x50]; // 127.0.0.1:5200
+        let mut v6 = [0u8; 18];
+        v6[15] = 1; // ::1
+        v6[16] = 0x1f;
+        v6[17] = 0x90; // 8080
+        let both = crate::torrent_meta::BValue::Dict(vec![
+            (
+                b"peers".to_vec(),
+                crate::torrent_meta::BValue::Bytes(v4.to_vec()),
+            ),
+            (
+                b"peers6".to_vec(),
+                crate::torrent_meta::BValue::Bytes(v6.to_vec()),
+            ),
+        ]);
+        let peers = parse_compact_peers(&both).expect("both lists parse");
+        assert_eq!(peers.len(), 2);
+        assert_eq!(peers[0].to_string(), "127.0.0.1:5200");
+        assert_eq!(peers[1].to_string(), "[::1]:8080");
+
+        let only6 = crate::torrent_meta::BValue::Dict(vec![(
+            b"peers6".to_vec(),
+            crate::torrent_meta::BValue::Bytes(v6.to_vec()),
+        )]);
+        let peers = parse_compact_peers(&only6).expect("an IPv6-only reply parses");
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].to_string(), "[::1]:8080");
+
+        let empty = crate::torrent_meta::BValue::Dict(vec![(
+            b"peers".to_vec(),
+            crate::torrent_meta::BValue::Bytes(Vec::new()),
+        )]);
+        assert!(parse_compact_peers(&empty)
+            .expect("an empty swarm is not an error")
+            .is_empty());
+
+        let broken = crate::torrent_meta::BValue::Dict(vec![(
+            b"peers6".to_vec(),
+            crate::torrent_meta::BValue::Bytes(vec![0u8; 17]),
+        )]);
+        assert!(
+            parse_compact_peers(&broken).is_err(),
+            "17 bytes is not a peer, and saying so beats inventing one"
+        );
     }
 
     #[test]

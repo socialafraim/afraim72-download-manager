@@ -234,3 +234,17 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   is mechanical: apply the value, read it back from the other side (`get_settings()`, the peer's
   log, the bytes on the wire), print both, and treat any disagreement as a harness bug that has
   to be fixed before the run is allowed to prove anything.
+- **Seeding limits stop our seed; in libtorrent they are a queue priority.** Measured on
+  libtorrent 2.1.3 with the settings read back from the session (`share_ratio_limit=50`,
+  `seed_time_limit=5`, i.e. 0.50 and 5s): a seed whose payload was already on disk kept
+  seeding until it had uploaded 262144 bytes at ratio 1.00 against the 0.50 limit, and in
+  the time case was still seeding after 60 seconds against the 5 second limit. So on that
+  side the two settings are not stop commands. Interpretation, from reading the source and
+  not from a measurement: `torrent.cpp` v2.1.3, `seed_priority()` around line 10184, sets
+  only the `seed_ratio_not_met` bit of a seed's queue priority, and that bit needs
+  `fin_time*100/download_time < seed_time_ratio_limit`, which a payload that was never
+  downloaded can never satisfy; the torrent is stopped only when the auto-managed queue
+  takes its slot. Ours stops the seed at the limit and records why in `seed_stop_reason`.
+  That difference is deliberate: the stop is what the app shows a person, so someone
+  comparing our behaviour with libtorrent on the same settings will see a real difference,
+  and the state explains it rather than leaving it to be guessed.
