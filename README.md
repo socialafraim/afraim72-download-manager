@@ -10,7 +10,7 @@ Desktop download manager written in **Rust** — the migration of the original A
 
 | السطح | الحالة |
 |---|---|
-| `afraim72-core` | 58 وحدة مُنقولة، ~409 اختبار Rust |
+| `afraim72-core` | 58 وحدة مُنقولة، 754 اختبار Rust في المكتبة (790 للسويت كاملة — قياس 2026-12-09) |
 | `afraim72-cli` | يعمل (سطر أوامر + `--headless` + `--mcp`) |
 | `afraim72-webui` | يعمل — واجهة محلية على `127.0.0.1:8080` + أيقونة tray على Windows |
 | `afraim72-ui` | سطح مكتب Windows حقيقي (نافذة tao، WebView2 عبر wry، tray، نسخة واحدة، autostart، clipboard، dialogs) يستضيف خادم الواجهة في نفس العملية، ويُبنى ويُشحن كـ `afraim72.exe` — الثنائي الرئيسي في المثبّت. لا اختبارات خاصة به، والتحقق البصري على Windows لم يُسجَّل بعد؛ وهذا ما تنتظره البوابة G3 |
