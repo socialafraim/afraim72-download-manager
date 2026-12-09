@@ -164,5 +164,6 @@
  "daylong.4": "thu",
  "daylong.5": "fri",
  "daylong.6": "sat",
- "set.sched-nodays": "A window with no active days never runs, so nothing was written. Pick at least one day."
+ "set.sched-nodays": "A window with no active days never runs, so nothing was written. Pick at least one day.",
+ "unit.kbps": "kbps"
 }

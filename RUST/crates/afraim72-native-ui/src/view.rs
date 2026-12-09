@@ -7095,6 +7095,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                     ],
                     0.0,
                 ))
+                .width(Length::Fixed(34.0))
                 .padding([4, 6])
                 .on_press(Msg::SchedDay(i, d))
                 .style(move |_t: &Theme, _s| button::Style {
@@ -7149,7 +7150,10 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             row_of(
                 order(
                     app.rtl(),
-                    vec![fld(2, kbps.to_string()), txt_c("kbps", 10.5, TXT3)],
+                    vec![
+                        fld(2, kbps.to_string()),
+                        txt_c(app.tr("unit.kbps"), 10.5, TXT3),
+                    ],
                 ),
                 6.0,
             ),
@@ -7173,7 +7177,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             app,
             "set.sched-rail",
             "",
-            btn_off(app.tr("set.sched-new")),
+            txt_c(app.tr("set.sched-new"), 11.5, TXT3),
             Some("set.sched-rail-gap"),
             false,
         ),
@@ -7232,7 +7236,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                wide(txt_c(app.tr("set.sched-note"), 10.5, TXT3)),
+                filler(),
                 btn(app.tr("set.sched-add"), false, Msg::SchedAdd),
                 btn(app.tr("set.sched-apply"), true, Msg::SchedApply),
                 btn(app.tr("t.close"), false, Msg::CloseDialog),
