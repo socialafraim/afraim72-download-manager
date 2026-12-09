@@ -2954,7 +2954,7 @@ mod tests {
         let client = DhtClient::from_hints(&[router.to_string()], 3000).expect("bootstrap");
         let mut server = spawn_node(client, 100).expect("the background node starts");
         assert!(server.is_running());
-        let node_addr = server.addr();
+        let node_addr = reachable(server.addr());
         let infohash = [0x77u8; 20];
         let mut buffer = [0u8; 4096];
 
