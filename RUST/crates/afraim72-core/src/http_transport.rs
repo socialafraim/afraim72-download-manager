@@ -342,10 +342,21 @@ mod tests {
         let port = listener.local_addr().expect("local addr").port();
         let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
         let seen_srv = Arc::clone(&seen);
+        /* every step the proxy saw, so a failing run says exactly how far the client got */
+        let trace: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let trace_srv = Arc::clone(&trace);
         let server = std::thread::spawn(move || {
             let Ok((mut sock, _)) = listener.accept() else {
+                trace_srv
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push("no connection reached the proxy".into());
                 return;
             };
+            trace_srv
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push("connected".into());
             let _ = sock.set_read_timeout(Some(Duration::from_secs(5)));
             // greeting: VER, NMETHODS, METHODS...
             let mut head = [0u8; 2];
@@ -354,10 +365,25 @@ mod tests {
             }
             let mut methods = vec![0u8; head[1] as usize];
             if sock.read_exact(&mut methods).is_err() {
+                trace_srv
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push(format!(
+                        "greeting truncated: ver={} nmethods={}",
+                        head[0], head[1]
+                    ));
                 return;
             }
+            trace_srv
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(format!("greeting methods={methods:?}"));
             // this proxy offers username/password only
             if !methods.contains(&0x02) {
+                trace_srv
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push("the client offered no username/password method".into());
                 let _ = sock.write_all(&[0x05, 0xff]);
                 return;
             }
@@ -410,10 +436,11 @@ mod tests {
             .send();
         let _ = server.join();
         let got = seen.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let steps = trace.lock().unwrap_or_else(|p| p.into_inner()).clone();
         assert_eq!(
             got,
             vec![("ahmed".to_string(), "s3cret".to_string())],
-            "the proxy must receive the user and password typed into the settings"
+            "the proxy must receive the user and password typed into the settings; the proxy saw {steps:?}"
         );
     }
 
