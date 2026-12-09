@@ -30,6 +30,7 @@
 //! metadata when present and from the built-in RTL list otherwise, so a locale file can
 //! declare `"_dir": "rtl"` and the layout follows.
 
+pub mod assets;
 pub mod style_map;
 pub mod text;
 
@@ -307,6 +308,13 @@ impl Catalog {
 /// The keys the native interface paints that the page never had. They live in the shared
 /// catalog with everything else; this list exists so a build can prove it, and so the
 /// interface cannot quietly grow a private vocabulary again.
+///
+/// FOLLOW-UP, owed and recorded here because it is a defect in the check rather than in this
+/// list: a hand-written list can only ever agree with itself. Once the interface sources are on
+/// this branch, replace this const with a scan of the Rust sources that reference catalog keys
+/// (`i18n::t(`, `catalog.t(` and key literals) and let `drift()` check that. Until then
+/// `RUST/tools/i18n/check.mjs` cross-checks this list against the catalog's native-ui keys in
+/// both directions, and refuses any catalog key that neither the page nor a native group names.
 pub const NATIVE_UI_KEYS: &[&str] = &[
     "nav.downloads",
     "nav.torrents",
@@ -336,6 +344,63 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "state.probing",
     "state.assembling",
     "state.missing",
+    // Native-ui keys by namespace that this list did not carry when the page check was wired
+    // to it: the page never paints them, so a scan of the page can only call them unused.
+    // Declared here, drift() covers them and RUST/tools/i18n/check.mjs cross-checks the list
+    // against the catalog in both directions. Nothing is deleted: a screen that turns out not
+    // to use one of these is a separate, later decision.
+    "add.disk_note",
+    "add.login_note",
+    "add.remember_path",
+    "add.size_note",
+    "badge.app",
+    "category.builtin.archives",
+    "category.builtin.documents",
+    "category.builtin.images",
+    "category.builtin.music",
+    "category.builtin.programs",
+    "category.builtin.unspecified",
+    "category.builtin.video",
+    "empty.filter",
+    "progress.of",
+    "queue.builtin.main",
+    "stat.active",
+    "stat.free_real",
+    "stat.queued",
+    "stat.today",
+    "state.completed",
+    "state.downloading",
+    "state.paused",
+    "state.queued",
+    "state.seeding",
+    "state.stopped",
+    "state.unknown",
+    "torrent.add.choose_files",
+    "torrent.add.dht",
+    "torrent.add.dht_peers",
+    "torrent.add.engine_line",
+    "torrent.add.files_empty",
+    "torrent.add.magnet_hint",
+    "torrent.add.metadata_note",
+    "torrent.add.path_label",
+    "torrent.add.real_manager",
+    "torrent.content.add_remove_hint",
+    "torrent.content.engine_source",
+    "torrent.content.files_selected",
+    "torrent.content.folder",
+    "torrent.content.free_disk",
+    "torrent.content.free_space_source",
+    "torrent.content.items",
+    "torrent.content.metadata_note",
+    "torrent.content.selected_summary",
+    "torrent.content.size_of_total",
+    "torrents.gone",
+    "torrents.seed.bad_minutes",
+    "torrents.seed.bad_ratio",
+    "torrents.seed.saved",
+    "torrents.seed.stopped",
+    "unit.mbps",
+    "unit.parts",
 ];
 
 impl Catalog {
@@ -447,6 +512,45 @@ mod tests {
         c.absorb_json("xx", "{not json", "test");
         assert!(c.locales().is_empty());
     }
+}
+
+/// The real packaged asset, when the build has one: `AFRAIM72_DATA_DIR` pointing at a
+/// tree whose `lang/` holds the v7 catalog. Skips (does not fail) when absent, so a
+/// plain `cargo test` on a machine without the asset is still green.
+#[test]
+fn the_v7_asset_answers_in_arabic_and_french() {
+    let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
+        return;
+    };
+    let c = Catalog::load(&Path::new(&dir).join("lang"));
+    if !c.is_loaded("ar") {
+        return;
+    }
+    assert_eq!(
+        c.drift("en"),
+        Vec::<String>::new(),
+        "en must carry every native key"
+    );
+    assert_eq!(
+        c.drift("ar"),
+        Vec::<String>::new(),
+        "ar must carry every native key"
+    );
+    let ar = c.t("ar", "nav.downloads");
+    assert_ne!(ar, "nav.downloads", "arabic must resolve the key");
+    assert!(
+        ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)),
+        "arabic text: {ar}"
+    );
+    let fr = c.t("fr", "nav.torrents");
+    assert_ne!(fr, "nav.torrents", "french must resolve the key");
+    assert!(!c.is_rtl("fr"), "french is left to right");
+    assert!(c.is_rtl("ar"), "arabic is right to left");
+    assert!(
+        c.menu().iter().any(|l| l.code == "ar"),
+        "arabic is offered in the menu"
+    );
+    println!("{}", c.drift_line(&["en", "ar", "fr"]));
 }
 
 /// The committed fixture asset: three locales, the 28 native keys plus the tray keys,
