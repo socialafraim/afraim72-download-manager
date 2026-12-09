@@ -625,6 +625,42 @@ mod tests {
         fs::remove_dir_all(d).ok();
     }
 
+    /// RED-FIRST for the Windows tag hole (2026-12-09): a tag is not evidence of
+    /// encryption. On Windows `secret_store::protect` returned any value starting with
+    /// `a72dpapi:` unchanged, so a password the USER typed that begins with that marker
+    /// was written to downloads.json in clear text — the same defect R4-TR8F fixed on
+    /// the Linux twin, still present on the platform that ships. The assertion is on the
+    /// bytes on disk, not on the round-trip: a round-trip test passes while the disk
+    /// holds plaintext, which is how this survived.
+    #[test]
+    fn a_marker_prefixed_password_is_never_stored_in_the_clear() {
+        for pw in ["a72dpapi:typed-by-the-user", "a72plain:typed-by-the-user"] {
+            let d = temp_dir("marker-clear");
+            let mut s = Store::new(&d);
+            s.add(DownloadItem {
+                url: "https://h.test/m.bin".into(),
+                file_name: "m.bin".into(),
+                user: "alice".into(),
+                password_storage: (*pw).into(),
+                ..Default::default()
+            });
+            s.persist().unwrap();
+            let raw = fs::read(d.join("downloads.json")).unwrap();
+            assert!(
+                !bytes_contain(&raw, pw.as_bytes()),
+                "the typed password starts with a marker and reached the disk in the clear: {pw}; raw: {}",
+                String::from_utf8_lossy(&raw)
+            );
+            let s2 = Store::new(&d);
+            assert_eq!(
+                s2.items()[0].password_storage,
+                pw,
+                "and it must still round-trip byte-exact after the wrap"
+            );
+            fs::remove_dir_all(d).ok();
+        }
+    }
+
     /// R5-TR-B (owner-mandated test): protect → serialize a store payload → read the RAW
     /// file bytes → the password must be absent in UTF-8 AND base64 form, the R4 marker
     /// upgraded away, the `a72enc:v1:` envelope present, the key file 0600×32, and the
