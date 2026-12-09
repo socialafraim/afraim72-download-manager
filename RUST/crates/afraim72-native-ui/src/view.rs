@@ -716,6 +716,8 @@ struct Glyph {
 struct LimitSlider {
     value: u32,
     rtl: bool,
+    /// False while the per-item cap is off, so the track reads as inert.
+    live: bool,
 }
 
 impl LimitSlider {
@@ -725,18 +727,24 @@ impl LimitSlider {
     const PAD: f32 = 9.0;
 
     fn value_at(&self, x: f32, w: f32) -> u32 {
-        let (x0, x1) = (Self::PAD, w - Self::PAD);
-        if x1 <= x0 {
-            return self.value;
-        }
-        let f = if self.rtl {
-            (x1 - x) / (x1 - x0)
-        } else {
-            (x - x0) / (x1 - x0)
-        };
-        let f = f.clamp(0.0, 1.0);
-        Self::MIN + (f * (Self::MAX - Self::MIN) as f32).round() as u32
+        slider_value(self.rtl, x, w, Self::MIN, Self::MAX, self.value)
     }
+}
+
+/// The value under a pointer at `x` on a track `w` wide: the one piece of the
+/// slider that can be checked without a window, in either direction.
+fn slider_value(rtl: bool, x: f32, w: f32, min: u32, max: u32, fallback: u32) -> u32 {
+    let (x0, x1) = (LimitSlider::PAD, w - LimitSlider::PAD);
+    if x1 <= x0 || max <= min {
+        return fallback;
+    }
+    let f = if rtl {
+        (x1 - x) / (x1 - x0)
+    } else {
+        (x - x0) / (x1 - x0)
+    };
+    let f = f.clamp(0.0, 1.0);
+    min + (f * (max - min) as f32).round() as u32
 }
 
 impl canvas::Program<Msg> for LimitSlider {
@@ -798,16 +806,20 @@ impl canvas::Program<Msg> for LimitSlider {
             )
         };
         frame.fill(&track(x0, x1), TRACK);
-        if self.rtl {
-            frame.fill(&track(tx, x1), ACC);
-        } else {
-            frame.fill(&track(x0, tx), ACC);
+        if self.live {
+            if self.rtl {
+                frame.fill(&track(tx, x1), ACC);
+            } else {
+                frame.fill(&track(x0, tx), ACC);
+            }
         }
         let thumb = canvas::Path::circle(iced::Point::new(tx, y), 8.5);
         frame.fill(&thumb, CARD);
         frame.stroke(
             &thumb,
-            canvas::Stroke::default().with_color(ACC).with_width(2.0),
+            canvas::Stroke::default()
+                .with_color(if self.live { ACC } else { TXT3 })
+                .with_width(if self.live { 2.0 } else { 1.5 }),
         );
         vec![frame.into_geometry()]
     }
@@ -4850,11 +4862,16 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                     canvas::Canvas::new(LimitSlider {
                                         value: shown,
                                         rtl: app.rtl(),
+                                        live: capped,
                                     })
                                     .width(Length::Fill)
                                     .height(Length::Fixed(22.0)),
                                 ),
-                                bold(ltr_run(&format!("{shown} MB/s")), 12.0, TXT),
+                                bold(
+                                    ltr_run(&format!("{shown} MB/s")),
+                                    12.0,
+                                    if capped { TXT } else { TXT3 },
+                                ),
                             ],
                         ),
                         12.0,
@@ -5358,4 +5375,26 @@ fn screens_are_all_reachable(app: &App) -> [&'static str; 4] {
         Screen::Settings.key(),
         Screen::About.key(),
     ]
+}
+
+#[cfg(test)]
+mod slider_tests {
+    use super::slider_value;
+
+    /// The track the RTL page actually draws: 218px of slider row minus the
+    /// thumb padding at each end. LTR must read the minimum on the left, RTL on
+    /// the right, and both must agree in the middle.
+    #[test]
+    fn the_minimum_sits_on_the_left_in_ltr_and_on_the_right_in_rtl() {
+        let w = 218.0;
+        let at = |rtl: bool, x: f32| slider_value(rtl, x, w, 1, 64, 0);
+        assert_eq!(at(false, 9.0), 1);
+        assert_eq!(at(false, w - 9.0), 64);
+        assert_eq!(at(true, 9.0), 64);
+        assert_eq!(at(true, w - 9.0), 1);
+        assert_eq!(at(false, w / 2.0), at(true, w / 2.0));
+        // past either end the value stops at the bound instead of wrapping
+        assert_eq!(at(false, -40.0), 1);
+        assert_eq!(at(true, w + 40.0), 1);
+    }
 }
