@@ -251,12 +251,16 @@ fn announce_full(
             tracker_reason: Some(reason.to_string()),
         });
     }
-    let peers = match v.dict_get("peers") {
-        Some(_) => torrent_wire::parse_compact_peers(&v).map_err(|e| AnnounceError {
+    // BEP 7: an IPv6 swarm is announced in `peers6` and a v6-only tracker may send no `peers`
+    // at all. Gating the parse on `peers` alone dropped every IPv6 peer a real tracker offered:
+    // libtorrent seeding on ::1 was announced, answered, and then never dialled.
+    let peers = if v.dict_get("peers").is_some() || v.dict_get("peers6").is_some() {
+        torrent_wire::parse_compact_peers(&v).map_err(|e| AnnounceError {
             text: format!("tracker peers field unreadable: {e}"),
             tracker_reason: None,
-        })?,
-        None => Vec::new(),
+        })?
+    } else {
+        Vec::new()
     };
     Ok(AnnounceOutcome {
         peers,
@@ -5699,6 +5703,9 @@ mod tests {
         let state = mgr
             .details(&id)
             .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        // give libtorrent time to report the transfer in its own words before it is told to
+        // stop: without that line the copy on our disk could have come from anywhere
+        std::thread::sleep(Duration::from_millis(2500));
         let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
         let _ = child.wait();
         for line in lines.by_ref().flatten() {
@@ -5713,6 +5720,129 @@ mod tests {
         assert_eq!(
             std::fs::read(ours.join("fixture.bin")).expect("downloaded file"),
             fx.payload
+        );
+        mgr.stop_dht_node();
+    }
+
+    /// The IPv6 peer path, against a real client: libtorrent 2.1.3 listens on `::1`, its
+    /// tracker announces it in BEP 7's `peers6` (an 18-byte entry), and our engine has to read
+    /// that list, dial the IPv6 address and land a byte-exact copy. Our own loopback tests
+    /// cannot prove this: both ends would share the same v4-only assumption, which is exactly
+    /// how the `peers`-only parser passed its own tests for months.
+    #[test]
+    fn our_engine_downloads_over_ipv6_from_libtorrent() {
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let save = temp_test_dir("lt-ipv6-seed-source");
+        let ours = temp_test_dir("lt-ipv6-download-ours");
+        let log = harness_log("libtorrent-seeds-over-ipv6");
+        let torrent_path = ours.join("fixture.torrent");
+        let _ = std::fs::remove_file(&torrent_path);
+
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_seed_and_track.py"))
+            .arg(&save)
+            .arg(&torrent_path)
+            .arg(&log)
+            .env("AFRAIM72_LT_LISTEN_HOST", "::1")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let ready = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("READY ")))
+            .expect("the libtorrent seeder reports READY");
+        let parts: Vec<&str> = ready.split_whitespace().collect();
+        let tracker_port: u16 = parts[2].parse().expect("tracker port");
+        assert_eq!(
+            parts.get(3).copied(),
+            Some("::1"),
+            "the seeder has to be the IPv6 one, or this run measures nothing: {ready}"
+        );
+
+        // the only peer source in this run is the tracker's list: the document carries no
+        // peer, the DHT and local discovery are off on the libtorrent side
+        let fx = build_fixture(
+            "fixture.bin",
+            &[format!("http://127.0.0.1:{tracker_port}/announce")],
+        );
+        std::fs::write(save.join("fixture.bin"), &fx.payload).expect("payload for libtorrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        let seeding = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("SEEDING ")))
+            .expect("the libtorrent seeder reports SEEDING");
+        println!("libtorrent side: {seeding}");
+
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_bytes(&fx.doc, ours.to_str().expect("download dir"))
+            .expect("job added");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+        let deadline = std::time::Instant::now() + Duration::from_secs(90);
+        let mut landed = false;
+        while std::time::Instant::now() < deadline {
+            if let Ok(bytes) = std::fs::read(ours.join("fixture.bin")) {
+                if hex::encode(Sha1::digest(&bytes)) == expected {
+                    landed = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let state = mgr
+            .details(&id)
+            .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        // give libtorrent time to report the transfer in its own words before it is told to
+        // stop: without that line the copy on our disk could have come from anywhere
+        std::thread::sleep(Duration::from_millis(2500));
+        let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
+        let _ = child.wait();
+        for line in lines.by_ref().flatten() {
+            println!("{line}");
+        }
+
+        let harness = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            harness.contains("bind ::1: ok"),
+            "libtorrent never bound ::1, so this run says nothing about IPv6; log at {}",
+            log.display()
+        );
+        assert!(
+            harness.contains("peers6 peer ::1:"),
+            "the tracker did not announce the seeder in peers6, so our IPv6 peer list was \
+             never exercised; log at {}",
+            log.display()
+        );
+        assert!(
+            landed,
+            "our engine never landed a byte-exact copy from the IPv6 libtorrent seeder; job \
+             state {state:?}, log at {}",
+            log.display()
+        );
+        // attribution, not just absence: the other side has to say it uploaded to us
+        let uploaded: u64 = harness
+            .lines()
+            .filter_map(|line| line.split(" up=").nth(1))
+            .filter_map(|tail| tail.split_whitespace().next())
+            .filter_map(|value| value.parse::<u64>().ok())
+            .max()
+            .unwrap_or(0);
+        assert!(
+            uploaded > 0,
+            "libtorrent never reported an upload, so the bytes on our disk did not come from \
+             it; job state {state:?}, log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(ours.join("fixture.bin")).expect("downloaded file"),
+            fx.payload,
+            "the bytes on our disk are libtorrent's, byte for byte"
         );
         mgr.stop_dht_node();
     }
@@ -5888,6 +6018,9 @@ mod tests {
         let state = mgr
             .details(&id)
             .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        // give libtorrent time to report the transfer in its own words before it is told to
+        // stop: without that line the copy on our disk could have come from anywhere
+        std::thread::sleep(Duration::from_millis(2500));
         let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
         let _ = child.wait();
         for line in lines.by_ref().flatten() {
@@ -6034,6 +6167,9 @@ mod tests {
         let state = mgr
             .details(&id)
             .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        // give libtorrent time to report the transfer in its own words before it is told to
+        // stop: without that line the copy on our disk could have come from anywhere
+        std::thread::sleep(Duration::from_millis(2500));
         let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
         let _ = child.wait();
         for line in lines.by_ref().flatten() {

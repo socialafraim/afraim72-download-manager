@@ -24,8 +24,15 @@ def logline(msg):
 listen_host = os.environ.get("AFRAIM72_LT_LISTEN_HOST", "127.0.0.1")
 
 
+def sock_for(host):
+    # a v6 host needs an AF_INET6 socket: an AF_INET one answers EAI_ADDRFAMILY, which reads
+    # like "the machine has no IPv6" when it means "the probe asked for the wrong family"
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    return socket.socket(family, socket.SOCK_STREAM)
+
+
 def free_port():
-    s = socket.socket()
+    s = sock_for(listen_host)
     s.bind((listen_host, 0))
     port = s.getsockname()[1]
     s.close()
@@ -35,7 +42,7 @@ def free_port():
 # print the bind result before anything else: a harness that cannot bind the address it was
 # asked for must say so, or a bind failure looks like a product finding
 try:
-    probe = socket.socket()
+    probe = sock_for(listen_host)
     probe.bind((listen_host, 0))
     logline("bind %s: ok (port %d)" % (listen_host, probe.getsockname()[1]))
     probe.close()
@@ -45,8 +52,10 @@ except OSError as error:
 
 listen = free_port()
 tracker_port = free_port()
+# libtorrent's listen_interfaces wants an IPv6 address in brackets; "::1:0" is not a pair
+listen_spec = ("[%s]:%d" if ":" in listen_host else "%s:%d") % (listen_host, listen)
 settings = {
-    "listen_interfaces": "%s:%d" % (listen_host, listen),
+    "listen_interfaces": listen_spec,
     "enable_dht": False, "enable_lsd": False,
     "enable_upnp": False, "enable_natpmp": False,
 }
@@ -89,18 +98,28 @@ for key in ("in_enc_policy", "out_enc_policy", "listen_interfaces",
     except Exception as e:
         logline("setting %s = <unreadable: %s>" % (key, e))
 
-peers = bytes([127, 0, 0, 1]) + int(listen).to_bytes(2, "big")
+# The announced peer list follows the family the seeder actually listens on: an IPv6 seeder
+# is announced in BEP 7's peers6 (16-byte address + port), never as a 127.0.0.1 that the
+# client could not reach.
+if ":" in listen_host:
+    peers_key = b"peers6"
+    peers = socket.inet_pton(socket.AF_INET6, listen_host) + int(listen).to_bytes(2, "big")
+else:
+    peers_key = b"peers"
+    peers = bytes([127, 0, 0, 1]) + int(listen).to_bytes(2, "big")
 
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"d8:intervali5e5:peers6:" + peers + b"e"
+        body = (b"d8:intervali5e" + str(len(peers_key)).encode() + b":" + peers_key
+                + str(len(peers)).encode() + b":" + peers + b"e")
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-        logline("announce %s -> peer 127.0.0.1:%d" % (self.path[:60], listen))
+        logline("announce %s -> %s peer %s:%d"
+                % (self.path[:80], peers_key.decode(), listen_host, listen))
 
     def log_message(self, *args):
         pass
