@@ -231,22 +231,18 @@ mod instance_guard {
 /// Ownership probe (verifier acceptance §4.2): before REFUSING a live pid we
 /// check /proc/<pid>/cmdline for "afraim72" — a foreign process that merely
 /// reused the pid is NOT our serve. None = unreadable (treated as stale).
+///
+/// Linux only, like `pid_alive`: /proc is a Linux fact, and on Windows the named
+/// mutex decides, so there is no non-Linux caller and no honest answer to invent.
+#[cfg(target_os = "linux")]
 fn pid_owns_afraim72(pid: u32) -> Option<bool> {
-    #[cfg(target_os = "linux")]
-    {
-        std::fs::read(format!("/proc/{pid}/cmdline"))
-            .ok()
-            .map(|bytes| {
-                bytes
-                    .split(|b| *b == 0)
-                    .any(|part| String::from_utf8_lossy(part).contains("afraim72"))
-            })
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = pid;
-        None
-    }
+    std::fs::read(format!("/proc/{pid}/cmdline"))
+        .ok()
+        .map(|bytes| {
+            bytes
+                .split(|b| *b == 0)
+                .any(|part| String::from_utf8_lossy(part).contains("afraim72"))
+        })
 }
 
 pub fn read_pidfile(data_dir: &Path) -> Option<ServePidInfo> {
