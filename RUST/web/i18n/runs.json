@@ -1,18 +1,294 @@
 {
  "source": "catalog.json",
- "keys": 1207,
+ "keys": 1247,
  "summary": {
-  "keys": 1207,
-  "plain": 1045,
+  "keys": 1247,
+  "plain": 1080,
   "single_run": 7,
-  "multi_run": 155,
-  "with_placeholder": 114,
+  "multi_run": 160,
+  "with_placeholder": 119,
   "with_class_ref": 63,
   "with_inline_style": 22,
   "with_unknown_tag": 11,
   "empty": 0
  },
  "runs": {
+  "about.engine_version": {
+   "runs": [
+    {
+     "t": "The version above is read from the program's own metadata, never typed into the source.",
+     "s": []
+    }
+   ],
+   "plain": "The version above is read from the program's own metadata, never typed into the source.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "about.items": {
+   "runs": [
+    {
+     "t": "Items in the engine",
+     "s": []
+    }
+   ],
+   "plain": "Items in the engine",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "about.version": {
+   "runs": [
+    {
+     "t": "Version",
+     "s": []
+    }
+   ],
+   "plain": "Version",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "btn.save": {
+   "runs": [
+    {
+     "t": "Save",
+     "s": []
+    }
+   ],
+   "plain": "Save",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "btn.stop_seeding": {
+   "runs": [
+    {
+     "t": "Stop seeding",
+     "s": []
+    }
+   ],
+   "plain": "Stop seeding",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "col.progress": {
+   "runs": [
+    {
+     "t": "In progress",
+     "s": []
+    }
+   ],
+   "plain": "In progress",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "col.speed": {
+   "runs": [
+    {
+     "t": "Download speed",
+     "s": []
+    }
+   ],
+   "plain": "Download speed",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "empty.downloads": {
+   "runs": [
+    {
+     "t": "Nothing in the list. Add a download to see it here.",
+     "s": []
+    }
+   ],
+   "plain": "Nothing in the list. Add a download to see it here.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "empty.torrents": {
+   "runs": [
+    {
+     "t": "No torrent jobs. Add a magnet link or a .torrent file.",
+     "s": []
+    }
+   ],
+   "plain": "No torrent jobs. Add a magnet link or a .torrent file.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "nav.about": {
+   "runs": [
+    {
+     "t": "About",
+     "s": []
+    }
+   ],
+   "plain": "About",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "nav.downloads": {
+   "runs": [
+    {
+     "t": "Downloads",
+     "s": []
+    }
+   ],
+   "plain": "Downloads",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "nav.settings": {
+   "runs": [
+    {
+     "t": "Settings",
+     "s": []
+    }
+   ],
+   "plain": "Settings",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "nav.torrents": {
+   "runs": [
+    {
+     "t": "Torrents",
+     "s": []
+    }
+   ],
+   "plain": "Torrents",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.catalog": {
+   "runs": [
+    {
+     "t": "Installed languages",
+     "s": []
+    }
+   ],
+   "plain": "Installed languages",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.folder": {
+   "runs": [
+    {
+     "t": "Downloads folder",
+     "s": []
+    }
+   ],
+   "plain": "Downloads folder",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.language": {
+   "runs": [
+    {
+     "t": "Language",
+     "s": []
+    }
+   ],
+   "plain": "Language",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.max_downloads": {
+   "runs": [
+    {
+     "t": "Maximum downloads at once",
+     "s": []
+    }
+   ],
+   "plain": "Maximum downloads at once",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.no_catalog": {
+   "runs": [
+    {
+     "t": "No language catalog is installed yet, so only English is offered.",
+     "s": []
+    }
+   ],
+   "plain": "No language catalog is installed yet, so only English is offered.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.readonly": {
+   "runs": [
+    {
+     "t": "These are the engine's own settings, read here. Editing them lands with the settings screen.",
+     "s": []
+    }
+   ],
+   "plain": "These are the engine's own settings, read here. Editing them lands with the settings screen.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "settings.theme": {
+   "runs": [
+    {
+     "t": "Theme",
+     "s": []
+    }
+   ],
+   "plain": "Theme",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.assembling": {
+   "runs": [
+    {
+     "t": "Assembling",
+     "s": []
+    }
+   ],
+   "plain": "Assembling",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.missing": {
+   "runs": [
+    {
+     "t": "Missing",
+     "s": []
+    }
+   ],
+   "plain": "Missing",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "state.probing": {
+   "runs": [
+    {
+     "t": "Probing",
+     "s": []
+    }
+   ],
+   "plain": "Probing",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "t.0-b": {
    "runs": [
     {
@@ -7208,6 +7484,42 @@
    "flags": [],
    "shape": "plain"
   },
+  "t.installer-autostart-task": {
+   "runs": [
+    {
+     "t": "Start AFRAIM72 automatically when Windows starts (current user)",
+     "s": []
+    }
+   ],
+   "plain": "Start AFRAIM72 automatically when Windows starts (current user)",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "t.installer-native-host": {
+   "runs": [
+    {
+     "t": "Register the browser native messaging host",
+     "s": []
+    }
+   ],
+   "plain": "Register the browser native messaging host",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "t.installer-uninstall-name": {
+   "runs": [
+    {
+     "t": "AFRAIM72 Download Manager",
+     "s": []
+    }
+   ],
+   "plain": "AFRAIM72 Download Manager",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "t.instapay-afraim70-instapay-ipn-eg-s-afraim70": {
    "runs": [
     {
@@ -13861,6 +14173,111 @@
    "flags": [],
    "shape": "plain"
   },
+  "t.shell-toast-download-done": {
+   "runs": [
+    {
+     "t": "Download complete: ",
+     "s": []
+    },
+    {
+     "t": "{0}",
+     "s": [],
+     "ph": 0
+    }
+   ],
+   "plain": "Download complete: {0}",
+   "placeholders": [
+    0
+   ],
+   "flags": [],
+   "shape": "runs"
+  },
+  "t.shell-toast-failed": {
+   "runs": [
+    {
+     "t": "{0}",
+     "s": [],
+     "ph": 0
+    },
+    {
+     "t": " failed — ",
+     "s": []
+    },
+    {
+     "t": "{1}",
+     "s": [],
+     "ph": 1
+    }
+   ],
+   "plain": "{0} failed — {1}",
+   "placeholders": [
+    0,
+    1
+   ],
+   "flags": [],
+   "shape": "runs"
+  },
+  "t.shell-ui-server-failed": {
+   "runs": [
+    {
+     "t": "AFRAIM72 could not start its local UI server: ",
+     "s": []
+    },
+    {
+     "t": "{0}",
+     "s": [],
+     "ph": 0
+    }
+   ],
+   "plain": "AFRAIM72 could not start its local UI server: {0}",
+   "placeholders": [
+    0
+   ],
+   "flags": [],
+   "shape": "runs"
+  },
+  "t.shell-webview2-missing": {
+   "runs": [
+    {
+     "t": "WebView2 could not start: ",
+     "s": []
+    },
+    {
+     "t": "{0}",
+     "s": [],
+     "ph": 0
+    },
+    {
+     "t": ". Install the Microsoft Edge WebView2 runtime.",
+     "s": []
+    }
+   ],
+   "plain": "WebView2 could not start: {0}. Install the Microsoft Edge WebView2 runtime.",
+   "placeholders": [
+    0
+   ],
+   "flags": [],
+   "shape": "runs"
+  },
+  "t.shell-window-failed": {
+   "runs": [
+    {
+     "t": "The window could not be created: ",
+     "s": []
+    },
+    {
+     "t": "{0}",
+     "s": [],
+     "ph": 0
+    }
+   ],
+   "plain": "The window could not be created: {0}",
+   "placeholders": [
+    0
+   ],
+   "flags": [],
+   "shape": "runs"
+  },
   "t.show-balloons": {
    "runs": [
     {
@@ -15699,6 +16116,54 @@
    "flags": [],
    "shape": "plain"
   },
+  "t.tray-exit": {
+   "runs": [
+    {
+     "t": "Exit",
+     "s": []
+    }
+   ],
+   "plain": "Exit",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "t.tray-hide": {
+   "runs": [
+    {
+     "t": "Hide",
+     "s": []
+    }
+   ],
+   "plain": "Hide",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "t.tray-show": {
+   "runs": [
+    {
+     "t": "Show",
+     "s": []
+    }
+   ],
+   "plain": "Show",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "t.tray-tooltip": {
+   "runs": [
+    {
+     "t": "AFRAIM72 Download Manager",
+     "s": []
+    }
+   ],
+   "plain": "AFRAIM72 Download Manager",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "t.trim-clip": {
    "runs": [
     {
@@ -16578,6 +17043,66 @@
     }
    ],
    "plain": "Chinese (Simplified)",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.pick": {
+   "runs": [
+    {
+     "t": "Pick a torrent job to see its details.",
+     "s": []
+    }
+   ],
+   "plain": "Pick a torrent job to see its details.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.minutes": {
+   "runs": [
+    {
+     "t": "Stop after (minutes)",
+     "s": []
+    }
+   ],
+   "plain": "Stop after (minutes)",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.none": {
+   "runs": [
+    {
+     "t": "This engine build does not report a seed rule for this job.",
+     "s": []
+    }
+   ],
+   "plain": "This engine build does not report a seed rule for this job.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.ratio": {
+   "runs": [
+    {
+     "t": "Stop at ratio",
+     "s": []
+    }
+   ],
+   "plain": "Stop at ratio",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrents.seed.rule": {
+   "runs": [
+    {
+     "t": "Seed rule",
+     "s": []
+    }
+   ],
+   "plain": "Seed rule",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
