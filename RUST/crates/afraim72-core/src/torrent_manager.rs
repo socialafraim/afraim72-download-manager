@@ -213,6 +213,7 @@ fn announce_full(
         downloaded,
         left,
         event,
+        torrent_wire::local_ipv6_address(),
     )
     .map_err(|e| AnnounceError {
         text: e,
@@ -5350,10 +5351,12 @@ mod tests {
     }
 
     /// How many peer threads one seeding listener really has, read from the OS: the question
-    /// is how many threads the program carries, not what our own counter claims. `None` where
-    /// the OS keeps no per-thread view at a path like `/proc/self/task` (Windows does not):
-    /// the count is evidence this platform cannot produce, and the caller says so instead of
-    /// reading a zero and calling it a thread count.
+    /// is how many threads the program carries, not what our own counter claims.
+    ///
+    /// `None` when this system does not expose threads that way (no `/proc`), which is the
+    /// honest answer: a counter of zero would read as "no threads" and fail an assertion that
+    /// has nothing to do with the behaviour under test. The callers skip the thread count in
+    /// that case and say why, and the real assertions (open, closed, refused, reason) still run.
     fn seed_peer_threads(port: u16) -> Option<usize> {
         let want = format!("seedpeer-{port}");
         let dir = std::fs::read_dir("/proc/self/task").ok()?;
@@ -5473,25 +5476,20 @@ mod tests {
             "the refusal must carry its reason, got {reason:?}"
         );
         match threads_while_connected {
-            Some(count) => assert_eq!(
-                count, 3,
+            Some(n) => assert_eq!(
+                n, 3,
                 "the thread count followed the connection count instead of the limit"
             ),
             None => eprintln!(
-                "not asserted on this platform: it has no /proc/self/task, so the per-peer \
-                 thread count is not observable. The refusal count above is the evidence that \
-                 holds here, and it was asserted."
+                "[seed] this system does not name its threads; the thread count is not measured here"
             ),
         }
         // and the threads leave with their peers: a limit that never releases a slot would
         // turn into a seeder that stops serving after its first three peers
         std::thread::sleep(Duration::from_millis(600));
         match seed_peer_threads(port) {
-            Some(count) => assert_eq!(count, 0, "the peer threads must end when their peers do"),
-            None => eprintln!(
-                "not asserted on this platform: it has no /proc/self/task, so a peer thread \
-                 leaving with its peer is not observable here."
-            ),
+            Some(n) => assert_eq!(n, 0, "the peer threads must end when their peers do"),
+            None => eprintln!("[seed] thread count not measurable on this system"),
         }
     }
 
