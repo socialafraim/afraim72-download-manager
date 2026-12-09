@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use iced::widget::text::Shaping;
 use iced::widget::{
-    button, column, container, horizontal_rule, progress_bar, row, scrollable, text, text_input,
+    button, column, container, progress_bar, row, rule, scrollable, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
@@ -395,11 +395,10 @@ fn progress_of(item: &DownloadItem) -> f32 {
     if item.total_size <= 0 {
         return 0.0;
     }
-    let done = if item.is_torrent {
-        item.torrent_received
-    } else {
-        item.seg.iter().map(|s| s.received.max(0)).sum::<i64>()
-    };
+    // r10's DownloadItem carries no separate torrent byte count: the engine reports
+    // progress through the segments for every item, torrents included. Inventing a
+    // field here would be a guess dressed as a value.
+    let done = item.seg.iter().map(|s| s.received.max(0)).sum::<i64>();
     (done as f32 / item.total_size as f32).clamp(0.0, 1.0)
 }
 
@@ -440,7 +439,7 @@ fn sidebar(app: &App) -> Element<'_, Msg> {
         rtl,
         vec![
             txt_col(tr(app, "app.title"), 17, Color::WHITE),
-            container(horizontal_rule(1)).padding([8, 0]),
+            container(rule::horizontal(1)).padding([8, 0]),
         ],
     ))
     .spacing(6)
@@ -450,7 +449,7 @@ fn sidebar(app: &App) -> Element<'_, Msg> {
     for k in nav {
         col = col.push(k);
     }
-    col = col.push(container(horizontal_rule(1)).padding([8, 0]));
+    col = col.push(container(rule::horizontal(1)).padding([8, 0]));
     col = col.push(txt_col(format!("v{VERSION}"), 12, muted()));
 
     container(col)
@@ -689,7 +688,7 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
                             12,
                             muted(),
                         ),
-                        container(horizontal_rule(1)).padding([6, 0]).into(),
+                        container(rule::horizontal(1)).padding([6, 0]).into(),
                         column(ordered(rtl, seed_kids)).spacing(8).into(),
                     ],
                 ))

@@ -2048,6 +2048,32 @@ fn select_row(app: &App, value: String) -> Element<'static, Msg> {
     )
 }
 
+/// The tree rows use a shorter select than a form field: the reference pitches those
+/// rows at 39 CSS px against the 43 a form-height select gives them.
+fn select_compact(app: &App, value: String) -> Element<'static, Msg> {
+    let inner = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(value, 11.0, TXT),
+                filler(),
+                txt_c("\u{2304}", 10.0, TXT3),
+            ],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(inner)
+            .padding([4, 9])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_SM).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
 fn square_affordance(glyph: &str) -> Element<'static, Msg> {
     Element::from(
         Container::new(txt_c(glyph.to_string(), 13.0, TXT2))
@@ -2553,7 +2579,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             .width(Length::Fixed(78.0))
                             .align_x(Alignment::End),
                     ),
-                    boxed(select_row(app, app.tr("t.normal")), 104.0),
+                    boxed(select_compact(app, app.tr("t.normal")), 104.0),
                 ],
             ),
             8.0,
