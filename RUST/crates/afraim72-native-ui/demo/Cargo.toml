@@ -1,0 +1,15 @@
+[package]
+name = "afraim72-native-demo"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The demo build exists for one reason: the sandbox that writes this crate cannot link
+# afraim72-core (native-tls -> openssl-sys with no libssl-dev), so the view code would never
+# be compiled here. It includes the SAME source files by path - view.rs from the interface
+# crate, and the i18n module from core - and puts a fixture behind the Source trait. If it
+# compiles and renders, the layout and the text layer are real; the engine wiring is what
+# the builder's CI proves.
+[dependencies]
+iced = { version = "0.14", features = ["advanced-shaping", "tokio"] }
+serde_json = "1"

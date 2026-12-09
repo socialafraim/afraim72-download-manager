@@ -9,6 +9,7 @@ members = [
     "crates/afraim72-ext-assets",
     "crates/afraim72-tools",
     "crates/afraim72-native-ui",
+    "crates/afraim72-native-ui/demo",
 ]
 
 [workspace.package]

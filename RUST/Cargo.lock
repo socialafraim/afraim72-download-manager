@@ -82,6 +82,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "afraim72-native-demo"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "serde_json",
+]
+
+[[package]]
 name = "afraim72-native-ui"
 version = "2.19.0"
 dependencies = [
@@ -1716,6 +1724,7 @@ dependencies = [
  "iced_core",
  "log",
  "rustc-hash 2.1.4",
+ "tokio",
  "wasm-bindgen-futures",
  "wasmtimer",
 ]

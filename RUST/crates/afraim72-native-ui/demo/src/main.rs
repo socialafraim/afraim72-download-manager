@@ -1,0 +1,103 @@
+//! The demo binary: the real view code and the real text layer, a fixture engine.
+
+#[path = "../../../afraim72-core/src/i18n/mod.rs"]
+pub mod i18n;
+
+#[path = "../../src/view.rs"]
+mod view;
+
+use std::path::Path;
+
+struct Fixture;
+
+impl view::Source for Fixture {
+    fn version(&self) -> String {
+        "0.1.0".to_string()
+    }
+
+    fn items(&self) -> Vec<view::Item> {
+        vec![
+            view::Item {
+                id: "1".into(),
+                name: "ubuntu-24.04-desktop-amd64.iso".into(),
+                size: 5_368_709_120,
+                state: "Downloading".into(),
+                progress: 0.42,
+            },
+            view::Item {
+                id: "2".into(),
+                name: "رسالة-المشروع-النهائي.pdf".into(),
+                size: 18_432_000,
+                state: "Paused".into(),
+                progress: 0.07,
+            },
+            view::Item {
+                id: "3".into(),
+                name: "windows11-installer.iso".into(),
+                size: 6_200_000_000,
+                state: "Completed".into(),
+                progress: 1.0,
+            },
+        ]
+    }
+
+    fn speed_bps(&self) -> u64 {
+        4_718_592
+    }
+
+    fn torrents(&self) -> Vec<view::TorrentRow> {
+        vec![view::TorrentRow {
+            id: "t1".into(),
+            name: "debian-13-netinst".into(),
+            state: "Seeding".into(),
+        }]
+    }
+
+    fn details(&self, id: &str) -> Option<view::Details> {
+        if id != "t1" {
+            return None;
+        }
+        Some(view::Details {
+            name: "debian-13-netinst".into(),
+            state: "Seeding".into(),
+            downloaded: 682_000_000,
+            total: 682_000_000,
+            peers: 6,
+            seed_ratio: Some(1.5),
+            seed_minutes: Some(30),
+        })
+    }
+
+    fn settings(&self) -> view::SettingsView {
+        view::SettingsView {
+            folder: r"D:\Downloads".into(),
+            max_downloads: 4,
+            language: "ar".into(),
+            theme: "dark".into(),
+        }
+    }
+
+    fn rpc(
+        &self,
+        method: &str,
+        _params: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        Err(format!(
+            "{method}: the demo build has no engine (this is the layout proof, not the engine proof)"
+        ))
+    }
+
+    fn set_paused(&self, _id: &str, _paused: bool) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn main() -> iced::Result {
+    let dir = std::env::var("AFRAIM72_LANG_DIR").unwrap_or_else(|_| "/tmp/lang".into());
+    let catalog = i18n::Catalog::load(Path::new(&dir));
+    let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or_else(|_| "en".into());
+    let drift = catalog.drift();
+    println!("i18n drift: {} keys resolved from the built-in file that the catalog also carries", drift.len());
+    println!("locales loaded: {}", catalog.locales().len());
+    view::run(Box::new(Fixture), catalog, lang, "dark".into())
+}
