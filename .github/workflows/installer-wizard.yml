@@ -107,16 +107,25 @@ jobs:
           if (-not $setup) { throw "no setup exe was produced" }
           Write-Host "setup: $($setup.FullName) ($($setup.Length) bytes)"
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/LANG=arabic","/SP-" -PassThru
+          # Inno extracts itself and relaunches from %TEMP% (AFRAIM72-Setup-*.tmp), so the
+          # wizard window belongs to the CHILD, not to the process we started — polling
+          # $p.MainWindowHandle alone reported "never showed a window" while two setup
+          # processes were alive. Look for any visible setup window instead.
           $hwnd = [IntPtr]::Zero
-          for ($i = 0; $i -lt 120; $i++) {
+          for ($i = 0; $i -lt 180; $i++) {
             Start-Sleep -Milliseconds 500
-            $p.Refresh()
-            if ($p.HasExited) { break }
-            if ($p.MainWindowHandle -ne 0) { $hwnd = $p.MainWindowHandle; break }
+            $cand = Get-Process | Where-Object {
+              $_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "AFRAIM72-Setup*" -or $_.MainWindowTitle -match "AFRAIM72")
+            } | Select-Object -First 1
+            if ($cand) { $hwnd = $cand.MainWindowHandle; Write-Host "window: '$($cand.MainWindowTitle)' (pid $($cand.Id), $($cand.ProcessName))"; break }
           }
           if ($hwnd -eq [IntPtr]::Zero) {
+            Write-Host "--- setup processes seen:"
+            Get-Process | Where-Object { $_.ProcessName -like "*AFRAIM72*" } | Select-Object Id, ProcessName, MainWindowHandle, MainWindowTitle | Format-Table | Out-String | Write-Host
+            Write-Host "--- every window title on this session:"
+            Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object Id, ProcessName, MainWindowTitle | Format-Table | Out-String | Write-Host
             if ($p.HasExited) { throw "the setup exited before showing a window (code $($p.ExitCode)) - /LANG=arabic could not be driven non-interactively here" }
-            throw "the setup ran but never showed a window - no screenshot is possible on this runner"
+            throw "the setup ran but no AFRAIM72 window appeared in 90s - no screenshot is possible on this runner"
           }
           function Shot([string]$path) {
             [Win32Fg]::SetForegroundWindow($hwnd) | Out-Null
@@ -133,7 +142,7 @@ jobs:
           [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
           Start-Sleep -Seconds 3
           Shot "RUST\installer\Output\wizard-2-middle.png"
-          Stop-Process -Id $p.Id -Force
+          Get-Process | Where-Object { $_.ProcessName -like "AFRAIM72-Setup*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v4
         with:
