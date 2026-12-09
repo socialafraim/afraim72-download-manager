@@ -108,7 +108,7 @@ function deSeed() {
     Array.prototype.forEach.call(td.querySelectorAll("*"), function (n) {
       if (n.children.length) return;
       var t = n.textContent || "";
-      if (/SIMULATOR/i.test(t)) n.textContent = isAr() ? T("t.msg-3916ec") : T("t.no-local-lookup-was-run");
+      if (/SIMULATOR/i.test(t)) n.textContent = T("t.no-local-lookup-was-run");
       else if (/347\s*nodes/i.test(t)) n.textContent = T("t.dht-3");
     });
   }
@@ -167,12 +167,12 @@ function deSeed() {
     if (id === "dlg-stats" || id === "dlg-scheduler" || id === "dlg-torrent") return;
     var b = d.querySelector(".dlg-head .t b");
     var sp = d.querySelector(".dlg-head .t span");
-    if (b) b.textContent = isAr() ? T("t.msg-b0fedd") : T("t.no-item-selected");
+    if (b) b.textContent = T("t.no-item-selected");
     if (sp) sp.textContent = "—";
     var chip = d.querySelector(".dlg-head .chip");
     if (chip) { chip.className = "chip static"; chip.textContent = "—"; }
     var url = d.querySelector("input#pageUrl");
-    if (url) { url.value = ""; url.placeholder = isAr() ? T("t.msg-1e83ea") : T("t.paste-the-page-link"); }
+    if (url) { url.value = ""; url.placeholder = T("t.paste-the-page-link"); }
   });
   /* Torrent details carried a staged scene: another product's file tree, three tracker URLs
      and a repack name. None of that is read from this engine, and a details screen that
@@ -185,11 +185,11 @@ function deSeed() {
       if (tr.querySelector("td")) tr.remove();   /* the header row stays */
     });
     var fh = td.querySelector('[data-tdtab="files"] .ph b');
-    if (fh) fh.textContent = isAr() ? T("t.msg-d3c846") : T("t.content");
+    if (fh) fh.textContent = T("t.content");
     var fn = td.querySelector('[data-tdtab="files"] .footnote');
-    if (fn) fn.textContent = isAr() ? T("t.torrentdetails") : T("t.the-file-list-comes-from-torrentdetails-nothing");
+    if (fn) fn.textContent = T("t.the-file-list-comes-from-torrentdetails-nothing");
     var tn = td.querySelector('[data-tdtab="trackers"] .footnote');
-    if (tn) tn.textContent = isAr() ? T("t.trackers-2") : T("t.no-tracker-rows-until-a-real-source-answers");
+    if (tn) tn.textContent = T("t.no-tracker-rows-until-a-real-source-answers");
   }
   /* a staged 40-hex string is a fabricated torrent identity, and the content picker shows
      it in a .mono span the number scrubber never touched. Nothing is shown until the
@@ -208,21 +208,21 @@ function deSeed() {
     /* the staged file tree itself: one .tf-row per fake file */
     Array.prototype.forEach.call(tfl.querySelectorAll(".tf-row"), function (n) { n.remove(); });
     var sum = tfl.querySelector("#taSumN");
-    if (sum) sum.textContent = isAr() ? T("t.msg-3983e8") : T("t.no-files");
+    if (sum) sum.textContent = T("t.no-files");
     var th = tfl.querySelector(".ph b");
-    if (th) th.textContent = isAr() ? T("t.msg-d3c846") : T("t.content");
+    if (th) th.textContent = T("t.content");
     var th2 = tfl.querySelector(".dlg-head .t b");
-    if (th2) th2.textContent = isAr() ? T("t.msg-3d6d9d") : T("t.torrent-content");
+    if (th2) th2.textContent = T("t.torrent-content");
     var ths = tfl.querySelector(".dlg-head .t span");
-    if (ths) ths.textContent = isAr() ? T("t.torrentdetails-2") : T("t.comes-from-torrentdetails-nothing-is-shown-until");
+    if (ths) ths.textContent = T("t.comes-from-torrentdetails-nothing-is-shown-until");
     var tchip = tfl.querySelector(".dlg-head .chip");
     if (tchip) { tchip.className = "chip static"; tchip.textContent = "—"; }
     var tfoot = tfl.querySelector(".dlg-foot .note") || tfl.querySelector(".dlg-foot span");
-    if (tfoot) tfoot.textContent = isAr() ? T("t.msg-50d06a") : T("t.no-torrent-loaded");
+    if (tfoot) tfoot.textContent = T("t.no-torrent-loaded");
     /* the save path is the engine's, not a staged C:\Users\ name; the two picks below were
        staged values (Games / Original), so they start unset instead of pretending a choice */
     var saveAt = tfl.querySelector('.ibrowse input:not([readonly])');
-    if (saveAt) { saveAt.value = ""; saveAt.placeholder = isAr() ? T("t.msg-edafb0") : T("t.from-the-engine-s-settings"); }
+    if (saveAt) { saveAt.value = ""; saveAt.placeholder = T("t.from-the-engine-s-settings"); }
     var stageIn = tfl.querySelector("#taStage input[readonly]");
     if (stageIn) stageIn.value = "%APPDATA%\\Afraim72\\staging\\";
     function clearPick(labelText) {
@@ -438,7 +438,7 @@ function ingestState(d){
   if (d.storeLoadError && !window.__a72StoreErrShown) {
     window.__a72StoreErrShown = true;
     try {
-      toastWarn((isAr() ? "تعذّرت قراءة قائمة التنزيلات — " : "Could not read the download list — ") + d.storeLoadError);
+      toastWarn((T("t.could-not-read-the-download-list")) + d.storeLoadError);
     } catch (e) {}
   }
   live.connected=true; live.speedBps=speedBps; live.version=version; live.lastError=null;
@@ -797,7 +797,7 @@ window.updateCounts = function(){
 /* exportList — real items with REAL urls (kit built fake https://host/name urls) */
 window.exportList = function(kind){
   var arr = kitItems()||[];
-  if (!arr.length){ toastErr(isAr()?"لا يوجد تحميلات لتصديرها":"There are no downloads to export"); return; }
+  if (!arr.length){ toastErr(T("t.there-are-no-downloads-to-export")); return; }
   var rows = arr.map(function(it){ return { name:it.name, url:it.url||("unknown-host/"+it.name), size:it.size, done:it.done, status:it.status, category:it.cat, added:it.added }; });
   var blob, fname;
   if (kind==="ef2"){
@@ -827,7 +827,7 @@ window.importList = function(file){
       } else {
         txt.split(/\r?\n/).forEach(function(l){ var u=l.trim(); if (/^https?:\/\//i.test(u)) rows.push(u); });
       }
-      if (!rows.length) throw new Error(isAr()?"لا توجد روابط http(s) صالحة في الملف":"no valid http(s) links in the file");
+      if (!rows.length) throw new Error(T("t.no-valid-http-s-links-in-the-file"));
       var okN=0, firstErr=null, chain=Promise.resolve();
       rows.forEach(function(u){
         chain = chain.then(function(){
@@ -837,10 +837,10 @@ window.importList = function(file){
       chain.then(function(){
         if (window.closeAllDialogs) window.closeAllDialogs();
         refresh();
-        if (okN===rows.length) toastOk((isAr()?"تم استيراد ":"Imported ")+okN+(isAr()?" رابطًا — المحرك قبلها في قائمة الانتظار":" link(s) — the engine accepted them into the queue"));
+        if (okN===rows.length) toastOk((T("t.imported"))+okN+(T("t.link-s-the-engine-accepted-them-into-the-queue")));
         else toastErr("Imported "+okN+"/"+rows.length+" — engine error: "+(firstErr||"unknown"));
       });
-    }catch(e){ toastErr((isAr()?"فشل الاستيراد — ":"Import failed — ")+e.message+" (real error, nothing faked)"); }
+    }catch(e){ toastErr((T("t.import-failed"))+e.message+" (real error, nothing faked)"); }
   };
   rd.readAsText(file);
 };
@@ -855,7 +855,7 @@ function realProbe(){
   paintProbeAsidePending();
   rpc("probe", { url:url }).then(function(r){
     var eng = r && r.latency_ms!=null ? r.latency_ms+" ms" : "—";
-    var len = r && r.length!=null ? fmtSize(+r.length) : (isAr()?"الحجم غير معلوم":"size unknown");
+    var len = r && r.length!=null ? fmtSize(+r.length) : (T("t.size-unknown"));
     p.className="probe done";
     p.innerHTML = T("t.http-final-type", [(r&&r.status!=null?r.status:"?"), esc(String((r&&r.final_url)||url).slice(0,48)), esc((r&&r.content_type)||"—"), len, eng, (r&&r.accept_ranges?"resumable":"no range support")]);
     paintProbeAside(r);
@@ -871,7 +871,7 @@ function realProbe(){
     }
   }).catch(function(err){
     p.className="probe";
-    p.innerHTML = T("t.msg-298fc8", [(isAr()?"فشل الفحص":"Probe failed"), esc(err.message), (isAr()?"لا شيء مُختلق — المحرك لم يستطع قياس هذا الرابط":"nothing invented — the engine could not measure this URL")]);
+    p.innerHTML = T("t.msg-298fc8", [(T("t.probe-failed")), esc(err.message), (T("t.nothing-invented-the-engine-could-not-measure-th"))]);
     paintProbeAside(null);
   });
 }
@@ -879,7 +879,7 @@ function paintProbeAside(r){
   var tile = q("#dlg-addurl .fi-file"); if (!tile) return;
   var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
   if (r){
-    if (b) b.textContent = r.length!=null ? fmtSize(+r.length) : (isAr() ? T("t.msg-bdc437") : T("t.size-unknown"));
+    if (b) b.textContent = r.length!=null ? fmtSize(+r.length) : (T("t.size-unknown"));
     if (sp) sp.textContent = (r.content_type||"—").split(";")[0];
     if (vc){
       /* a missing field is "—", not a ✗ that claims the server refused ranges */
@@ -891,7 +891,7 @@ function paintProbeAside(r){
     }
   } else {
     if (b) b.textContent = "—";
-    if (vc) vc.innerHTML = T("t.msg-6915b4", [(isAr()?"لا قياسات — فشل الفحص":"no measurements — probe failed")]);
+    if (vc) vc.innerHTML = T("t.msg-6915b4", [(T("t.no-measurements-probe-failed"))]);
   }
 }
 window.runProbe = realProbe;
@@ -936,12 +936,11 @@ window.openDialog = function(name){
 /* performRemove — REAL rpc remove (scope "files" alone is not supported by the engine: said honestly) */
 window.performRemove = function(){
   var tgt = G("delTarget");
-  if (!tgt || !tgt.id){ toastErr(isAr()?"لا يوجد عنصر محدد للحذف":"No item is selected for removal"); return; }
+  if (!tgt || !tgt.id){ toastErr(T("t.no-item-is-selected-for-removal")); return; }
   var pick = q('#dlg-delete input[name=delScope]:checked');
   var scope = pick ? pick.value : "list";
   if (scope==="files"){
-    toastWarn(isAr()?"الخيار «حذف الملفات فقط» غير مدعوم من المحرك حاليًا (remove يحذف السجل أيضًا) — اختر «من القائمة فقط» أو «كلاهما»"
-                     :"\"Files only\" is not supported by the engine yet (remove() deletes the entry too) — choose \"list only\" or \"both\"");
+    toastWarn(T("t.files-only-is-not-supported-by-the-engine-yet-re"));
     return; /* dialog stays open — nothing faked */
   }
   rpc("remove", { id:tgt.id, withFiles: scope==="both" }).then(function(){
@@ -951,14 +950,14 @@ window.performRemove = function(){
     refresh();
     toastOk(scope==="both" ? nm+" — removed from the list and the files were deleted by the engine"
                            : nm+" — removed from the list (files kept on disk)");
-  }).catch(function(err){ toastErr(isAr()?"خطأ من المحرك — ":"Engine error — "+err.message); });
+  }).catch(function(err){ toastErr(T("t.engine-error")+err.message); });
 };
 
 /* ================= actions wired to REAL rpc ================= */
 function refresh(){ return pollOnce(); }
 function needSel(){
   var it = selItem();
-  if (!it) toastErr(isAr()?"حدد عنصرًا أولًا (انقر على صف)":"Select an item first (click a row)");
+  if (!it) toastErr(T("t.select-an-item-first-click-a-row"));
   return it;
 }
 function itemAction(op, id, label){
@@ -967,11 +966,11 @@ function itemAction(op, id, label){
   return rpc(method, { id:String(id) }).then(function(){
     toastOk((label||"item")+" — "+method+" acknowledged by the engine");
     refresh();
-  }).catch(function(err){ toastErr(isAr()?"خطأ من المحرك — ":"Engine error — "+err.message); });
+  }).catch(function(err){ toastErr(T("t.engine-error")+err.message); });
 }
 function opAll(method, filterFn, verb, extra){
   var list = lastAdapted.filter(filterFn);
-  if (!list.length){ toastOk(verb+" — "+(isAr()?"لا يوجد عنصر مطابق؛ لم يُرسل شيء إلى المحرك":"no matching items; nothing was sent to the engine")); return; }
+  if (!list.length){ toastOk(verb+" — "+(T("t.no-matching-items-nothing-was-sent-to-the-engine"))); return; }
   var errs = [];
   Promise.all(list.map(function(it){
     var params = { id: it.id }; if (extra) Object.keys(extra).forEach(function(k){ params[k]=extra[k]; });
@@ -986,35 +985,35 @@ function torrentAddFromDialog(dlg){
   var box = q("#magnetInput");
   var v = box ? String(box.value||"").trim() : "";
   if (!v){
-    toastErr(isAr()? "الصق رابط magnet أو اختر ملف .torrent أولًا" : "Paste a magnet link or choose a .torrent file first");
+    toastErr(T("t.paste-a-magnet-link-or-choose-a-torrent-file-fir"));
     if (box) box.focus();
     return;
   }
   var params = /^magnet:\?/i.test(v) ? { uri: v } : { path: v };
   rpc("torrentAdd", params).then(function(r){
     var nm = (r && r.name) || v.slice(0,42);
-    toastOk((isAr()?"أُضيف التورنت إلى المحرك: ":"Torrent added to the engine: ")+nm);
+    toastOk((T("t.torrent-added-to-the-engine"))+nm);
     if (box) box.value = "";
     if (window.closeAllDialogs) window.closeAllDialogs();
     refresh();
   }).catch(function(e){
     /* the dialog stays open and the engine's own reason is shown, never a silent no-op */
-    toastErr((isAr()?"رفض المحرك التورنت — ":"The engine refused the torrent — ")+(e && e.message ? e.message : e));
+    toastErr((T("t.the-engine-refused-the-torrent"))+(e && e.message ? e.message : e));
   });
 }
 
 function addFlow(autoStart){
   var uEl = q("#addurlUrl");
   var url = (uEl && uEl.value || "").trim();
-  if (!url){ toastErr(isAr()?"ألصق رابطًا أولًا — لا يوجد شيء لإضافته":"Paste a link first — there is nothing to add"); if (uEl) uEl.focus(); return; }
+  if (!url){ toastErr(T("t.paste-a-link-first-there-is-nothing-to-add")); if (uEl) uEl.focus(); return; }
   /* a magnet is a torrent, not an HTTP download: the engine's add() refuses it unless
      is_torrent is set, so it goes to torrentAdd instead of failing with a bare error */
   if (/^magnet:\?/i.test(url)){
     rpc("torrentAdd", { uri: url }).then(function(r){
-      toastOk((isAr()?"أُضيف التورنت: ":"Torrent added: ")+((r&&r.name)||url.slice(0,42)));
+      toastOk((T("t.torrent-added"))+((r&&r.name)||url.slice(0,42)));
       if (window.closeAllDialogs) window.closeAllDialogs();
       refresh();
-    }).catch(function(e){ toastErr((isAr()?"رفض المحرك التورنت — ":"The engine refused the torrent — ")+(e && e.message ? e.message : e)); });
+    }).catch(function(e){ toastErr((T("t.the-engine-refused-the-torrent"))+(e && e.message ? e.message : e)); });
     return;
   }
   var p = { url: url, autoStart: !!autoStart };
@@ -1031,10 +1030,10 @@ function addFlow(autoStart){
   if (rf && rf.value.trim() && rf.value.indexOf("video-site.example")<0) p.referer = rf.value.trim(); /* skip the seeded demo value */
   rpc("add", p).then(function(res){
     var nm = p.fileName || url.split("?")[0].split("/").pop() || "download";
-    toastOk((isAr()?"أُضيف إلى المحرك":"Added to the engine")+": "+nm+((res&&res.id)?(" · id "+res.id):"")+(autoStart?" · downloading":" · queued"));
+    toastOk((T("t.added-to-the-engine"))+": "+nm+((res&&res.id)?(" · id "+res.id):"")+(autoStart?" · downloading":" · queued"));
     if (window.closeAllDialogs) window.closeAllDialogs();
     refresh();
-  }).catch(function(err){ toastErr((isAr()?"رفض المحرك الطلب — ":"Engine refused the download — ")+err.message); /* dialog stays open */ });
+  }).catch(function(err){ toastErr((T("t.engine-refused-the-download"))+err.message); /* dialog stays open */ });
 }
 
 /* settings: the engine answers `settings` for a read and `settingsWrite` for a change,
@@ -1169,7 +1168,7 @@ function a72EngineWrite(patch, ar, en){
 function a72ShellWrite(patch, ar, en){
   var set = window.a72ShellSet, cfg = window.a72ShellConfig;
   if (!set || !cfg){
-    var no = isAr() ? "طبقة سطح المكتب غير محمّلة في هذه النافذة" : "the desktop layer is not loaded in this window";
+    var no = T("t.the-desktop-layer-is-not-loaded-in-this-window");
     a72SetSaved("failed", "⚠ " + no, "⚠ " + no);
     return Promise.reject(new Error(no));
   }
@@ -1207,7 +1206,7 @@ function a72MarkNoBacking(row, why, text){
   var sp = q(".info span", row);
   if (sp){
     if (sp.dataset.a72orig === undefined) sp.dataset.a72orig = sp.textContent;
-    sp.textContent = text || ((isAr() ? T("t.msg-f66008") : "Not available in this build — the engine has no key behind it") + (why ? (" · " + why) : ""));
+    sp.textContent = text || ((T("t.not-available-in-this-build")) + (why ? (" · " + why) : ""));
   }
 }
 function a72Unmark(row){
@@ -1240,7 +1239,7 @@ function paintSettingsControls(s, cfg){
     var key = A72_SHELL_BOOL_ROWS[label];
     if (!cfg){
       tgl.classList.remove("on");
-      a72MarkNoBacking(row, "", isAr() ? "افتح تطبيق سطح المكتب على Windows لتغيير هذا الخيار" : "Open the Windows app to change this");
+      a72MarkNoBacking(row, "", T("t.open-the-windows-app-to-change-this"));
       return;
     }
     a72Unmark(row);
@@ -1290,7 +1289,7 @@ function paintSettingsControls(s, cfg){
     if (sp) sp.textContent = T("t.max-concurrent", [(qu.max_concurrent === undefined ? "—" : qu.max_concurrent)]);
     if (chip){
       var on = qu.enabled === undefined ? true : !!qu.enabled;
-      chip.textContent = on ? (isAr() ? T("t.msg-dfbc39") : T("t.enabled")) : (isAr() ? T("t.msg-4655f1") : T("t.disabled"));
+      chip.textContent = on ? (T("t.enabled")) : (T("t.disabled"));
       chip.className = "chip static" + (on ? "" : " s-warn");
     }
   });
@@ -1373,7 +1372,7 @@ function honestDiskNote(){
      says what actually happens (the engine checks before it starts) and carries no value. */
   var n = q("#dlg-addurl .dlg-foot .note"); if (!n) return;
   n.className = "note";
-  n.textContent = "⚠ " + (isAr()?"التحقق من مساحة القرص يجري داخل المحرك قبل بدء التحميل":"Disk space is verified by the engine before the download starts.");
+  n.textContent = "⚠ " + (T("t.disk-space-is-verified-by-the-engine-before-the"));
 }
 /* the aside before any probe: no size, no type, no chip that implies a measurement */
 function paintProbeAsideIdle(){
@@ -1381,15 +1380,15 @@ function paintProbeAsideIdle(){
   var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
   if (b) b.textContent = "—";
   if (sp) sp.textContent = "—";
-  if (vc) vc.innerHTML = T("t.msg-6915b4", [(isAr() ? "لم يُفحص بعد" : "Not probed yet")]);
+  if (vc) vc.innerHTML = T("t.msg-6915b4", [(T("t.not-probed-yet"))]);
 }
 /* the aside starts with no measurements — the kit's staged 19.79 MB / ETag chips are gone */
 function paintProbeAsidePending(){
   var tile = q("#dlg-addurl .fi-file"); if (!tile) return;
   var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
   if (b) b.textContent = "—";
-  if (sp) sp.textContent = isAr() ? T("t.msg-565523") : T("t.probing-2");
-  if (vc) vc.innerHTML = T("t.msg-6915b4", [(isAr() ? "لا قياسات بعد" : "no measurements yet")]);
+  if (sp) sp.textContent = T("t.probing-2");
+  if (vc) vc.innerHTML = T("t.msg-6915b4", [(T("t.no-measurements-yet"))]);
 }
 function paintAboutEngine(){
   var d = q("#dlg-about"); if (!d) return;
@@ -1405,30 +1404,28 @@ function paintAboutEngine(){
   if (!q("#a72UpdateBtn")){
     var btn = document.createElement("button");
     btn.id = "a72UpdateBtn"; btn.className = "btn gho sm"; btn.style.marginTop = "8px";
-    btn.textContent = isAr() ? T("t.msg-32eee1") : T("t.check-for-updates");
+    btn.textContent = T("t.check-for-updates");
     btn.addEventListener("click", function(){ window.a72CheckUpdate(); });
     (q(".dlg-body", d) || d).appendChild(btn);
   }
 }
 window.a72CheckUpdate = function(){
-  toastWarn(isAr() ? "أتحقّق من الإصدارات على GitHub…" : "Checking the GitHub releases…");
+  toastWarn(T("t.checking-the-github-releases"));
   rpc("updateCheck").then(function(r){
     if (!r) return;
     if (!r.newer){
-      toastOk((isAr() ? "أنت على أحدث إصدار " : "You are on the latest release ") + (r.current || "?"));
+      toastOk((T("t.you-are-on-the-latest-release")) + (r.current || "?"));
       return;
     }
-    var ask = isAr()
-      ? ("إصدار أحدث " + r.latest + " موجود — أُنزّله وأتحقّق من بصمته؟ (لن يُشغَّل تلقائياً)")
-      : ("A newer release " + r.latest + " exists — download and verify it? (it will not be run automatically)");
+    var ask = T("t.a-newer-release-exists", [r.latest]);
     if (!(window.confirm && window.confirm(ask))) return;
     rpc("updateDownload", { url: r.installer, sumsUrl: r.sums }).then(function(d){
-      toastOk((isAr() ? "نُزّل وتحقّقت بصمته: " : "Downloaded and verified: ") + d.path + " · sha256 " + String(d.sha256).slice(0, 16) + "…");
+      toastOk((T("t.downloaded-and-verified")) + d.path + " · sha256 " + String(d.sha256).slice(0, 16) + "…");
     }).catch(function(e){
-      toastErr((isAr() ? "فشل التنزيل أو التحقّق — " : "Download or verification failed — ") + (e && e.message ? e.message : e));
+      toastErr((T("t.download-or-verification-failed")) + (e && e.message ? e.message : e));
     });
   }).catch(function(e){
-    toastErr((isAr() ? "تعذّر التحقّق من التحديث — " : "Update check failed — ") + (e && e.message ? e.message : e));
+    toastErr((T("t.update-check-failed")) + (e && e.message ? e.message : e));
   });
 };
 function exportLog(){
@@ -1487,14 +1484,14 @@ function handleToastBtn(text, btn){
     case "Link address copied":
       if (it && it.url && navigator.clipboard && navigator.clipboard.writeText){
         navigator.clipboard.writeText(it.url).then(function(){ toastOk("Copied the real engine URL of "+it.name); }, function(){ toastErr("Clipboard write was blocked by the browser"); });
-      } else toastErr(isAr()?"لا يوجد رابط حقيقي لنسخه":"There is no real URL to copy");
+      } else toastErr(T("t.there-is-no-real-url-to-copy"));
       return;
     case "Download address refreshed — ETag re-verified":
       if (it && it.url){
         rpc("probe",{ url: it.url }).then(function(r){
           toastOk("Re-probed "+it.name+" — HTTP "+r.status+" · "+(r.length!=null?fmtSize(+r.length):"size ?")+" · "+r.latency_ms+" ms"+(r.accept_ranges?" · resumable":" · no ranges"));
         }).catch(function(e){ toastErr("Re-probe failed — "+e.message); });
-      } else toastErr(isAr()?"لا يوجد عنصر محدد":"No item selected");
+      } else toastErr(T("t.no-item-selected"));
       return;
     case "Sent to queue — position 2": {
       var pop = btn.closest(".extpop") || document;
@@ -1563,15 +1560,15 @@ function onClickCapture(e){
   if (t.closest("#btnTorPick")){
     e.stopPropagation(); e.preventDefault();
     if (typeof window.a72PickTorrentFile !== "function"){
-      toastErr(isAr()? "اختيار ملف .torrent يحتاج تطبيق سطح المكتب — الصق رابط magnet بدلًا منه" : "Choosing a .torrent file needs the desktop app — paste a magnet link instead");
+      toastErr(T("t.choosing-a-torrent-file-needs-the-desktop-app-pa"));
       return;
     }
     window.a72PickTorrentFile().then(function(p){
       if (!p) return;
-      toastOk((isAr()?"أُضيف ملف التورنت: ":"Torrent file added: ")+p);
+      toastOk((T("t.torrent-file-added"))+p);
       refresh();
     }).catch(function(err){
-      toastErr((isAr()?"فشل إضافة ملف التورنت — ":"Could not add the torrent file — ")+(err && err.message ? err.message : err));
+      toastErr((T("t.could-not-add-the-torrent-file"))+(err && err.message ? err.message : err));
     });
     return;
   }
@@ -1625,8 +1622,7 @@ function onClickCapture(e){
     Gset("simOn = false");
     var sb = t.closest("#btn-sim");
     sb.classList.remove("on"); sb.textContent = T("t.sim-real-engine");
-    toastOk(isAr()?"المحاكاة مغلقة نهائيًا — كل الأرقام الآن حية من المحرك أو تفشل بأمانة"
-                  :"Simulation permanently off — every number now comes from the engine (or fails honestly)");
+    toastOk(T("t.simulation-permanently-off-every-number-now-come"));
     return;
   }
   /* speed-limit toggle — the engine owns the real limit; no write RPC exists */

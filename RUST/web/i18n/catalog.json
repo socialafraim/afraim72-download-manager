@@ -790,6 +790,16 @@
     "html": true,
     "frag": true
   },
+  "t.a-newer-release-exists": {
+    "en": "A newer release {0} exists — download and verify it? (it will not be run automatically)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.a-real-bridge-answered-on-127-0-0-1-7272-in-s": {
     "en": "A real bridge answered on 127.0.0.1:7272 in {0}s",
     "sites": [
@@ -1201,6 +1211,16 @@
       }
     ],
     "html": true
+  },
+  "t.added-to-the-engine": {
+    "en": "Added to the engine",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
   },
   "t.added-to-the-queue-with-your-real-pasted-link": {
     "en": "{0} — added to the queue with your REAL pasted link",
@@ -2364,6 +2384,16 @@
       }
     ]
   },
+  "t.checking-the-github-releases": {
+    "en": "Checking the GitHub releases…",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.choose-folder": {
     "en": "Choose folder",
     "sites": [
@@ -2381,6 +2411,16 @@
         "file": "RUST/web/index.html",
         "line": 1672,
         "kind": "wrap"
+      }
+    ]
+  },
+  "t.choosing-a-torrent-file-needs-the-desktop-app-pa": {
+    "en": "Choosing a .torrent file needs the desktop app — paste a magnet link instead",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -2947,6 +2987,16 @@
       }
     ]
   },
+  "t.could-not-add-the-torrent-file": {
+    "en": "Could not add the torrent file — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.could-not-be-verified-github-did-not-answer": {
     "en": "<b>{0}</b> could not be verified — GitHub did not answer.",
     "sites": [
@@ -2958,6 +3008,16 @@
     ],
     "html": true,
     "frag": true
+  },
+  "t.could-not-read-the-download-list": {
+    "en": "Could not read the download list — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
   },
   "t.counters-come-from-the-engine-empty-until-it-ans": {
     "en": "<span class=\"dot\" style=\"width:6px;height:6px;background:var(--txt3)\"></span>Counters come from the engine — empty until it answers",
@@ -3455,6 +3515,16 @@
       }
     ]
   },
+  "t.disk-space-is-verified-by-the-engine-before-the": {
+    "en": "Disk space is verified by the engine before the download starts.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.do-not-download": {
     "en": "Do not download",
     "sites": [
@@ -3660,6 +3730,16 @@
       }
     ]
   },
+  "t.download-or-verification-failed": {
+    "en": "Download or verification failed — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.download-priority": {
     "en": "Download Priority",
     "sites": [
@@ -3772,6 +3852,16 @@
         "file": "RUST/web/index.html",
         "line": 2454,
         "kind": "text"
+      }
+    ]
+  },
+  "t.downloaded-and-verified": {
+    "en": "Downloaded and verified: ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -4302,6 +4392,16 @@
       }
     ]
   },
+  "t.engine-error": {
+    "en": "Engine error — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.engine-offline-retrying": {
     "en": "Engine offline — retrying…",
     "sites": [
@@ -4309,6 +4409,16 @@
         "file": "RUST/web/bridge-real.js",
         "line": 753,
         "kind": "textContent"
+      }
+    ]
+  },
+  "t.engine-refused-the-download": {
+    "en": "Engine refused the download — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -4882,6 +4992,16 @@
         "file": "RUST/web/index.html",
         "line": 2401,
         "kind": "text"
+      }
+    ]
+  },
+  "t.files-only-is-not-supported-by-the-engine-yet-re": {
+    "en": "\"Files only\" is not supported by the engine yet (remove() deletes the entry too) — choose \"list only\" or \"both\"",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -5620,6 +5740,16 @@
       }
     ]
   },
+  "t.import-failed": {
+    "en": "Import failed — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.import-failed-real-error-nothing-faked": {
     "en": "Import failed — {0} (real error, nothing faked)",
     "sites": [
@@ -5637,6 +5767,16 @@
         "file": "RUST/web/index.html",
         "line": 1397,
         "kind": "text"
+      }
+    ]
+  },
+  "t.imported": {
+    "en": "Imported ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -6068,6 +6208,16 @@
         "file": "RUST/web/index.html",
         "line": 3847,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.link-s-the-engine-accepted-them-into-the-queue": {
+    "en": " link(s) — the engine accepted them into the queue",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -6776,7 +6926,6 @@
   "t.msg-16814c": "Could not renew: {0}",
   "t.msg-16e178": "Could not add: {0}",
   "t.msg-1dff09": "Could not read the feeds from the engine: {0}",
-  "t.msg-1e83ea": "Paste the page link",
   "t.msg-239aca": "Could not read the torrent details: {0}",
   "t.msg-2608a5": "Could not copy",
   "t.msg-298fc8": {
@@ -6791,11 +6940,7 @@
     "html": true
   },
   "t.msg-2c7852": "Arabic",
-  "t.msg-32eee1": "Check for updates",
-  "t.msg-3916ec": "No local lookup was run",
-  "t.msg-3983e8": "No files",
   "t.msg-3a37d5": "Waiting — •",
-  "t.msg-3d6d9d": "Torrent content",
   "t.msg-4655f1": "Paused",
   "t.msg-484730": {
     "en": "<span class=\"dot {0}\"></span>{1}",
@@ -6814,10 +6959,8 @@
     "html": true
   },
   "t.msg-4b8883": "(rule)",
-  "t.msg-50d06a": "No torrent loaded",
   "t.msg-530621": "Feed deleted",
   "t.msg-53a658": "Could not open the folder: {0}",
-  "t.msg-565523": "Checking",
   "t.msg-56f215": "Could not check: {0}",
   "t.msg-57a21a": {
     "en": "{0}<span>{1}</span>",
@@ -6905,20 +7048,15 @@
     "html": true
   },
   "t.msg-ac0eb2": "Could not delete the rule: {0}",
-  "t.msg-b0fedd": "No item selected",
   "t.msg-ba2fd5": "Choose a download first",
-  "t.msg-bdc437": "Size unknown",
   "t.msg-c07f0d": "(no name)",
   "t.msg-c2fcc2": "Ignore",
   "t.msg-cef810": "Download",
   "t.msg-cf16f8": "Extension copied to {0} ({1} files)",
   "t.msg-cf49a0": "Feeds checked",
   "t.msg-d3be6d": "Settings restored — reload the screen",
-  "t.msg-d3c846": "Content",
-  "t.msg-dfbc39": "Enabled",
   "t.msg-e06455": "Feed added",
   "t.msg-ec49e0": "Could not delete: {0}",
-  "t.msg-edafb0": "from the engine's settings",
   "t.msg-ef8e87": "Backing up settings is available in the desktop build",
   "t.msg-f0864c": {
     "en": "<div class=\"rh\"><b></b><span class=\"chip static\"></span><button class=\"rss-x\" title=\"Remove rule\">×</button></div>",
@@ -6933,7 +7071,6 @@
   },
   "t.msg-f23bba": "Could not copy the extension: {0}",
   "t.msg-f33f32": "Settings backup saved",
-  "t.msg-f66008": "Not available in this build — no engine key stores it",
   "t.msg-f67758": {
     "en": "{0} <em>( {1} % )</em>",
     "sites": [
@@ -7266,6 +7403,16 @@
       }
     ]
   },
+  "t.no-item-is-selected-for-removal": {
+    "en": "No item is selected for removal",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.no-item-selected": {
     "en": "No item selected",
     "sites": [
@@ -7283,6 +7430,36 @@
         "file": "RUST/web/bridge-real.js",
         "line": 120,
         "kind": "textContent"
+      }
+    ]
+  },
+  "t.no-matching-items-nothing-was-sent-to-the-engine": {
+    "en": "no matching items; nothing was sent to the engine",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.no-measurements-probe-failed": {
+    "en": "no measurements — probe failed",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.no-measurements-yet": {
+    "en": "no measurements yet",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -7388,6 +7565,16 @@
         "file": "RUST/web/index.html",
         "line": 3675,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.no-valid-http-s-links-in-the-file": {
+    "en": "no valid http(s) links in the file",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -7507,6 +7694,16 @@
       }
     ]
   },
+  "t.not-available-in-this-build": {
+    "en": "Not available in this build — the engine has no key behind it",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.not-enough-disk-space": {
     "en": "Not enough disk space",
     "sites": [
@@ -7587,6 +7784,16 @@
       }
     ],
     "html": true
+  },
+  "t.nothing-invented-the-engine-could-not-measure-th": {
+    "en": "nothing invented — the engine could not measure this URL",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
   },
   "t.notify-only": {
     "en": "Notify only",
@@ -7851,6 +8058,16 @@
         "file": "RUST/web/index.html",
         "line": 2586,
         "kind": "text"
+      }
+    ]
+  },
+  "t.open-the-windows-app-to-change-this": {
+    "en": "Open the Windows app to change this",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -8132,6 +8349,16 @@
       }
     ]
   },
+  "t.paste-a-link-first-there-is-nothing-to-add": {
+    "en": "Paste a link first — there is nothing to add",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.paste-a-link-http-s-ftp-magnet-or-torrent": {
     "en": "Paste a link — http(s), FTP, magnet or .torrent…",
     "sites": [
@@ -8152,6 +8379,16 @@
       }
     ],
     "html": true
+  },
+  "t.paste-a-magnet-link-or-choose-a-torrent-file-fir": {
+    "en": "Paste a magnet link or choose a .torrent file first",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
   },
   "t.paste-a-page-url-first": {
     "en": "Paste a page URL first",
@@ -8481,6 +8718,16 @@
         "file": "RUST/web/index.html",
         "line": 2689,
         "kind": "text"
+      }
+    ]
+  },
+  "t.probe-failed": {
+    "en": "Probe failed",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -9877,6 +10124,16 @@
       }
     ]
   },
+  "t.select-an-item-first-click-a-row": {
+    "en": "Select an item first (click a row)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.select-none": {
     "en": "Select None",
     "sites": [
@@ -10321,6 +10578,16 @@
         "file": "RUST/web/index.html",
         "line": 3533,
         "kind": "title"
+      }
+    ]
+  },
+  "t.simulation-permanently-off-every-number-now-come": {
+    "en": "Simulation permanently off — every number now comes from the engine (or fails honestly)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11187,6 +11454,16 @@
       }
     ]
   },
+  "t.the-desktop-layer-is-not-loaded-in-this-window": {
+    "en": "the desktop layer is not loaded in this window",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.the-engine-got-no-answer-for-this-url-value-not": {
     "en": "the engine got no answer for this URL — value not invented",
     "sites": [
@@ -11204,6 +11481,16 @@
         "file": "RUST/web/index.html",
         "line": 1673,
         "kind": "text"
+      }
+    ]
+  },
+  "t.the-engine-refused-the-torrent": {
+    "en": "The engine refused the torrent — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11304,6 +11591,26 @@
         "file": "RUST/web/index.html",
         "line": 2670,
         "kind": "text"
+      }
+    ]
+  },
+  "t.there-are-no-downloads-to-export": {
+    "en": "There are no downloads to export",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.there-is-no-real-url-to-copy": {
+    "en": "There is no real URL to copy",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11472,6 +11779,16 @@
       }
     ]
   },
+  "t.torrent-added": {
+    "en": "Torrent added: ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.torrent-added-checking-metadata-via-dht": {
     "en": "Torrent added — checking metadata via DHT…",
     "sites": [
@@ -11489,6 +11806,16 @@
         "file": "RUST/web/index.html",
         "line": 4218,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.torrent-added-to-the-engine": {
+    "en": "Torrent added to the engine: ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11519,6 +11846,16 @@
         "file": "RUST/web/index.html",
         "line": 2304,
         "kind": "text"
+      }
+    ]
+  },
+  "t.torrent-file-added": {
+    "en": "Torrent file added: ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11572,8 +11909,6 @@
       }
     ]
   },
-  "t.torrentdetails": "The file list comes from torrentDetails — nothing is shown until it answers",
-  "t.torrentdetails-2": "Comes from torrentDetails — nothing is shown until it arrives",
   "t.torrents": {
     "en": "Torrents",
     "sites": [
@@ -11666,7 +12001,6 @@
       }
     ]
   },
-  "t.trackers-2": "No tracker rows until a real source answers",
   "t.transfer-rate": {
     "en": "Transfer rate",
     "sites": [
@@ -12387,6 +12721,16 @@
         "file": "RUST/web/index.html",
         "line": 2630,
         "kind": "text"
+      }
+    ]
+  },
+  "t.you-are-on-the-latest-release": {
+    "en": "You are on the latest release ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
