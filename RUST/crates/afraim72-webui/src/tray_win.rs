@@ -105,7 +105,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
         let ptr = win32::GetWindowLongPtrW(hwnd, win32::GWLP_USERDATA) as *const TrayCtx;
         if !ptr.is_null() {
             let ctx = &*ptr;
-            if let Some(action) = crate::tray::action_from_id((wp & 0xFFFF) as usize, ctx.port) {
+            if let Some(action) = crate::tray::action_from_id(wp & 0xFFFF, ctx.port) {
                 dispatch_action(hwnd, ctx, &action);
             }
         }
@@ -134,9 +134,12 @@ unsafe fn dispatch_action(hwnd: HWND, ctx: &TrayCtx, action: &crate::tray::TrayA
     match action {
         crate::tray::TrayAction::Show(port) => {
             let url = crate::tray::wide_vec(&crate::tray::ui_url(*port));
+            // the operation is a UTF-16 string; the byte literal cast to *const u16 was
+            // pairs of ASCII bytes read as u16 units, not the word "open".
+            let operation = crate::tray::wide_vec("open");
             ShellExecuteW(
                 hwnd,
-                b"open\0".as_ptr() as *const u16,
+                operation.as_ptr(),
                 url.as_ptr(),
                 std::ptr::null(),
                 std::ptr::null(),
@@ -214,7 +217,8 @@ pub fn spawn_tray(port: u16, events: Arc<AppEvents>) {
     std::thread::spawn(move || unsafe {
         let hinstance = GetModuleHandleW(std::ptr::null());
         let class_name = crate::tray::wide_vec("AFRAIM72Tray");
-        TASKBAR_CREATED = win32::RegisterWindowMessageW(b"TaskbarCreated\0".as_ptr() as *const u16);
+        let taskbar_created = crate::tray::wide_vec("TaskbarCreated");
+        TASKBAR_CREATED = win32::RegisterWindowMessageW(taskbar_created.as_ptr());
 
         let wc = win32::WNDCLASSW {
             style: 0,
@@ -232,10 +236,11 @@ pub fn spawn_tray(port: u16, events: Arc<AppEvents>) {
             eprintln!("[tray] RegisterClassW failed — tray unavailable, serve keeps running");
             return;
         }
+        let title = crate::tray::wide_vec("AFRAIM72");
         let hwnd = win32::CreateWindowExW(
             0,
             class_name.as_ptr(),
-            b"AFRAIM72\0".as_ptr() as *const u16,
+            title.as_ptr(),
             0, // NO WS_VISIBLE — hidden start is the entire point
             0,
             0,
