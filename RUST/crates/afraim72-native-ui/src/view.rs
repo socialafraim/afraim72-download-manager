@@ -7074,6 +7074,9 @@ mod parity_tests {
         let out = cat_merge(None, &buf);
         assert_eq!(out["name"], "Docs");
         assert_eq!(out["extensions"], serde_json::json!([]));
+        // All five of the engine's Category fields go out, empty rather than absent.
+        assert_eq!(out["site_pattern"], "");
+        assert_eq!(out["parent"], "");
     }
 
     #[test]
