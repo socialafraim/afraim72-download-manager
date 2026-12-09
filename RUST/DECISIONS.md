@@ -154,3 +154,12 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   The rewrite stands on its own ground, because a test that reads the host's PATH fails for
   reasons unrelated to the code. This entry exists so nobody later reads those two commits as
   the fix for a defect that never existed.
+
+- **R10-f — Every source a torrent names is tried before the job fails.**
+  A dead or junk peer address from the DHT used to fail a torrent that also carried a web
+  seed, because the BEP 19 fill ran only when the swarm was empty (`peer_strs.is_empty()`).
+  The fill now also runs once after the peer path has failed (`web_seed_fallback` in
+  `download_phase`), the job says so in its event stream, and it reports honestly when the
+  web seed fails too. The rule this records: a job fails only after every source it was
+  given has been tried. This is the same fix as `0009` on the torrent agent's port branch,
+  referenced here so the two land once rather than twice.

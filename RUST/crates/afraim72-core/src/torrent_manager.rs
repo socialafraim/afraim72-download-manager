@@ -1469,6 +1469,8 @@ fn download_phase(
     first_announce_event: &str,
     crypto: crate::torrent_wire::PeerCrypto,
 ) {
+    // set when the peer path has already failed once: the web seed gets the next turn
+    let mut web_seed_fallback = false;
     {
         let mut g = lock_ok(job);
         if g.generation != gen || cancel.load(Ordering::SeqCst) {
@@ -1585,10 +1587,11 @@ fn download_phase(
         // BEP 19 (web seeds): the document's own HTTP roots are a source that needs no
         // peers at all. When the swarm gives nobody, the roots are tried for the pieces
         // still missing on disk; every piece is SHA-1 verified before it is written, and
-        // the job completes here without a single peer. Honest scope: web seeds are used
-        // when the swarm is EMPTY — mixing them into a live peer session is not
-        // implemented, and this comment says so instead of implying otherwise.
-        if peer_strs.is_empty() && !meta.web_seeds.is_empty() {
+        // the job completes here without a single peer. Honest scope: the roots are tried
+        // when the swarm gives nobody, and once more after the peer path has already failed
+        // (the `web_seed_fallback` flag below) — they are never mixed into a live peer
+        // session, and this comment says so instead of implying otherwise.
+        if (peer_strs.is_empty() || web_seed_fallback) && !meta.web_seeds.is_empty() {
             let folder_dir = std::path::Path::new(&folder).to_path_buf();
             let root = if multi {
                 safe_join(&folder_dir, &meta.name).ok()
@@ -1690,6 +1693,26 @@ fn download_phase(
                 // pause() already flipped the state synchronously; a removed or
                 // replaced run exits silently
                 return;
+            }
+            Err(e) if !meta.web_seeds.is_empty() && !web_seed_fallback => {
+                // A dead or junk peer must not kill a torrent that has a web seed: the DHT
+                // can hand back an address nobody answers on, and the fill used to be
+                // skipped whenever any peer string existed. Try the web seed once, then
+                // report honestly if that fails too.
+                drop(g);
+                web_seed_fallback = true;
+                let evs = { lock_ok(job).events.clone() };
+                if let Some(ev) = evs {
+                    ev.publish(AppEvent::Message {
+                        text: format!(
+                            "peer path failed ({e}); trying the web seed for the same pieces"
+                        ),
+                    });
+                }
+                if !sleep_cancelable(Duration::from_millis(200), cancel) {
+                    return;
+                }
+                continue;
             }
             Err(e) => {
                 g.state = ST_FAILED.to_string();
