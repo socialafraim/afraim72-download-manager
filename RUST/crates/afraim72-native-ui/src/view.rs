@@ -4889,7 +4889,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
     let player = Element::from(
         Container::new(player_body)
             .width(Length::Fill)
-            .height(Length::Fill)
+            .height(Length::Fixed(520.0))
             .padding([14, 0])
             .style(|_t: &Theme| container::Style {
                 background: Some(c(0x0E, 0x1C, 0x33).into()),
@@ -4953,7 +4953,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                 0.0,
             ))
             .width(Length::Fixed(668.0))
-            .height(Length::Fill)
+            .height(Length::Fixed(655.0))
             .style(|_t: &Theme| container::Style {
                 background: Some(c(0xE8, 0xEC, 0xF3).into()),
                 border: iced::border::rounded(10),
@@ -5142,7 +5142,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
             10.0,
         ))
         .width(Length::Fixed(351.0))
-        .height(Length::Fill)
+        .height(Length::Fixed(655.0))
         .padding(14)
         .style(|_t: &Theme| container::Style {
             background: Some(CARD.into()),
