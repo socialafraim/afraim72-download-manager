@@ -1,0 +1,85 @@
+"""libtorrent 2.1 seeds a torrent and answers our engine's HTTP announce.
+
+Prints READY <bt_port> <tracker_port> once both are bound, then waits for the
+.torrent file to appear, seeds it, and serves an announce reply pointing at
+itself until <log>.stop exists or 120 s pass.
+"""
+import sys, os, time, socket, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import libtorrent as lt
+
+save_dir, torrent_path, log = sys.argv[1:4]
+
+
+def logline(msg):
+    line = "[lt-seed] " + msg
+    print(line, flush=True)
+    with open(log, "a") as f:
+        f.write(line + "\n")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+listen = free_port()
+tracker_port = free_port()
+ses = lt.session({
+    "listen_interfaces": "127.0.0.1:%d" % listen,
+    "enable_dht": False, "enable_lsd": False,
+    "enable_upnp": False, "enable_natpmp": False,
+})
+logline("libtorrent " + lt.version)
+
+peers = bytes([127, 0, 0, 1]) + int(listen).to_bytes(2, "big")
+
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"d8:intervali5e5:peers6:" + peers + b"e"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        logline("announce %s -> peer 127.0.0.1:%d" % (self.path[:60], listen))
+
+    def log_message(self, *args):
+        pass
+
+
+srv = HTTPServer(("127.0.0.1", tracker_port), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+print("READY %d %d" % (listen, tracker_port), flush=True)
+
+deadline = time.time() + 30
+while not os.path.exists(torrent_path) and time.time() < deadline:
+    time.sleep(0.05)
+if not os.path.exists(torrent_path):
+    logline("FAILED: the torrent file never appeared")
+    sys.exit(2)
+ti = lt.torrent_info(torrent_path)
+p = lt.add_torrent_params()
+p.ti = ti
+p.save_path = save_dir
+p.flags &= ~lt.torrent_flags.auto_managed
+p.flags |= lt.torrent_flags.seed_mode
+h = ses.add_torrent(p)
+logline("seeding %s from %s" % (ti.info_hash(), save_dir))
+# the session must know the torrent before our engine connects: libtorrent resets a
+# connection for an unknown info hash instead of holding it
+time.sleep(1.0)
+print("SEEDING %s" % ti.info_hash(), flush=True)
+
+deadline = time.time() + 120
+while time.time() < deadline and not os.path.exists(log + ".stop"):
+    s = h.status()
+    for a in ses.pop_alerts():
+        logline("alert: " + a.message())
+    logline("state=%s peers=%d up=%d down=%d" % (s.state, s.num_peers, s.total_upload, s.total_download))
+    time.sleep(1.0)
+logline("done")

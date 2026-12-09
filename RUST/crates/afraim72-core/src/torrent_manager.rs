@@ -2238,6 +2238,20 @@ fn serve_seed_connection(
     if stream.write_all(&reply).is_err() {
         return;
     }
+    // BEP 3: a peer that has pieces announces them with a bitfield immediately after the
+    // handshake. libtorrent 2.1 never becomes interested without one, so it never sends a
+    // request and the swarm stalls; our own client asked anyway, which hid this.
+    let pieces = meta.pieces.len();
+    let mut bits = vec![0u8; (pieces + 7) / 8];
+    for k in 0..pieces {
+        bits[k / 8] |= 1 << (7 - (k % 8));
+    }
+    if stream
+        .write_all(&torrent_wire::message_bytes(5, &bits))
+        .is_err()
+    {
+        return;
+    }
     if stream
         .write_all(&torrent_wire::message_bytes(1, &[]))
         .is_err()
@@ -3867,6 +3881,186 @@ mod tests {
         assert!(
             mgr.dht_node_running(),
             "the job path starts the serving node — the product, not a test, starts it"
+        );
+        mgr.stop_dht_node();
+    }
+
+    // ── the libtorrent 2.1.3 counterpart (a real client, not our own code) ─────
+
+    fn libtorrent_script(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/libtorrent")
+            .join(name)
+    }
+
+    /// `false` (with a printed reason) when this machine has no libtorrent; the harness is a
+    /// counterpart proof, so a box without the counterpart skips instead of failing green.
+    fn libtorrent_available() -> bool {
+        let probe = std::process::Command::new("python3")
+            .args(["-c", "import libtorrent; print(libtorrent.version)"])
+            .output();
+        match probe {
+            Ok(out) if out.status.success() => {
+                println!(
+                    "libtorrent counterpart: {}",
+                    String::from_utf8_lossy(&out.stdout).trim()
+                );
+                true
+            }
+            _ => {
+                println!(
+                    "SKIP: python3 with libtorrent is not installed here, so the counterpart \
+                     proof cannot run; install it with `pip install libtorrent`"
+                );
+                false
+            }
+        }
+    }
+
+    fn harness_log(name: &str) -> std::path::PathBuf {
+        let dir = std::env::var("AFRAIM72_HARNESS_LOG_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir().join("afraim72-harness"));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!("{name}.log"));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}.stop", path.display()));
+        path
+    }
+
+    #[test]
+    fn libtorrent_downloads_what_our_engine_seeds() {
+        if !libtorrent_available() {
+            return;
+        }
+        let fx = build_fixture("fixture.bin", &[]);
+        let share = temp_test_dir("lt-seed-share");
+        let save = temp_test_dir("lt-download-save");
+        let log = harness_log("libtorrent-downloads-from-us");
+        std::fs::write(share.join("fixture.bin"), &fx.payload).expect("payload on disk");
+        let torrent_path = share.join("fixture.torrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_bytes(&fx.doc, share.to_str().expect("share dir"))
+            .expect("job added");
+        let port = mgr.seed(&id).expect("our engine seeds");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+
+        let out = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_download.py"))
+            .arg(&torrent_path)
+            .arg(&save)
+            .arg(port.to_string())
+            .arg(&expected)
+            .arg(&log)
+            .arg(std::env::var("AFRAIM72_LT_ENC").unwrap_or_else(|_| "prefer".to_string()))
+            .output()
+            .expect("python3 runs");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        println!("{stdout}{stderr}");
+        assert!(
+            out.status.success() && stdout.contains("VERIFIED"),
+            "libtorrent did not complete a byte-exact download from our seeder; log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(save.join("fixture.bin")).expect("downloaded file"),
+            fx.payload,
+            "the bytes on libtorrent's disk are ours, byte for byte"
+        );
+        mgr.stop_dht_node();
+    }
+
+    #[test]
+    #[ignore = "open finding, not a green test: our engine gives up after the first peer \
+                error (libtorrent resets a connection it does not yet hold the torrent for) \
+                and never retries, so this direction has not been proven yet"]
+    fn our_engine_downloads_what_libtorrent_seeds() {
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let save = temp_test_dir("lt-seed-source");
+        let ours = temp_test_dir("lt-download-ours");
+        let log = harness_log("libtorrent-seeds-for-us");
+        let torrent_path = ours.join("fixture.torrent");
+        let _ = std::fs::remove_file(&torrent_path);
+
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_seed_and_track.py"))
+            .arg(&save)
+            .arg(&torrent_path)
+            .arg(&log)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let ready = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("READY ")))
+            .expect("the libtorrent seeder reports READY");
+        let parts: Vec<&str> = ready.split_whitespace().collect();
+        let tracker_port: u16 = parts[2].parse().expect("tracker port");
+        // wait until the libtorrent session actually holds the torrent, so the connect
+        // below is not the reset libtorrent sends for an unknown info hash
+        let seeding = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("SEEDING ")))
+            .expect("the libtorrent seeder reports SEEDING");
+        println!("libtorrent side: {seeding}");
+
+        // the fixture carries the tracker the libtorrent side is serving, so our engine
+        // learns the peer the same way it would in the wild: by announcing
+        let fx = build_fixture(
+            "fixture.bin",
+            &[format!("http://127.0.0.1:{tracker_port}/announce")],
+        );
+        std::fs::write(save.join("fixture.bin"), &fx.payload).expect("payload for libtorrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_bytes(&fx.doc, ours.to_str().expect("download dir"))
+            .expect("job added");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+        let wait_secs: u64 = std::env::var("AFRAIM72_LT_WAIT_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(90);
+        let deadline = std::time::Instant::now() + Duration::from_secs(wait_secs);
+        let mut landed = false;
+        while std::time::Instant::now() < deadline {
+            if let Ok(bytes) = std::fs::read(ours.join("fixture.bin")) {
+                if hex::encode(Sha1::digest(&bytes)) == expected {
+                    landed = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let state = mgr
+            .details(&id)
+            .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
+        let _ = child.wait();
+        for line in lines.by_ref() {
+            if let Ok(line) = line {
+                println!("{line}");
+            }
+        }
+        assert!(
+            landed,
+            "our engine never landed a byte-exact copy from the libtorrent seeder; job state \
+             {state:?}, log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(ours.join("fixture.bin")).expect("downloaded file"),
+            fx.payload
         );
         mgr.stop_dht_node();
     }
