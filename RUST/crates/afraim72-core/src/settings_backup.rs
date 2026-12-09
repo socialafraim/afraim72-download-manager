@@ -90,6 +90,15 @@ pub fn build_envelope(
             picked.insert((*k).to_string(), v.clone());
         }
     }
+    // The engine stores the limit as `speed_limit_kbps`, while the settings write (and so
+    // the restore) takes `speed_limit_bps`. Without this line the whitelisted key never
+    // matched a field and a backup silently dropped the limit's value.
+    if let Some(kbps) = obj.get("speed_limit_kbps").and_then(Value::as_i64) {
+        picked.insert(
+            "speed_limit_bps".to_string(),
+            Value::from(kbps.saturating_mul(1024)),
+        );
+    }
     let settings = Value::Object(picked);
     Ok(SettingsBackupEnvelope {
         kind: BACKUP_MAGIC.to_string(),
@@ -222,6 +231,15 @@ mod tests {
             crate::browser_api::SETTINGS_WHITELIST.len(),
             "every whitelisted key is exported, none more"
         );
+        let _ = d;
+    }
+
+    #[test]
+    fn the_export_carries_the_speed_limit_value_in_the_unit_a_restore_takes() {
+        let (d, engine) = rig("speed");
+        engine.lock().unwrap().settings.speed_limit_kbps = 256;
+        let env = build_envelope(&engine).unwrap();
+        assert_eq!(env.settings["speed_limit_bps"], 262144, "{}", env.settings);
         let _ = d;
     }
 
