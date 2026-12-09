@@ -4295,9 +4295,10 @@ function renderStCats(){
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;
   const now=new Date(), y=now.getFullYear(), m=now.getMonth();
-  const mh=$("#stMonth"); if(mh) mh.textContent = now.toLocaleString("en",{month:"long"})+" "+y;
+  const langNow = (window.A72I18N && A72I18N.state && A72I18N.state.lang) || "en";
+  const mh=$("#stMonth"); if(mh) mh.textContent = now.toLocaleString(langNow,{month:"long"})+" "+y;
   const first=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
-  const names=["Su","Mo","Tu","We","Th","Fr","Sa"];
+  const names=[T("t.cal-su"),T("t.cal-mo"),T("t.cal-tu"),T("t.cal-we"),T("t.cal-th"),T("t.cal-fr"),T("t.cal-sa")];
   let html=names.map(n=>`<span class="ch">${n}</span>`).join("");
   for(let i=0;i<first;i++) html+='<span class="cd blank"></span>';
   const today=now.getDate();

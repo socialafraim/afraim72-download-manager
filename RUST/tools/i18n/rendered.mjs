@@ -66,14 +66,16 @@ once(function(){
       return;
     }
     var s = SCREENS[i++];
+    var openError = null;
     try {
       if (s.kind === 'main') { if (w.closeAllDialogs) w.closeAllDialogs(); }
       else if (s.kind === 'settings') { w.openDialog('settings'); w.switchSet(s.name); }
       else { w.openDialog(s.name); }
-    } catch (e) { result[s.id] = { error: String(e && e.message || e) }; setTimeout(next, 30); return; }
+    } catch (e) { openError = String((e && e.message) || e); }
     setTimeout(function(){
       var root = s.kind === 'main' ? doc.body : (doc.getElementById(s.kind === 'settings' ? 'dlg-settings' : 'dlg-' + s.name) || doc.body);
       result[s.id] = textsIn(root);
+      if (openError) result[s.id + '__error'] = openError;
       setTimeout(next, 30);
     }, 90);
   }

@@ -2078,6 +2078,76 @@
       }
     ]
   },
+  "t.cal-fr": {
+    "en": "Fr",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.cal-mo": {
+    "en": "Mo",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.cal-sa": {
+    "en": "Sa",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.cal-su": {
+    "en": "Su",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.cal-th": {
+    "en": "Th",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.cal-tu": {
+    "en": "Tu",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.cal-we": {
+    "en": "We",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.cancel": {
     "en": "Cancel",
     "sites": [
