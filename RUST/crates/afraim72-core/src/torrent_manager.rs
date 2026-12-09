@@ -5166,9 +5166,19 @@ mod tests {
             reply.contains("1:t2:aa"),
             "the transaction id is echoed: {reply}"
         );
+        // The counter is bumped by the node's own thread after it answers, so reading it
+        // once right after the reply is a race: the reply is already on the wire while the
+        // counter is still one line away. Poll with a deadline instead of assuming the
+        // scheduling order, and keep the deadline short enough to still fail loudly.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut served = mgr.dht_served_queries();
+        while served < 1 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            served = mgr.dht_served_queries();
+        }
         assert!(
-            mgr.dht_served_queries() >= 1,
-            "the served counter is measured, not assumed"
+            served >= 1,
+            "the served counter is measured, not assumed: still {served} five seconds after a reply"
         );
 
         // idempotent: a second start hands back the same endpoint, not a second node

@@ -706,34 +706,53 @@ mod tests {
     #[cfg(unix)]
     use std::io::Write as _;
 
-    /// Builds a fake yt-dlp script (unix) that echoes canned flat-playlist JSON.
+    /// Writes an executable script the way the kernel needs it written before anything
+    /// execs it: to a sibling temp name, closed, made executable, and only then renamed
+    /// into place.
+    ///
+    /// Writing straight to the final name is what produced `Text file busy (os error 26)`.
+    /// `Command::spawn` forks, and a fork taken by another test's thread inherits this
+    /// process's open write handles for the moment between fork and exec: CLOEXEC closes
+    /// them at exec, not at fork, and the kernel refuses to exec a file that any process
+    /// still holds open for writing. Publishing through a rename gives the exec a fresh
+    /// inode that no inherited handle points at.
     #[cfg(unix)]
-    fn fake_ytdlp(dir: &std::path::Path, json: &str) -> crate::yt_dlp::YtDlp {
-        let p = dir.join("yt-dlp-fake");
-        let mut f = std::fs::File::create(&p).unwrap();
-        writeln!(f, "#!/bin/sh\ncat <<'JSON'\n{json}\nJSON").unwrap();
-        drop(f);
-        #[cfg(unix)]
+    fn fake_binary(dir: &std::path::Path, name: &str, body: &str) -> crate::yt_dlp::YtDlp {
+        use std::os::unix::fs::PermissionsExt as _;
+        let p = dir.join(name);
+        let tmp = dir.join(format!("{name}.tmp"));
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+            let mut f = std::fs::File::create(&tmp)
+                .unwrap_or_else(|e| panic!("create {}: {e}", tmp.display()));
+            f.write_all(body.as_bytes())
+                .unwrap_or_else(|e| panic!("write {}: {e}", tmp.display()));
+            f.sync_all()
+                .unwrap_or_else(|e| panic!("sync {}: {e}", tmp.display()));
+        } // the write handle is closed here, before anything can exec the file
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod {}: {e}", tmp.display()));
+        std::fs::rename(&tmp, &p)
+            .unwrap_or_else(|e| panic!("rename {} -> {}: {e}", tmp.display(), p.display()));
         crate::yt_dlp::YtDlp {
             binary: p.to_string_lossy().into_owned(),
         }
+    }
+
+    /// Builds a fake yt-dlp script (unix) that echoes canned flat-playlist JSON.
+    #[cfg(unix)]
+    fn fake_ytdlp(dir: &std::path::Path, json: &str) -> crate::yt_dlp::YtDlp {
+        fake_binary(
+            dir,
+            "yt-dlp-fake",
+            &format!("#!/bin/sh\ncat <<'JSON'\n{json}\nJSON\n"),
+        )
     }
 
     /// Builds a fake yt-dlp from a full shell script — used when the probe call and
     /// the download calls must behave differently (probe answers, downloads fail).
     #[cfg(unix)]
     fn fake_ytdlp_script(dir: &std::path::Path, script: &str) -> crate::yt_dlp::YtDlp {
-        use std::os::unix::fs::PermissionsExt as _;
-        let p = dir.join("yt-dlp-fake-script");
-        std::fs::write(&p, script).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        crate::yt_dlp::YtDlp {
-            binary: p.to_string_lossy().into_owned(),
-        }
+        fake_binary(dir, "yt-dlp-fake-script", script)
     }
 
     /// A live engine + temp dir for the RPC tests. Nothing here touches the network:
@@ -1423,17 +1442,11 @@ mod tests {
         probe_json: &str,
         download_code: i32,
     ) -> crate::yt_dlp::YtDlp {
-        use std::os::unix::fs::PermissionsExt as _;
         let script = format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\ncase \"$1\" in\n  -J) cat <<'JSON'\n{probe_json}\nJSON\n   ;;\n  *) exit {download_code} ;;\nesac\n",
             log.display()
         );
-        let p = dir.join("yt-dlp-logging");
-        std::fs::write(&p, script).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        crate::yt_dlp::YtDlp {
-            binary: p.to_string_lossy().into_owned(),
-        }
+        fake_binary(dir, "yt-dlp-logging", &script)
     }
 
     #[cfg(unix)]
