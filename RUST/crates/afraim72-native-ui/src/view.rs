@@ -627,6 +627,33 @@ fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> 
 }
 
 /// `.pbar`
+/// `.seg8`: one track per part, 8px tall, 4px apart, each part filled to its own share. The
+/// reference has a fraction per part; the source seam gives a count and one progress figure,
+/// so the figure is spread across the tracks in order - the same total in the same shape.
+fn parts_bar(parts: u32, progress: f32) -> Element<'static, Msg> {
+    let n = parts.max(1);
+    let done = progress.clamp(0.0, 1.0) * n as f32;
+    let mut cells: Vec<Element<'static, Msg>> = Vec::new();
+    for i in 0..n {
+        let share = (done - i as f32).clamp(0.0, 1.0);
+        let fill = if share <= 0.0 { TRACK } else { ACC };
+        cells.push(part(
+            Element::from(
+                Container::new(text(" "))
+                    .width(Length::Fill)
+                    .height(Length::Fixed(8.0))
+                    .style(move |_t: &Theme| container::Style {
+                        background: Some(fill.into()),
+                        border: iced::border::rounded(99),
+                        ..Default::default()
+                    }),
+            ),
+            1,
+        ));
+    }
+    row_of(cells, 4.0)
+}
+
 fn pbar(value: f32) -> Element<'static, Msg> {
     Element::from(
         progress_bar(0.0..=1.0, value.clamp(0.0, 1.0))
@@ -2013,7 +2040,10 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
         10.0,
     );
     Element::from(
-        Container::new(col_of(vec![head, pbar(item.progress)], 7.0))
+        Container::new(col_of(
+            vec![head, parts_bar(item.parts, item.progress)],
+            7.0,
+        ))
             .padding(10)
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
@@ -2039,7 +2069,9 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
             .count() as u64
     };
     let filters = [
-        (QueueFilter::Queued, app.tr("t.queued")),
+        // index.html's chip reads "Queued 0"; t.queued is the lower-case word the status
+        // column uses, so the chip takes the capitalised one.
+        (QueueFilter::Queued, app.tr("t.queued-2")),
         (QueueFilter::Paused, app.tr("t.paused")),
         (QueueFilter::Failed, app.tr("t.state-failed")),
         (QueueFilter::Complete, app.tr("t.complete")),
