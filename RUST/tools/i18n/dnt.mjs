@@ -39,8 +39,10 @@ export function isDNT(key, text) {
   // two-letter language chips and the "ar · en" pair
   if (/^[A-Z]{2}$/.test(t)) return true;
   if (/^[a-z]{2,3}(-[A-Za-z]{2,4})?\s·\s[a-z]{2,3}$/.test(t)) return true;
-  // digits and arrows only, plus a one-letter unit: "1→2→4→8→16→30 s"
+  // digits and arrows, plus a unit of two letters or fewer: "1→2→4→8→16→30 s".
+  // A digit is required: without one, a short value is a word, not a measurement, and "On" is a
+  // word. Counting "Off" as language while "On" counted as data was the worst of the three states.
   const stripped = t.replace(/[\d\s.,:;%·→/+-]/g, '');
-  if (stripped.length <= 2 && /^[A-Za-z]*$/.test(stripped)) return true;
+  if (/[0-9]/.test(t) && stripped.length <= 2 && /^[A-Za-z]*$/.test(stripped)) return true;
   return false;
 }
