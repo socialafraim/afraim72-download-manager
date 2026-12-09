@@ -86,9 +86,12 @@ jobs:
       - name: cargo build --release
         run: cargo build --release --workspace
 
-      # The installer expects bin\afraim72.exe. Since v2.18.1 the crate declares one bin
-      # name, so a missing afraim72.exe is a build problem worth failing on, not a name to
-      # fall back from.
+      # What the installer consumes is defined by AFRAIM72-Setup.iss, not by a second list
+      # in this workflow. This step used to demand afraim72.exe, a name no crate in this
+      # workspace produces: the desktop shell is afraim72-ui.exe and the .iss does not ship
+      # it, so every run on this branch died here and none ever reached iscc. The .iss is
+      # now the source of truth: stage the two binaries it names, then verify every
+      # Source: entry in it resolves, so the workflow and the installer cannot drift apart.
       - name: stage installer\bin
         shell: pwsh
         working-directory: .
@@ -96,27 +99,28 @@ jobs:
           $rel = "RUST\target\release"
           $bin = "RUST\installer\bin"
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          if (-not (Test-Path "$rel\afraim72.exe")) {
-            throw "afraim72.exe (desktop shell) was not built - the installer's main binary is missing"
+          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+            if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
+            Copy-Item "$rel\$exe" "$bin\$exe" -Force
           }
-          Copy-Item "$rel\afraim72.exe"     "$bin\afraim72.exe"     -Force
-          Copy-Item "$rel\afraim72-cli.exe"   "$bin\afraim72-cli.exe"   -Force
-          Copy-Item "$rel\afraim72-webui.exe" "$bin\afraim72-webui.exe" -Force
-          # The web kit on r10 is the asset crate's payload directory, not RUST\web
-          # (that path came from the other lineage; the copied workflow kept it and the
-          # first r10 run that reached this step died on it). installer\bin is build
-          # output and gitignored, so it is copied here instead of assumed to exist.
+          # The web kit on r10 is the asset crate's payload directory, not RUST\web (that
+          # path came from the other lineage). installer\bin is build output and
+          # gitignored, so it is copied here instead of assumed to exist.
           Copy-Item "RUST\crates\afraim72-web-assets\files\web" "$bin\web" -Recurse -Force
-          # The 2.6.0 browser extension ships inside the app: the engine looks for
-          # <exe dir>\extension\2.6.0 when the user asks it to copy the extension.
           Copy-Item "RUST\installer\extension\2.6.0" "$bin\extension\2.6.0" -Recurse -Force
           Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
           # What r10's web kit actually carries (app.js, not desktop.js/wiring.js).
           foreach ($f in @("index.html", "bridge-real.js", "app.js")) {
             if (-not (Test-Path "$bin\web\$f")) { throw "web kit file missing: $bin\web\$f" }
           }
-          foreach ($f in @("$bin\extension\2.6.0\chrome\manifest.json", "$bin\extension\2.6.0\firefox\manifest.json", "$bin\README-first.txt")) {
-            if (-not (Test-Path $f)) { throw "installer input missing: $f" }
+          # Every Source: entry the .iss promises must now resolve, relative to the .iss.
+          $missing = @()
+          Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern '^Source: "([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | ForEach-Object {
+              if (-not (Test-Path (Join-Path "RUST\installer" $_))) { $missing += $_ }
+            }
+          if ($missing.Count -gt 0) {
+            throw "the .iss promises files that are not staged: $($missing -join ', ')"
           }
           Get-ChildItem $bin | Select-Object Name, Length
 
@@ -281,12 +285,14 @@ jobs:
           $rel = "RUST\target\release"
           $bin = "RUST\installer\bin"
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          if (-not (Test-Path "$rel\afraim72.exe")) {
-            throw "afraim72.exe (desktop shell) was not built - the installer's main binary is missing"
+          # afraim72.exe does not exist in this workspace: the .iss ships afraim72-cli.exe
+          # and afraim72-webui.exe, and the desktop shell is afraim72-ui.exe, which the
+          # installer does not carry. Demanding the other lineage's binary name is what
+          # kept this job from ever reaching iscc.
+          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+            if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
+            Copy-Item "$rel\$exe" "$bin\$exe" -Force
           }
-          Copy-Item "$rel\afraim72.exe"     "$bin\afraim72.exe"     -Force
-          Copy-Item "$rel\afraim72-cli.exe"   "$bin\afraim72-cli.exe"   -Force
-          Copy-Item "$rel\afraim72-webui.exe" "$bin\afraim72-webui.exe" -Force
           # The web kit on r10 is the asset crate's payload directory, not RUST\web
           # (that path came from the other lineage; the copied workflow kept it and the
           # first r10 run that reached this step died on it). installer\bin is build
@@ -302,6 +308,17 @@ jobs:
           }
           foreach ($f in @("$bin\extension\2.6.0\chrome\manifest.json", "$bin\extension\2.6.0\firefox\manifest.json", "$bin\README-first.txt")) {
             if (-not (Test-Path $f)) { throw "installer input missing: $f" }
+          }
+          # The .iss is the list of what ships: every Source: entry must resolve before
+          # iscc runs, so a missing input fails here with its name instead of shipping a
+          # setup.exe that is quietly incomplete.
+          $missing = @()
+          Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern '^Source: "([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | ForEach-Object {
+              if (-not (Test-Path (Join-Path "RUST\installer" $_))) { $missing += $_ }
+            }
+          if ($missing.Count -gt 0) {
+            throw "the .iss promises files that are not staged: $($missing -join ', ')"
           }
           Get-ChildItem $bin | Select-Object Name, Length
 
