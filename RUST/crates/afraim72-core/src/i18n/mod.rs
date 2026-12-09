@@ -418,6 +418,8 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "set.col-native",
     "set.coverage-gap",
     "set.delete-this-category-and-its-folder-mapping",
+    "set.queue-row",
+    "set.video-tools-check-gap",
     "set.disk-gap",
     "set.edit-hint",
     "set.ffmpeg-gap",

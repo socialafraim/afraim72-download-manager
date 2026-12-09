@@ -1319,6 +1319,8 @@
   "set.no-categories": "Noch keine Kategorien. Die Liste des Motors zeichnet diese Zeilen.",
   "set.not-a-number": "Das ist keine ganze Zahl.",
   "set.notify-gap": "Der Motor hat dafür noch keine Einstellung.",
+  "set.video-tools-check-gap": "Kein Aufruf des Motors fragt GitHub nach einer neueren Version, daher kann die Prüfung hier nicht laufen.",
+  "set.queue-row": "{0} Elemente · Limit {1} · bei Abschluss {2}",
   "set.delete-this-category-and-its-folder-mapping": "Diese Kategorie löschen? Ihre Ordnerzuordnung geht mit.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Zeitlimit und Puffer sind keine Einstellungen, die der Motor mitbringt.",
   "set.packs": "Sprachpakete — die Oberfläche folgt dem gewählten",

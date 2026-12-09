@@ -7478,6 +7478,40 @@ fn finish_word(app: &App, raw: &str) -> String {
     }
 }
 
+/// The queue row's sentence, from the catalogue's one parameterised key. A part whose value is
+/// missing is dropped together with its separator rather than printed as a zero or a dash, and
+/// the word order stays the translator's: nothing here assembles words, it only fills slots.
+fn queue_row_sentence(app: &App, count: usize, limit: u32, finish: String) -> String {
+    let tpl = app.tr("set.queue-row");
+    let limit_ok = limit > 0;
+    let mut parts: Vec<String> = Vec::new();
+    for seg in tpl.split('\u{00B7}') {
+        let mut out = seg.to_string();
+        let mut keep = true;
+        if out.contains("{0}") {
+            out = out.replace("{0}", &count.to_string());
+        }
+        if out.contains("{1}") {
+            if limit_ok {
+                out = out.replace("{1}", &limit.to_string());
+            } else {
+                keep = false;
+            }
+        }
+        if out.contains("{2}") {
+            if finish.is_empty() {
+                keep = false;
+            } else {
+                out = out.replace("{2}", &finish);
+            }
+        }
+        if keep && !out.trim().is_empty() {
+            parts.push(out.trim().to_string());
+        }
+    }
+    parts.join(" \u{00B7} ")
+}
+
 fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(children, 10.0))
@@ -8308,7 +8342,12 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 rows.push(set_row(
                     app,
                     name,
-                    &ltr_run(&format!("{count} · {conc} · {}", finish_word(app, fin))),
+                    &ltr_run(&queue_row_sentence(
+                        app,
+                        count,
+                        *conc,
+                        finish_word(app, fin),
+                    )),
                     // Running is derived from the engine's own items in this queue; Idle is
                     // the absence of one. Scheduled and Paused have no field in the settings
                     // reply, so they are not painted at all.
@@ -8891,13 +8930,17 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
         }
         9 => {
             let n = app.rss_feeds.len();
-            let mut rows: Vec<Element<'static, Msg>> = vec![set_row(
-                app,
-                "t.feeds",
-                "",
-                btn(app.tr("t.check-now"), false, Msg::RssRefresh),
-                None,
-                n == 0 && app.rss_note.is_empty(),
+            // The reference puts Check now in the panel's heading, not on a row of its own.
+            let mut rows: Vec<Element<'static, Msg>> = vec![row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("t.feeds"), 12.5, TXT),
+                        filler(),
+                        btn(app.tr("t.check-now"), false, Msg::RssRefresh),
+                    ],
+                ),
+                8.0,
             )];
             for (i, (name, url, on)) in app.rss_feeds.iter().enumerate() {
                 rows.push(set_row(

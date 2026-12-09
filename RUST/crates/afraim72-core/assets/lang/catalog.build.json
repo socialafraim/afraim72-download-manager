@@ -14136,5 +14136,17 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "set.queue-row": {
+    "en": "{0} items · limit {1} · on finish {2}",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.video-tools-check-gap": {
+    "en": "No engine call asks GitHub for a newer version, so the check cannot run here.",
+    "sites": [
+      "native-ui"
+    ]
   }
 }

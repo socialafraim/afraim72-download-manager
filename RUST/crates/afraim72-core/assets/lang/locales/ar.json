@@ -1319,6 +1319,8 @@
   "set.no-categories": "لا فئات بعد. قائمة المحرك هي التي ترسم هذه الصفوف.",
   "set.not-a-number": "هذا ليس عددًا صحيحًا.",
   "set.notify-gap": "لا يوجد إعداد في المحرك يسند هذا الصف.",
+  "set.video-tools-check-gap": "لا يوجد استدعاء في المحرك يسأل GitHub عن إصدار أحدث، فالفحص لا يمكن أن يعمل من هنا.",
+  "set.queue-row": "{0} من العناصر · الحد {1} · عند الانتهاء {2}",
   "set.delete-this-category-and-its-folder-mapping": "هل تريد حذف هذه الفئة؟ سيُحذف معها ربط المجلد.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "المهلة والمخزن المؤقت ليستا إعدادين يحملهما المحرك.",
   "set.packs": "حزمة لغات — الواجهة تتبع اللغة المختارة",

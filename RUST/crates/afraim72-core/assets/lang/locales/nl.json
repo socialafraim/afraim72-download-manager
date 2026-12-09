@@ -1319,6 +1319,8 @@
   "set.no-categories": "Nog geen categorieën. De lijst van de engine tekent deze rijen.",
   "set.not-a-number": "Dat is geen geheel getal.",
   "set.notify-gap": "De engine heeft hier nog geen instelling voor.",
+  "set.video-tools-check-gap": "Geen enkele aanroep van de engine vraagt GitHub om een nieuwere versie, dus de controle kan hier niet draaien.",
+  "set.queue-row": "{0} items · limiet {1} · bij afronding {2}",
   "set.delete-this-category-and-its-folder-mapping": "Deze categorie verwijderen? De mapkoppeling gaat mee.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Time-out en buffer zijn geen instellingen van de engine.",
   "set.packs": "taalpakketten — de interface volgt het gekozen pakket",

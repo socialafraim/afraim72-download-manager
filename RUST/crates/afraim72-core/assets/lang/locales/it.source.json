@@ -1400,5 +1400,7 @@
   "t.every-number-comes-from-the-engine": "50bbb8ba37859050",
   "t.engine-counters-all-time-totals-this-session-and-the-run-log": "96a412db283ae27e",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "68ebcaf412879b54",
-  "set.delete-this-category-and-its-folder-mapping": "01c8e5f1b2528557"
+  "set.delete-this-category-and-its-folder-mapping": "01c8e5f1b2528557",
+  "set.queue-row": "8fdb68f749935433",
+  "set.video-tools-check-gap": "f0c84ce916efcca6"
 }

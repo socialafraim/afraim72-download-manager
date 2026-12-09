@@ -1319,6 +1319,8 @@
   "set.no-categories": "Henüz kategori yok. Bu satırları motorun listesi çizer.",
   "set.not-a-number": "Bu bir tam sayı değil.",
   "set.notify-gap": "Motorda bunun için henüz bir ayar yok.",
+  "set.video-tools-check-gap": "Motorun hiçbir çağrısı GitHub'a daha yeni bir sürüm sormuyor, bu yüzden denetim burada çalışamaz.",
+  "set.queue-row": "{0} öğe · sınır {1} · bitişte {2}",
   "set.delete-this-category-and-its-folder-mapping": "Bu kategori silinsin mi? Klasör eşlemesi de onunla birlikte gider.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Zaman aşımı ve tampon motorun taşıdığı ayarlar değildir.",
   "set.packs": "dil paketleri — arayüz seçileni izler",

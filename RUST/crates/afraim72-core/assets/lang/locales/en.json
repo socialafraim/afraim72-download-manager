@@ -1319,6 +1319,8 @@
   "set.no-categories": "No categories yet. The engine's list paints these rows.",
   "set.not-a-number": "That is not a whole number.",
   "set.notify-gap": "The engine has no setting for this yet.",
+  "set.video-tools-check-gap": "No engine call asks GitHub for a newer version, so the check cannot run here.",
+  "set.queue-row": "{0} items · limit {1} · on finish {2}",
   "set.delete-this-category-and-its-folder-mapping": "Delete this category? Its folder mapping goes with it.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Timeout and Buffer are not settings the engine carries.",
   "set.packs": "language packs — the interface follows the chosen one",
