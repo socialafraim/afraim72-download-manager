@@ -114,6 +114,19 @@ for (const s of jsSites) {
   for (const t of s.texts) add(t.en, { file: 'RUST/web/' + s.file, line: s.line, kind: s.kind, html: t.html, frag: t.frag });
 }
 const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
-fs.writeFileSync(path.join(LOCALES, 'en.json'), JSON.stringify(sorted(en), null, 2) + '\n');
+// This tool rebuilds the catalog from a scan of the page, so a scan that finds less than the
+// catalog already holds is not a cleanup: it is a page that has already been wrapped, and writing
+// it would delete every key the page no longer spells out (once: all 1289 of them, in one run of
+// this file without --check). A write that loses keys therefore needs --force and says what it
+// would lose.
+const EN_FILE = path.join(LOCALES, 'en.json');
+const before = fs.existsSync(EN_FILE) ? Object.keys(JSON.parse(fs.readFileSync(EN_FILE, 'utf8'))).length : 0;
+const after = Object.keys(en).length;
+const force = process.argv.includes('--force');
+if (after < before && !force) {
+  console.error(`i18n: the scan found ${after} key(s) and the catalog holds ${before}; refusing to overwrite (${sites.length} markup site(s), ${jsSites.length} js site(s) scanned). The page is already wrapped: use extract.mjs --check to prove nothing is left hard-coded, or --force if the shrink is intended.`);
+  process.exit(2);
+}
+fs.writeFileSync(EN_FILE, JSON.stringify(sorted(en), null, 2) + '\n');
 fs.writeFileSync(CATALOG, JSON.stringify(sorted(catalog), null, 2) + '\n');
-console.log(`i18n: ${Object.keys(en).length} keys from ${sites.length} markup sites and ${jsSites.length} js sites`);
+console.log(`i18n: ${after} keys from ${sites.length} markup sites and ${jsSites.length} js sites`);
