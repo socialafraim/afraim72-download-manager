@@ -920,6 +920,13 @@ mod tests {
         let names: Vec<String> = (0..archive.len())
             .map(|i| archive.by_index(i).unwrap().name().to_string())
             .collect();
+        // A ZIP entry name is '/'-separated by spec. rel.display() rendered the host
+        // separator, so a package built on Windows carried "chrome\\icons\\icon16.png"
+        // and a reader that takes the backslash literally sees one flat file name.
+        assert!(
+            !names.iter().any(|n| n.contains('\\')),
+            "no zip entry name may contain a backslash; got {names:?}"
+        );
         for expected in [
             "chrome/manifest.json",
             "chrome/background.js",
