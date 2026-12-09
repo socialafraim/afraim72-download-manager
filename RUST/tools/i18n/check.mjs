@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
+import { scanLocale } from './embedded.mjs';
 
 const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
 const I18N = path.join(WEB, 'i18n');
@@ -70,7 +71,7 @@ for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not 
 const report = [];
 for (const l of languages) {
   const file = path.join(LOCALES, l.code + '.json');
-  const rec = { code: l.code, name: l.name, target: l.target, claim: l.claim || 0, status: l.status, floor: l.floor || 0, coverage: 0, translated: 0, total: translatable.length, dnt: dntKeys.size, empty: 0, same: 0, extra: 0, file: fs.existsSync(file) };
+  const rec = { code: l.code, name: l.name, target: l.target, claim: l.claim || 0, status: l.status, floor: l.floor || 0, coverage: 0, translated: 0, total: translatable.length, dnt: dntKeys.size, empty: 0, same: 0, stale: 0, extra: 0, file: fs.existsSync(file) };
   if (!rec.file) {
     errors.push(`${l.code}: locale file missing (${path.basename(file)})`);
     report.push(rec);
@@ -127,6 +128,19 @@ for (const l of languages) {
   for (const k of sameOK) {
     if (typeof loc[k] === 'string' && loc[k] !== en[k]) warnings.push(`${l.code}: ${k} is declared identical but the value differs; the claim is stale`);
     if (!(k in en)) warnings.push(`${l.code}: ${k} is declared identical but is not in the English source any more`);
+  }
+  // The embedded-English gate: a value may not carry a run of English prose from its own
+  // source. Whole-value comparison cannot see this, which is how an English sentence rode
+  // along inside an Arabic footer while every count called it translated.
+  let allowWords = {};
+  const wf = path.join(LOCALES, l.code + '.allow-words.json');
+  if (fs.existsSync(wf)) allowWords = JSON.parse(fs.readFileSync(wf, 'utf8'));
+  rec.stale = 0;
+  if (l.code !== 'en' && l.offered !== false) {
+    for (const row of scanLocale(l.code, loc, { allowWords })) {
+      rec.stale++;
+      errors.push(`${l.code}: ${row.key} carries English prose from its source (${row.run} words: ${row.words.join(' ')})`);
+    }
   }
   rec.translated = translated;
   rec.coverage = Math.round((translated / translatable.length) * 1000) / 10;
