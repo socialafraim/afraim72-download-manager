@@ -1,9 +1,9 @@
 {
  "source": "catalog.build.json",
- "keys": 1259,
+ "keys": 1268,
  "summary": {
-  "keys": 1259,
-  "plain": 1092,
+  "keys": 1268,
+  "plain": 1101,
   "single_run": 7,
   "multi_run": 160,
   "with_placeholder": 119,
@@ -45,6 +45,18 @@
     }
    ],
    "plain": "Version",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "badge.app": {
+   "runs": [
+    {
+     "t": "APP",
+     "s": []
+    }
+   ],
+   "plain": "APP",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
@@ -109,6 +121,18 @@
    "flags": [],
    "shape": "plain"
   },
+  "empty.filter": {
+   "runs": [
+    {
+     "t": "Nothing here — try another filter.",
+     "s": []
+    }
+   ],
+   "plain": "Nothing here — try another filter.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "empty.torrents": {
    "runs": [
     {
@@ -165,6 +189,18 @@
     }
    ],
    "plain": "Torrents",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "progress.of": {
+   "runs": [
+    {
+     "t": "{done} of {total}",
+     "s": []
+    }
+   ],
+   "plain": "{done} of {total}",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
@@ -249,6 +285,54 @@
     }
    ],
    "plain": "Theme",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "stat.active": {
+   "runs": [
+    {
+     "t": "active",
+     "s": []
+    }
+   ],
+   "plain": "active",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "stat.free_real": {
+   "runs": [
+    {
+     "t": "free — the engine reports the real figure",
+     "s": []
+    }
+   ],
+   "plain": "free — the engine reports the real figure",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "stat.queued": {
+   "runs": [
+    {
+     "t": "queued",
+     "s": []
+    }
+   ],
+   "plain": "queued",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "stat.today": {
+   "runs": [
+    {
+     "t": "{n} today",
+     "s": []
+    }
+   ],
+   "plain": "{n} today",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
@@ -17247,6 +17331,30 @@
     }
    ],
    "plain": "Seeding stopped for this job.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "unit.mbps": {
+   "runs": [
+    {
+     "t": "MB/s",
+     "s": []
+    }
+   ],
+   "plain": "MB/s",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "unit.parts": {
+   "runs": [
+    {
+     "t": "parts",
+     "s": []
+    }
+   ],
+   "plain": "parts",
    "placeholders": [],
    "flags": [],
    "shape": "plain"

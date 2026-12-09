@@ -1,4 +1,5 @@
 {
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
   "t.connector": "Connector is the product name of the browser add-on; the rest is numbers",
   "t.connector-2-5-chrome-edge-firefox": "product names stay as they are: Connector, Chrome, Edge, Firefox",
   "t.host": "host is the Turkish word for it in a network address",

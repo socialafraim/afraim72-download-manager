@@ -1,4 +1,5 @@
 {
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
   "t.carbon": "the colour name is carbon in Czech too",
   "t.connector": "Connector is the product name of the browser add-on; the rest is numbers",
   "t.connector-2-5-chrome-edge-firefox": "the product names stay as they are: Connector, Chrome, Edge, Firefox",

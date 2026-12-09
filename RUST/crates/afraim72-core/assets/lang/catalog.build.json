@@ -17,6 +17,12 @@
       "native-ui"
     ]
   },
+  "badge.app": {
+    "en": "APP",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "btn.save": {
     "en": "Save",
     "sites": [
@@ -47,6 +53,12 @@
       "native-ui"
     ]
   },
+  "empty.filter": {
+    "en": "Nothing here — try another filter.",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "empty.torrents": {
     "en": "No torrent jobs. Add a magnet link or a .torrent file.",
     "sites": [
@@ -73,6 +85,12 @@
   },
   "nav.torrents": {
     "en": "Torrents",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "progress.of": {
+    "en": "{done} of {total}",
     "sites": [
       "native-ui"
     ]
@@ -115,6 +133,30 @@
   },
   "settings.theme": {
     "en": "Theme",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "stat.active": {
+    "en": "active",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "stat.free_real": {
+    "en": "free — the engine reports the real figure",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "stat.queued": {
+    "en": "queued",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "stat.today": {
+    "en": "{n} today",
     "sites": [
       "native-ui"
     ]
@@ -13287,6 +13329,18 @@
   },
   "torrents.seed.stopped": {
     "en": "Seeding stopped for this job.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "unit.mbps": {
+    "en": "MB/s",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "unit.parts": {
+    "en": "parts",
     "sites": [
       "native-ui"
     ]

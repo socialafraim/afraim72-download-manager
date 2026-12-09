@@ -1,4 +1,5 @@
 {
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
   "t.hi-hindi": "Hindi is spelled Hindi in this language too",
   "t.host": "host is the Polish networking term",
   "t.http-ms": "a format string: the only word is HTTP and the unit ms",

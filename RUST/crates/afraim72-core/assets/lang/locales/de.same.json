@@ -1,5 +1,6 @@
 {
   "about.version": "\"Version\" is the German word as well",
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
   "nav.downloads": "\"Downloads\" is the ordinary German plural, in use unchanged",
   "nav.torrents": "\"Torrents\" is the ordinary German plural of the loanword",
   "state.seeding": "Seeding is the German term this app already uses (\"Seeding beenden\")",

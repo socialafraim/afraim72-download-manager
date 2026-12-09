@@ -1,4 +1,5 @@
 {
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
   "nav.torrents": "\"torrents\" is the Spanish word, the loanword is the ordinary term",
   "t.5-hmac-nonce-origin": "TLS terms: HMAC, nonce and origin are used untranslated in Spanish",
   "t.audio": "Audio is the Spanish word",
