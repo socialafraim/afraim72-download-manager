@@ -2705,6 +2705,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::SchedApply => {
+            if app.sched.iter().any(|(_, _, d, _)| d.is_empty()) {
+                app.sched_note = app.tr("set.sched-nodays").to_string();
+                return Task::none();
+            }
             let windows: Vec<serde_json::Value> = app
                 .sched
                 .iter()
@@ -7082,16 +7086,19 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         let mut chips: Vec<Element<'static, Msg>> = Vec::new();
         for d in 0..7u8 {
             let on = days.contains(&d);
+            let fg = if on { Color::WHITE } else { TXT3 };
             chips.push(Element::from(
-                button(txt_c(
-                    app.tr(&format!("day.{d}")),
-                    10.5,
-                    if on { ACC } else { TXT3 },
+                button(col_of(
+                    vec![
+                        txt_c(app.tr(&format!("day.{d}")), 10.5, fg),
+                        txt_c(app.tr(&format!("daylong.{d}")), 8.5, fg),
+                    ],
+                    0.0,
                 ))
-                .padding([4, 7])
+                .padding([4, 6])
                 .on_press(Msg::SchedDay(i, d))
                 .style(move |_t: &Theme, _s| button::Style {
-                    background: Some(if on { ACC_SOFT } else { CHIP_BG }.into()),
+                    background: Some(if on { ACC } else { CHIP_BG }.into()),
                     border: iced::border::rounded(8),
                     ..Default::default()
                 }),
@@ -7219,7 +7226,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             ))
             .width(Length::Fill),
         )
-        .height(Length::Fixed(430.0)),
+        .height(Length::Fixed(560.0)),
     );
     let foot = row_of(
         order(
@@ -7235,7 +7242,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         Container::new(col_of(vec![head, body, foot], 12.0))
-            .width(Length::Fixed(760.0))
+            .width(Length::Fixed(975.0))
             .padding(18)
             .style(|_t: &Theme| container::Style {
                 background: Some(Color::WHITE.into()),

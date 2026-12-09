@@ -131,7 +131,7 @@
  "set.col-keys": "Keys",
  "set.coverage-gap": "Coverage is the measured share of this interface's keys that each pack translates, as the pack's own check gate reports it.",
  "dlg.scheduler": "Scheduler",
- "dlg.scheduler-sub": "Queues · one-time & periodic plans · data quota — wired to the engine",
+ "dlg.scheduler-sub": "The engine's alt-speed windows — applied when you press Apply.",
  "set.sched-window": "Window",
  "set.sched-start": "Start at",
  "set.sched-stop": "Stop at",
@@ -156,5 +156,13 @@
  "day.4": "Th",
  "day.5": "Fr",
  "day.6": "Sa",
- "t.close": "Close"
+ "t.close": "Close",
+ "daylong.0": "sun",
+ "daylong.1": "mon",
+ "daylong.2": "tue",
+ "daylong.3": "wed",
+ "daylong.4": "thu",
+ "daylong.5": "fri",
+ "daylong.6": "sat",
+ "set.sched-nodays": "A window with no active days never runs, so nothing was written. Pick at least one day."
 }
