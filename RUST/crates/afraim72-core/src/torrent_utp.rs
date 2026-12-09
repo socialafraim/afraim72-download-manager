@@ -789,8 +789,7 @@ impl io::Read for UtpConnection {
 impl io::Write for UtpConnection {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let timeout = self.io_timeout_ms;
-        self.send(buf, timeout)
-            .map_err(io::Error::other)
+        self.send(buf, timeout).map_err(io::Error::other)
     }
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
