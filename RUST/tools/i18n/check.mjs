@@ -137,10 +137,16 @@ for (const l of languages) {
   if (fs.existsSync(wf)) allowWords = JSON.parse(fs.readFileSync(wf, 'utf8'));
   rec.stale = 0;
   if (l.code !== 'en' && l.offered !== false) {
+    const staleKeys = new Set();
     for (const row of scanLocale(l.code, loc, { allowWords })) {
       rec.stale++;
+      staleKeys.add(row.key);
       errors.push(`${l.code}: ${row.key} carries English prose from its source (${row.run} words: ${row.words.join(' ')})`);
     }
+    // A value carrying English prose is not a translation, so it does not count as one. The
+    // coverage number has to go red in the same place the gate does; otherwise the count says
+    // 100% while the build is failing.
+    translated -= staleKeys.size;
   }
   rec.translated = translated;
   rec.coverage = Math.round((translated / translatable.length) * 1000) / 10;
