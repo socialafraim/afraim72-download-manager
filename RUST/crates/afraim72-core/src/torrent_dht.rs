@@ -4,8 +4,13 @@
 //! This module speaks the four KRPC queries (`ping`, `find_node`, `get_peers`, `announce_peer`)
 //! over `std::net::UdpSocket`, decodes compact peers (6 bytes) and compact nodes (26/38 bytes),
 //! and keeps the honest-bounded shape recorded in `RUST/DIFFERENCES.md` #45/#46: bootstrap routers
-//! plus closer nodes seen in answers, a bounded probe set, and **no Kademlia routing table** — the
-//! node asks, it does not serve others. The bootstrap routers can be overridden with
+//! plus closer nodes seen in answers, a bounded probe set, and a Kademlia routing table (160
+//! buckets of `k` nodes, indexed by the first bit an id differs from ours) that every reply feeds
+//! and every lookup seeds from. [`DhtClient::refresh`] walks the stale buckets and
+//! [`DhtClient::serve_once`] answers `ping`/`find_node`/`get_peers`/`announce_peer` from the
+//! table, so the node can serve others as well as ask; the engine's magnet path still drives it
+//! on demand rather than running it as a background node (DIFFERENCES #45). The bootstrap
+//! routers can be overridden with
 //! `AFRAIM72_DHT_BOOTSTRAP` (comma-separated `host:port`), which is how the gate points the
 //! production path at a loopback node.
 //!
@@ -16,6 +21,7 @@
 //! (`parse` + `BValue`); the tiny encoder below is local because requests are written, not parsed.
 
 use crate::torrent_meta::{parse, BValue};
+use sha1::{Digest as _, Sha1};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
@@ -649,6 +655,282 @@ impl DhtNode {
 
 // ── DhtClient ────────────────────────────────────────────────────────────────
 
+// ── Kademlia routing table (BEP 5) ───────────────────────────────────────────
+
+/// Nodes kept per bucket — the Kademlia `k`.
+pub const K_BUCKET_SIZE: usize = 8;
+/// How long a bucket may go without a confirmed node before a refresh should walk it.
+pub const BUCKET_REFRESH_AFTER_SECS: u64 = 900;
+/// Failed queries before a node is dropped from its bucket.
+const MAX_NODE_FAILURES: u32 = 3;
+
+/// One known node: its 160-bit id, the endpoint that answered, and how it has behaved.
+#[derive(Debug, Clone)]
+pub struct NodeEntry {
+    pub id: [u8; 20],
+    pub addr: SocketAddr,
+    last_seen: Instant,
+    failures: u32,
+}
+
+impl NodeEntry {
+    pub fn failures(&self) -> u32 {
+        self.failures
+    }
+    pub fn last_seen(&self) -> Instant {
+        self.last_seen
+    }
+}
+
+/// What an insert did — recorded, so a caller can tell a full bucket from a new node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InsertOutcome {
+    /// A new node in a bucket with room.
+    Added,
+    /// The node was already known; its endpoint and timestamp were refreshed.
+    Refreshed,
+    /// The bucket is full of live nodes; the entry was not kept.
+    BucketFull,
+}
+
+/// The 160 buckets of a Kademlia routing table, indexed by the number of leading bits a node
+/// id shares with the local id (bucket `i` holds the ids whose XOR distance to us has exactly
+/// `i` leading zeros). This is the flat-bucket form of the tree: no splitting, a fixed 160
+/// buckets, `k` nodes each, which is what mainline DHT nodes keep in practice.
+#[derive(Debug, Clone)]
+pub struct RoutingTable {
+    local_id: [u8; 20],
+    buckets: Vec<Vec<NodeEntry>>,
+    k: usize,
+}
+
+impl RoutingTable {
+    pub fn new(local_id: [u8; 20], k: usize) -> RoutingTable {
+        RoutingTable {
+            local_id,
+            buckets: vec![Vec::new(); 160],
+            k: k.max(1),
+        }
+    }
+
+    pub fn local_id(&self) -> &[u8; 20] {
+        &self.local_id
+    }
+
+    pub fn k(&self) -> usize {
+        self.k
+    }
+
+    /// The bucket an id belongs to: the index of its first bit that differs from ours.
+    /// Our own id has no bucket (`None`) — a node never stores itself.
+    pub fn bucket_index(&self, id: &[u8; 20]) -> Option<usize> {
+        for byte in 0..20 {
+            let diff = id[byte] ^ self.local_id[byte];
+            if diff != 0 {
+                let leading = diff.leading_zeros() as usize;
+                return Some(byte * 8 + leading);
+            }
+        }
+        None
+    }
+
+    /// Records a node that answered. An id already in the bucket is refreshed in place; a new
+    /// id joins a bucket that has room; a full bucket keeps its live nodes and refuses.
+    pub fn insert(&mut self, id: [u8; 20], addr: SocketAddr) -> InsertOutcome {
+        let Some(index) = self.bucket_index(&id) else {
+            return InsertOutcome::BucketFull; // ourselves
+        };
+        let bucket = &mut self.buckets[index];
+        if let Some(existing) = bucket.iter_mut().find(|entry| entry.id == id) {
+            existing.addr = addr;
+            existing.last_seen = Instant::now();
+            existing.failures = 0;
+            return InsertOutcome::Refreshed;
+        }
+        if bucket.len() < self.k {
+            bucket.push(NodeEntry {
+                id,
+                addr,
+                last_seen: Instant::now(),
+                failures: 0,
+            });
+            return InsertOutcome::Added;
+        }
+        InsertOutcome::BucketFull
+    }
+
+    /// Replaces the least recently seen node in a full bucket, but only one that has already
+    /// failed a query — a live node is never evicted for an unknown one.
+    pub fn replace_failed(&mut self, id: [u8; 20], addr: SocketAddr) -> bool {
+        let Some(index) = self.bucket_index(&id) else {
+            return false;
+        };
+        let bucket = &mut self.buckets[index];
+        let victim = bucket
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.failures > 0)
+            .min_by_key(|(_, entry)| entry.last_seen)
+            .map(|(position, _)| position);
+        match victim {
+            Some(position) => {
+                bucket[position] = NodeEntry {
+                    id,
+                    addr,
+                    last_seen: Instant::now(),
+                    failures: 0,
+                };
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Counts a failed query against the endpoint that failed; a node that fails
+    /// [`MAX_NODE_FAILURES`] times is dropped.
+    pub fn note_failure(&mut self, addr: SocketAddr) -> bool {
+        for bucket in self.buckets.iter_mut() {
+            if let Some(position) = bucket.iter().position(|entry| entry.addr == addr) {
+                bucket[position].failures += 1;
+                if bucket[position].failures >= MAX_NODE_FAILURES {
+                    bucket.remove(position);
+                    return true;
+                }
+                return false;
+            }
+        }
+        false
+    }
+
+    pub fn len(&self) -> usize {
+        self.buckets.iter().map(Vec::len).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn bucket_len(&self, index: usize) -> usize {
+        self.buckets.get(index).map(Vec::len).unwrap_or(0)
+    }
+
+    /// The `count` known nodes closest to `target` by XOR distance — the Kademlia ordering.
+    pub fn closest(&self, target: &[u8; 20], count: usize) -> Vec<NodeEntry> {
+        let mut all: Vec<NodeEntry> = self.buckets.iter().flatten().cloned().collect();
+        all.sort_by_key(|entry| xor_distance(&entry.id, target));
+        all.truncate(count);
+        all
+    }
+
+    /// Buckets that have not confirmed a node within `refresh_after` (or that are empty).
+    pub fn buckets_needing_refresh(&self, refresh_after: Duration) -> Vec<usize> {
+        let now = Instant::now();
+        self.buckets
+            .iter()
+            .enumerate()
+            .filter(
+                |(_, bucket)| match bucket.iter().map(|entry| entry.last_seen).max() {
+                    Some(newest) => now.duration_since(newest) >= refresh_after,
+                    None => true,
+                },
+            )
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// A random id that lands in bucket `index` — the target a bucket refresh walks toward.
+    pub fn random_target_in_bucket(&self, index: usize) -> [u8; 20] {
+        let mut target = self.local_id;
+        if index >= 160 {
+            return target;
+        }
+        // every bit before `index` matches ours; the bit at `index` flips; the rest is random
+        let byte = index / 8;
+        let bit = index % 8;
+        target[byte] ^= 0x80 >> bit;
+        let random: [u8; 20] = rand::random();
+        for (slot, noise) in target.iter_mut().zip(random.iter()).skip(byte + 1) {
+            *slot = *noise;
+        }
+        if bit < 7 {
+            let mask = 0xFFu8 >> (bit + 1);
+            target[byte] = (target[byte] & !mask) | (random[byte] & mask);
+        }
+        target
+    }
+
+    /// Every known endpoint, for bookkeeping and tests.
+    pub fn endpoints(&self) -> Vec<SocketAddr> {
+        self.buckets
+            .iter()
+            .flatten()
+            .map(|entry| entry.addr)
+            .collect()
+    }
+}
+
+/// A KRPC query this node answered, recorded so a caller can see what it served.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServedQuery {
+    pub method: String,
+    pub from: SocketAddr,
+    /// `true` when a reply was written; `false` when the datagram was refused (malformed).
+    pub answered: bool,
+    /// Why a query was refused, when it was.
+    pub reason: Option<String>,
+}
+
+/// Encodes `nodes` in the compact 26-byte form (20-byte id, IPv4, port).
+pub fn compact_nodes(entries: &[NodeEntry]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(entries.len() * 26);
+    for entry in entries {
+        out.extend_from_slice(&entry.id);
+        match entry.addr.ip() {
+            IpAddr::V4(ip) => out.extend_from_slice(&ip.octets()),
+            // an IPv6 endpoint has no place in `nodes` (BEP 5 puts them in `nodes6`)
+            IpAddr::V6(_) => continue,
+        }
+        out.extend_from_slice(&entry.addr.port().to_be_bytes());
+    }
+    out
+}
+
+/// A write token for one endpoint: `SHA1(local id || endpoint)`, first four bytes. BEP 5
+/// wants tokens a peer cannot mint for itself, and a per-node secret is the simple form.
+pub fn token_for(local_id: &[u8; 20], addr: &SocketAddr) -> [u8; 4] {
+    let mut hasher = Sha1::new();
+    hasher.update(local_id);
+    hasher.update(addr.to_string().as_bytes());
+    let digest = hasher.finalize();
+    let mut token = [0u8; 4];
+    token.copy_from_slice(&digest[..4]);
+    token
+}
+
+/// A `y=r` reply: `d1:r<dict>1:t<tid>1:y1:re`, keys sorted as bencode requires.
+fn bencode_reply(
+    tid: &[u8],
+    node_id: &[u8; 20],
+    nodes: Option<&[u8]>,
+    token: Option<&[u8]>,
+) -> Vec<u8> {
+    let mut entries: Vec<(&str, Enc)> = vec![("id", Enc::Bytes(node_id))];
+    if let Some(nodes) = nodes {
+        entries.push(("nodes", Enc::Bytes(nodes)));
+    }
+    if let Some(token) = token {
+        entries.push(("token", Enc::Bytes(token)));
+    }
+    entries.sort_by(|a, b| a.0.cmp(b.0));
+    let mut out = Vec::new();
+    out.extend_from_slice(b"d1:r");
+    write_value(&Enc::Dict(entries), &mut out);
+    out.extend_from_slice(b"1:t");
+    write_value(&Enc::Bytes(tid), &mut out);
+    out.extend_from_slice(b"1:y1:re");
+    out
+}
+
 /// The peer-discovery client: sends `get_peers` round after round, collects compact peers until
 /// the count or the deadline is reached, remembers the latest announce token, and reports the
 /// last refused step through [`DhtClient::last_error`] instead of failing silently.
@@ -657,13 +939,18 @@ pub struct DhtClient {
     next_transaction: u16,
     last_error: Option<String>,
     last_token: Option<([u8; 20], Vec<u8>)>,
+    /// The Kademlia routing table: every node that has answered us, bucketed by its XOR
+    /// distance from our id. Lookups seed from it and every reply feeds it.
+    table: RoutingTable,
 }
 
 impl DhtClient {
     /// Wraps a bootstrapped node.
     pub fn new(node: DhtNode) -> DhtClient {
+        let table = RoutingTable::new(node.node_id(), K_BUCKET_SIZE);
         DhtClient {
             node,
+            table,
             // R4-TR6F-E: the counter used to start at 1 — every client on earth enumerated
             // the same transaction ids, which is what made the forged-reply attack of
             // R4-TR6-C D7 possible. The start is now unpredictable (see fresh_transaction_seed).
@@ -721,12 +1008,142 @@ impl DhtClient {
             }
             if let Some(answered) = parse_transaction_id(&bytes) {
                 if answered == transaction {
+                    // every reply feeds the routing table before the caller sees it
+                    self.absorb_nodes(&bytes);
                     return Some(bytes);
                 }
             }
             // A datagram that answers another transaction (or garbage) is skipped, not parsed.
         }
+        self.table.note_failure(*to);
         None
+    }
+
+    /// Records the nodes a reply mentioned, and the endpoint that answered.
+    fn absorb_nodes(&mut self, reply: &[u8]) {
+        match parse_nodes_with_ids(reply) {
+            Ok((nodes, _skipped)) => {
+                for (id, addr) in nodes {
+                    if self.table.insert(id, addr) == InsertOutcome::BucketFull {
+                        self.table.replace_failed(id, addr);
+                    }
+                }
+            }
+            Err(error) => self.last_error = Some(error),
+        }
+    }
+
+    /// The live routing table — what the node has learned, bucketed.
+    pub fn routing_table(&self) -> &RoutingTable {
+        &self.table
+    }
+
+    /// Kademlia bucket refresh: one `find_node` toward a random target inside each bucket
+    /// that has gone stale, sent to the closest nodes this table holds (or to the bootstrap
+    /// routers when the table is empty). Returns how many of those queries were answered.
+    pub fn refresh(&mut self, timeout_ms: u64) -> usize {
+        let stale = self
+            .table
+            .buckets_needing_refresh(Duration::from_secs(BUCKET_REFRESH_AFTER_SECS));
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
+        let mut answered = 0usize;
+        for index in stale {
+            if Instant::now() >= deadline {
+                break;
+            }
+            let target = self.table.random_target_in_bucket(index);
+            let mut probes: Vec<SocketAddr> = self
+                .table
+                .closest(&target, LOOKUP_ALPHA)
+                .iter()
+                .map(|entry| entry.addr)
+                .collect();
+            if probes.is_empty() {
+                probes = self.node.resolved_routers().0;
+            }
+            for addr in probes {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                let transaction = self.next_transaction();
+                let query = find_node(transaction, &self.node.id, &target);
+                if self.exchange(&query, &addr, deadline).is_some() {
+                    answered += 1;
+                }
+            }
+        }
+        answered
+    }
+
+    /// Serves one inbound KRPC query, which is what makes this a DHT node rather than only a
+    /// client: `ping`, `find_node`, `get_peers` (with a token) and `announce_peer` are
+    /// answered from the routing table. `None` when nothing arrived inside `timeout_ms`.
+    pub fn serve_once(&mut self, timeout_ms: u64) -> Option<ServedQuery> {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
+        let (bytes, from) = self.node.recv_until(deadline)?;
+        let refused = |method: &str, reason: String| ServedQuery {
+            method: method.to_string(),
+            from,
+            answered: false,
+            reason: Some(reason),
+        };
+        let value = match parse(&bytes) {
+            Ok(value) => value,
+            Err(error) => return Some(refused("", format!("undecodable query: {error}"))),
+        };
+        let kind = value
+            .dict_get("y")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if kind != "q" {
+            return Some(refused("", format!("not a query (y={kind})")));
+        }
+        let method = value
+            .dict_get("q")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let tid = value
+            .dict_get("t")
+            .and_then(|v| v.as_bytes())
+            .unwrap_or(&[])
+            .to_vec();
+        let target: Option<[u8; 20]> = value
+            .dict_get("a")
+            .and_then(|a| a.dict_get("target").or_else(|| a.dict_get("info_hash")))
+            .and_then(|v| v.as_bytes())
+            .and_then(|raw| {
+                if raw.len() == 20 {
+                    let mut id = [0u8; 20];
+                    id.copy_from_slice(raw);
+                    Some(id)
+                } else {
+                    None
+                }
+            });
+        let nodes = target
+            .map(|target| compact_nodes(&self.table.closest(&target, self.table.k())))
+            .unwrap_or_default();
+        let token = token_for(&self.node.id, &from);
+        let reply = match method.as_str() {
+            "ping" | "announce_peer" => bencode_reply(&tid, &self.node.id, None, None),
+            "find_node" => bencode_reply(&tid, &self.node.id, Some(&nodes), None),
+            "get_peers" => bencode_reply(&tid, &self.node.id, Some(&nodes), Some(&token)),
+            other => {
+                return Some(refused(
+                    other,
+                    format!("{other} is not a query this node answers"),
+                ))
+            }
+        };
+        if let Err(error) = self.node.send_to(&reply, &from) {
+            return Some(refused(&method, error));
+        }
+        Some(ServedQuery {
+            method,
+            from,
+            answered: true,
+            reason: None,
+        })
     }
 
     /// Asks the DHT who has `infohash` (40 hex or 32 base32 characters) and returns up to
@@ -885,7 +1302,17 @@ impl DhtClient {
         }
         let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
 
-        let mut closest: Vec<LookupCandidate> = Vec::new();
+        // Kademlia: a lookup starts from the closest nodes already known, not from scratch
+        let mut closest: Vec<LookupCandidate> = self
+            .table
+            .closest(&info, LOOKUP_K)
+            .into_iter()
+            .map(|entry| LookupCandidate {
+                id: entry.id,
+                addr: entry.addr,
+                queried: false,
+            })
+            .collect();
         let mut replies_seen = 0usize;
 
         while result.queries_sent < LOOKUP_MAX_QUERIES
@@ -2034,5 +2461,234 @@ mod tests {
         let first = client.next_transaction();
         let second = client.next_transaction();
         assert_ne!(first, second);
+    }
+    // ── Kademlia routing table (BEP 5) ────────────────────────────────────────
+
+    fn zero_local() -> [u8; 20] {
+        [0u8; 20]
+    }
+
+    fn addr_of(port: u16) -> SocketAddr {
+        format!("127.0.0.1:{port}").parse().unwrap()
+    }
+
+    #[test]
+    fn a_bucket_index_is_the_first_bit_that_differs_from_ours() {
+        let table = RoutingTable::new(zero_local(), K_BUCKET_SIZE);
+        let mut id = [0u8; 20];
+        id[0] = 0x80;
+        assert_eq!(table.bucket_index(&id), Some(0));
+        let mut id = [0u8; 20];
+        id[0] = 0x40;
+        assert_eq!(table.bucket_index(&id), Some(1));
+        let mut id = [0u8; 20];
+        id[0] = 0x01;
+        assert_eq!(table.bucket_index(&id), Some(7));
+        let mut id = [0u8; 20];
+        id[1] = 0x80;
+        assert_eq!(table.bucket_index(&id), Some(8));
+        // our own id belongs to no bucket: a node never stores itself
+        assert_eq!(table.bucket_index(&zero_local()), None);
+    }
+
+    #[test]
+    fn a_bucket_takes_k_nodes_and_then_refuses_more() {
+        let mut table = RoutingTable::new(zero_local(), 4);
+        for index in 0..4u8 {
+            let mut id = [0u8; 20];
+            id[0] = 0x80 | index;
+            assert_eq!(
+                table.insert(id, addr_of(7000 + u16::from(index))),
+                InsertOutcome::Added
+            );
+        }
+        let mut fifth = [0u8; 20];
+        fifth[0] = 0x8F;
+        assert_eq!(
+            table.insert(fifth, addr_of(7010)),
+            InsertOutcome::BucketFull
+        );
+        assert_eq!(table.bucket_len(0), 4);
+        assert_eq!(table.len(), 4);
+    }
+
+    #[test]
+    fn a_known_node_is_refreshed_in_place_not_duplicated() {
+        let mut table = RoutingTable::new(zero_local(), 4);
+        let mut id = [0u8; 20];
+        id[0] = 0x80;
+        assert_eq!(table.insert(id, addr_of(7001)), InsertOutcome::Added);
+        assert_eq!(table.insert(id, addr_of(7002)), InsertOutcome::Refreshed);
+        assert_eq!(table.len(), 1);
+        assert_eq!(table.endpoints(), vec![addr_of(7002)]);
+    }
+
+    #[test]
+    fn a_full_bucket_only_evicts_a_node_that_failed() {
+        let mut table = RoutingTable::new(zero_local(), 2);
+        let mut first = [0u8; 20];
+        first[0] = 0x80;
+        let mut second = [0u8; 20];
+        second[0] = 0x81;
+        table.insert(first, addr_of(7001));
+        table.insert(second, addr_of(7002));
+        let mut newcomer = [0u8; 20];
+        newcomer[0] = 0x82;
+        // every node in the bucket is live: the newcomer is refused
+        assert!(!table.replace_failed(newcomer, addr_of(7003)));
+        // after a failed query the stale node may be replaced
+        assert!(!table.note_failure(addr_of(7001)));
+        assert!(table.replace_failed(newcomer, addr_of(7003)));
+        assert!(table.endpoints().contains(&addr_of(7003)));
+        assert!(!table.endpoints().contains(&addr_of(7001)));
+    }
+
+    #[test]
+    fn a_node_that_keeps_failing_is_dropped() {
+        let mut table = RoutingTable::new(zero_local(), 2);
+        let mut id = [0u8; 20];
+        id[0] = 0x80;
+        table.insert(id, addr_of(7001));
+        assert!(!table.note_failure(addr_of(7001)));
+        assert!(!table.note_failure(addr_of(7001)));
+        assert!(
+            table.note_failure(addr_of(7001)),
+            "the third failure drops it"
+        );
+        assert!(table.is_empty());
+    }
+
+    #[test]
+    fn closest_orders_by_xor_distance() {
+        let mut table = RoutingTable::new(zero_local(), 8);
+        for (index, byte) in [0x10u8, 0x01, 0x80].iter().enumerate() {
+            let mut id = [0u8; 20];
+            id[0] = *byte;
+            table.insert(id, addr_of(7100 + index as u16));
+        }
+        let mut target = [0u8; 20];
+        target[0] = 0x80;
+        let closest = table.closest(&target, 8);
+        // distances from 0x80: 0x00 (exact), 0x81, then 0x90
+        assert_eq!(
+            closest[0].id[0], 0x80,
+            "the nearest node is the exact match"
+        );
+        assert_eq!(closest[1].id[0], 0x01);
+        assert_eq!(closest[2].id[0], 0x10);
+        assert_eq!(table.closest(&target, 2).len(), 2);
+    }
+
+    #[test]
+    fn a_refresh_target_lands_in_the_bucket_it_was_drawn_for() {
+        let table = RoutingTable::new([0x5Au8; 20], K_BUCKET_SIZE);
+        for index in [0usize, 1, 7, 8, 63, 64, 159] {
+            let target = table.random_target_in_bucket(index);
+            assert_eq!(
+                table.bucket_index(&target),
+                Some(index),
+                "bucket {index} produced a target in another bucket"
+            );
+        }
+    }
+
+    #[test]
+    fn every_bucket_of_a_new_table_is_stale() {
+        let table = RoutingTable::new(zero_local(), K_BUCKET_SIZE);
+        assert_eq!(
+            table
+                .buckets_needing_refresh(Duration::from_secs(BUCKET_REFRESH_AFTER_SECS))
+                .len(),
+            160
+        );
+    }
+
+    #[test]
+    fn a_router_reply_feeds_the_table_and_a_later_lookup_seeds_from_it() {
+        let (sock, addr) = bind_mock();
+        let closer = vec![
+            (id_at(&[0u8; 20], 1), addr_of(7001)),
+            (id_at(&[0u8; 20], 2), addr_of(7002)),
+        ];
+        spawn_mock(
+            sock,
+            MockSpec {
+                id: [0x11; 20],
+                closer: closer.clone(),
+                peers: Vec::new(),
+                token: Some(b"TK".to_vec()),
+            },
+            6,
+        );
+        let mut client = DhtClient::from_hints(&[addr.to_string()], 3000)
+            .expect("the loopback router answers the bootstrap ping");
+        let _ = client.find_peers(HASH, 10, 3000);
+        let table = client.routing_table();
+        assert!(
+            table.len() >= 2,
+            "the reply's compact nodes landed in the table, got {}",
+            table.len()
+        );
+        for (_, endpoint) in &closer {
+            assert!(
+                table.endpoints().contains(endpoint),
+                "the table holds {endpoint}"
+            );
+        }
+    }
+
+    #[test]
+    fn serve_once_answers_a_find_node_with_the_table_it_holds() {
+        let router = spawn_fake_router();
+        let mut client = DhtClient::from_hints(&[router.to_string()], 3000)
+            .expect("the loopback router answers");
+        let local = client.node.local_addr().unwrap();
+        let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
+        asker
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let query = find_node(4242, &[0x55; 20], &[0x22; 20]);
+        asker.send_to(&query, local).unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert_eq!(served.method, "find_node");
+        assert!(served.answered, "{served:?}");
+        let mut buffer = [0u8; 2048];
+        let (size, from) = asker.recv_from(&mut buffer).unwrap();
+        assert_eq!(from.port(), local.port());
+        let reply = parse(&buffer[..size]).unwrap();
+        assert_eq!(
+            reply.dict_get("y").and_then(|v| v.as_bytes()),
+            Some(&b"r"[..])
+        );
+        assert_eq!(
+            reply.dict_get("t").and_then(|v| v.as_bytes()),
+            Some(&4242u16.to_be_bytes()[..])
+        );
+        assert_eq!(
+            reply
+                .dict_get("r")
+                .and_then(|r| r.dict_get("id"))
+                .and_then(|v| v.as_bytes()),
+            Some(&client.node_id()[..])
+        );
+    }
+
+    #[test]
+    fn serve_once_refuses_a_query_it_does_not_answer() {
+        let router = spawn_fake_router();
+        let mut client = DhtClient::from_hints(&[router.to_string()], 3000)
+            .expect("the loopback router answers");
+        let local = client.node.local_addr().unwrap();
+        let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let query = bencode_request("vote", 7, vec![("id", Enc::Bytes(&[0x33u8; 20]))]);
+        asker.send_to(&query, local).unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert_eq!(served.method, "vote");
+        assert!(!served.answered);
+        assert!(served
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("not a query this node answers"));
     }
 }

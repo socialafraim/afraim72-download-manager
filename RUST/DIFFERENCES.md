@@ -135,9 +135,16 @@ Anything that behaves differently or could not be ported, with reason.
     replaced inside one second can be missed; the URL filter and the two settings that gate it are
     the C# ones. The notification-area icon is still absent.
 
-45. DHT (`torrent_dht.rs`): a full Kademlia routing table is not implemented — bootstrap nodes
-    plus closest nodes seen in answers, with bounded rounds. That is enough to obtain peers for a
-    magnet from the public routers, but it is not a long-lived DHT node and does not serve others.
+45. DHT (`torrent_dht.rs`): the Kademlia routing table is implemented — 160 buckets of `k` nodes
+    (8), indexed by the first bit an id differs from the local id, with in-place refresh of a
+    known node, eviction of a node only after it has failed, a third failure dropping it,
+    `closest()` by XOR distance, `buckets_needing_refresh()`, and a random target inside a bucket
+    for the refresh walk. Every reply feeds the table and every iterative lookup seeds its
+    closest-set from it. `DhtClient::refresh` walks the stale buckets; `DhtClient::serve_once`
+    answers `ping`/`find_node`/`get_peers` (with a per-endpoint write token) and
+    `announce_peer`, so the node can serve others. It is still not run as a long-lived background
+    node: the engine's magnet path drives it on demand, and announced peers are not stored
+    beyond the reply (there is no peer store, so a served `get_peers` returns nodes only).
     ut_metadata replies carry the raw `info` dictionary only, so `wrap_info` rebuilds a metainfo
     wrapper with the magnet's first `tr=` value; a magnet with no tracker still has no announce URL.
     The shell's `a72://` handler strips the authority before resolving a file; the first visual
