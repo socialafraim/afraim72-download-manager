@@ -8,10 +8,24 @@ catalogue key of the sentence that page paints for the gap, so the file can be c
 The key column reads `-` in two cases, and nothing else uses it: the control is not drawn at
 all, or the control is drawn and works, so no sentence stands in for it.
 
-The list was built by sweeping every `set.*` key in `view.rs` to the control that paints it, so
-it covers every disabled control that carries a catalogue sentence. Heading text, sub lines and
-hints (`set.packs`, `set.coverage-gap`, `set.path-hint`, `set.foot`, `set.max-conn`, the state
-words) are not rows: they describe or label a row, they do not stand in for a control.
+The list was built by sweeping every `set.*` key in `view.rs` to the control that paints it.
+47 `set.*` keys are painted; 32 of them are gap sentences and every one has a row here. The
+other 25 are not gap sentences and are named below by kind, so the same sweep can be repeated
+and reach the same result:
+
+- Column headings: `set.col-native`, `set.col-coverage`.
+- Row headings and subs on a working control: `set.sched-window`, `set.sched-repeat`,
+  `set.sched-rail`, `set.ytdlp-path`, `set.language-sub`, `set.theme-now`.
+- Button labels whose control's own gap sentence has a row of its own: `set.rss-add`,
+  `set.rss-add-rule`, `set.sched-add`, `set.sched-new`.
+- State words: `set.rss-on`, `set.rss-off`, `set.use`, `set.in-use`.
+- Notices and validation: `set.rss-unreach`, `set.rss-none`, `set.rss-need-url`,
+  `set.sched-unreach`, `set.sched-empty`, `set.sched-nodays`, `set.not-a-number`.
+- Templates: `set.queue-row`, the `{0} items · limit {1} · on finish {2}` line that carries the
+  engine's own numbers on the Queues row.
+- A question inside a working dialog: `set.delete-this-category-and-its-folder-mapping`.
+- Hints under a field whose gap sentence has its own row: `set.path-hint`, `set.foot`,
+  `set.max-conn`, `set.packs`, `set.coverage-gap`.
 
 Rules applied throughout: a control the engine cannot back is shown disabled with one short
 sentence from the catalogue, never hidden and never left as a control that does nothing; a
