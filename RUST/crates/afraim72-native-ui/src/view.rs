@@ -294,6 +294,7 @@ pub enum Dialog {
     Settings,
     Scheduler,
     Stats,
+    Picker,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -387,6 +388,11 @@ pub enum Msg {
     ClearDone,
     RetryFailed,
     CheckUpdates,
+    PickOpen(u8),
+    PickInto(String),
+    PickName(String),
+    PickUp,
+    PickGo,
 }
 
 pub struct App {
@@ -444,6 +450,13 @@ pub struct App {
     menu: bool,
     /// The app menu's Language submenu, expanded in place (index.html .langroot.open).
     langsub: bool,
+    /// The file picker behind the menu's list export and import: 0 import .a72list,
+    /// 1 import .ef2, 2 export .a72list, 3 export .ef2.
+    pick_mode: u8,
+    pick_dir: String,
+    pick_entries: Vec<(String, bool)>,
+    pick_name: String,
+    pick_err: String,
     /// The engine's answer to statsGet, kept while the Statistics dialog is open.
     stats: Option<serde_json::Value>,
     /// The rates this app itself sampled, oldest first: the panel's graph plots these and
@@ -2317,6 +2330,11 @@ impl App {
             minimon: false,
             menu: false,
             langsub: false,
+            pick_mode: 0,
+            pick_dir: String::new(),
+            pick_entries: Vec::new(),
+            pick_name: String::new(),
+            pick_err: String::new(),
             stats: None,
             spd_hist: Vec::new(),
         };
@@ -2417,6 +2435,27 @@ impl App {
                     _ => DetailsTab::Files,
                 };
             }
+            "15" => {
+                // The picker's own action, run without a click so the write can be checked:
+                // the engine exports the document and the picker puts it where it points.
+                app.pick_mode = 2;
+                app.pick_name = "afraim72.a72list".to_string();
+                app.pick_dir = std::env::var("AFRAIM72_PICK_DIR")
+                    .unwrap_or_else(|_| ".".to_string());
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
+                pick_go(&mut app);
+            }
+            "14" => {
+                // The file picker, on the directory the harness names (or home).
+                app.pick_mode = 2;
+                app.pick_name = "afraim72.a72list".to_string();
+                app.pick_dir = std::env::var("AFRAIM72_PICK_DIR")
+                    .or_else(|_| std::env::var("HOME"))
+                    .unwrap_or_else(|_| ".".to_string());
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
+            }
             "12" => app.minimon = true,
             "13" => {
                 app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
@@ -2487,6 +2526,33 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.menu = false;
         }
         Msg::LangSub(on) => app.langsub = on,
+        Msg::PickOpen(mode) => {
+            app.menu = false;
+            app.pick_mode = mode;
+            app.pick_err.clear();
+            app.pick_dir = std::env::var("USERPROFILE")
+                .or_else(|_| std::env::var("HOME"))
+                .unwrap_or_else(|_| ".".to_string());
+            app.pick_name = match mode {
+                1 | 3 => "afraim72.ef2".to_string(),
+                _ => "afraim72.a72list".to_string(),
+            };
+            pick_read(app);
+            app.dialog = Some(Dialog::Picker);
+        }
+        Msg::PickInto(name) => {
+            let p = std::path::Path::new(&app.pick_dir).join(&name);
+            app.pick_dir = p.display().to_string();
+            pick_read(app);
+        }
+        Msg::PickName(name) => app.pick_name = name,
+        Msg::PickUp => {
+            if let Some(parent) = std::path::Path::new(&app.pick_dir).parent() {
+                app.pick_dir = parent.display().to_string();
+                pick_read(app);
+            }
+        }
+        Msg::PickGo => pick_go(app),
         Msg::ClearDone => {
             // The engine's own remove, one item at a time, and never with its files: the
             // reference's Clear completed takes the finished rows out of the list.
@@ -3073,6 +3139,174 @@ fn dim_layer() -> Element<'static, Msg> {
     )
 }
 
+/// Reads the picker's current directory: folders first, then the files the mode can take.
+fn pick_read(app: &mut App) {
+    app.pick_entries.clear();
+    match std::fs::read_dir(&app.pick_dir) {
+        Ok(rd) => {
+            let want = if app.pick_mode == 1 { ".ef2" } else { ".a72list" };
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                if !is_dir {
+                    if app.pick_mode >= 2 {
+                        continue;
+                    }
+                    if !name.to_ascii_lowercase().ends_with(want) {
+                        continue;
+                    }
+                }
+                app.pick_entries.push((name, is_dir));
+            }
+            app.pick_entries.sort_by(|a, b| {
+                b.1.cmp(&a.1)
+                    .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+            });
+            app.pick_err.clear();
+        }
+        Err(e) => app.pick_err = e.to_string(),
+    }
+}
+
+/// Runs the picker: the engine writes the document and this writes it to disk, or this reads
+/// the file and the engine queues what it holds. Nothing is invented when either side fails.
+fn pick_go(app: &mut App) {
+    let mut path = std::path::Path::new(&app.pick_dir).join(&app.pick_name);
+    if app.pick_mode >= 2 {
+        let (method, ext) = if app.pick_mode == 3 {
+            ("ef2Export", ".ef2")
+        } else {
+            ("a72listExport", ".a72list")
+        };
+        match app.src.rpc(method, serde_json::json!({})) {
+            Ok(v) => {
+                let text = v
+                    .get("text")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if !path
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(ext)
+                {
+                    path = std::path::PathBuf::from(format!("{}{}", path.display(), ext));
+                }
+                match std::fs::write(&path, text) {
+                    Ok(_) => {
+                        app.notice = Some((false, path.display().to_string()));
+                        app.dialog = None;
+                    }
+                    Err(e) => app.pick_err = e.to_string(),
+                }
+            }
+            Err(e) => app.pick_err = e,
+        }
+    } else {
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let method = if app.pick_mode == 1 {
+                    "ef2Import"
+                } else {
+                    "a72listImport"
+                };
+                match app.src.rpc(method, serde_json::json!({ "text": text })) {
+                    Ok(v) => {
+                        let added = v.get("added").and_then(|x| x.as_u64()).unwrap_or(0);
+                        app.notice = Some((
+                            false,
+                            format!("{} {}", added, app.tr("t.added-to-the-engine")),
+                        ));
+                        app.dialog = None;
+                        app.refresh();
+                    }
+                    Err(e) => app.pick_err = e,
+                }
+            }
+            Err(e) => app.pick_err = e.to_string(),
+        }
+    }
+}
+
+fn picker_dialog(app: &App) -> Element<'static, Msg> {
+    let title = match app.pick_mode {
+        0 | 1 => "t.import-list",
+        3 => "t.export-ef2",
+        _ => "t.export-list-a72list",
+    };
+    let mut body: Vec<Element<'static, Msg>> = vec![
+        bold(app.tr(title), 15.5, TXT),
+        row_of(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(
+                        Container::new(txt_c(ltr_run(&app.pick_dir), 11.0, TXT2))
+                            .width(Length::Fill),
+                    ),
+                    btn("\u{2191}", false, Msg::PickUp),
+                ],
+            ),
+            8.0,
+        ),
+    ];
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    for (name, is_dir) in &app.pick_entries {
+        let label = if *is_dir {
+            format!("\u{25b8}  {}", name)
+        } else {
+            format!("    {}", name)
+        };
+        let msg = if *is_dir {
+            Msg::PickInto(name.clone())
+        } else {
+            Msg::PickName(name.clone())
+        };
+        rows.push(Element::from(
+            button(txt_c(label, 12.0, if *is_dir { TXT } else { TXT2 }))
+                .padding([6, 10])
+                .width(Length::Fill)
+                .on_press(msg)
+                .style(|_t: &Theme, _s| button::Style {
+                    background: Some(CARD.into()),
+                    text_color: TXT,
+                    border: iced::border::rounded(8),
+                    ..Default::default()
+                }),
+        ));
+    }
+    body.push(Element::from(
+        Container::new(Element::from(
+            scrollable(Element::from(col_of(rows, 2.0))).height(Length::Fill),
+        ))
+        .height(Length::Fixed(240.0))
+        .width(Length::Fill)
+        .padding(6)
+        .style(|_t: &Theme| container::Style {
+            border: iced::border::rounded(10).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    ));
+    body.push(input(app, "t.name", &app.pick_name, Msg::PickName));
+    if !app.pick_err.is_empty() {
+        body.push(txt_c(app.pick_err.clone(), 11.5, c(0xB3, 0x2D, 0x2D)));
+    }
+    confirm_shell(
+        app,
+        560.0,
+        13,
+        c(0xE9, 0xF1, 0xFE),
+        body,
+        vec![
+            btn(app.tr(title), true, Msg::PickGo),
+            btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+        ],
+    )
+}
+
 fn dialog_layer(app: &App) -> Element<'static, Msg> {
     Element::from(
         Container::new(match app.dialog {
@@ -3087,6 +3321,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Scheduler) => scheduler_dialog(app),
             Some(Dialog::Stats) => stats_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
+            Some(Dialog::Picker) => picker_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
@@ -6178,6 +6413,11 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
         menu_line(app, "t.add-torrent-magnet", None, Some(Msg::AddTorrent)),
         menu_line(app, "t.grab-video-from-page", None, Some(Msg::AddVideo)),
         menu_rich(app, "t.scheduler-ctrl-q", Some(Msg::Scheduler)),
+        menu_rule(),
+        menu_group(app, "t.file"),
+        menu_line(app, "t.export-list-a72list", None, Some(Msg::PickOpen(2))),
+        menu_line(app, "t.export-ef2", None, Some(Msg::PickOpen(3))),
+        menu_line(app, "t.import-list", None, Some(Msg::PickOpen(0))),
         menu_rule(),
         menu_group(app, "t.downloads"),
         menu_line(app, "t.resume-all", None, Some(Msg::ResumeAll)),
