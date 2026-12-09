@@ -1619,6 +1619,14 @@ pub fn inspect_rpc(
     // the engine probe reuses its own cache (download_engine.rs probe); a probe that
     // cannot run (offline, bad host) is honest nulls, not a fabricated row
     let probe = e.probe(&item.url).ok();
+    // R7: the name is a label; the id is what the item actually points at. Resolved here,
+    // while the engine lock is still held, and sent beside the names so a client can keep
+    // its selection across a rename.
+    let category_id = e
+        .settings
+        .category_by_ref(&item.category)
+        .map(|c| c.id_or_slug());
+    let queue_id = e.settings.queue_by_ref(&item.queue).map(|q| q.id_or_slug());
     drop(e);
     let seg_total = item.seg.len();
     let seg_done = item.seg.iter().filter(|s| s.done).count();
@@ -1675,14 +1683,6 @@ pub fn inspect_rpc(
     let suggested_name = probe
         .as_ref()
         .map(|p| crate::download_names::decide(&p.final_url, p.content_disposition.as_deref()));
-    // R7: the name is a label; the id is what the item actually points at. Both are sent
-    // so a client can keep its selection across a rename, and so the pair is visible
-    // enough to catch a mismatch.
-    let category_id = e
-        .settings
-        .category_by_ref(&item.category)
-        .map(|c| c.id_or_slug());
-    let queue_id = e.settings.queue_by_ref(&item.queue).map(|q| q.id_or_slug());
     // The two ids ride in after the literal rather than inside it: adding them to this
     // json! pushed the macro past the crate's recursion limit, and the limit is not the
     // thing to raise.

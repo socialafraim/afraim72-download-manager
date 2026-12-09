@@ -969,7 +969,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut s = AppSettings::load(&d, true);
+        let s = AppSettings::load(&d, true);
         assert_eq!(s.categories[0].id, "builtin:video");
         assert_eq!(s.categories[1].id, "custom:clips");
         assert_eq!(s.queues[0].id, "builtin:main");

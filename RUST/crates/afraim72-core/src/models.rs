@@ -138,6 +138,7 @@ fn default_true() -> bool {
 impl Default for QueueConfig {
     fn default() -> Self {
         Self {
+            id: "builtin:main".into(),
             name: default_queue_name(),
             max_concurrent: 3,
             speed_limit_kbps: 0,
