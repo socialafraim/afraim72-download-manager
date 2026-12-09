@@ -7813,6 +7813,65 @@ fn set_box_fill(value: &str) -> Element<'static, Msg> {
     )
 }
 
+/// The same input as `edit_field`, stretched across its column so the three-field row and
+/// the full-width fields fill the panel as the reference's inputs do.
+fn edit_field_fill(
+    app: &App,
+    key: &'static str,
+    current: String,
+    numeric: bool,
+) -> Element<'static, Msg> {
+    let v = app.edits.get(key).cloned().unwrap_or(current);
+    Element::from(
+        text_input("", &v)
+            .on_input(move |s| Msg::Edit(key, s))
+            .on_submit(if numeric {
+                Msg::SetNum(key)
+            } else {
+                Msg::SetText(key)
+            })
+            .padding([6, 10])
+            .size(11.5)
+            .width(Length::Fill),
+    )
+}
+
+/// A labelled field that takes a third of its row (the reference's `.grid3`).
+fn field_col(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), ctl], 5.0))
+            .width(Length::Fill),
+    )
+}
+
+/// A labelled field across the whole panel.
+fn field_col_full(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), wide(ctl)], 5.0))
+            .width(Length::Fill),
+    )
+}
+
+/// A radio line. The settings RPC stores no proxy, so these show the choice the reference
+/// shows and stay inert rather than pretending to be selectable.
+fn radio_row(on: bool, label: String) -> Element<'static, Msg> {
+    let mark = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(12.0))
+            .height(Length::Fixed(12.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC.into() } else { CARD.into() }),
+                border: iced::border::Border {
+                    color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                    width: 1.0,
+                    radius: 99.0.into(),
+                },
+                ..Default::default()
+            }),
+    );
+    row_of(vec![mark, txt_c(label, 12.0, TXT2)], 7.0)
+}
+
 /// One labelled select of the three-column field row (index.html:2620-2624).
 fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
     Element::from(
@@ -7935,16 +7994,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                         TXT,
                                     ))
                                     .padding([4, 10])
-                                    .style(|_t: &Theme| {
-                                        container::Style {
-                                            background: Some(CARD.into()),
-                                            border: iced::border::Border {
-                                                color: LINE,
-                                                width: 1.0,
-                                                radius: 9.0.into(),
-                                            },
-                                            ..Default::default()
-                                        }
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(CARD.into()),
+                                        border: iced::border::Border {
+                                            color: LINE,
+                                            width: 1.0,
+                                            radius: 9.0.into(),
+                                        },
+                                        ..Default::default()
                                     }),
                                 ),
                             ],
@@ -7971,12 +8028,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         ),
                         12.0,
                     ),
-                    rich_line(app, "t.retry-backoff-ladder-1-2-4-8-16-30-s", 10.5),
-                    // Timeout and Buffer are the two cells of that row the engine does not
-                    // carry; the sentence names them so Per-server limit is not tarred with
-                    // the same brush.
                     txt_c(
-                        app.tr("set.timeout-and-buffer-are-not-settings-the-engine-carries"),
+                        plain(&app.tr("t.retry-backoff-ladder-1-2-4-8-16-30-s")),
                         10.5,
                         TXT3,
                     ),
