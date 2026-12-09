@@ -13530,5 +13530,323 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "set.backoff": {
+    "en": "Retry backoff ladder",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.backoff-sub": {
+    "en": "The engine's own ladder: base 30 s, doubled per strike, 60 s after a 403, capped at 3600 s.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.col-coverage": {
+    "en": "Coverage",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.col-keys": {
+    "en": "Keys",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.col-native": {
+    "en": "Native name",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.coverage-gap": {
+    "en": "Coverage is the measured share of this interface's keys that each pack translates, as the pack's own check gate reports it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.disk-gap": {
+    "en": "The engine has a free-space floor (min_free_mb), but the settings RPC cannot write it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.edit-hint": {
+    "en": "Edit changes the name, the folder and the extensions.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.ffmpeg-gap": {
+    "en": "The engine has an FFmpeg path, but the settings RPC cannot write it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.foot": {
+    "en": "Every change is written to the engine as you make it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.in-use": {
+    "en": "In use",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.language-sub": {
+    "en": "language packs · live switch without restart · full RTL for Arabic",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.looks": {
+    "en": "Looks",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.looks-gap": {
+    "en": "settingsWrite cannot write a look",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.maintenance-gap": {
+    "en": "No RPC exists for staging cleanup or a settings reset.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.max-conn": {
+    "en": "Max connections per download",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.motw": {
+    "en": "The engine writes a .a72web marker, not Zone.Identifier.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.no-backing": {
+    "en": "No setting in the engine backs this row.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.no-categories": {
+    "en": "No categories yet. The engine's list paints these rows.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.not-a-number": {
+    "en": "That is not a whole number.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.notify-gap": {
+    "en": "The engine has no notify-on-complete setting. The old shell had one, so this row is an open gap, not a dead control.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.packs": {
+    "en": "language packs — the interface follows the chosen one",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.path-hint": {
+    "en": "Leave empty to use the copy the engine ships with.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.pd-overrides-gap": {
+    "en": "The engine keeps only a description and a speed limit per item, so headers, user-agent and referrer per download cannot be edited here.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.proxy-gap": {
+    "en": "The engine has a proxy setting, but the settings RPC cannot write it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.queue-finish": {
+    "en": "Per queue, not global: the finish action is a field of each queue.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.read-only": {
+    "en": "Read-only here: the row shows the engine's value; the editor for it is not built yet.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-add": {
+    "en": "Add feed",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-add-rule": {
+    "en": "Add rule",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-need-url": {
+    "en": "Type a feed URL first.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-none": {
+    "en": "No feeds yet — paste a feed URL below and the engine stores it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-off": {
+    "en": "Off",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-on": {
+    "en": "On",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-rules-gap": {
+    "en": "Rules are written by the engine's rssRulesAdd RPC; the match editor is not built yet.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.rss-unreach": {
+    "en": "The engine's RSS list did not answer.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-add": {
+    "en": "Add window",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-empty": {
+    "en": "No windows yet — add one and the engine will hold that speed limit on those days.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-new": {
+    "en": "New queue",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-nodays": {
+    "en": "A window with no active days never runs, so nothing was written. Pick at least one day.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-note": {
+    "en": "Windows are written to the engine when you apply them.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-quota-gap": {
+    "en": "The engine has no data quota setting, so nothing here can be edited.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-rail": {
+    "en": "Queue rail",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-rail-gap": {
+    "en": "The engine's scheduler has no per-queue plans; it holds one list of time windows for the whole app.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-repeat": {
+    "en": "One-time and periodic plans",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-repeat-gap": {
+    "en": "The engine stores time windows only: no one-time run, no repeat-every, no retry ladder.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-unreach": {
+    "en": "The engine's scheduler did not answer.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.sched-window": {
+    "en": "Window",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.site-logins-gap": {
+    "en": "The engine stores site logins, but no RPC adds, tests or removes one.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.theme-now": {
+    "en": "Engine theme",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.themes-gap": {
+    "en": "settingsWrite cannot write the theme",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.use": {
+    "en": "Use",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.virus-cmd-hint": {
+    "en": "Command, with the file path as an argument",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "set.ytdlp-path": {
+    "en": "Path to yt-dlp",
+    "sites": [
+      "native-ui"
+    ]
   }
 }

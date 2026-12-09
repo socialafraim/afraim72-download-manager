@@ -26,7 +26,7 @@
 //! ------------------------
 //! `AppSettings::language` (the engine's own field) selects the locale; an empty or
 //! unknown code falls back to `en`, and a missing key falls back to the English entry,
-//! then to the built-in table, then to the key itself. Direction comes from the bundle's
+//! then to the key itself. Direction comes from the bundle's
 //! metadata when present and from the built-in RTL list otherwise, so a locale file can
 //! declare `"_dir": "rtl"` and the layout follows.
 
@@ -293,7 +293,11 @@ impl Catalog {
         self.dir(lang) == Dir::Rtl
     }
 
-    /// The one lookup. Locale, then English, then the crate's built-in table, then the key.
+    /// The one lookup. Locale, then English, then the key.
+    ///
+    /// No third step, and this comment used to claim one. The fork carried its own loader with a
+    /// built-in table behind the English lookup; that step dies with the fork when it merges here,
+    /// and the crate does not need it: the same JSON bundles the page reads are what it loads.
     pub fn t(&self, lang: &str, key: &str) -> String {
         if let Some(v) = self.langs.get(lang).and_then(|m| m.get(key)) {
             return v.clone();
@@ -401,6 +405,62 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "torrents.seed.stopped",
     "unit.mbps",
     "unit.parts",
+    // The Add torrent content and settings screens the interface built after the first pass.
+    // Same rule as above: the page never paints them, so only this list and the catalog's
+    // native-ui site can own them.
+    "set.backoff",
+    "set.backoff-sub",
+    "set.col-coverage",
+    "set.col-keys",
+    "set.col-native",
+    "set.coverage-gap",
+    "set.disk-gap",
+    "set.edit-hint",
+    "set.ffmpeg-gap",
+    "set.foot",
+    "set.in-use",
+    "set.language-sub",
+    "set.looks",
+    "set.looks-gap",
+    "set.maintenance-gap",
+    "set.max-conn",
+    "set.motw",
+    "set.no-backing",
+    "set.no-categories",
+    "set.not-a-number",
+    "set.notify-gap",
+    "set.packs",
+    "set.path-hint",
+    "set.pd-overrides-gap",
+    "set.proxy-gap",
+    "set.queue-finish",
+    "set.read-only",
+    "set.rss-add",
+    "set.rss-add-rule",
+    "set.rss-need-url",
+    "set.rss-none",
+    "set.rss-off",
+    "set.rss-on",
+    "set.rss-rules-gap",
+    "set.rss-unreach",
+    "set.sched-add",
+    "set.sched-empty",
+    "set.sched-new",
+    "set.sched-nodays",
+    "set.sched-note",
+    "set.sched-quota-gap",
+    "set.sched-rail",
+    "set.sched-rail-gap",
+    "set.sched-repeat",
+    "set.sched-repeat-gap",
+    "set.sched-unreach",
+    "set.sched-window",
+    "set.site-logins-gap",
+    "set.theme-now",
+    "set.themes-gap",
+    "set.use",
+    "set.virus-cmd-hint",
+    "set.ytdlp-path",
 ];
 
 impl Catalog {
