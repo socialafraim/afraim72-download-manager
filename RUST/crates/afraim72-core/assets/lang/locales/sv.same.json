@@ -1,6 +1,7 @@
 {
   "about.version": "\"Version\" is the Swedish word as well",
   "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
+  "category.builtin.video": "Video is the Swedish word for this built-in name",
   "t.cal-fr": "Fr is the Swedish abbreviation for Friday, spelled exactly as English; the long form is fre (t.fri), and the scheduler day chip t.fr-fri shows the same Fr over fre",
   "t.hi-hindi": "Hindi is spelled Hindi in this language too",
   "t.host": "host is the Swedish networking term",

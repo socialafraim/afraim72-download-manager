@@ -1,9 +1,9 @@
 {
  "source": "catalog.build.json",
- "keys": 1268,
+ "keys": 1280,
  "summary": {
-  "keys": 1268,
-  "plain": 1101,
+  "keys": 1280,
+  "plain": 1113,
   "single_run": 7,
   "multi_run": 160,
   "with_placeholder": 119,
@@ -49,6 +49,54 @@
    "flags": [],
    "shape": "plain"
   },
+  "add.disk_note": {
+   "runs": [
+    {
+     "t": "Disk space is read live from the engine before the download starts",
+     "s": []
+    }
+   ],
+   "plain": "Disk space is read live from the engine before the download starts",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.login_note": {
+   "runs": [
+    {
+     "t": "Stored encrypted with Windows DPAPI — never written to logs",
+     "s": []
+    }
+   ],
+   "plain": "Stored encrypted with Windows DPAPI — never written to logs",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.remember_path": {
+   "runs": [
+    {
+     "t": "Remember this path for \"{category}\" category",
+     "s": []
+    }
+   ],
+   "plain": "Remember this path for \"{category}\" category",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.size_note": {
+   "runs": [
+    {
+     "t": "Size and type come from the real probe",
+     "s": []
+    }
+   ],
+   "plain": "Size and type come from the real probe",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
   "badge.app": {
    "runs": [
     {
@@ -81,6 +129,90 @@
     }
    ],
    "plain": "Stop seeding",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.archives": {
+   "runs": [
+    {
+     "t": "Archives",
+     "s": []
+    }
+   ],
+   "plain": "Archives",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.documents": {
+   "runs": [
+    {
+     "t": "Documents",
+     "s": []
+    }
+   ],
+   "plain": "Documents",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.images": {
+   "runs": [
+    {
+     "t": "Images",
+     "s": []
+    }
+   ],
+   "plain": "Images",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.music": {
+   "runs": [
+    {
+     "t": "Music",
+     "s": []
+    }
+   ],
+   "plain": "Music",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.programs": {
+   "runs": [
+    {
+     "t": "Programs",
+     "s": []
+    }
+   ],
+   "plain": "Programs",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.unspecified": {
+   "runs": [
+    {
+     "t": "Unspecified",
+     "s": []
+    }
+   ],
+   "plain": "Unspecified",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "category.builtin.video": {
+   "runs": [
+    {
+     "t": "Video",
+     "s": []
+    }
+   ],
+   "plain": "Video",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
@@ -201,6 +333,18 @@
     }
    ],
    "plain": "{done} of {total}",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "queue.builtin.main": {
+   "runs": [
+    {
+     "t": "Main",
+     "s": []
+    }
+   ],
+   "plain": "Main",
    "placeholders": [],
    "flags": [],
    "shape": "plain"

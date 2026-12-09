@@ -122,7 +122,7 @@ mod tests {
     /// i18n agent's gate now enforces, and it is checked here against the files rather than
     /// remembered: every offered locale reports the SAME number, that number does not exceed
     /// the keys the catalog actually carries, and it is the reconciled figure the agent
-    /// shipped (1098). The catalog and the locale files carry 1268 keys each, of which the
+    /// shipped (1110). The catalog and the locale files carry 1280 keys each, of which the
     /// agent's accounting calls 170 data keys; this test does not re-derive that split, it
     /// only refuses a report the files cannot support.
     #[test]
@@ -159,8 +159,43 @@ mod tests {
             );
         }
         assert_eq!(
-            first, 1098,
+            first, 1110,
             "the reconciled language-key count the i18n agent shipped"
         );
+    }
+
+    /// The names the native interface shows for the built-in categories and the main queue
+    /// are catalog keys, not literals: `category.builtin.*` and `queue.builtin.main`. The
+    /// Add URL dialog's four notes are keys too. Each must translate in Arabic AND English
+    /// from the embedded files — a key that is present but empty, or that falls back to its
+    /// own name, is a visible untranslated label, so both are refused here.
+    #[test]
+    fn the_builtin_names_and_add_dialog_notes_translate_in_arabic() {
+        let catalog = load_from_assets();
+        let keys = [
+            "category.builtin.archives",
+            "category.builtin.documents",
+            "category.builtin.images",
+            "category.builtin.music",
+            "category.builtin.programs",
+            "category.builtin.unspecified",
+            "category.builtin.video",
+            "queue.builtin.main",
+            "add.disk_note",
+            "add.login_note",
+            "add.remember_path",
+            "add.size_note",
+        ];
+        for key in keys {
+            for code in ["ar", "en"] {
+                let value = catalog.t(code, key);
+                assert!(
+                    !value.is_empty() && value != key,
+                    "{code} does not translate {key} (got {value:?})"
+                );
+            }
+        }
+        assert_eq!(catalog.t("ar", "category.builtin.video"), "الفيديو");
+        assert_eq!(catalog.t("ar", "queue.builtin.main"), "الرئيسية");
     }
 }

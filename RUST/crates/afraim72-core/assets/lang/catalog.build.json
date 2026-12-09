@@ -17,6 +17,30 @@
       "native-ui"
     ]
   },
+  "add.disk_note": {
+    "en": "Disk space is read live from the engine before the download starts",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "add.login_note": {
+    "en": "Stored encrypted with Windows DPAPI — never written to logs",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "add.remember_path": {
+    "en": "Remember this path for \"{category}\" category",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "add.size_note": {
+    "en": "Size and type come from the real probe",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "badge.app": {
     "en": "APP",
     "sites": [
@@ -31,6 +55,48 @@
   },
   "btn.stop_seeding": {
     "en": "Stop seeding",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.archives": {
+    "en": "Archives",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.documents": {
+    "en": "Documents",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.images": {
+    "en": "Images",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.music": {
+    "en": "Music",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.programs": {
+    "en": "Programs",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.unspecified": {
+    "en": "Unspecified",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.video": {
+    "en": "Video",
     "sites": [
       "native-ui"
     ]
@@ -91,6 +157,12 @@
   },
   "progress.of": {
     "en": "{done} of {total}",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "queue.builtin.main": {
+    "en": "Main",
     "sites": [
       "native-ui"
     ]

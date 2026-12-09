@@ -1,5 +1,6 @@
 {
   "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
+  "category.builtin.video": "Video is the Italian word for this built-in name",
   "state.seeding": "Seeding is the Italian term this app already uses (\"Interrompa seeding\")",
   "t.5-hmac-nonce-origin": "TLS terms: HMAC, nonce and origin are used untranslated in Italian",
   "t.audio": "Audio is the Italian word",
