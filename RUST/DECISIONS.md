@@ -179,6 +179,7 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   every source it was given has been tried. Implemented by `0009` (the fallback and the DHT
   filter) and documented with the BEP 29 handshake rules in `0014`, on the torrent agent's
   port series that landed on r10.
+
 - **The python binding's encryption enum is not the C++ header's.** In libtorrent 2.1.3's
   python binding `pe_forced` is 0 and `pe_disabled` is 2 — the reverse of the header's
   order — so a literal `2` in a harness meant "never encrypt" while its log said "forced".
