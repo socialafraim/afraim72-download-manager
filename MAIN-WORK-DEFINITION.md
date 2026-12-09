@@ -22,7 +22,7 @@ diff -r --exclude target  pkg-v2.15-staging/AFRAIM72-ALL-IN-ONE-V2/RUST  afraim/
 - **شهادات sha256 (مطابقة، مقاسة):**
   - `RUST/Cargo.toml` → `version = "2.17.0" # R6 stamp (R5: 2.16.0 · R4: 2.15.0)` — نفسه داخل الحزمة (✓)
   - `RUST/crates/afraim72-webui/src/tray_win.rs` (ملف R6 الجديد) — نفسه داخل الحزمة ✓
-  - `BUILD-ON-WINDOWS.ps1`: نسخة الجذر داخل الحزمة = نسخة `RUST/installer/` بايت-ببايت (✓) — sha256 `159a8d792f92ed03618f2caee3f75912635d2da574f88d6b3fcba4e24f4ee5bd`
+  - `BUILD-ON-WINDOWS.ps1`: سكربت واحد فقط — `RUST/installer/BUILD-ON-WINDOWS.ps1`. النسخة المكرّرة في جذر الحزمة حُذفت لأنها انحرفت (اسم ثنائي قديم `afraim72-ui.exe` وأرقام اختبارات 712 بدل 790)؛ كل إشارة إلى السكربت في الوثائق تعني هذا الملف.
 - **وليس من WORK الأرشيفي:** pkg-v2.14-staging استُخدم فقط لنسخ الأصول الثابتة والأدلة التاريخية؛ كل الكود جاء من `afraim/RUST/` الحية — وdiff الحزمة ضد الحية فارغ وهو الإثبات الحاسم.
 
 ## 3) ما لم يُلمس (إثبات سلبية)
