@@ -251,6 +251,15 @@ fn part(child: Element<'static, Msg>, portion: u16) -> Element<'static, Msg> {
     Element::from(Container::new(child).width(Length::FillPortion(portion)))
 }
 
+/// A hero panel: same widths as `part`, but the three panels share the band height.
+fn hero_part(child: Element<'static, Msg>, portion: u16) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .width(Length::FillPortion(portion))
+            .height(Length::Fill),
+    )
+}
+
 fn gap(w: f32) -> Element<'static, Msg> {
     Element::from(text(" ").width(Length::Fixed(w)))
 }
@@ -305,7 +314,7 @@ fn card_shadow() -> iced::Shadow {
 fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
         Container::new(child)
-            .padding(18)
+            .padding(14)
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
@@ -368,6 +377,14 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
             ..Default::default()
         }),
     )
+}
+
+fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
+    let mut out = app.tr(key);
+    for (name, value) in vars {
+        out = out.replace(&format!("{{{name}}}"), value);
+    }
+    out.trim().to_string()
 }
 
 fn fmt_size(b: u64) -> String {
@@ -596,15 +613,18 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         2.0,
     );
     let controls = row_of(
-        vec![
-            txt_c("⌕", 14.0, TXT3),
-            gap(10.0),
-            txt_c("–", 14.0, TXT3),
-            gap(10.0),
-            txt_c("▢", 13.0, TXT3),
-            gap(10.0),
-            txt_c("✕", 13.0, TXT3),
-        ],
+        order(
+            app.rtl(),
+            vec![
+                txt_c("⌕", 14.0, TXT3),
+                gap(10.0),
+                txt_c("–", 14.0, TXT3),
+                gap(10.0),
+                txt_c("▢", 13.0, TXT3),
+                gap(10.0),
+                txt_c("✕", 13.0, TXT3),
+            ],
+        ),
         4.0,
     );
     let bar = row_of(
@@ -676,7 +696,7 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
         app.screen == Screen::Torrents,
         Msg::Screen(Screen::Torrents),
     ));
-    col = col.push(Element::from(Container::new(micro("APP")).padding([16, 6]).width(Length::Fill)));
+    col = col.push(Element::from(Container::new(micro(app.tr("badge.app"))).padding([16, 6]).width(Length::Fill)));
     col = col.push(nav_row(
         app.tr("nav.settings"),
         app.screen == Screen::Settings,
@@ -691,7 +711,7 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
     col = col.push(wide(txt_c(format!("v{}", app.src.version()), 11.0, TXT3)));
     Element::from(
         Container::new(col)
-            .width(Length::Fixed(206.0))
+            .width(Length::Fixed(233.0))
             .height(Length::Fill)
             .padding([14, 10])
             .style(|_t: &Theme| container::Style {
@@ -757,19 +777,22 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
     let body = col_of(
         vec![
             txt_c(app.tr("t.live-speed"), 10.5, c(0x7E, 0x9C, 0xCB)),
+            filler(),
             row_of(
                 vec![
                     bold(speed, 38.0, Color::WHITE),
-                    txt_c("MB/s", 13.0, c(0x8F, 0xB4, 0xE4)),
+                    txt_c(app.tr("unit.mbps"), 13.0, c(0x8F, 0xB4, 0xE4)),
                 ],
                 2.0,
             ),
+            filler(),
             row_of(segs, 4.0),
+            filler(),
             row_of(
                 order(app.rtl(), vec![
-                    chip(format!("● {active} active"), None),
-                    chip(format!("{queued} queued"), None),
-                    chip(format!("{} today", fmt_size(bps as u64)), None),
+                    chip(format!("● {active} {}", app.tr("stat.active")), None),
+                    chip(format!("{queued} {}", app.tr("stat.queued")), None),
+                    chip(tf(app, "stat.today", &[("n", &fmt_size(bps as u64))]), None),
                 ]),
                 6.0,
             ),
@@ -865,23 +888,26 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
     card(col_of(
         vec![
             micro(app.tr("t.disk-limits")),
+            filler(),
             row_of(
                 vec![
                     ring_or(0.0, "—".to_string()),
                     col_of(
                         vec![
                             bold(free, 15.0, TXT),
-                            txt_c("free — the engine reports the real figure", 10.5, TXT3),
+                            txt_c(app.tr("stat.free_real"), 10.5, TXT3),
                         ],
                         2.0,
                     ),
                 ],
                 10.0,
             ),
+            filler(),
             row_of(
                 vec![txt_c(app.tr("t.speed-limit"), 12.0, TXT2), filler(), toggle(false)],
                 0.0,
             ),
+            filler(),
             row_of(
                 vec![txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2), filler(), toggle(false)],
                 0.0,
@@ -937,7 +963,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
     if item.resumable {
         chips.push(chip(app.tr("t.resumable"), Some(ACC)));
     }
-    chips.push(chip(format!("{} parts", item.parts), None));
+    chips.push(chip(format!("{} {}", item.parts, app.tr("unit.parts")), None));
 
     let head = row_of(
         order(app.rtl(), vec![
@@ -960,7 +986,11 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             col_of(
                 vec![
                     bold(fmt_speed(item.speed_bps), 15.0, TXT),
-                    txt_c(format!("of {}", fmt_size(item.size as u64)), 11.0, TXT3),
+                    txt_c(
+                        tf(app, "progress.of", &[("done", ""), ("total", &fmt_size(item.size as u64))]),
+                        11.0,
+                        TXT3,
+                    ),
                 ],
                 1.0,
             ),
@@ -969,7 +999,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
         11.0,
     );
     chips.push(filler());
-    card(col_of(vec![head, mid, row_of(order(app.rtl(), chips), 6.0), pbar(item.progress)], 16.0))
+    card(col_of(vec![head, mid, row_of(order(app.rtl(), chips), 6.0), pbar(item.progress)], 14.0))
 }
 
 fn queue_panel(app: &App) -> Element<'static, Msg> {
@@ -1012,7 +1042,7 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
         vec![
             micro(app.tr("t.queue-recent")),
             row_of(chips, 6.0),
-            txt_c("Nothing here — try another filter.", 12.0, TXT3),
+            txt_c(app.tr("empty.filter"), 12.0, TXT3),
         ],
         10.0,
     ))
@@ -1058,16 +1088,20 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
         ));
     }
 
-    body = body.push(row_of(
-        order(
-            app.rtl(),
-            vec![
-                part(hero_speed(app), 135),
-                part(hero_add(app), 102),
-                part(hero_disk(app), 82),
-            ],
-        ),
-        14.0,
+    body = body.push(Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    hero_part(hero_speed(app), 135),
+                    hero_part(hero_add(app), 102),
+                    hero_part(hero_disk(app), 82),
+                ],
+            ),
+            14.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(198.0)),
     ));
 
     body = body.push(row_of(
@@ -1115,7 +1149,7 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
 
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
+            Container::new(body).padding([18, 23]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
@@ -1203,7 +1237,7 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
+            Container::new(body).padding([18, 23]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
@@ -1264,7 +1298,7 @@ fn settings_screen(app: &App) -> Element<'static, Msg> {
     let body = col_of(vec![bold(app.tr("nav.settings"), 13.5, TXT), card(col_of(rows, 8.0))], 12.0);
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
+            Container::new(body).padding([18, 23]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
@@ -1286,7 +1320,7 @@ fn about_screen(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
+            Container::new(body).padding([18, 23]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
