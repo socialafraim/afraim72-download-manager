@@ -4226,6 +4226,7 @@ mod tests {
             "{err}"
         );
         e.settings.queues.push(crate::models::QueueConfig {
+            id: String::new(),
             name: "Slow".into(),
             ..Default::default()
         });
@@ -5948,6 +5949,7 @@ mod tests {
         );
         // a child category derives its save root from the parent chain
         e.settings.categories.push(crate::models::Category {
+            id: String::new(),
             name: "Series".into(),
             folder: "Series".into(),
             extensions: vec![],

@@ -112,6 +112,10 @@ impl ProxySettings {
 /// Ported from Models.cs::QueueConfig.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueueConfig {
+    /// R7: the stable id an item points at. `builtin:main` for the queue that ships with
+    /// the app, `custom:<slug>` for one the user adds. A name is only a label.
+    #[serde(default)]
+    pub id: String,
     #[serde(default = "default_queue_name")]
     pub name: String,
     #[serde(default)]
@@ -148,6 +152,11 @@ impl Default for QueueConfig {
 /// (empty = top level); nested folders derive by joining the parent's folder chain.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Category {
+    /// R7: the stable id an item points at (`builtin:video`, `custom:<slug>`). Renaming a
+    /// category must not move anything that already points at it, so the pointer is this
+    /// id and the name is only a label.
+    #[serde(default)]
+    pub id: String,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -583,5 +592,137 @@ mod tests {
         assert_eq!(it.numbered_name(&none), "a(1).zip");
         it.file_name = "noext".into();
         assert_eq!(it.numbered_name(&none), "noext(1)");
+    }
+}
+
+/// R7: the slug an id is built from — lowercased, letters and digits kept (Arabic names
+/// keep their letters), every other run of characters collapsed to one dash. Two names
+/// that slug alike are disambiguated by the caller, never silently merged.
+pub fn slug_of(name: &str) -> String {
+    let mut out = String::new();
+    let mut pending_dash = false;
+    for ch in name.trim().chars() {
+        if ch.is_alphanumeric() {
+            if pending_dash && !out.is_empty() {
+                out.push('-');
+            }
+            pending_dash = false;
+            for lower in ch.to_lowercase() {
+                out.push(lower);
+            }
+        } else {
+            pending_dash = true;
+        }
+    }
+    if out.is_empty() {
+        "item".to_string()
+    } else {
+        out
+    }
+}
+
+/// The six categories that ship with the app, by canonical name.
+pub const BUILTIN_CATEGORY_NAMES: [&str; 6] = [
+    "Video",
+    "Music",
+    "Documents",
+    "Archives",
+    "Programs",
+    "Images",
+];
+
+/// The built-in id a name belongs to, when it is one of the six shipped names.
+pub fn builtin_category_id(name: &str) -> Option<String> {
+    BUILTIN_CATEGORY_NAMES
+        .iter()
+        .find(|n| n.eq_ignore_ascii_case(name.trim()))
+        .map(|n| format!("builtin:{}", slug_of(n)))
+}
+
+/// The built-in id the main queue's name belongs to.
+pub fn builtin_queue_id(name: &str) -> Option<String> {
+    if name.trim().eq_ignore_ascii_case("Main") {
+        Some("builtin:main".to_string())
+    } else {
+        None
+    }
+}
+
+fn unique_custom(name: &str, taken: &[String]) -> String {
+    let base = format!("custom:{}", slug_of(name));
+    if !taken.contains(&base) {
+        return base;
+    }
+    let mut n = 2u32;
+    loop {
+        let candidate = format!("{base}-{n}");
+        if !taken.contains(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+impl Category {
+    /// The id an item points at. A file written before ids existed has an empty one here
+    /// and falls back to its own slug; `assign_category_ids` is what freezes a real id.
+    pub fn id_or_slug(&self) -> String {
+        if self.id.trim().is_empty() {
+            format!("custom:{}", slug_of(&self.name))
+        } else {
+            self.id.clone()
+        }
+    }
+}
+
+impl QueueConfig {
+    pub fn id_or_slug(&self) -> String {
+        if self.id.trim().is_empty() {
+            format!("custom:{}", slug_of(&self.name))
+        } else {
+            self.id.clone()
+        }
+    }
+}
+
+/// Fills in every missing category id. A built-in name takes the built-in id only while
+/// nothing else holds it, so a user's own "Video" lands on `custom:video` instead of
+/// silently becoming the shipped category; two custom entries that slug alike get -2, -3.
+pub fn assign_category_ids(cats: &mut [Category]) {
+    let mut taken: Vec<String> = cats
+        .iter()
+        .filter(|c| !c.id.trim().is_empty())
+        .map(|c| c.id.clone())
+        .collect();
+    for c in cats.iter_mut() {
+        if !c.id.trim().is_empty() {
+            continue;
+        }
+        let id = match builtin_category_id(&c.name) {
+            Some(builtin) if !taken.contains(&builtin) => builtin,
+            _ => unique_custom(&c.name, &taken),
+        };
+        taken.push(id.clone());
+        c.id = id;
+    }
+}
+
+/// The same rule for queues.
+pub fn assign_queue_ids(queues: &mut [QueueConfig]) {
+    let mut taken: Vec<String> = queues
+        .iter()
+        .filter(|q| !q.id.trim().is_empty())
+        .map(|q| q.id.clone())
+        .collect();
+    for q in queues.iter_mut() {
+        if !q.id.trim().is_empty() {
+            continue;
+        }
+        let id = match builtin_queue_id(&q.name) {
+            Some(builtin) if !taken.contains(&builtin) => builtin,
+            _ => unique_custom(&q.name, &taken),
+        };
+        taken.push(id.clone());
+        q.id = id;
     }
 }

@@ -1675,6 +1675,14 @@ pub fn inspect_rpc(
     let suggested_name = probe
         .as_ref()
         .map(|p| crate::download_names::decide(&p.final_url, p.content_disposition.as_deref()));
+    // R7: the name is a label; the id is what the item actually points at. Both are sent
+    // so a client can keep its selection across a rename, and so the pair is visible
+    // enough to catch a mismatch.
+    let category_id = e
+        .settings
+        .category_by_ref(&item.category)
+        .map(|c| c.id_or_slug());
+    let queue_id = e.settings.queue_by_ref(&item.queue).map(|q| q.id_or_slug());
     Ok(serde_json::json!({
         "id": id.to_string(),
         // ── the item's own fields ──
@@ -1682,8 +1690,10 @@ pub fn inspect_rpc(
         "fileName": item.file_name,
         "folder": item.folder,
         "category": item.category,
+        "categoryId": category_id,
         "description": item.description,
         "queue": item.queue,
+        "queueId": queue_id,
         "state": serde_json::to_value(item.state).unwrap_or_default(),
         "autoStart": item.auto_start,
         "segmentsPlanned": item.segments_planned,
@@ -2998,6 +3008,9 @@ pub(crate) fn apply_settings_patch(
             }
             parsed.push(cat);
         }
+        // R7: a category the user adds through settingsWrite gets its id here, at the
+        // moment it enters the list, so it never exists without one.
+        crate::models::assign_category_ids(&mut parsed);
         categories = Some(parsed);
     }
     let mut queues: Option<Vec<QueueConfig>> = None;
@@ -3018,6 +3031,7 @@ pub(crate) fn apply_settings_patch(
             }
             parsed.push(queue);
         }
+        crate::models::assign_queue_ids(&mut parsed);
         queues = Some(parsed);
     }
     let mut scheduler: Option<Scheduler> = None;
@@ -4417,6 +4431,7 @@ mod tests {
             .settings
             .queues
             .push(crate::models::QueueConfig {
+                id: String::new(),
                 name: "Slow".into(),
                 ..Default::default()
             });

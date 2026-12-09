@@ -147,6 +147,7 @@ impl Default for AppSettings {
 fn builtin_categories() -> Vec<Category> {
     vec![
         Category {
+            id: "builtin:video".into(),
             name: "Video".into(),
             folder: "Video".into(),
             extensions: [
@@ -159,6 +160,7 @@ fn builtin_categories() -> Vec<Category> {
             parent: String::new(),
         },
         Category {
+            id: "builtin:music".into(),
             name: "Music".into(),
             folder: "Music".into(),
             extensions: ["mp3", "m4a", "flac", "wav", "ogg", "opus", "aac"]
@@ -169,6 +171,7 @@ fn builtin_categories() -> Vec<Category> {
             parent: String::new(),
         },
         Category {
+            id: "builtin:documents".into(),
             name: "Documents".into(),
             folder: "Documents".into(),
             extensions: ["pdf", "doc", "docx", "txt", "md", "epub", "xlsx", "pptx"]
@@ -179,6 +182,7 @@ fn builtin_categories() -> Vec<Category> {
             parent: String::new(),
         },
         Category {
+            id: "builtin:archives".into(),
             name: "Archives".into(),
             folder: "Archives".into(),
             extensions: ["zip", "rar", "7z", "tar", "gz", "iso", "torrent"]
@@ -189,6 +193,7 @@ fn builtin_categories() -> Vec<Category> {
             parent: String::new(),
         },
         Category {
+            id: "builtin:programs".into(),
             name: "Programs".into(),
             folder: "Programs".into(),
             extensions: ["exe", "msi", "apk", "dmg", "deb", "rpm", "appimage"]
@@ -199,6 +204,7 @@ fn builtin_categories() -> Vec<Category> {
             parent: String::new(),
         },
         Category {
+            id: "builtin:images".into(),
             name: "Images".into(),
             folder: "Images".into(),
             extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]
@@ -377,6 +383,55 @@ impl AppSettings {
             ));
             self.schema_version = SETTINGS_SCHEMA_VERSION;
         }
+        // R7: every category and queue carries a stable id from here on. A file written
+        // before ids existed loads with empty ids, and `save` serializes these same
+        // structs, so the next save is what puts the ids on disk — the migration is
+        // complete when the file on disk carries them, and a test asserts exactly that.
+        crate::models::assign_category_ids(&mut self.categories);
+        crate::models::assign_queue_ids(&mut self.queues);
+    }
+
+    /// R7: resolves a stored reference — an id, or a name written before ids existed — to
+    /// the category it points at. Id first, then the current name, then the built-in name
+    /// the id was minted from, so an item saved with "Video" keeps pointing at
+    /// `builtin:video` after the category is renamed "Movies".
+    pub fn category_by_ref(&self, key: &str) -> Option<&Category> {
+        let key = key.trim();
+        if key.is_empty() {
+            return None;
+        }
+        if let Some(c) = self.categories.iter().find(|c| c.id_or_slug() == key) {
+            return Some(c);
+        }
+        if let Some(c) = self
+            .categories
+            .iter()
+            .find(|c| c.name.eq_ignore_ascii_case(key))
+        {
+            return Some(c);
+        }
+        let want = crate::models::builtin_category_id(key)?;
+        self.categories.iter().find(|c| c.id_or_slug() == want)
+    }
+
+    /// The same resolution for queues.
+    pub fn queue_by_ref(&self, key: &str) -> Option<&QueueConfig> {
+        let key = key.trim();
+        if key.is_empty() {
+            return None;
+        }
+        if let Some(q) = self.queues.iter().find(|q| q.id_or_slug() == key) {
+            return Some(q);
+        }
+        if let Some(q) = self
+            .queues
+            .iter()
+            .find(|q| q.name.eq_ignore_ascii_case(key))
+        {
+            return Some(q);
+        }
+        let want = crate::models::builtin_queue_id(key)?;
+        self.queues.iter().find(|q| q.id_or_slug() == want)
     }
 
     pub fn save(&self, data_dir: &Path) -> Result<(), String> {
@@ -746,6 +801,7 @@ mod tests {
     fn category_save_root_joins_the_parent_chain_in_order() {
         let mut s = AppSettings::default();
         s.categories.push(Category {
+            id: String::new(),
             name: "Series".into(),
             folder: "Series".into(),
             extensions: vec![],
@@ -758,6 +814,7 @@ mod tests {
         assert!(s.category_save_root("Nope").is_none());
         // cyclic parent stops the chain instead of looping forever
         s.categories.push(Category {
+            id: String::new(),
             name: "A".into(),
             folder: "A".into(),
             extensions: vec![],
@@ -765,6 +822,7 @@ mod tests {
             parent: "B".into(),
         });
         s.categories.push(Category {
+            id: String::new(),
             name: "B".into(),
             folder: "B".into(),
             extensions: vec![],
@@ -773,5 +831,162 @@ mod tests {
         });
         let root = s.category_save_root("A").unwrap();
         assert!(root.ends_with("A"));
+    }
+
+    // ─────────────── R7: stable category and queue ids ───────────────
+
+    fn blank_category(name: &str) -> Category {
+        Category {
+            id: String::new(),
+            name: name.to_string(),
+            folder: name.to_string(),
+            extensions: Vec::new(),
+            site_pattern: String::new(),
+            parent: String::new(),
+        }
+    }
+
+    #[test]
+    fn defaults_carry_the_six_builtin_category_ids_and_the_main_queue_id() {
+        let s = AppSettings::default();
+        let ids: Vec<String> = s.categories.iter().map(|c| c.id_or_slug()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "builtin:video",
+                "builtin:music",
+                "builtin:documents",
+                "builtin:archives",
+                "builtin:programs",
+                "builtin:images",
+            ],
+            "the six shipped categories keep stable ids"
+        );
+        assert_eq!(
+            s.queues.iter().map(|q| q.id_or_slug()).collect::<Vec<_>>(),
+            vec!["builtin:main".to_string()],
+            "the queue that ships with the app"
+        );
+    }
+
+    #[test]
+    fn a_custom_category_cannot_take_a_builtin_id() {
+        let mut s = AppSettings::default();
+        // A user adds their own "video" (case folded) while the shipped Video exists, and
+        // then two entries whose names slug to the same thing.
+        s.categories.push(blank_category("video"));
+        s.categories.push(blank_category("My Clips"));
+        s.categories.push(blank_category("my clips"));
+        crate::models::assign_category_ids(&mut s.categories);
+
+        let shipped = s
+            .categories
+            .iter()
+            .find(|c| c.name == "Video")
+            .expect("the shipped category");
+        assert_eq!(
+            shipped.id, "builtin:video",
+            "the shipped Video keeps its id"
+        );
+        let mine = s
+            .categories
+            .iter()
+            .find(|c| c.name == "video")
+            .expect("the custom category");
+        assert_eq!(
+            mine.id, "custom:video",
+            "a user's own Video must not become the shipped category"
+        );
+        assert_ne!(mine.id_or_slug(), shipped.id_or_slug());
+
+        let mut clips: Vec<String> = s
+            .categories
+            .iter()
+            .filter(|c| c.name.eq_ignore_ascii_case("my clips"))
+            .map(|c| c.id_or_slug())
+            .collect();
+        clips.sort();
+        assert_eq!(clips.len(), 2);
+        assert_eq!(
+            clips,
+            vec![
+                "custom:my-clips".to_string(),
+                "custom:my-clips-2".to_string()
+            ],
+            "two entries that slug alike must not share an id"
+        );
+    }
+
+    #[test]
+    fn an_item_that_stored_a_builtin_name_still_resolves_after_the_category_is_renamed() {
+        let mut s = AppSettings::default();
+        // An item saved before ids existed stores the name "Video".
+        assert_eq!(
+            s.category_by_ref("Video").unwrap().id_or_slug(),
+            "builtin:video"
+        );
+        // The user renames the category; the item's stored name is now stale.
+        let video = s
+            .categories
+            .iter_mut()
+            .find(|c| c.id_or_slug() == "builtin:video")
+            .expect("the shipped Video");
+        video.name = "Movies".into();
+        let resolved = s
+            .category_by_ref("Video")
+            .expect("the stored name must still resolve after the rename");
+        assert_eq!(resolved.id_or_slug(), "builtin:video");
+        assert_eq!(resolved.name, "Movies");
+        assert_eq!(
+            s.category_by_ref("Movies").unwrap().id_or_slug(),
+            "builtin:video",
+            "the new name resolves to the same id"
+        );
+    }
+
+    #[test]
+    fn a_settings_file_without_ids_loads_and_persists_them_on_the_next_save() {
+        let d = temp_dir("ids-migration");
+        std::fs::create_dir_all(&d).unwrap();
+        // A settings.json as a build without ids wrote it: names only, no id anywhere.
+        let mut base = AppSettings::default();
+        base.categories.truncate(2);
+        base.categories[1].name = "Clips".into();
+        base.categories[1].folder = "Clips".into();
+        let mut legacy = serde_json::to_value(&base).unwrap();
+        for list in ["categories", "queues"] {
+            for entry in legacy[list].as_array_mut().expect("an array") {
+                entry.as_object_mut().expect("an object").remove("id");
+            }
+        }
+        assert!(
+            legacy["categories"][0].get("id").is_none(),
+            "the file carries no ids"
+        );
+        std::fs::write(
+            d.join("settings.json"),
+            serde_json::to_vec_pretty(&legacy).unwrap(),
+        )
+        .unwrap();
+
+        let mut s = AppSettings::load(&d, true);
+        assert_eq!(s.categories[0].id, "builtin:video");
+        assert_eq!(s.categories[1].id, "custom:clips");
+        assert_eq!(s.queues[0].id, "builtin:main");
+        // the stored name still resolves while the file has no ids at all
+        assert_eq!(
+            s.category_by_ref("Clips").unwrap().id_or_slug(),
+            "custom:clips"
+        );
+
+        // The migration only counts when the file on disk carries the ids.
+        s.save(&d).unwrap();
+        let on_disk: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(d.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(on_disk["categories"][0]["id"], "builtin:video");
+        assert_eq!(on_disk["categories"][1]["id"], "custom:clips");
+        assert_eq!(on_disk["queues"][0]["id"], "builtin:main");
+        let again = AppSettings::load(&d, true);
+        assert_eq!(again.categories[1].id, "custom:clips");
     }
 }
