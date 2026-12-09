@@ -127,5 +127,7 @@
  "set.rss-on": "On",
  "set.rss-off": "Off",
  "set.rss-need-url": "Type a feed URL first.",
- "set.packs": "language packs — the interface follows the chosen one"
+ "set.packs": "language packs — the interface follows the chosen one",
+ "set.col-keys": "Keys",
+ "set.coverage-gap": "No coverage percentage is shown: the diff between this interface's own keys and each pack has not been run, so the page lists the packs and lets you switch."
 }

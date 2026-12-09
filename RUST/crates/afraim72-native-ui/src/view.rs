@@ -6003,6 +6003,13 @@ fn cat_merge(base: Option<&serde_json::Value>, buf: &[String; 3]) -> serde_json:
     obj.insert("name".into(), serde_json::json!(buf[0].trim()));
     obj.insert("folder".into(), serde_json::json!(buf[1].trim()));
     obj.insert("extensions".into(), serde_json::json!(exts));
+    // The engine's Category has five fields and the write replaces the whole
+    // array, so a new row must carry an empty site_pattern and parent rather
+    // than leave the engine to guess.
+    obj.entry("site_pattern".to_string())
+        .or_insert_with(|| serde_json::json!(""));
+    obj.entry("parent".to_string())
+        .or_insert_with(|| serde_json::json!(""));
     serde_json::Value::Object(obj)
 }
 
@@ -6600,7 +6607,6 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     vec![
                         cell(300.0, txt_c(app.tr("set.col-language"), 10.0, TXT3)),
                         cell(190.0, txt_c(app.tr("set.col-native"), 10.0, TXT3)),
-                        cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, TXT3)),
                         cell(80.0, txt_c(app.tr("set.col-status"), 10.0, TXT3)),
                         filler(),
                     ],
@@ -6644,7 +6650,6 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         vec![
                             cell(300.0, name),
                             cell(190.0, txt_c(l.native.clone(), 12.0, TXT2)),
-                            cell(90.0, txt_c(ltr_run(&format!("{}%", l.coverage)), 12.0, TXT2)),
                             cell(80.0, status),
                             filler(),
                         ],
@@ -6664,7 +6669,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_box("—".into(), false, true, 90.0), None, true));
             }
             let sub6 = format!("{} {}", n, app.tr("set.packs"));
-            col_of(vec![set_head(app, h2, &sub6), set_panel(rows)], 14.0)
+            col_of(
+                vec![
+                    set_head(app, h2, &sub6),
+                    set_panel(rows),
+                    txt_c(app.tr("set.coverage-gap"), 10.5, TXT3),
+                ],
+                14.0,
+            )
         }
         8 => col_of(
             vec![
