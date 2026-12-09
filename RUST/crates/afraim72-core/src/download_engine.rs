@@ -3625,13 +3625,18 @@ impl DownloadEngine {
                         };
                         item.state = DownloadState::Completed;
                         item.finished_at = Some(chrono::Utc::now());
-                        if !pending.is_empty() {
-                            // R5-TR-C-F (D7): the record carries the COLLISION-RESOLVED
-                            // final name — when the numbered fallback engaged at the
-                            // assemble seam above, the record becomes "late (1).bin",
-                            // never the raw pending name that would point the record
-                            // at the user's untouched file.
+                        // R5-TR-C-F (D7): the record carries the COLLISION-RESOLVED
+                        // final name — when the numbered fallback engaged at the
+                        // assemble seam above, the record becomes "late (1).bin",
+                        // never the raw name that would point the record at the
+                        // user's untouched file. 7.21: the fallback now also engages
+                        // without a queued rename, so this is no longer tied to one —
+                        // a record that kept the base name after the bytes landed
+                        // elsewhere would name a file it does not own.
+                        if item.file_name != final_name {
                             item.file_name = final_name;
+                        }
+                        if !pending.is_empty() {
                             item.pending_name.clear();
                         }
                         notices.push(format!("completed {} ({} bytes)", item.file_name, bytes));
