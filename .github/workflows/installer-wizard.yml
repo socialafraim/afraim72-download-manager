@@ -122,11 +122,15 @@ jobs:
           Get-ChildItem "RUST\installer\lang\*.isl" | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
       # Inno Setup's controls are Delphi VCL windows (classes TNewButton, TNewRadioButton),
-      # not standard Win32 BUTTONs, so UI Automation sees the form and none of its buttons:
-      # the first UIA attempt found zero Button elements under the wizard window. The controls
-      # are ordinary child HWNDs though, so enumerate them, read their captions, and drive them
-      # with the mouse messages VCL actually handles. Every page change is verified by diffing
-      # the child-window dump before and after, not by trusting that a click landed.
+      # not standard Win32 BUTTONs, so UI Automation sees the form and none of its buttons.
+      # The controls are ordinary child HWNDs though, so enumerate them, read their captions,
+      # and drive them with the mouse messages VCL handles. Two facts the previous run proved
+      # from the control dump: this .iss opens directly on the LICENCE page (there is no
+      # welcome page to press through), and the runtime caption of the Next button is
+      # `&التالي` while ar.isl says `&التالي >` — the trailing arrow is not in the caption,
+      # so an exact match never finds it. Captions are compared after stripping the
+      # accelerator and any trailing arrow. Every page change is proven by diffing the
+      # child-window dump, never by trusting that a click landed.
       - name: run the wizard in Arabic and capture two pages
         shell: pwsh
         working-directory: .
@@ -160,7 +164,9 @@ jobs:
             public static string TextOf(IntPtr h) { var sb = new StringBuilder(1024); GetWindowTextW(h, sb, 1024); return sb.ToString(); }
           }
           "@
-          function Norm([string]$s) { return ($s -replace '&', '').Trim() }
+          # `&التالي >` (ar.isl) and `&التالي` (the caption the button really carries) must compare
+          # equal: drop the accelerator marker and any trailing arrow or punctuation.
+          function Norm([string]$s) { return (((($s -replace '&', '').Trim()) -replace '>\s*$', '').Trim()) }
           $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
           if (-not $setup) { throw "no setup exe was produced" }
           Write-Host "setup: $($setup.FullName) ($($setup.Length) bytes)"
@@ -194,8 +200,6 @@ jobs:
             $title = (Get-Process -Id $script:winPid -ErrorAction SilentlyContinue).MainWindowTitle
             Write-Host "saved $path ($((Get-Item $path).Length) bytes) title='$title'"
           }
-          # The wizard's own controls: class name plus caption, visible ones only, so the dump
-          # is a fingerprint of the page that is on screen.
           function Dump([string]$tag) {
             $rows = @()
             foreach ($h in [W32]::Children($hwnd)) {
@@ -207,10 +211,11 @@ jobs:
             return ($rows | Sort-Object)
           }
           function Find-Ctl([string]$cls, [string]$caption) {
+            $want = Norm $caption
             foreach ($h in [W32]::Children($hwnd)) {
               if (-not [W32]::IsWindowVisible($h)) { continue }
               if ([W32]::ClassOf($h) -ne $cls) { continue }
-              if ((Norm ([W32]::TextOf($h))) -eq (Norm $caption)) { return $h }
+              if ((Norm ([W32]::TextOf($h))) -eq $want) { return $h }
             }
             return [IntPtr]::Zero
           }
@@ -226,48 +231,54 @@ jobs:
             [W32]::PostMessage($h, 0x0202, [IntPtr]0, $lp) | Out-Null
             Write-Host "clicked $what at client $x,$y"
           }
-          $nextRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^ButtonNext=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $nextLabel = Norm $nextRaw
-          $acceptRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^LicenseAccepted=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $acceptLabel = Norm $acceptRaw
-          $selectDirRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^WizardSelectDir=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $selectDirLabel = Norm $selectDirRaw
+          function Isl([string]$key) {
+            $m = Select-String -Path "RUST\installer\lang\ar.isl" -Pattern "^$key=(.*)$" | Select-Object -First 1
+            if (-not $m) { throw "ar.isl has no $key message" }
+            return $m.Matches[0].Groups[1].Value
+          }
+          $nextLabel = Norm (Isl "ButtonNext")
+          $acceptLabel = Norm (Isl "LicenseAccepted")
+          $selectDirLabel = Norm (Isl "WizardSelectDir")
           Write-Host "next label from ar.isl: '$nextLabel'"
           Write-Host "accept label from ar.isl: '$acceptLabel'"
           Write-Host "select-dir label from ar.isl: '$selectDirLabel'"
 
-          Shot "RUST\installer\Output\wizard-1-welcome.png"
-          $page1 = Dump "welcome"
-
-          # Page 1 is the WELCOME page: press Next to reach the licence page.
-          Click-Ctl (Find-Ctl "TNewButton" $nextLabel) "welcome Next"
-          Start-Sleep -Seconds 2
-          $page2 = Dump "licence"
-          if (($page1 -join "`n") -eq ($page2 -join "`n")) {
-            throw "the wizard did not leave the welcome page: the control dump is identical before and after Next"
+          # Walk to the page that carries the accept radio. This .iss opens on the licence page,
+          # but the walk makes the step independent of whether a welcome page is enabled.
+          $onLicence = $false
+          for ($i = 0; $i -lt 3; $i++) {
+            Dump "pass $i" | Out-Null
+            if ((Find-Ctl "TNewRadioButton" $acceptLabel) -ne [IntPtr]::Zero) { $onLicence = $true; break }
+            Click-Ctl (Find-Ctl "TNewButton" $nextLabel) "Next (walking to the licence page, pass $($i + 1))"
+            Start-Sleep -Seconds 2
           }
-          # The licence page carries the two radio buttons the message file names. The accept
-          # radio is identified by the label, not by position, so RTL order cannot flip it.
+          if (-not $onLicence) { throw "no page carrying the accept radio ('$acceptLabel') appeared after pressing Next three times" }
+          Shot "RUST\installer\Output\wizard-1-licence.png"
+          $page1 = Dump "licence"
+
+          # Accept the licence through the radio that carries the accept label, so the choice
+          # never depends on RTL order, then leave the page.
           Click-Ctl (Find-Ctl "TNewRadioButton" $acceptLabel) "accept radio"
           Start-Sleep -Milliseconds 800
-          Click-Ctl (Find-Ctl "TNewButton" $nextLabel) "licence Next"
+          Click-Ctl (Find-Ctl "TNewButton" $nextLabel) "Next (leaving the licence page)"
           Start-Sleep -Seconds 3
-          $page3 = Dump "after licence"
-          if (($page2 -join "`n") -eq ($page3 -join "`n")) {
+          $page2 = Dump "after licence"
+          if (($page1 -join "`n") -eq ($page2 -join "`n")) {
             throw "the wizard stayed on the licence page after accepting it and pressing Next"
           }
-          foreach ($row in $page3) {
+          foreach ($row in $page2) {
             if ($row -like "TNewRadioButton|*") { throw "the licence radios are still on screen after Next: the licence was not accepted" }
           }
-          if (-not ($page3 -match [regex]::Escape("|$selectDirLabel"))) {
-            Write-Host "note: no control caption equals the select-dir label '$selectDirLabel' on the page after the licence"
+          if (-not (($page2 -join "`n") -like "*$selectDirLabel*")) {
+            throw "the page after the licence is not the destination page: no control carries '$selectDirLabel'"
           }
-          Shot "RUST\installer\Output\wizard-2-middle.png"
+          Write-Host "the page after the licence is the destination page: '$selectDirLabel' is on screen"
+          Shot "RUST\installer\Output\wizard-2-destination.png"
 
           # A second page only counts if it is a second page. Two identical captures used to
-          # be uploaded as "welcome" and "middle" while the step went green.
-          $h1 = (Get-FileHash "RUST\installer\Output\wizard-1-welcome.png" -Algorithm SHA256).Hash
-          $h2 = (Get-FileHash "RUST\installer\Output\wizard-2-middle.png" -Algorithm SHA256).Hash
+          # be uploaded as two pages while the step went green.
+          $h1 = (Get-FileHash "RUST\installer\Output\wizard-1-licence.png" -Algorithm SHA256).Hash
+          $h2 = (Get-FileHash "RUST\installer\Output\wizard-2-destination.png" -Algorithm SHA256).Hash
           Write-Host "wizard-1 sha256 $h1"
           Write-Host "wizard-2 sha256 $h2"
           if ($h1 -eq $h2) {
