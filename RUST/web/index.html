@@ -1143,7 +1143,9 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
    50-62px tall while a row is ~30px: the newest row was cut and its timestamp read
    "0B:49:44". Four rows of 31px plus their 1px rules is 128px; a box that tall cannot
    cut a row in half, and it scrolls the rest. */
-#stLog{height:128px;overflow-y:auto;overflow-x:hidden}
+#stLog{height:96px;overflow-y:auto;overflow-x:hidden}
+/* the footnote must never be squeezed up over the panel below it */
+.statsdlg .dlg-body .footnote{flex:0 0 auto}
 .statsdlg .st-duo{align-items:start}
 #stLogWrap .ct-head,#stLogWrap .ct-row{grid-template-columns:62px 1fr 190px}
 #stLogWrap .ct-row .kb{font-family:var(--mono);font-size:10.5px}
