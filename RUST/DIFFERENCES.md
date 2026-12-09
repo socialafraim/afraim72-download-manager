@@ -2,6 +2,20 @@
 
 Anything that behaves differently or could not be ported, with reason.
 
+> **Numbering note (2026-12-09).** Entries run 1-4 and 34-52. Items **5-33 are absent and cannot be
+> recovered**: every revision in the repository starts with the same jump. The initial commit
+> `2f102dc`, which added the whole Rust tree, already goes from item 4 to item 34, and the v2.16 copy
+> of this file has the same hole, so there is no earlier text in git history to restore. The
+> numbering is left as it is rather than closed up, so references to "item 45" elsewhere in the kit
+> keep pointing at the same entry. Read the count as **23 entries present**, not 51.
+>
+> **Corrections in this revision**, against commit `2415a477bb5600de2b2ac162bfae3e2d4d9c9c94`
+> (v2.19.0): item 3 lost its second half to a paste accident and is restored; the fragment welded
+> onto the end of item 4 is restored as item 52; items 42, 43, 44 and 47 had gone stale and are
+> corrected. Items 45, 46 and 48-51 were already accurate and are unchanged, except for two stale
+> `a72://` sentences inside 45 and 46, which are marked and replaced because that scheme does not
+> exist at this commit: the kit is served from the `web` folder beside the executable (item 43).
+
 1. `AppLog.Redact` (src/Afraim72.Core/AppLog.cs): the C# regex redacts only one token after a
    sensitive key, so `Authorization: Bearer SECRET` logs the secret. This is a security bug —
    per the migration rules it is NOT shipped as parity. Rust consumes a second token too.
@@ -17,18 +31,18 @@ Anything that behaves differently or could not be ported, with reason.
 
 3. `BrowserIntegration` (src/Afraim72.Core/Integration.cs): split across two Rust modules.
    `browser_integration` carries the connector constants, validation, newest-manifest source
-   discovery, atomic staging, `bridge.json` preservation and ZIP packaging. `launch_host`
-   The connector constants, validation, newest-manifest source discovery, atomic staging,
-   `bridge.json` preservation and ZIP packaging ARE ported. Registry integration remains in
-   the C# build until the Rust UI/CLI front end owns it.
+   discovery, the native-messaging host manifest, atomic staging, `bridge.json` preservation and ZIP
+   packaging. `launch_host` carries the `afraim72:` launch-URI parsing, the Windows protocol handler
+   as a generated `.reg` file and the Linux `.desktop` file. The registry side is a file, not an
+   import: `windows_protocol_reg` writes the `HKCU\Software\Classes\afraim72` keys into text and
+   `install_protocol_windows_regfile` saves it for the owner to run, refusing a binary path that
+   contains a control character because a raw newline there could forge an `[HKEY_...]` line
+   (`launch_host.rs:67-99`). Nothing in the Rust tree calls the registry itself.
 
 4. `CrashReports.Install` (src/Afraim72.Core/CrashReports.cs): C# hooks AppDomain.UnhandledException
    and TaskScheduler.UnobservedTaskException. Rust installs one `std::panic::set_hook` for
    uncaught panics; an unobserved detached task cannot be observed the same way. The report
    format, timestamped file name, silent write, listing and 20-file trim are ported identically.
-   or an HLS playlist) are **skipped while queued**, not failed — C# would have started them and
-   failed them somewhere deep inside; leaving them queued means a later pipeline picks them up instead
-   of a red row that has to be restarted by hand.
 
 34. `HeadlessRunner` (`headless.rs`): the direct-link path is faithful in order and wording (`[probe]
     direct link` → `[done] … · sha256 ok|skipped`, exit 0/2/4), but the job runs **synchronously**,
@@ -115,25 +129,35 @@ Anything that behaves differently or could not be ported, with reason.
 
 42. Torrent wire (`torrent_wire.rs`): no crate was used — the BEP 3 handshake, length-prefixed
     messages, 16 KiB piece requests, per-piece SHA-1, ut_metadata chunks and compact tracker peers
-    are implemented directly so a loopback seeder can prove them. One verified peer per job replaces
-    MonoTorrent's multi-peer fan-out and choking strategy; DHT/PEX are absent, so a magnet cannot
-    discover the peers that would serve its metadata. A magnet `.torrent` link with a tracker still
-    needs the metadata first. File layout and the infohash still come from `torrent_meta.rs`.
+    are implemented directly so a loopback seeder can prove them. Peers now arrive from the HTTP and
+    UDP trackers, the DHT and PEX into a bounded per-job pool (`PEX_POOL_CAP`), and a run works
+    through that pool in rounds (`for peer in &peers`, `torrent_manager.rs:1510`) instead of against
+    a single verified peer; piece selection and choking are not libtorrent's. A magnet reaches its
+    peers through the DHT and ut_metadata, so a magnet with no tracker is no longer stuck (items 45
+    and 46). File layout and the infohash still come from `torrent_meta.rs`.
 
 43. Shell (`crates/afraim72-ui`): the C# WebView2 host is replaced by tao + wry, and the approved
-    Web kit is read from `src/Afraim72.Wpf/Web` through an `a72://` custom protocol — no copy was
-    edited, so layout, colours and Arabic overlay stay byte-identical. wry's IPC surface is
-    `window.ipc.postMessage`, so a small initialisation script maps `window.chrome.webview` onto it;
-    replies are dispatched as `message` events on `window`. Only the RPCs the dashboard and queue
-    need are wired to the real engine; the rest answer `{"error": "… does not implement {method}"}`
-    instead of an invented success. The window was built (`cargo build -p afraim72-ui`) but not
-    opened in this headless run, so no screenshot claim is made.
+    kit is `RUST/web` (index.html + bridge-real.js + assets), resolved at run time from the `web`
+    folder next to the executable (`paths::web_dir`, overridable with `AFRAIM72_WEB_DIR`), which is
+    the folder the installer fills from `bin\web\*`. The `a72://` custom protocol and the
+    `src/Afraim72.Wpf/Web` copy it used to serve are gone. wry's IPC surface is
+    `window.ipc.postMessage`: an injected script (`SHELL_JS`) exposes `window.__a72shell` to the
+    page and the native replies are dispatched back as events, so the kit's own bridge keeps
+    working unchanged. Only the RPCs the dashboard, queue and torrent screens need are wired to the
+    real engine; the rest answer `{"error": "… does not implement {method}"}` instead of an invented
+    success. The window has since been built, opened and captured in the visual QA rounds, so the
+    earlier "built but not opened" caveat no longer applies.
 
-44. Shell services: the C# single-instance mutex is a loopback port marker here, which is observable
-    from the same machine and needs no named-kernel-object P/Invoke. The clipboard watcher polls
-    once a second with `arboard` instead of a Win32 clipboard-event hook, so a link copied and
-    replaced inside one second can be missed; the URL filter and the two settings that gate it are
-    the C# ones. The notification-area icon is still absent.
+44. Shell services: single instance is a real Win32 named mutex
+    (`Local\AFRAIM72.Desktop.SingleInstance`) plus a named event
+    (`Local\AFRAIM72.Desktop.Activate`) that carries "raise the window" from a second launch to the
+    first (`crates/afraim72-ui/src/single_instance.rs`); the earlier loopback port marker is gone.
+    The clipboard watcher polls every 700 ms with `arboard` instead of a Win32 clipboard-event hook,
+    so a link copied and replaced inside one frame can be missed; the URL filter and the two
+    settings that gate it are the C# ones. The notification-area icon exists
+    (`crates/afraim72-ui/src/tray.rs`, `Shell_NotifyIconW`, with إظهار · إخفاء · خروج) and raises
+    this app's own window through the tao event loop; item 47 says what is and is not verified about
+    its visible position.
 
 45. DHT (`torrent_dht.rs`): the Kademlia routing table is implemented — 160 buckets of `k` nodes
     (8), indexed by the first bit an id differs from the local id, with in-place refresh of a
@@ -152,21 +176,24 @@ Anything that behaves differently or could not be ported, with reason.
     reader, so serving and looking up need two nodes.
     ut_metadata replies carry the raw `info` dictionary only, so `wrap_info` rebuilds a metainfo
     wrapper with the magnet's first `tr=` value; a magnet with no tracker still has no announce URL.
-    The shell's `a72://` handler strips the authority before resolving a file; the first visual
-    capture proved this by showing the error text when the host was treated as a folder.
+    (A trailing fragment here described the shell's `a72://` handler; that scheme does not exist at
+    this commit, so it is dropped. See item 43.)
 
 46. The DHT bootstrap routers are overridable with `AFRAIM72_DHT_BOOTSTRAP` (comma-separated) so the
     gate can point the production code path at a loopback node; production uses the three public
     routers. Magnets with no tracker now continue with the DHT peers that served their metadata,
-    instead of failing for lack of an announce URL. The UI parity test reads `src`/`href` from the
-    shipped `index.html` and compares each referenced asset with the bytes the `a72://` handler
-    resolves — it proves the handler serves the same kit, not just that the page opened.
+    instead of failing for lack of an announce URL. (A trailing fragment here described an `a72://`
+    asset parity test; the scheme is gone and no test in this tree compares page assets that way, so
+    it is dropped for the same reason as in item 45. See item 43.)
 
-47. Packaging for Rust is a plain staged folder + zip with SHA-256 sums, not an installer. It ships
-    the two binaries only — the approved Web kit is still read from the source tree at runtime — so
-    it is not a standalone replacement for the C# Setup. The tray icon is created and wired, but a
-    taskbar capture after launch did not show it outside the overflow area, so only its
-    construction and click handling are verified, not its visible position.
+47. Packaging: the Rust build ships an Inno Setup installer (`installer/AFRAIM72-Setup.iss`) and a
+    portable zip, both produced by CI with `SHA256SUMS`. The installer stages `afraim72-webui.exe`,
+    `afraim72-cli.exe`, the desktop `afraim72.exe` (only under `#define HasDesktop`), `web\*` (the
+    approved kit) and `extension\2.6.0\*`, so the app is self-contained and does not read the kit
+    from a source tree at run time. It is **unsigned**, so SmartScreen warns on first run. The tray
+    icon is created and wired, but a taskbar capture after launch did not show it outside the
+    overflow area, so only its construction and click handling are verified, not its visible
+    position.
 
 48. FTPS is now tested against a real TLS server. `FtpControl` carries an optional connector that
     only the test constructor can set (`connect_trusting`, compiled under `#[cfg(test)]`), so the
@@ -210,6 +237,30 @@ Anything that behaves differently or could not be ported, with reason.
     entry can raise a peer to uTP. There is no uTP listener either — the node opens uTP sessions
     and never accepts an inbound one — so the flag is honoured in one direction only.
 
+52. Queue dispatch leaves items that need a later pipeline (an HLS playlist, a video page)
+    **queued and skipped, not failed** — C# would have started them and failed them somewhere deep
+    inside; leaving them queued means a later pipeline picks them up instead of a red row that has
+    to be restarted by hand. Three tests: two queued items both complete with every slot back, an
+    older FTP item stays queued while the HTTP one behind it runs (and a second drain does not loop
+    on it), and one row started on its own.
+    This entry was recovered from the paste accident described at the top of this file: the text had
+    been welded onto the end of item 4. It is restored as written; its three tests were not re-run
+    against the 2415a47 tree for this revision.
+
 ## Process-wide gaps (not per module)
 
-
+- **No port mapping.** UPnP and NAT-PMP are absent from the tree: no forward, no lease, no teardown.
+  A torrent that needs an inbound port stays unreachable from outside the LAN.
+- **Encryption is implemented but unreachable.** MSE/PE defaults to `Off` and has no settings key and
+  no RPC (item 49), so a user cannot turn it on from the app.
+- **No uTP listener** (item 51): the node dials uTP and never accepts an inbound uTP session, so the
+  transport works in one direction in practice.
+- **No automatic seeding.** `Seeding` is reached only through an explicit `TorrentManager::seed`
+  (`torrent_manager.rs:21-22, 1135`), which binds a listener on `0.0.0.0:0` and serves verified
+  pieces. Nothing seeds on its own when a download completes.
+- **The DHT serving node is not started by the engine.** `torrent_dht::spawn_node` exists, but the
+  magnet path runs its own client on demand, so serving and looking up need two nodes (item 45).
+- **The installer is unsigned**, so SmartScreen warns on first run.
+- **Not verified, and therefore not claimed:** the tray icon's visible position in the notification
+  area, the installer's own run on a clean machine, and any live-network behaviour (NAT, firewall,
+  external trackers).
