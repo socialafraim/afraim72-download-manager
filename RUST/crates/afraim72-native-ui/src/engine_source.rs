@@ -41,9 +41,16 @@ impl EngineSource {
             .as_ref()
             .ok_or_else(|| "the engine is not running".to_string())?;
         if method.starts_with("torrent") {
-            browser_api::torrent_rpc(method, &params, engine, &self.torrents)
-        } else {
-            browser_api::settings_rpc(method, &params, engine)
+            return browser_api::torrent_rpc(method, &params, engine, &self.torrents);
+        }
+        // Two engine surfaces: the settings one, and r3_rpc behind it for statsGet, the list
+        // export and import, itemSetTags and updateCheck. Falling through on "unknown" is how
+        // the page's own dispatcher reaches the second one.
+        match browser_api::settings_rpc(method, &params, engine) {
+            Err(e) if e.starts_with("unknown settings/engine rpc method") => {
+                browser_api::r3_rpc(method, &params, engine)
+            }
+            other => other,
         }
     }
 }
