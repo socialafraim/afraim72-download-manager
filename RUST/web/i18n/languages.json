@@ -5,9 +5,12 @@
     "native": "English",
     "dir": "ltr",
     "target": 100,
-    "status": "complete",
-    "coverage": 100,
-    "claim": 100
+    "status": "source",
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "ar",
@@ -16,8 +19,11 @@
     "dir": "rtl",
     "target": 100,
     "status": "complete",
-    "coverage": 100,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "fr",
@@ -26,9 +32,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 82.9,
-    "floor": 82,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "zh",
@@ -37,9 +45,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "hi",
@@ -48,9 +58,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "de",
@@ -59,9 +71,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "it",
@@ -70,9 +84,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "ru",
@@ -81,9 +97,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "es",
@@ -92,9 +110,11 @@
     "dir": "ltr",
     "target": 99,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "pt-BR",
@@ -102,9 +122,12 @@
     "native": "Português (Brasil)",
     "dir": "ltr",
     "target": 99,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "pt-PT",
@@ -112,9 +135,12 @@
     "native": "Português (Portugal)",
     "dir": "ltr",
     "target": 98,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "pt",
@@ -122,9 +148,12 @@
     "native": "Português",
     "dir": "ltr",
     "target": 98,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "gl",
@@ -132,9 +161,12 @@
     "native": "Galego",
     "dir": "ltr",
     "target": 98,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "uk",
@@ -142,9 +174,12 @@
     "native": "Українська",
     "dir": "ltr",
     "target": 98,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "sk",
@@ -152,9 +187,12 @@
     "native": "Slovenčina",
     "dir": "ltr",
     "target": 97,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "sr",
@@ -162,9 +200,12 @@
     "native": "Српски",
     "dir": "ltr",
     "target": 97,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "az-Latn",
@@ -172,9 +213,12 @@
     "native": "Azərbaycan dili",
     "dir": "ltr",
     "target": 97,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "sr-Latn",
@@ -182,9 +226,12 @@
     "native": "Srpski (latinica)",
     "dir": "ltr",
     "target": 96,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "nb",
@@ -192,9 +239,12 @@
     "native": "Norsk bokmål",
     "dir": "ltr",
     "target": 96,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "lv",
@@ -202,9 +252,12 @@
     "native": "Latviešu",
     "dir": "ltr",
     "target": 95,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ja",
@@ -212,9 +265,12 @@
     "native": "日本語",
     "dir": "ltr",
     "target": 95,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "el",
@@ -222,9 +278,12 @@
     "native": "Ελληνικά",
     "dir": "ltr",
     "target": 95,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "eu",
@@ -232,9 +291,12 @@
     "native": "Euskara",
     "dir": "ltr",
     "target": 95,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "sl",
@@ -242,9 +304,12 @@
     "native": "Slovenščina",
     "dir": "ltr",
     "target": 94,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "fi",
@@ -252,9 +317,12 @@
     "native": "Suomi",
     "dir": "ltr",
     "target": 94,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "en-AU",
@@ -262,9 +330,12 @@
     "native": "English (Australia)",
     "dir": "ltr",
     "target": 93,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ro",
@@ -272,9 +343,12 @@
     "native": "Română",
     "dir": "ltr",
     "target": 92,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "zh-HK",
@@ -282,9 +356,12 @@
     "native": "中文（香港）",
     "dir": "ltr",
     "target": 91,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "bg",
@@ -292,9 +369,12 @@
     "native": "Български",
     "dir": "ltr",
     "target": 91,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "lt",
@@ -302,9 +382,12 @@
     "native": "Lietuvių",
     "dir": "ltr",
     "target": 91,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "et",
@@ -312,9 +395,12 @@
     "native": "Eesti",
     "dir": "ltr",
     "target": 91,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "id",
@@ -322,9 +408,12 @@
     "native": "Bahasa Indonesia",
     "dir": "ltr",
     "target": 90,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ka",
@@ -332,9 +421,12 @@
     "native": "ქართული",
     "dir": "ltr",
     "target": 89,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ne",
@@ -342,9 +434,12 @@
     "native": "नेपाली",
     "dir": "ltr",
     "target": 88,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "th",
@@ -352,9 +447,12 @@
     "native": "ไทย",
     "dir": "ltr",
     "target": 88,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "hi-IN",
@@ -362,9 +460,12 @@
     "native": "हिन्दी (भारत)",
     "dir": "ltr",
     "target": 88,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ms",
@@ -372,9 +473,12 @@
     "native": "Bahasa Melayu",
     "dir": "ltr",
     "target": 87,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "da",
@@ -382,9 +486,12 @@
     "native": "Dansk",
     "dir": "ltr",
     "target": 87,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "fa",
@@ -392,9 +499,12 @@
     "native": "فارسی",
     "dir": "rtl",
     "target": 85,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "hy",
@@ -402,9 +512,12 @@
     "native": "Հայերեն",
     "dir": "ltr",
     "target": 83,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ltg",
@@ -412,9 +525,12 @@
     "native": "Latgalīšu",
     "dir": "ltr",
     "target": 83,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "eo",
@@ -422,9 +538,12 @@
     "native": "Esperanto",
     "dir": "ltr",
     "target": 83,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "oc",
@@ -432,9 +551,12 @@
     "native": "Occitan",
     "dir": "ltr",
     "target": 80,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "sq",
@@ -442,9 +564,12 @@
     "native": "Shqip",
     "dir": "ltr",
     "target": 79,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "kk",
@@ -452,9 +577,12 @@
     "native": "Қазақша",
     "dir": "ltr",
     "target": 76,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "bn",
@@ -462,9 +590,12 @@
     "native": "বাংলা",
     "dir": "ltr",
     "target": 74,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "mn",
@@ -472,9 +603,12 @@
     "native": "Монгол",
     "dir": "ltr",
     "target": 74,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "uz-Latn",
@@ -482,9 +616,12 @@
     "native": "Oʻzbekcha",
     "dir": "ltr",
     "target": 74,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "is",
@@ -492,9 +629,12 @@
     "native": "Íslenska",
     "dir": "ltr",
     "target": 73,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ta",
@@ -502,9 +642,12 @@
     "native": "தமிழ்",
     "dir": "ltr",
     "target": 72,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "te",
@@ -512,9 +655,12 @@
     "native": "తెలుగు",
     "dir": "ltr",
     "target": 72,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "gu",
@@ -522,9 +668,12 @@
     "native": "ગુજરાતી",
     "dir": "ltr",
     "target": 71,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "mk",
@@ -532,9 +681,12 @@
     "native": "Македонски",
     "dir": "ltr",
     "target": 71,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ur",
@@ -542,9 +694,12 @@
     "native": "اردو",
     "dir": "rtl",
     "target": 70,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "nko",
@@ -552,9 +707,12 @@
     "native": "ߒߞߏ",
     "dir": "rtl",
     "target": 70,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "af",
@@ -562,9 +720,12 @@
     "native": "Afrikaans",
     "dir": "ltr",
     "target": 70,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "si",
@@ -572,9 +733,12 @@
     "native": "සිංහල",
     "dir": "ltr",
     "target": 69,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "yi",
@@ -582,9 +746,12 @@
     "native": "ייִדיש",
     "dir": "rtl",
     "target": 68,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "my",
@@ -592,9 +759,12 @@
     "native": "မြန်မာ",
     "dir": "ltr",
     "target": 68,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "rm",
@@ -602,9 +772,12 @@
     "native": "Rumantsch",
     "dir": "ltr",
     "target": 67,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "jv",
@@ -612,9 +785,12 @@
     "native": "Jawa",
     "dir": "ltr",
     "target": 67,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ug",
@@ -622,9 +798,12 @@
     "native": "ئۇيغۇرچە",
     "dir": "rtl",
     "target": 67,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "nl",
@@ -633,9 +812,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "be",
@@ -643,9 +824,12 @@
     "native": "Беларуская",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "bs",
@@ -653,9 +837,12 @@
     "native": "Bosanski",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ca",
@@ -663,9 +850,12 @@
     "native": "Català",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "cs",
@@ -674,9 +864,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "he",
@@ -684,9 +876,12 @@
     "native": "עברית",
     "dir": "rtl",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "hr",
@@ -694,9 +889,12 @@
     "native": "Hrvatski",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "hu",
@@ -704,9 +902,12 @@
     "native": "Magyar",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "zh-TW",
@@ -714,9 +915,12 @@
     "native": "中文（繁體）",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "ko",
@@ -724,9 +928,12 @@
     "native": "한국어",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "vi",
@@ -734,9 +941,12 @@
     "native": "Tiếng Việt",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
-    "coverage": 0,
-    "floor": 0
+    "status": "not-offered",
+    "offered": false,
+    "claim": 0,
+    "coverage": 0.4,
+    "translated": 4,
+    "language_keys": 1042
   },
   {
     "code": "sv",
@@ -745,9 +955,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "pl",
@@ -756,9 +968,11 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   },
   {
     "code": "tr",
@@ -767,8 +981,10 @@
     "dir": "ltr",
     "target": 100,
     "status": "complete",
-    "coverage": 0,
-    "floor": 0,
-    "claim": 100
+    "offered": true,
+    "claim": 100,
+    "coverage": 100.0,
+    "translated": 1042,
+    "language_keys": 1042
   }
 ]

@@ -142,7 +142,11 @@
   function loadLanguages() {
     var list = getJSON(BASE + 'languages.json');
     if (!list) return;
-    state.languages = list;
+    // Only the locales that ship are offered. languages.json still lists the rest with their
+    // measured coverage, but an English copy behind a language name is not a translation, so
+    // it is never picked from the browser's language and never offered as a choice.
+    state.languages = list.filter(function (l) { return l && l.offered !== false; });
+    state.notOffered = list.filter(function (l) { return l && l.offered === false; });
   }
 
   function setLang(code, opts) {
