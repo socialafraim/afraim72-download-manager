@@ -12,7 +12,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "ar",
@@ -27,7 +27,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "fr",
@@ -42,7 +42,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "zh",
@@ -57,7 +57,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "hi",
@@ -72,7 +72,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "de",
@@ -87,7 +87,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "it",
@@ -102,7 +102,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "ru",
@@ -117,7 +117,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "es",
@@ -132,7 +132,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "pt-BR",
@@ -147,7 +147,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "pt-PT",
@@ -162,7 +162,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "pt",
@@ -177,7 +177,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "gl",
@@ -192,7 +192,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "uk",
@@ -207,7 +207,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "sk",
@@ -222,7 +222,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "sr",
@@ -237,7 +237,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "az-Latn",
@@ -252,7 +252,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "sr-Latn",
@@ -267,7 +267,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "nb",
@@ -282,7 +282,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "lv",
@@ -297,7 +297,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ja",
@@ -312,7 +312,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "el",
@@ -327,7 +327,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "eu",
@@ -342,7 +342,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "sl",
@@ -357,7 +357,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "fi",
@@ -372,7 +372,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "en-AU",
@@ -387,7 +387,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ro",
@@ -402,7 +402,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "zh-HK",
@@ -417,7 +417,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "bg",
@@ -432,7 +432,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "lt",
@@ -447,7 +447,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "et",
@@ -462,7 +462,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "id",
@@ -477,7 +477,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ka",
@@ -492,7 +492,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ne",
@@ -507,7 +507,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "th",
@@ -522,7 +522,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "hi-IN",
@@ -537,7 +537,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ms",
@@ -552,7 +552,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "da",
@@ -567,7 +567,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "fa",
@@ -582,7 +582,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "hy",
@@ -597,7 +597,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ltg",
@@ -612,7 +612,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "eo",
@@ -627,7 +627,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "oc",
@@ -642,7 +642,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "sq",
@@ -657,7 +657,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "kk",
@@ -672,7 +672,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "bn",
@@ -687,7 +687,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "mn",
@@ -702,7 +702,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "uz-Latn",
@@ -717,7 +717,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "is",
@@ -732,7 +732,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ta",
@@ -747,7 +747,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "te",
@@ -762,7 +762,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "gu",
@@ -777,7 +777,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "mk",
@@ -792,7 +792,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ur",
@@ -807,7 +807,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "nko",
@@ -822,7 +822,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "af",
@@ -837,7 +837,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "si",
@@ -852,7 +852,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "yi",
@@ -867,7 +867,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "my",
@@ -882,7 +882,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "rm",
@@ -897,7 +897,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "jv",
@@ -912,7 +912,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ug",
@@ -927,7 +927,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "nl",
@@ -942,7 +942,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "be",
@@ -957,7 +957,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "bs",
@@ -972,7 +972,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ca",
@@ -987,7 +987,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "cs",
@@ -1002,7 +1002,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "he",
@@ -1017,7 +1017,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "hr",
@@ -1032,7 +1032,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "hu",
@@ -1047,7 +1047,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "zh-TW",
@@ -1062,7 +1062,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "ko",
@@ -1077,7 +1077,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "vi",
@@ -1092,7 +1092,7 @@
     "translated": 4,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "code": "sv",
@@ -1107,7 +1107,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "pl",
@@ -1122,7 +1122,7 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   },
   {
     "code": "tr",
@@ -1137,6 +1137,6 @@
     "translated": 1238,
     "language_keys": 1238,
     "updated": "2026-12-09",
-    "version": "1.6.1"
+    "version": "1.6.2"
   }
 ]
