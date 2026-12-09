@@ -1425,18 +1425,10 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
     )
 }
 
-fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg> {
+fn nav_row(label: impl Into<String>, on: bool, msg: Msg, kind: u8) -> Element<'static, Msg> {
     let label = label.into();
-    let pip = Element::from(
-        Container::new(text(" "))
-            .width(Length::Fixed(15.0))
-            .height(Length::Fixed(15.0))
-            .style(move |_t: &Theme| container::Style {
-                background: Some(if on { ACC } else { TXT3 }.into()),
-                border: iced::border::rounded(4),
-                ..Default::default()
-            }),
-    );
+    // The reference puts the sprite's own glyph beside each nav label, not a blank tile.
+    let pip = nav_icon(kind, if on { ACC } else { TXT3 });
     Element::from(
         button(row_of(
             vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })],
@@ -1466,11 +1458,13 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
         app.tr("nav.downloads"),
         app.screen == Screen::Downloads,
         Msg::Screen(Screen::Downloads),
+        2,
     ));
     col = col.push(nav_row(
         app.tr("nav.torrents"),
         app.screen == Screen::Torrents,
         Msg::Screen(Screen::Torrents),
+        10,
     ));
     col = col.push(Element::from(
         Container::new(micro(app.tr("badge.app")))
@@ -1481,11 +1475,13 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
         app.tr("nav.settings"),
         app.screen == Screen::Settings,
         Msg::Screen(Screen::Settings),
+        0,
     ));
     col = col.push(nav_row(
         app.tr("nav.about"),
         app.screen == Screen::About,
         Msg::Screen(Screen::About),
+        11,
     ));
     col = col.push(filler());
     col = col.push(wide(txt_c(format!("v{}", app.src.version()), 11.0, TXT3)));
@@ -7759,6 +7755,47 @@ impl canvas::Program<Msg> for NavIcon {
                         col,
                     );
                 }
+            }
+            // magnet: the reference's #i-magnet, a U with two prongs
+            10 => {
+                let p = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(w * 0.24, h * 0.18));
+                    b.line_to(iced::Point::new(w * 0.24, h * 0.52));
+                    b.quadratic_curve_to(
+                        iced::Point::new(w * 0.50, h * 0.80),
+                        iced::Point::new(w * 0.76, h * 0.52),
+                    );
+                    b.line_to(iced::Point::new(w * 0.76, h * 0.18));
+                });
+                stroke(&mut f, p, col, 1.6);
+                for x in [0.24_f32, 0.76] {
+                    stroke(
+                        &mut f,
+                        canvas::Path::new(|b| {
+                            b.move_to(iced::Point::new(w * x, h * 0.18));
+                            b.line_to(iced::Point::new(w * x, h * 0.40));
+                        }),
+                        col,
+                        3.0,
+                    );
+                }
+            }
+            // info: the reference's #i-info, a disc, a stem and a dot
+            11 => {
+                stroke(&mut f, canvas::Path::circle(mid, r * 1.55), col, 1.5);
+                stroke(
+                    &mut f,
+                    canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(mid.x, mid.y - r * 0.30));
+                        b.line_to(iced::Point::new(mid.x, mid.y + r * 0.80));
+                    }),
+                    col,
+                    1.6,
+                );
+                f.fill(
+                    &canvas::Path::circle(iced::Point::new(mid.x, mid.y - r * 0.85), 1.1),
+                    col,
+                );
             }
             _ => {
                 f.fill(
