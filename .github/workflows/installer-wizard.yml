@@ -1,0 +1,144 @@
+name: installer-wizard
+
+# The wizard is the one surface neither the owner nor any agent can read from source:
+# Inno 6.7.3 exposes no right-to-left directive in [LangOptions], so whether the Arabic
+# wizard mirrors is a fact about the built artefact. This workflow builds the setup with
+# ar.isl in place, asserts the [Languages] list, then runs the real exe with /LANG=arabic
+# and captures two pages of the live window.
+
+on:
+  push:
+    branches: [i18n-installer]
+  workflow_dispatch:
+
+jobs:
+  wizard:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST
+
+      - name: Read version from Cargo.toml
+        id: ver
+        shell: pwsh
+        working-directory: .
+        run: |
+          $m = Select-String -Path RUST\Cargo.toml -Pattern '^version\s*=\s*"(.+?)"' | Select-Object -First 1
+          $v = $m.Matches.Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "version=$v"
+
+      - name: cargo build --release (the binaries the installer stages)
+        run: cargo build --release --workspace
+
+      - name: stage installer\bin
+        shell: pwsh
+        working-directory: .
+        run: |
+          $rel = "RUST\target\release"
+          $bin = "RUST\installer\bin"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          if (-not (Test-Path "$rel\afraim72.exe")) { throw "afraim72.exe (desktop shell) was not built" }
+          Copy-Item "$rel\afraim72.exe"       "$bin\afraim72.exe"       -Force
+          Copy-Item "$rel\afraim72-cli.exe"   "$bin\afraim72-cli.exe"   -Force
+          Copy-Item "$rel\afraim72-webui.exe" "$bin\afraim72-webui.exe" -Force
+          Copy-Item "RUST\web" "$bin\web" -Recurse -Force
+          Copy-Item "RUST\installer\extension\2.6.0" "$bin\extension\2.6.0" -Recurse -Force
+          Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
+          Get-ChildItem $bin | Select-Object Name, Length
+
+      - name: build installer
+        shell: pwsh
+        working-directory: .
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+              if (Test-Path $c) { $iscc = Get-Item $c }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+              if (Test-Path $c) { $iscc = Get-Item $c }
+            }
+          }
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) not found" }
+          & $iscc.Source "/DAppVersion=${{ steps.ver.outputs.version }}" "RUST\installer\AFRAIM72-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
+          Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object Name, Length
+
+      - name: the wizard declares eleven languages, arabic among them
+        shell: pwsh
+        working-directory: .
+        run: |
+          $iss = "RUST\installer\AFRAIM72-Setup.iss"
+          $langs = Select-String -Path $iss -Pattern '^Name:\s*"([a-z]+)";\s*MessagesFile' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          Write-Host ("[Languages] count={0}: {1}" -f $langs.Count, ($langs -join ", "))
+          if ($langs.Count -ne 11) { throw "the wizard declares $($langs.Count) languages, expected 11" }
+          if ($langs -notcontains "arabic") { throw "arabic is not declared in [Languages]" }
+          Write-Host "--- language files the tree carries:"
+          Get-ChildItem "RUST\installer\lang\*.isl" | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      - name: run the wizard in Arabic and capture two pages
+        shell: pwsh
+        working-directory: .
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32Fg {
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+          }
+          "@
+          $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no setup exe was produced" }
+          Write-Host "setup: $($setup.FullName) ($($setup.Length) bytes)"
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/LANG=arabic","/SP-" -PassThru
+          $hwnd = [IntPtr]::Zero
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Milliseconds 500
+            $p.Refresh()
+            if ($p.HasExited) { break }
+            if ($p.MainWindowHandle -ne 0) { $hwnd = $p.MainWindowHandle; break }
+          }
+          if ($hwnd -eq [IntPtr]::Zero) {
+            if ($p.HasExited) { throw "the setup exited before showing a window (code $($p.ExitCode)) - /LANG=arabic could not be driven non-interactively here" }
+            throw "the setup ran but never showed a window - no screenshot is possible on this runner"
+          }
+          function Shot([string]$path) {
+            [Win32Fg]::SetForegroundWindow($hwnd) | Out-Null
+            Start-Sleep -Milliseconds 1200
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            Write-Host "saved $path ($((Get-Item $path).Length) bytes)"
+          }
+          Shot "RUST\installer\Output\wizard-1-welcome.png"
+          [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+          Start-Sleep -Seconds 3
+          Shot "RUST\installer\Output\wizard-2-middle.png"
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wizard-arabic
+          path: |
+            RUST/installer/Output/*.exe
+            RUST/installer/Output/wizard-*.png
+          if-no-files-found: error
