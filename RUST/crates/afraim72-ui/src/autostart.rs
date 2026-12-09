@@ -62,11 +62,20 @@ pub fn read_value() -> Option<String> {
     if rc != ERROR_SUCCESS {
         return None;
     }
-    let units: Vec<u16> = buf
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
-        .take_while(|c| *c != 0)
-        .collect();
+    // Pairs of little-endian u16 up to the first zero, which is what RegQueryValueExW
+    // writes for REG_SZ. An explicit walk keeps the behaviour of the chunks_exact chain it
+    // replaces (a trailing odd byte is dropped, a zero ends the string) without the
+    // clippy::chunks_exact_to_as_chunks error that chain raised under -D warnings.
+    let mut units: Vec<u16> = Vec::with_capacity(buf.len() / 2);
+    let mut i = 0;
+    while i + 1 < buf.len() {
+        let c = u16::from_le_bytes([buf[i], buf[i + 1]]);
+        if c == 0 {
+            break;
+        }
+        units.push(c);
+        i += 2;
+    }
     Some(String::from_utf16_lossy(&units))
 }
 
