@@ -71,6 +71,9 @@ const GOOD: Color = c(0x18, 0x9A, 0x54);
 const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
 const BAD: Color = c(0xD6, 0x45, 0x45);
 const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
+const WARN: Color = c(0xD9, 0x82, 0x0B); // --warn, index.html :root
+const WARN_SOFT: Color = c(0xFB, 0xF0, 0xDE); // --warnSoft
+const WARN_INK: Color = c(0x8A, 0x52, 0x06); // --warnInk
 const ACC_INK: Color = c(0x0B, 0x3E, 0x8F); // --accInk, index.html :root
 const TRACK: Color = c(0xE8, 0xEB, 0xF4);
 const CHIP_BG: Color = c(0xF1, 0xF4, 0xFA);
@@ -578,6 +581,7 @@ fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> 
         Some(x) if x == GOOD => (GOOD_SOFT, GOOD),
         Some(x) if x == BAD => (BAD_SOFT, BAD),
         Some(x) if x == ACC => (ACC_SOFT, ACC),
+        Some(x) if x == WARN => (WARN_SOFT, WARN_INK),
         _ => (CHIP_BG, TXT2),
     };
     Element::from(
@@ -8339,6 +8343,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     .items
                     .iter()
                     .any(|it| &it.queue == name && it.state == "downloading");
+                let enabled = settings_array(app, "queues")
+                    .and_then(|a| {
+                        a.get(i)
+                            .and_then(|q| q.get("enabled"))
+                            .and_then(|v| v.as_bool())
+                    })
+                    .unwrap_or(true);
                 rows.push(set_row(
                     app,
                     name,
@@ -8351,7 +8362,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     // Running is derived from the engine's own items in this queue; Idle is
                     // the absence of one. Scheduled and Paused have no field in the settings
                     // reply, so they are not painted at all.
-                    if running {
+                    // enabled is the engine's own field, so a queue it has switched off is a
+                    // real Paused rather than a guess. Nothing is running in a paused queue.
+                    if !enabled {
+                        chip(app.tr("t.paused"), Some(WARN))
+                    } else if running {
                         chip(app.tr("t.running"), Some(GOOD))
                     } else {
                         chip(app.tr("t.idle"), None)
