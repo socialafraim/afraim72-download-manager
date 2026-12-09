@@ -2999,6 +2999,12 @@ mod tests {
                 .any(|value| value.as_bytes() == Some(wanted.as_slice())),
             "the announced peer comes back in values: {values:?}"
         );
+        // The node counts a query after it has sent the answer, so the count can still be one
+        // for a moment after the second reply arrives. Wait for it instead of reading once.
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while server.served_queries() < 2 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert!(
             server.served_queries() >= 2,
             "the node counted its served queries: {}",
