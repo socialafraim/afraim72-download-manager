@@ -32,6 +32,11 @@ sentence from the catalogue, never hidden and never left as a control that does 
 value the engine does not send is printed as a dash, never as a plausible number; and a string
 from the reference is never reworded to fit.
 
+Two rows below record a defect the reference itself carries rather than a gap this engine
+leaves: the gradient surfaces, and the count-plus-noun chip that reads "1 parts". They are
+here so the next round does not lose them. Neither is a divergence from the reference, and
+neither string was reworded.
+
 | Page | The reference has, the engine does not | What the native page does | Key |
 | --- | --- | --- | --- |
 | General | A "show balloons" toggle for download finished, queue events and errors. | Shown in the reference's shape, off, with the engine's sentence under the row. | `set.notify-gap` |
@@ -76,5 +81,6 @@ from the reference is never reworded to fit.
 | Browser integration (scheduler dialog) | A one-time run, repeat-every and a retry ladder per window. | Apply is inert and the row carries the engine's sentence: the engine stores time windows only. | `set.sched-repeat-gap` |
 | Browser integration (scheduler dialog) | A data quota for the scheduler. | Field shown with a dash, and the engine's sentence: there is no quota setting to edit. | `set.sched-quota-gap` |
 | Active now (cards) | The reference's card chips stay in English inside the Arabic UI, because its card template hardcodes the words ("resumable", "1 parts") instead of reading a catalogue key. | Painted from the catalogue, so the Arabic card reads Arabic. Deliberate: a translation the reference does not do, not a reword of a string it shows. | `t.resumable-2`, `unit.parts` |
+| Active now (cards) | A count and a noun with one plural form: the chip is `format!("{} {}", item.parts, tr("unit.parts"))` (view.rs:2001 in the card, :2127 in the row), so a single part reads "1 أجزاء" in Arabic and "1 parts" in English. Arabic has six plural categories - zero, one, two, 3-10, 11-99, 100+ - and the catalogue carries one string per key, `unit.parts` = "أجزاء". | Printed in the catalogue's words, which is what the reference prints too: its own card template hardcodes the noun (`<span class="achip num">${it.parts.length} parts</span>`, index.html:3108), so it says "1 parts" as well. Not fixed here: it needs plural forms in the catalogue, which is an i18n change, not a reword of one string. | `unit.parts` |
 | Statistics | All-time cards and the disk and quota mini rows, with a "from the engine" chip on each. | Painted with dashes and the chips, because `app.js` and `bridge-real.js` feed none of those ids. The chip is a label, not a gap sentence, so the key column stays `-`. | `-` |
 | Video grabber | The player-client chips print the engine's ids as they are: `anonymous`, `tv_embedded`, `android_vr` (index.html:2658-2672 carries the same ids in its scene). | The screen shows a readable name per client ("TV", "Android VR") and keeps the id for the code; an id with no name yet is shown as it arrives. | `-` |
