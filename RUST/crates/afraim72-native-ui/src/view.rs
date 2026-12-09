@@ -445,10 +445,12 @@ fn pbar(value: f32) -> Element<'static, Msg> {
 /// A button in the page's idiom.
 fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Msg> {
     Element::from(
-        button(txt_c(
-            label.into(),
-            12.5,
-            if primary { Color::WHITE } else { TXT2 },
+        button(Element::from(
+            text(label.into())
+                .size(12.5)
+                .color(if primary { Color::WHITE } else { TXT2 })
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
         ))
         .padding([8, 16])
         .on_press(msg)
@@ -2009,10 +2011,10 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             Element::from(
                 Container::new(txt_c(
                     app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
-                    11.5,
+                    10.5,
                     TXT3,
                 ))
-                .padding([9, 10])
+                .padding([8, 10])
                 .width(Length::Fill)
                 .style(|_t: &Theme| container::Style {
                     background: Some(c(0xFA, 0xFB, 0xFE).into()),
@@ -2079,8 +2081,10 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                txt_c(app.tr("add.disk_note"), 11.0, TXT3),
-                filler(),
+                Element::from(
+                    Container::new(txt_c(app.tr("add.disk_note"), 11.0, TXT3))
+                        .width(Length::Fill),
+                ),
                 btn(app.tr("t.download-later"), false, Msg::CloseDialog),
                 btn(app.tr("t.start-download"), true, Msg::CloseDialog),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
