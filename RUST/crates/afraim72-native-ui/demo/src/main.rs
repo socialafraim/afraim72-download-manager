@@ -27,64 +27,65 @@ impl view::Source for Fixture {
         vec![
             view::Item {
                 id: "1".into(),
-                name: "documents_0.bin".into(),
+                name: "video_2.bin".into(),
                 host: "cdn.example.com".into(),
-                size: 104_857_600,
+                size: 104857600,
                 state: "Downloading".into(),
-                progress: 0.10,
+                progress: 0.1,
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
             },
             view::Item {
                 id: "2".into(),
-                name: "رسالة-المشروع-النهائي.pdf".into(),
+                name: "music_1.bin".into(),
                 host: "cdn.example.com".into(),
-                size: 104_857_600,
-                state: "Paused".into(),
-                progress: 0.10,
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
             },
             view::Item {
                 id: "3".into(),
-                name: "video_2.bin".into(),
+                name: "documents_0.bin".into(),
                 host: "cdn.example.com".into(),
-                size: 104_857_600,
-                state: "Completed".into(),
-                progress: 1.0,
-                speed_bps: 0,
-                parts: 1,
-                resumable: false,
-            },
-            view::Item {
-                id: "4".into(),
-                name: "unspecified_3.bin".into(),
-                host: "cdn.example.com".into(),
-                size: 104_857_600,
-                state: "Queued".into(),
-                progress: 0.10,
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
             },
             view::Item {
-                id: "5".into(),
+                id: "4".into(),
                 name: "fixture.bin".into(),
                 host: "—".into(),
-                size: 33_554_432,
-                state: "Seeding".into(),
-                progress: 0.50,
+                size: 33554432,
+                state: "Downloading".into(),
+                progress: 0.5,
                 speed_bps: 0,
                 parts: 2,
                 resumable: false,
+            },
+            view::Item {
+                id: "5".into(),
+                name: "unspecified_3.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
             },
         ]
     }
 
     fn speed_bps(&self) -> u64 {
-        4_718_592
+        // The fixture engine is offline, so the honest figure is zero.
+        0
     }
 
     fn torrents(&self) -> Vec<view::TorrentRow> {

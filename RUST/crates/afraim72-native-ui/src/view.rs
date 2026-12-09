@@ -305,7 +305,7 @@ fn card_shadow() -> iced::Shadow {
 fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
         Container::new(child)
-            .padding(16)
+            .padding(18)
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
@@ -368,6 +368,34 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
             ..Default::default()
         }),
     )
+}
+
+fn fmt_size(b: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    const GB: u64 = MB * 1024;
+    if b >= GB {
+        format!("{:.2} GB", b as f64 / GB as f64)
+    } else if b >= MB {
+        let v = b as f64 / MB as f64;
+        if v >= 100.0 || v.fract() == 0.0 {
+            format!("{v:.0} MB")
+        } else {
+            format!("{v:.1} MB")
+        }
+    } else {
+        format!("{:.0} KB", b as f64 / KB as f64)
+    }
+}
+
+fn fmt_speed(bps: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    if bps >= MB {
+        format!("{:.1} MB/s", bps as f64 / MB as f64)
+    } else {
+        format!("{:.0} KB/s", bps as f64 / KB as f64)
+    }
 }
 
 fn human_bytes(n: i64) -> String {
@@ -543,7 +571,7 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
     let label = if online {
         format!("Engine RPC · v{}", app.src.version())
     } else {
-        "Engine offline — retrying…".to_string()
+        app.tr("t.engine-offline-retrying")
     };
     Element::from(
         Container::new(row_of(vec![dot, txt_c(label, 11.5, ACC)], 6.0))
@@ -560,9 +588,9 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
     let tabs = row_of(
         vec![
             tab_pill(app.tr("nav.downloads"), app.screen == Screen::Downloads),
-            tab_pill("Queues", app.screen == Screen::Torrents),
-            tab_pill("Video grabber", false),
-            tab_pill("Browser", false),
+            tab_pill(app.tr("t.queues"), app.screen == Screen::Torrents),
+            tab_pill(app.tr("t.video-grabber"), false),
+            tab_pill(app.tr("t.browser"), false),
             tab_pill(app.tr("nav.settings"), app.screen == Screen::Settings),
         ],
         2.0,
@@ -580,7 +608,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         4.0,
     );
     let bar = row_of(
-        vec![
+        order(app.rtl(), vec![
             menu_block(),
             gap(10.0),
             brand_mark(),
@@ -593,7 +621,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             engine_pill(app),
             gap(10.0),
             controls,
-        ],
+        ]),
         4.0,
     );
     Element::from(
@@ -637,7 +665,7 @@ fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg
 fn sidebar(app: &App) -> Element<'static, Msg> {
     let mut col: Column<'static, Msg> = Column::new().spacing(2.0).width(Length::Fill);
     col = col.push(wide(bold(BRAND, 12.5, ACC)));
-    col = col.push(Element::from(Container::new(micro("MAIN")).padding([16, 6]).width(Length::Fill)));
+    col = col.push(Element::from(Container::new(micro(app.tr("t.main"))).padding([16, 6]).width(Length::Fill)));
     col = col.push(nav_row(
         app.tr("nav.downloads"),
         app.screen == Screen::Downloads,
@@ -674,12 +702,12 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
 }
 
 fn bottombar(app: &App) -> Element<'static, Msg> {
-    let items = vec![
+    let items = order(app.rtl(), vec![
         btn(format!("⏸  {}", app.tr("t.pause-all")), false, Msg::PauseAll),
-        btn("▶  Resume all".to_string(), false, Msg::ResumeAll),
-        btn("⚙  Scheduler".to_string(), false, Msg::Scheduler),
-        btn("+  Add URL".to_string(), true, Msg::AddUrl),
-    ];
+        btn(format!("▶  {}", app.tr("t.resume-all")), false, Msg::ResumeAll),
+        btn(format!("⚙  {}", app.tr("t.scheduler")), false, Msg::Scheduler),
+        btn(format!("+  {}", app.tr("t.add-url")), true, Msg::AddUrl),
+    ]);
     Element::from(
         Container::new(row_of(items, 4.0))
             .padding(8)
@@ -701,9 +729,11 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
 // ---------------------------------------------------------------------------
 
 fn hero_speed(app: &App) -> Element<'static, Msg> {
-    let speed = format!("{:.1}", app.speed_bps as f64 / 1_048_576.0);
+    // A speed figure is the last thing that may be invented: with no engine it reads 0.0.
+    let bps = if app.src.engine_online() { app.speed_bps } else { 0 };
+    let speed = format!("{:.1}", bps as f64 / 1_048_576.0);
     let mut segs: Vec<Element<'static, Msg>> = Vec::new();
-    let lit = ((app.speed_bps as f32 / 12_582_912.0).min(1.0) * 24.0).round() as usize;
+    let lit = ((bps as f32 / 12_582_912.0).min(1.0) * 24.0).round() as usize;
     for i in 0..24 {
         let on = i < lit;
         segs.push(Element::from(
@@ -726,7 +756,7 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
 
     let body = col_of(
         vec![
-            txt_c("LIVE SPEED", 10.5, c(0x7E, 0x9C, 0xCB)),
+            txt_c(app.tr("t.live-speed"), 10.5, c(0x7E, 0x9C, 0xCB)),
             row_of(
                 vec![
                     bold(speed, 38.0, Color::WHITE),
@@ -739,7 +769,7 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
                 order(app.rtl(), vec![
                     chip(format!("● {active} active"), None),
                     chip(format!("{queued} queued"), None),
-                    chip(format!("{} today", human_bytes(app.speed_bps as i64)), None),
+                    chip(format!("{} today", fmt_size(bps as u64)), None),
                 ]),
                 6.0,
             ),
@@ -763,12 +793,12 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
     )
 }
 
-fn hero_add() -> Element<'static, Msg> {
+fn hero_add(app: &App) -> Element<'static, Msg> {
     let drop = Element::from(
         Container::new(col_of(
             vec![
-                bold("Drop a link, magnet or torrent", 12.5, TXT),
-                txt_c("or paste with Ctrl+V", 11.0, TXT3),
+                bold(app.tr("t.drop-a-link-magnet-or-torrent"), 12.5, TXT),
+                txt_c(app.tr("t.or-paste-with-ctrl-v"), 11.0, TXT3),
             ],
             3.0,
         ))
@@ -786,13 +816,13 @@ fn hero_add() -> Element<'static, Msg> {
     );
     card(col_of(
         vec![
-            micro("ADD A DOWNLOAD"),
+            micro(app.tr("t.add-a-download")),
             drop,
             row_of(
                 vec![
-                    btn("Paste link", true, Msg::PasteLink),
-                    btn("Video", false, Msg::AddVideo),
-                    btn("Torrent", false, Msg::AddTorrent),
+                    btn(app.tr("t.paste-link"), true, Msg::PasteLink),
+                    btn(app.tr("t.video"), false, Msg::AddVideo),
+                    btn(app.tr("t.torrent"), false, Msg::AddTorrent),
                 ],
                 8.0,
             ),
@@ -834,7 +864,7 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
         .unwrap_or_else(|| "—".to_string());
     card(col_of(
         vec![
-            micro("DISK & LIMITS"),
+            micro(app.tr("t.disk-limits")),
             row_of(
                 vec![
                     ring_or(0.0, "—".to_string()),
@@ -849,11 +879,11 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
                 10.0,
             ),
             row_of(
-                vec![txt_c("Speed limit", 12.0, TXT2), filler(), toggle(false)],
+                vec![txt_c(app.tr("t.speed-limit"), 12.0, TXT2), filler(), toggle(false)],
                 0.0,
             ),
             row_of(
-                vec![txt_c("Clipboard monitor", 12.0, TXT2), filler(), toggle(false)],
+                vec![txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2), filler(), toggle(false)],
                 0.0,
             ),
         ],
@@ -874,7 +904,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(NAVY.into()),
+                background: Some(ACC.into()),
                 border: iced::border::rounded(R_MD),
                 ..Default::default()
             }),
@@ -905,7 +935,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
 
     let mut chips: Vec<Element<'static, Msg>> = Vec::new();
     if item.resumable {
-        chips.push(chip("resumable", Some(ACC)));
+        chips.push(chip(app.tr("t.resumable"), Some(ACC)));
     }
     chips.push(chip(format!("{} parts", item.parts), None));
 
@@ -929,8 +959,8 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             ring(item.progress),
             col_of(
                 vec![
-                    bold(format!("{}/s", human_bytes(item.speed_bps as i64)), 15.0, TXT),
-                    txt_c(format!("of {}", human_bytes(item.size)), 11.0, TXT3),
+                    bold(fmt_speed(item.speed_bps), 15.0, TXT),
+                    txt_c(format!("of {}", fmt_size(item.size as u64)), 11.0, TXT3),
                 ],
                 1.0,
             ),
@@ -938,7 +968,8 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
         ]),
         11.0,
     );
-    card(col_of(vec![head, mid, row_of(chips, 6.0), pbar(item.progress)], 12.0))
+    chips.push(filler());
+    card(col_of(vec![head, mid, row_of(order(app.rtl(), chips), 6.0), pbar(item.progress)], 16.0))
 }
 
 fn queue_panel(app: &App) -> Element<'static, Msg> {
@@ -955,11 +986,11 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
             .count() as u64
     };
     let filters = [
-        (QueueFilter::Queued, "Queued"),
-        (QueueFilter::Paused, "Paused"),
-        (QueueFilter::Failed, "Failed"),
-        (QueueFilter::Complete, "Complete"),
-        (QueueFilter::All, "All"),
+        (QueueFilter::Queued, app.tr("t.queued")),
+        (QueueFilter::Paused, app.tr("t.paused")),
+        (QueueFilter::Failed, app.tr("t.state-failed")),
+        (QueueFilter::Complete, app.tr("t.complete")),
+        (QueueFilter::All, app.tr("t.all")),
     ];
     let mut chips: Vec<Element<'static, Msg>> = Vec::new();
     for (f, label) in filters {
@@ -979,7 +1010,7 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
     }
     card(col_of(
         vec![
-            micro("QUEUE & RECENT"),
+            micro(app.tr("t.queue-recent")),
             row_of(chips, 6.0),
             txt_c("Nothing here — try another filter.", 12.0, TXT3),
         ],
@@ -1004,7 +1035,7 @@ fn category_panel(app: &App) -> Element<'static, Msg> {
             6.0,
         ));
     }
-    card(col_of(vec![micro("BY CATEGORY"), col_of(rows, 8.0)], 10.0))
+    card(col_of(vec![micro(app.tr("t.by-category")), col_of(rows, 8.0)], 10.0))
 }
 
 fn dashboard(app: &App) -> Element<'static, Msg> {
@@ -1013,7 +1044,7 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     if !app.src.engine_online() {
         body = body.push(Element::from(
             Container::new(txt_c(
-                "⚠  Engine offline — buttons will report errors instead of pretending success.",
+                format!("⚠  {}", app.tr("t.eng-err-offline")),
                 12.0,
                 BAD,
             ))
@@ -1028,19 +1059,27 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     }
 
     body = body.push(row_of(
-        vec![
-            part(hero_speed(app), 135),
-            part(hero_add(), 102),
-            part(hero_disk(app), 82),
-        ],
+        order(
+            app.rtl(),
+            vec![
+                part(hero_speed(app), 135),
+                part(hero_add(app), 102),
+                part(hero_disk(app), 82),
+            ],
+        ),
         14.0,
     ));
 
     body = body.push(row_of(
         order(app.rtl(), vec![
-            bold("Active now", 13.5, TXT),
+            bold(app.tr("t.active-now"), 13.5, TXT),
             filler(),
-            txt_c(format!("See all {}", app.items.len()), 11.5, ACC),
+            txt_c(
+                app.tr("t.see-all")
+                    .replace("{0}", &app.items.len().to_string()),
+                11.5,
+                ACC,
+            ),
         ]),
         0.0,
     ));
@@ -1061,7 +1100,10 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     }
 
     body = body.push(row_top(
-        vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
+        order(
+            app.rtl(),
+            vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
+        ),
         12.0,
     ));
 
@@ -1362,17 +1404,14 @@ fn view(app: &App) -> Element<'_, Msg> {
         vec![
             titlebar(app),
             row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        sidebar(app),
+                vec![
+                    sidebar(app),
                         Element::from(
                             Container::new(body)
                                 .width(Length::Fill)
                                 .height(Length::Fill),
                         ),
-                    ],
-                ),
+                ],
                 0.0,
             ),
         ],
