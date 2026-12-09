@@ -280,7 +280,14 @@ body.shot #stage{padding:0}
 .qbtn svg{width:12px;height:12px}
 
 /* by category */
-#catBars,#stCats{display:grid;grid-template-columns:minmax(74px,max-content) 1fr 30px;column-gap:10px;row-gap:14px;align-items:center}
+#catBars{display:grid;grid-template-columns:minmax(74px,max-content) 1fr 30px;column-gap:10px;row-gap:14px;align-items:center}
+/* v2.19.0: wiring.js appends ONE row per state to #stCats (label, bar, count). The
+   shared three-column template above laid those rows across columns and sized the
+   first column to max-content, so at 1500x942 the panel overflowed (scrollWidth 494
+   against clientWidth 474, and 512 against 474 with the reviewer's live numbers) and
+   the last cell painted as "1 complet". One full-width column, children may shrink. */
+#stCats{display:grid;grid-template-columns:minmax(0,1fr);row-gap:0;align-items:center;min-width:0}
+#stCats>*{min-width:0;max-width:100%}
 .catrow{display:contents}
 .catrow .cl{font-size:11.5px;color:var(--txt2);white-space:nowrap;min-width:0}
 .catrow .ct{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
@@ -1131,6 +1138,13 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
 .cal .cd.today{background:var(--accSoft);border-color:var(--accSoft2);color:var(--accInk);font-weight:700}
 .cal .cd.blank{background:transparent;border-color:transparent}
 .cal .cd .b{color:var(--accInk);font-weight:700}
+#stLogWrap{flex:0 0 auto}
+/* v2.19.0: the run-log body was sized by whatever the panel had left, so it ended up
+   50-62px tall while a row is ~30px: the newest row was cut and its timestamp read
+   "0B:49:44". Four rows of 31px plus their 1px rules is 128px; a box that tall cannot
+   cut a row in half, and it scrolls the rest. */
+#stLog{height:128px;overflow-y:auto;overflow-x:hidden}
+.statsdlg .st-duo{align-items:start}
 #stLogWrap .ct-head,#stLogWrap .ct-row{grid-template-columns:62px 1fr 190px}
 #stLogWrap .ct-row .kb{font-family:var(--mono);font-size:10.5px}
 /* v2.8 §L2-fit — compact fit inside the 648px contract (flex min-height discipline) */
@@ -2267,7 +2281,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <div class="ph"><b style="font-size:12.5px">Run log — this session</b><span class="countchips" id="stLogChips" style="display:inline-flex;gap:5px"><button class="chip on" data-stlog="all" style="height:20px;padding:0 9px;font-size:10px">All</button><button class="chip" data-stlog="dl" style="height:20px;padding:0 9px;font-size:10px">Downloads</button><button class="chip" data-stlog="bt" style="height:20px;padding:0 9px;font-size:10px">Torrents</button><button class="chip" data-stlog="sys" style="height:20px;padding:0 9px;font-size:10px">System</button></span></div>
               <div class="conn-table" id="stLogWrap">
                 <div class="ct-head"><span>Time</span><span>Event</span><span>Channel</span></div>
-                <div class="ct-body" id="stLog" style="max-height:93px"></div><!-- 3 rows of 31px: the newest row is never cut -->
+                <div class="ct-body" id="stLog"></div>
               </div>
             </div>
           </div>
