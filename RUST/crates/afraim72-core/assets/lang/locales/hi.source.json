@@ -1289,5 +1289,15 @@
   "torrents.seed.saved": "3c91ac59cb341798",
   "torrents.seed.stopped": "812e7382fb17eb10",
   "unit.mbps": "15f752057c42d084",
-  "unit.parts": "d887db09649dab0d"
+  "unit.parts": "d887db09649dab0d",
+  "torrent.content.free_space_source": "f35c918e931bcb42",
+  "torrent.content.engine_source": "64bb0f33de5552d8",
+  "torrent.content.items": "5dc8a4beacc9078f",
+  "torrent.content.selected_summary": "153bd14b69327a28",
+  "torrent.content.free_disk": "7a82de231a415fe5",
+  "torrent.content.metadata_note": "8d414b8758e35c82",
+  "torrent.content.folder": "9e4c47f88d69df40",
+  "torrent.content.add_remove_hint": "ac0fae0636cafcb9",
+  "torrent.content.files_selected": "d0c39fdc070dfa85",
+  "torrent.content.size_of_total": "ba7251cdfd95ac4c"
 }
