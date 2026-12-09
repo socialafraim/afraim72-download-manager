@@ -8564,66 +8564,85 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 14.0,
             )
         }
-        8 => col_of(
-            vec![
-                set_head(app, h2, sub),
-                set_panel(vec![
-                    set_row(
-                        app,
-                        "t.site-logins",
-                        "",
-                        set_box("—".into(), false, true, 90.0),
-                        Some("set.site-logins-gap"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.yt-dlp",
-                        "",
-                        set_tgl(
-                            sv.ytdlp_enabled,
+        8 => {
+            // The reference's three panels: site logins, video tools, maintenance. The logins
+            // panel shows no rows because the engine stores logins but has no RPC that adds,
+            // tests or removes one, and the kit's two rows are sample logins, not this user's.
+            let ph = |title: &str, sub: Option<&str>| -> Element<'static, Msg> {
+                let mut parts = vec![bold(app.tr(title), 12.5, TXT)];
+                if let Some(s2) = sub {
+                    parts.push(filler());
+                    parts.push(txt_c(app.tr(s2), 10.5, TXT3));
+                }
+                row_of(order(app.rtl(), parts), 8.0)
+            };
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(vec![
+                        ph("t.site-logins", Some("t.encrypted-with-windows-dpapi")),
+                        txt_c(app.tr("set.site-logins-gap"), 10.5, TXT3),
+                        hline(),
+                        set_row(
+                            app,
+                            "t.per-download-overrides",
+                            "t.headers-ua-referrer-editable-per-item-properties",
+                            chip(app.tr("t.docs"), None),
+                            Some("set.pd-overrides-gap"),
                             true,
-                            Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled),
                         ),
-                        None,
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "set.ytdlp-path",
-                        "",
-                        edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
-                        Some("set.path-hint"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.ffmpeg",
-                        "",
-                        set_box("—".into(), false, true, 90.0),
-                        Some("set.ffmpeg-gap"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.per-download-overrides",
-                        "",
-                        btn_off(app.tr("t.docs")),
-                        Some("set.pd-overrides-gap"),
-                        true,
-                    ),
-                ]),
-                set_panel(vec![set_row(
-                    app,
-                    "t.maintenance",
-                    "",
-                    btn_off(app.tr("t.wipe-staging-files")),
-                    Some("set.maintenance-gap"),
-                    true,
-                )]),
-            ],
-            14.0,
-        ),
+                    ]),
+                    set_panel(vec![
+                        ph("t.video-tools", None),
+                        set_row(
+                            app,
+                            "t.yt-dlp",
+                            "",
+                            set_tgl(
+                                sv.ytdlp_enabled,
+                                true,
+                                Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled),
+                            ),
+                            None,
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "set.ytdlp-path",
+                            "",
+                            edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
+                            Some("set.path-hint"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.ffmpeg",
+                            "",
+                            set_box("—".into(), false, true, 90.0),
+                            Some("set.ffmpeg-gap"),
+                            true,
+                        ),
+                    ]),
+                    set_panel(vec![
+                        ph("t.maintenance", None),
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    btn_off(app.tr("t.wipe-staging-files")),
+                                    btn_off(app.tr("t.reset-settings")),
+                                    btn_off(app.tr("t.open-cli-reference")),
+                                    filler(),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        txt_c(app.tr("set.maintenance-gap"), 10.5, TXT3),
+                    ]),
+                ],
+                14.0,
+            )
+        }
         7 => {
             // The reference's swatches are the theme itself, not a label: a 30px surface in
             // the theme's own colour with "Aa" set in the theme's ink at the old CSS's
