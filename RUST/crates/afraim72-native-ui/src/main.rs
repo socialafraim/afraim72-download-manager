@@ -335,8 +335,9 @@ fn main() -> iced::Result {
         lang
     };
 
+    // The crate keeps assets/en.json as a dev fixture only; it is deliberately not
+    // compiled into the binary. The shipped strings come from the core catalogue.
     let mut catalog = Catalog::default();
-    catalog.absorb_json("en", include_str!("../assets/en.json"), "built-in");
     catalog.load_into(&data_dir.join("lang"));
 
     let theme_name = if theme_name.is_empty() {

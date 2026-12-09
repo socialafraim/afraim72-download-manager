@@ -7380,6 +7380,19 @@ mod slider_tests {
 }
 
 #[cfg(test)]
+mod shipped_catalog_tests {
+    use super::*;
+
+    /// The crate's fixture must never reach the binary: a key that lives only in
+    /// assets/en.json has to come back as its own name from the shipped catalogue.
+    #[test]
+    fn the_shipped_catalog_does_not_embed_the_crate_fixture() {
+        let c = Catalog::load(std::path::Path::new("/tmp/afraim72-no-such-lang-dir"));
+        assert_eq!(c.t("en", "dev.fixture-only"), "dev.fixture-only");
+    }
+}
+
+#[cfg(test)]
 mod parity_tests {
     use super::*;
 

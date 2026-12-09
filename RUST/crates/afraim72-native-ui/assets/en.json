@@ -1,5 +1,5 @@
 {
- "_note": "Built-in English defaults for the native interface's own keys. This is the fallback, not the vocabulary: the packaged catalog overrides every entry here, and a missing key falls through English to the key itself.",
+ "_note": "Dev fixture only: not compiled into the binary. The shipped strings come from the core catalogue.",
  "nav.downloads": "Downloads",
  "nav.torrents": "Torrents",
  "nav.settings": "Settings",
@@ -162,5 +162,6 @@
  "t.description": "Description",
  "t.optional-note-shown-in-properties": "Optional note shown in Properties…",
  "t.resumable": "Resumable",
- "t.save-as-2": "Save as"
+ "t.save-as-2": "Save as",
+ "dev.fixture-only": "This key exists only in the crate fixture."
 }
