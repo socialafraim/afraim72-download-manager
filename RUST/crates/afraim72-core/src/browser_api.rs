@@ -1281,7 +1281,7 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
         | "videoDownload" | "bridgeRegenerate" | "feedbackSend" | "settingsExport"
-        | "settingsImport" => {
+        | "settingsImport" | "ytDlpStatus" | "ytDlpInstall" => {
             let r = settings_rpc(method, &params, engine).map_err(|e| (-32000, e));
             if r.is_ok() {
                 mark_sync_dirty(ctx, method, &params);
@@ -2424,6 +2424,29 @@ pub fn settings_rpc(
             Ok(serde_json::json!({ "ok": true, "removed": url }))
         }
         "rssRefresh" => rss_refresh(params, engine),
+        // D4: honest environment measurement + on-demand install with published-sum check.
+        "ytDlpStatus" => Ok(crate::tools_install::status(engine)),
+        "ytDlpInstall" => {
+            // official release by default; explicit fixture urls are for tests/loopback
+            let default_bin = if cfg!(windows) {
+                "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+            } else {
+                "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+            };
+            let url = get("url");
+            let url = if url.trim().is_empty() {
+                default_bin.to_string()
+            } else {
+                url
+            };
+            let sums = get("sumsUrl");
+            let sums = if sums.trim().is_empty() {
+                "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS".to_string()
+            } else {
+                sums
+            };
+            crate::tools_install::install_binary("yt-dlp", &url, &sums, engine)
+        }
         "videoProbe" => {
             let url = get("url");
             if url.trim().is_empty() {
@@ -2894,6 +2917,16 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
         return Err(format!(
             "yt-dlp is not installed in this environment (the configured path {p:?} does not exist)"
         ));
+    }
+    // D4: the managed install dir sits between settings and PATH; a verified on-demand
+    // install is ours and beats an unverified PATH hit.
+    {
+        let e = engine.lock().unwrap();
+        let managed = crate::tools_install::managed_binary_for(&e.data_dir, "yt-dlp");
+        drop(e);
+        if managed.is_file() {
+            return Ok(managed.to_string_lossy().into_owned());
+        }
     }
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
@@ -6640,5 +6673,147 @@ mod tests {
             "nothing queued on refusal"
         );
         std::fs::remove_dir_all(d).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn yt_dlp_install_verifies_the_published_sha256_before_installing() {
+        use crate::test_http::TestServer;
+        use sha2::{Digest, Sha256};
+        let (d, engine, _t, _e) = rig("ytdlp-install");
+        let srv = TestServer::start();
+        let payload = b"#!/bin/sh\necho fake-ytdlp-binary\n".to_vec();
+        let mut h = Sha256::new();
+        h.update(&payload);
+        let good = hex::encode(h.finalize());
+        let bad = "0".repeat(64);
+        srv.mount(
+            "/SHA2-256SUMS",
+            200,
+            &[],
+            format!("{good}  yt-dlp\n").as_bytes(),
+        );
+        srv.mount("/yt-dlp", 200, &[], payload.as_slice());
+        srv.mount("/BAD-SUMS", 200, &[], format!("{bad}  yt-dlp\n").as_bytes());
+        // digest mismatch → refused by name, nothing installed
+        let err = super::settings_rpc(
+            "ytDlpInstall",
+            &serde_json::json!({
+                "url": srv.url("/yt-dlp"),
+                "sumsUrl": srv.url("/BAD-SUMS"),
+            }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("digest"),
+            "the mismatch names the digest: {err}"
+        );
+        let managed = d.join("tools").join("yt-dlp");
+        assert!(!managed.exists(), "a refused install writes nothing");
+        // digest match → installed into the managed tools dir, executable, resolver finds it
+        let res = super::settings_rpc(
+            "ytDlpInstall",
+            &serde_json::json!({
+                "url": srv.url("/yt-dlp"),
+                "sumsUrl": srv.url("/SHA2-256SUMS"),
+            }),
+            &engine,
+        )
+        .expect("a verified install must succeed");
+        assert_eq!(res["ok"], true, "{res}");
+        assert_eq!(res["source"], "managed", "{res}");
+        assert!(managed.exists(), "the managed binary is on disk");
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&managed).unwrap().permissions().mode();
+            assert_eq!(mode & 0o111, 0o111, "the managed binary is executable");
+        }
+        // the resolver now answers with the managed path (honest source naming)
+        let bin = super::resolve_ytdlp_binary(&engine).unwrap();
+        assert_eq!(bin, managed.to_string_lossy(), "{bin}");
+        let _ = d;
+    }
+
+
+    #[cfg(unix)]
+    fn fake_tool(tag: &str, body: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let p = std::env::temp_dir().join(format!(
+            "a72-fake-tool-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        std::fs::write(&p, format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+
+    #[cfg(unix)]
+    #[test]
+    fn yt_dlp_status_measures_the_environment_honestly() {
+        let (d, engine, _t, _e) = rig("ytdlp-status");
+        // absence is named: the configured path does not exist
+        super::settings_rpc(
+            "settingsWrite",
+            &serde_json::json!({ "patch": { "user_agent": "a72-test" } }),
+            &engine,
+        )
+        .unwrap();
+        let st = super::settings_rpc("ytDlpStatus", &serde_json::json!({}), &engine).unwrap();
+        assert_eq!(
+            st["ytDlp"]["available"], false,
+            "no yt-dlp in this rig: {st}"
+        );
+        assert!(
+            st["ytDlp"]["reason"]
+                .as_str()
+                .unwrap_or("")
+                .contains("not installed"),
+            "the absence names the reason: {st}"
+        );
+        // ffmpeg honesty is ENVIRONMENT-DEPENDENT: this host may genuinely carry a
+        // PATH ffmpeg (measured here, never asserted-away). Both shapes are honest:
+        // absent with a named reason, or present with source+version measured.
+        if st["ffmpeg"]["available"] == serde_json::json!(false) {
+            assert!(
+                st["ffmpeg"]["reason"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("not installed"),
+                "the absence names the reason: {st}"
+            );
+        } else {
+            assert!(
+                st["ffmpeg"]["version"].as_str().is_some(),
+                "a present tool carries its measured version: {st}"
+            );
+        }
+        // presence is measured: a configured fake binary, version read from --version
+        let bin = fake_tool("status-ok", "printf '%s' '2024.10.22'");
+        super::settings_rpc(
+            "settingsWrite",
+            &serde_json::json!({ "patch": { "user_agent": "a72-test" } }),
+            &engine,
+        )
+        .unwrap();
+        // point settings.ytdlp_path / ffmpeg_path at the fixture via the engine directly
+        {
+            let mut e = engine.lock().unwrap();
+            e.settings.ytdlp_path = Some(bin.to_string_lossy().into_owned());
+            e.settings.ffmpeg_path = Some(bin.to_string_lossy().into_owned());
+        }
+        let st = super::settings_rpc("ytDlpStatus", &serde_json::json!({}), &engine).unwrap();
+        assert_eq!(st["ytDlp"]["available"], true, "{st}");
+        assert_eq!(st["ytDlp"]["source"], "settings", "{st}");
+        assert_eq!(st["ytDlp"]["version"], "2024.10.22", "{st}");
+        assert_eq!(st["ffmpeg"]["available"], true, "{st}");
+        assert_eq!(st["ffmpeg"]["source"], "settings", "{st}");
+        assert_eq!(st["ffmpeg"]["version"], "2024.10.22", "{st}");
+        let _ = d;
     }
 }
