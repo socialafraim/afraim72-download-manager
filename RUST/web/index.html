@@ -3283,7 +3283,7 @@ function tick(){
   const pc=$("#pdConns"); if(pc) pc.textContent = T("t.of-64", [p1.conns]);
   const lb=$("#pdLineBar"); if(lb) lb.style.width = (pct1*100).toFixed(1)+"%";
   const stt=$("#pdStatus"); if(stt){
-    const map = { downloading:"Receiving data…", paused:"Paused — resume to continue", complete:"Completed — verified ✓", queued:"Waiting in queue…", failed:"Connection failed — retrying" };
+    const map = { downloading:T("t.status-receiving-data"), paused:T("t.status-paused-resume"), complete:T("t.status-completed-verified"), queued:T("t.status-waiting-queue"), failed:T("t.status-connection-failed-retrying") };
     const want = map[p1.status]||p1.status;
     if(stt.dataset.cur!==want){ stt.dataset.cur=want;
       stt.innerHTML = T("t.msg-484730", [p1.status==="downloading"?"pulse":"g", want]);
@@ -3303,7 +3303,7 @@ function tick(){
 /* ---------- connection map (start positions + per-connection table — IDM dynamic.jpg) ---------- */
 const fmtKB = b => Math.round(b/KB).toLocaleString("en-US")+" KB";
 function connState(p){ return p.frac>=1 ? "done" : (p.frac>0 ? "act" : "wait"); }
-function connInfo(p){ return p.frac>=1 ? "Completed" : (p.frac>0 ? "Receiving data…" : "Send GET…"); }
+function connInfo(p){ return p.frac>=1 ? T("t.status-completed") : (p.frac>0 ? T("t.status-receiving-data") : T("t.status-send-get")); }
 function buildConnMap(){
   const bar=$("#pdStartBar"), rows=$("#pdConnRows"), it=items[0];
   if(!bar||!rows) return;
@@ -3458,7 +3458,7 @@ function hideCctx(){ const m=$("#cctx"); if(m) m.style.display="none"; }
 function switchSet(page){
   $$("#setNav button").forEach(b=>b.classList.toggle("on", b.dataset.set===page));
   $$(".setpage").forEach(p=>p.classList.toggle("on", p.dataset.setpage===page));
-  const sub = {general:"General — startup, tray, clipboard",connection:"Connection — concurrency, proxy, headers",downloads:"Downloads — integrity, staging, disk checks",categories:"Categories — folders and extensions",queues:"Queues & scheduler — defaults",browser:"Browser integration — Connector 2.5",language:"Language — direction only, no translated text yet",appearance:"Appearance — themes · mini-monitor · RTL",security:"Security & tools — DPAPI · video engine",rss:"RSS — feeds · auto-rules · episode filter"}[page];
+  const sub = {general:T("t.set-sub-general"),connection:T("t.set-sub-connection"),downloads:T("t.set-sub-downloads"),categories:T("t.set-sub-categories"),queues:T("t.set-sub-queues"),browser:T("t.set-sub-browser"),language:T("t.set-sub-language"),appearance:T("t.set-sub-appearance"),security:T("t.set-sub-security"),rss:T("t.set-sub-rss")}[page];
   $("#setSub").textContent = sub || "";
 }
 

@@ -4031,6 +4031,76 @@
       }
     ]
   },
+  "t.empty-active": {
+    "en": "No active downloads from the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.empty-cats": {
+    "en": "No categories from the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.empty-chart": {
+    "en": "No speed measurements from the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.empty-conns": {
+    "en": "No connections reported by the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.empty-feeds": {
+    "en": "No RSS feeds from the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.empty-queue": {
+    "en": "No queue items from the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.empty-rules": {
+    "en": "No RSS auto-rules from the engine yet.",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
   "t.en": {
     "en": "EN",
     "sites": [
@@ -9938,6 +10008,106 @@
       }
     ]
   },
+  "t.set-sub-appearance": {
+    "en": "Appearance — themes · mini-monitor · RTL",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-browser": {
+    "en": "Browser integration — Connector 2.5",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-categories": {
+    "en": "Categories — folders and extensions",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-connection": {
+    "en": "Connection — concurrency, proxy, headers",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-downloads": {
+    "en": "Downloads — integrity, staging, disk checks",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-general": {
+    "en": "General — startup, tray, clipboard",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-language": {
+    "en": "Language — interface language and direction",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-queues": {
+    "en": "Queues & scheduler — defaults",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-rss": {
+    "en": "RSS — feeds · auto-rules · episode filter",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.set-sub-security": {
+    "en": "Security & tools — DPAPI · video engine",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.settings": {
     "en": "Settings",
     "sites": [
@@ -10587,6 +10757,106 @@
         "file": "RUST/web/index.html",
         "line": 2648,
         "kind": "text"
+      }
+    ]
+  },
+  "t.status-completed": {
+    "en": "Completed",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-completed-unverified": {
+    "en": "Completed — the engine held no hash to verify against",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-completed-verified": {
+    "en": "Completed — verified ✓",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-connection-failed-engine": {
+    "en": "Connection failed — see the engine error",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-connection-failed-retrying": {
+    "en": "Connection failed — retrying",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-files-deleted": {
+    "en": "Files deleted from disk",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 250,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-paused-resume": {
+    "en": "Paused — resume to continue",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-receiving-data": {
+    "en": "Receiving data…",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-send-get": {
+    "en": "Send GET…",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.status-waiting-queue": {
+    "en": "Waiting in queue…",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },

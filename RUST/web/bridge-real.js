@@ -47,23 +47,14 @@ try { shotMode = new URLSearchParams(location.search).get("shot")==="1"; } catch
  * real values over this afterwards; anything the engine never reports stays empty.
  * Shot mode (?shot=1) is the only place the staged data survives, and the release build
  * is never opened that way. */
-var EMPTY_AR = {
-  active: "لا توجد تنزيلات نشطة من المحرك بعد.",
-  queue: "لا توجد عناصر في القائمة من المحرك بعد.",
-  cats: "لا توجد فئات من المحرك بعد.",
-  chart: "لا توجد قياسات سرعة من المحرك بعد.",
-  feeds: "لا توجد خلاصات RSS من المحرك بعد.",
-  rules: "لا توجد قواعد RSS من المحرك بعد.",
-  conns: "لا توجد اتصالات من المحرك بعد."
-};
-var EMPTY_EN = {
-  active: "No active downloads from the engine yet.",
-  queue: "No queue items from the engine yet.",
-  cats: "No categories from the engine yet.",
-  chart: "No speed measurements from the engine yet.",
-  feeds: "No RSS feeds from the engine yet.",
-  rules: "No RSS auto-rules from the engine yet.",
-  conns: "No connections reported by the engine yet."
+var EMPTY_KEY = {
+  active: "t.empty-active",
+  queue: "t.empty-queue",
+  cats: "t.empty-cats",
+  chart: "t.empty-chart",
+  feeds: "t.empty-feeds",
+  rules: "t.empty-rules",
+  conns: "t.empty-conns"
 };
 function a72Empty(host, key) {
   var h = document.getElementById(host);
@@ -76,7 +67,7 @@ function a72Empty(host, key) {
      start of the line; the sentence keeps its own direction now. */
   d.setAttribute("dir", "auto");
   d.style.unicodeBidi = "plaintext";
-  d.textContent = (isAr() ? EMPTY_AR : EMPTY_EN)[key] || "";
+  d.textContent = EMPTY_KEY[key] ? T(EMPTY_KEY[key]) : "";
   h.innerHTML = "";
   h.appendChild(d);
 }
@@ -670,9 +661,9 @@ function paintProgressNow(){
   set("#pdConns", function(el){ el.textContent = T("t.of-64", [it.conns]); });
   set("#pdLineBar", function(el){ el.style.width = (pct*100).toFixed(1)+"%"; });
   set("#pdStatus", function(el){
-    var map = { downloading:"Receiving data…", paused:"Paused — resume to continue",
-                complete: it.hashPresent ? "Completed — verified ✓" : "Completed — the engine held no hash to verify against",
-                queued:"Waiting in queue…", failed:"Connection failed — see the engine error", missing:"Files deleted from disk" };
+    var map = { downloading:T("t.status-receiving-data"), paused:T("t.status-paused-resume"),
+                complete: it.hashPresent ? T("t.status-completed-verified") : T("t.status-completed-unverified"),
+                queued:T("t.status-waiting-queue"), failed:T("t.status-connection-failed-engine"), missing:T("t.status-files-deleted") };
     var want = (map[it.status]||it.status) + (it.engineState && it.engineState.toLowerCase()!==it.status ? " · engine: "+it.engineState : "");
     if (el.dataset.cur!==want){
       el.dataset.cur = want;
@@ -699,7 +690,7 @@ function paintProgressNow(){
     }).join("");
     rows.innerHTML = it.parts.map(function(p,i){
       var st = p.frac>=1 ? "done" : (p.frac>0 ? "act" : "wait");
-      var inf = p.frac>=1 ? "Completed" : (p.frac>0 ? "Receiving data…" : "Send GET…");
+      var inf = p.frac>=1 ? T("t.status-completed") : (p.frac>0 ? T("t.status-receiving-data") : T("t.status-send-get"));
       return '<div class="ct-row '+st+'" style="animation-delay:'+(i*45)+'ms"><span class="n num">'+(i+1)+
              '</span><span class="kb num">'+fmtSize(p.frac*p.size)+'</span><span class="inf"><span class="mini"></span>'+inf+'</span></div>';
     }).join("");

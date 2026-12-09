@@ -37,6 +37,9 @@ for (const [file, text] of sources) {
     }
   }
   for (const m of text.matchAll(/\bT\(\s*"([^"]+)"/g)) used.add(m[1]);
+  // Keys reached through a lookup table (EMPTY_KEY, the failure-message map) are still used:
+  // count every catalog key named as a string literal in the sources.
+  for (const m of text.matchAll(/"t\.[a-z0-9-]+"/g)) used.add(m[0].slice(1, -1));
 }
 for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
 for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);
