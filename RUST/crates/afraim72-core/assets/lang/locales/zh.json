@@ -1318,7 +1318,9 @@
   "set.no-backing": "引擎中没有任何设置支撑此行。",
   "set.no-categories": "还没有分类。这些行由引擎的列表绘制。",
   "set.not-a-number": "这不是整数。",
-  "set.notify-gap": "引擎没有完成时通知的设置。旧外壳有，所以这一行是尚未补齐的缺口，而不是失效的控件。",
+  "set.notify-gap": "引擎目前还没有针对此项的设置。",
+  "set.delete-this-category-and-its-folder-mapping": "删除此分类？它的文件夹映射也会一并删除。",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "超时和缓冲区不是引擎所具备的设置。",
   "set.packs": "语言包 — 界面跟随所选语言包",
   "set.path-hint": "留空则使用引擎自带的副本。",
   "set.pd-overrides-gap": "引擎对每个项目只保留描述和速度限制，因此每次下载的请求头、user-agent 和 referrer 无法在此编辑。",
@@ -1395,5 +1397,6 @@
   "t.from-the-engine": "来自引擎",
   "t.queue-quota": "队列配额",
   "t.counters-from-the-engine-empty-until-it-answers": "计数器来自引擎 — 在引擎响应前为空",
-  "t.every-number-comes-from-the-engine": "此屏幕上的每个数字都来自引擎的 statsGet。无法连接到引擎时，卡片、类别条、曲线和今天的日历格都保持为空 — 这里没有任何内容由应用自行填充。"
+  "t.every-number-comes-from-the-engine": "此屏幕上的每个数字都来自引擎的 statsGet。无法连接到引擎时，卡片、类别条、曲线和今天的日历格都保持为空 — 这里没有任何内容由应用自行填充。",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "引擎计数器 — 累计总计、本次会话和运行日志"
 }

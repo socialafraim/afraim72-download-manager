@@ -26,7 +26,7 @@
 //! ------------------------
 //! `AppSettings::language` (the engine's own field) selects the locale; an empty or
 //! unknown code falls back to `en`, and a missing key falls back to the English entry,
-//! then to the key itself. Direction comes from the bundle's
+//! then to the built-in table, then to the key itself. Direction comes from the bundle's
 //! metadata when present and from the built-in RTL list otherwise, so a locale file can
 //! declare `"_dir": "rtl"` and the layout follows.
 
@@ -293,11 +293,7 @@ impl Catalog {
         self.dir(lang) == Dir::Rtl
     }
 
-    /// The one lookup. Locale, then English, then the key.
-    ///
-    /// No third step, and this comment used to claim one. The fork carried its own loader with a
-    /// built-in table behind the English lookup; that step dies with the fork when it merges here,
-    /// and the crate does not need it: the same JSON bundles the page reads are what it loads.
+    /// The one lookup. Locale, then English, then the crate's built-in table, then the key.
     pub fn t(&self, lang: &str, key: &str) -> String {
         if let Some(v) = self.langs.get(lang).and_then(|m| m.get(key)) {
             return v.clone();
@@ -405,37 +401,23 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "torrents.seed.stopped",
     "unit.mbps",
     "unit.parts",
-    // The video-info and video-grabber screens: same rule as above, the page never paints
-    // them, so the list and the catalog own them.
-    "vg.analyze_first",
-    "vg.downloads_empty",
-    "vg.empty_hint",
-    "vg.formats_from_engine",
-    "vg.links_empty",
-    "vg.no_page",
-    "vg.no_video",
-    "vg.subtitles_none",
-    "vi.clip_suffix",
-    "vi.ladder_none",
-    "vi.ladder_note",
-    "vi.need_url",
-    "vi.status_empty",
-    "vi.status_note",
-    "vi.title",
-    "vi.trim_from_hint",
-    "vi.trim_hint",
-    "vi.trim_to_hint",
-    "vi.unavailable",
-    "vi.url_hint",
-    // The Add torrent content and settings screens the interface built after the first pass.
-    // Same rule as above: the page never paints them, so only this list and the catalog's
-    // native-ui site can own them.
+    // The Statistics dialog of the iced interface, whose markup printed these in English.
+    "dlg.scheduler-sub",
+    "fc.partial",
+    "nd.sentence",
+    "pd.detail_none",
+    "pd.done_note",
+    "pd.no",
+    "pd.none",
+    "pd.unavailable",
+    "pd.yes",
     "set.backoff",
     "set.backoff-sub",
     "set.col-coverage",
     "set.col-keys",
     "set.col-native",
     "set.coverage-gap",
+    "set.delete-this-category-and-its-folder-mapping",
     "set.disk-gap",
     "set.edit-hint",
     "set.ffmpeg-gap",
@@ -451,6 +433,7 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "set.no-categories",
     "set.not-a-number",
     "set.notify-gap",
+    "set.timeout-and-buffer-are-not-settings-the-engine-carries",
     "set.packs",
     "set.path-hint",
     "set.pd-overrides-gap",
@@ -483,16 +466,16 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "set.use",
     "set.virus-cmd-hint",
     "set.ytdlp-path",
-    // The download-details and torrent-details screens, last of the interface pass.
-    "dlg.scheduler-sub",
-    "fc.partial",
-    "nd.sentence",
-    "pd.detail_none",
-    "pd.done_note",
-    "pd.no",
-    "pd.none",
-    "pd.unavailable",
-    "pd.yes",
+    "t.90-safe",
+    "t.all-time-downloaded",
+    "t.all-time-uploaded",
+    "t.completed-items",
+    "t.counters-from-the-engine-empty-until-it-answers",
+    "t.disk-downloads",
+    "t.engine-counters-all-time-totals-this-session-and-the-run-log",
+    "t.every-number-comes-from-the-engine",
+    "t.from-the-engine",
+    "t.queue-quota",
     "td.files_empty",
     "td.foot_note",
     "td.peers_note",
@@ -500,16 +483,26 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "td.torrent_note",
     "td.trackers_note",
     "unit.kbps",
-    // The Statistics dialog, last screen of the interface pass.
-    "t.90-safe",
-    "t.all-time-downloaded",
-    "t.all-time-uploaded",
-    "t.completed-items",
-    "t.counters-from-the-engine-empty-until-it-answers",
-    "t.disk-downloads",
-    "t.every-number-comes-from-the-engine",
-    "t.from-the-engine",
-    "t.queue-quota",
+    "vg.analyze_first",
+    "vg.downloads_empty",
+    "vg.empty_hint",
+    "vg.formats_from_engine",
+    "vg.links_empty",
+    "vg.no_page",
+    "vg.no_video",
+    "vg.subtitles_none",
+    "vi.clip_suffix",
+    "vi.ladder_none",
+    "vi.ladder_note",
+    "vi.need_url",
+    "vi.status_empty",
+    "vi.status_note",
+    "vi.title",
+    "vi.trim_from_hint",
+    "vi.trim_hint",
+    "vi.trim_to_hint",
+    "vi.unavailable",
+    "vi.url_hint",
 ];
 
 impl Catalog {

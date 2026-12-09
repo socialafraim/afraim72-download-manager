@@ -122,7 +122,10 @@ mod tests {
     /// i18n agent's gate now enforces, and it is checked here against the files rather than
     /// remembered: every offered locale reports the SAME number, that number does not exceed
     /// the keys the catalog actually carries, and it is the reconciled figure the agent
-    /// shipped (1231 after round 4). The catalog and the locale files carry 1397 keys each,
+    /// shipped (1234 after the i18n agent's c12c347 round, which added the category delete
+    /// confirm; 1233 after f0575f9 together with the agent's dnt rule, which requires a digit
+    /// before a short value counts as a measurement and so moved nine one-word values back
+    /// into the denominator; it was 1232 after f657d2d). The catalog and the locale files carry 1400 keys each,
     /// of which the agent's accounting calls 166 data keys. Before round 1 the same split was
     /// 1129 of 1299: round 1 added 53 keys, the dnt rule that followed it moved 8 of them
     /// into the denominator, round 2 added the 20 vi.* and vg.* keys, round 3 the last 16
@@ -162,8 +165,8 @@ mod tests {
                 "{code} reports {reported} while another offered locale reports {first}"
             );
         }
-        let pinned: u64 = 1231;
-        let previous_pin: u64 = 1222;
+        let pinned: u64 = 1234;
+        let previous_pin: u64 = 1233;
         assert_eq!(
             first,
             pinned,

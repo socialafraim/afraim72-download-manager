@@ -1318,7 +1318,9 @@
   "set.no-backing": "Geen enkele instelling in de engine draagt deze rij.",
   "set.no-categories": "Nog geen categorieën. De lijst van de engine tekent deze rijen.",
   "set.not-a-number": "Dat is geen geheel getal.",
-  "set.notify-gap": "De engine heeft geen instelling voor melden bij voltooiing. De oude shell had er een, dus deze rij is een open gat en geen dood bedieningselement.",
+  "set.notify-gap": "De engine heeft hier nog geen instelling voor.",
+  "set.delete-this-category-and-its-folder-mapping": "Deze categorie verwijderen? De mapkoppeling gaat mee.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Time-out en buffer zijn geen instellingen van de engine.",
   "set.packs": "taalpakketten — de interface volgt het gekozen pakket",
   "set.path-hint": "Laat leeg om de kopie te gebruiken die met de engine meekomt.",
   "set.pd-overrides-gap": "De engine bewaart per item alleen een beschrijving en een snelheidslimiet, dus headers, user-agent en referrer van elke download zijn hier niet te bewerken.",
@@ -1395,5 +1397,6 @@
   "t.from-the-engine": "van de engine",
   "t.queue-quota": "Wachtrijquotum",
   "t.counters-from-the-engine-empty-until-it-answers": "Tellers komen van de engine — leeg tot die antwoordt",
-  "t.every-number-comes-from-the-engine": "Elk getal op dit scherm komt van statsGet van de engine. Als de engine niet bereikbaar is, blijven de kaarten, de categoriebalken, de curve en het vak van vandaag in de kalender leeg — niets hier wordt door de app zelf ingevuld."
+  "t.every-number-comes-from-the-engine": "Elk getal op dit scherm komt van statsGet van de engine. Als de engine niet bereikbaar is, blijven de kaarten, de categoriebalken, de curve en het vak van vandaag in de kalender leeg — niets hier wordt door de app zelf ingevuld.",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Tellers van de engine — totalen aller tijden, deze sessie en het uitvoeringslogboek"
 }

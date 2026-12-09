@@ -1,8 +1,53 @@
 diff --git a/RUST/crates/afraim72-core/src/i18n/mod.rs b/RUST/crates/afraim72-core/src/i18n/mod.rs
-index d016f19..6ddffe4 100644
+index d016f19..85b75bb 100644
 --- a/RUST/crates/afraim72-core/src/i18n/mod.rs
 +++ b/RUST/crates/afraim72-core/src/i18n/mod.rs
-@@ -401,6 +401,105 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
+@@ -59,6 +59,13 @@ pub struct LocaleInfo {
+     pub dir: Dir,
+     pub coverage: u32,
+     pub status: String,
++    /// The pack's own version from `languages.json`, bumped by whoever changes that pack:
++    /// patch on a changed value, minor on added or removed keys, major on a wholesale
++    /// re-translation. Empty when the file predates the field, which is not an error.
++    pub version: String,
++    /// The date that pack's locale file last changed, as `languages.json` records it.
++    /// Empty when the file predates the field.
++    pub updated: String,
+ }
+ 
+ #[derive(Debug, Clone, Default)]
+@@ -174,6 +181,20 @@ impl Catalog {
+                             .and_then(|c| c.as_str())
+                             .unwrap_or("")
+                             .to_string(),
++                        // Absent in a languages.json written before the field existed, and a
++                        // missing version is not a reason to refuse the whole catalogue. The
++                        // parse here is hand-written over serde_json::Value, so this default is
++                        // what `#[serde(default)]` would be for a derived struct.
++                        version: e
++                            .get("version")
++                            .and_then(|v| v.as_str())
++                            .unwrap_or_default()
++                            .to_string(),
++                        updated: e
++                            .get("updated")
++                            .and_then(|v| v.as_str())
++                            .unwrap_or_default()
++                            .to_string(),
+                     });
+                     self.dirs.insert(code.to_string(), dir);
+                 }
+@@ -263,6 +284,9 @@ impl Catalog {
+                     dir: self.dir(&code),
+                     coverage: count as u32,
+                     status: "loaded".into(),
++                    // Nothing read a languages.json on this path, so no version is stated.
++                    version: String::new(),
++                    updated: String::new(),
+                     code,
+                 })
+                 .collect();
+@@ -401,6 +425,106 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
      "torrents.seed.stopped",
      "unit.mbps",
      "unit.parts",
@@ -75,6 +120,7 @@ index d016f19..6ddffe4 100644
 +    "t.completed-items",
 +    "t.counters-from-the-engine-empty-until-it-answers",
 +    "t.disk-downloads",
++    "t.engine-counters-all-time-totals-this-session-and-the-run-log",
 +    "t.every-number-comes-from-the-engine",
 +    "t.from-the-engine",
 +    "t.queue-quota",
@@ -108,3 +154,60 @@ index d016f19..6ddffe4 100644
  ];
  
  impl Catalog {
+@@ -552,3 +676,56 @@ fn the_v7_asset_answers_in_arabic_and_french() {
+     );
+     println!("{}", c.drift_line(&["en", "ar", "fr"]));
+ }
++
++/// The two fields `languages.json` gained for the Language page: a pack version and the date
++/// that pack last changed. Kept in its own module so the loader tests stay as they were.
++#[cfg(test)]
++mod locale_version_tests {
++    use super::*;
++
++    /// A throwaway folder holding a `languages.json` and one locale file, so these tests run the
++    /// real loader rather than a hand-built struct.
++    fn temp_dir(tag: &str, languages: &str) -> std::path::PathBuf {
++        let dir = std::env::temp_dir().join(format!("afraim72-i18n-{}-{}", tag, std::process::id()));
++        std::fs::create_dir_all(dir.join("locales")).expect("temp locales dir");
++        std::fs::write(dir.join("languages.json"), languages).expect("write languages.json");
++        std::fs::write(
++            dir.join("locales").join("fr.json"),
++            r#"{"nav.downloads":"Téléchargements"}"#,
++        )
++        .expect("write fr.json");
++        dir
++    }
++
++    #[test]
++    fn languages_json_carries_version_and_updated() {
++        let dir = temp_dir(
++            "version",
++            r#"[{"code":"fr","name":"French","native":"Français","dir":"ltr","coverage":100,"status":"complete","version":"1.0.0","updated":"2026-12-09"}]"#,
++        );
++        let c = Catalog::load(&dir);
++        let _ = std::fs::remove_dir_all(&dir);
++        assert_eq!(c.offered.len(), 1, "one row in languages.json");
++        assert_eq!(c.offered[0].code, "fr");
++        assert_eq!(c.offered[0].version, "1.0.0");
++        assert_eq!(c.offered[0].updated, "2026-12-09");
++    }
++
++    #[test]
++    fn languages_json_without_version_still_builds() {
++        let dir = temp_dir(
++            "noversion",
++            r#"[{"code":"fr","name":"French","native":"Français","dir":"ltr","coverage":100,"status":"complete"}]"#,
++        );
++        let c = Catalog::load(&dir);
++        let _ = std::fs::remove_dir_all(&dir);
++        assert_eq!(c.offered.len(), 1, "the row still loads");
++        assert_eq!(c.offered[0].version, "", "no version means empty, not a failure");
++        assert_eq!(c.offered[0].updated, "");
++        assert_eq!(c.t("fr", "nav.downloads"), "Téléchargements", "strings still resolve");
++        assert!(
++            c.menu().iter().any(|l| l.code == "fr"),
++            "the language is still offered in the menu"
++        );
++    }
++}

@@ -71,8 +71,10 @@ const GOOD: Color = c(0x18, 0x9A, 0x54);
 const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
 const BAD: Color = c(0xD6, 0x45, 0x45);
 const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
+const ACC_INK: Color = c(0x0B, 0x3E, 0x8F); // --accInk, index.html :root
 const TRACK: Color = c(0xE8, 0xEB, 0xF4);
 const CHIP_BG: Color = c(0xF1, 0xF4, 0xFA);
+const SURFACE3: Color = c(0xFB, 0xFC, 0xFE); // --surface3, index.html :root
 const PILLS_BG: Color = c(0xEE, 0xF1, 0xF7);
 
 const R_SM: f32 = 9.0;
@@ -288,6 +290,7 @@ pub enum Dialog {
     Progress,
     Settings,
     Scheduler,
+    Stats,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -347,18 +350,21 @@ pub enum Msg {
     DetailsTab(DetailsTab),
     Filter(QueueFilter),
     SetPage(u8),
+    BridgeProbe,
     SetToggle(&'static str, bool),
     SetText(&'static str),
     SetNum(&'static str),
     Edit(&'static str, String),
     CatDelete(usize),
+    CatDeleteAsk(usize),
+    CatDeleteCancel,
     CatAdd,
     CatEditOpen(usize),
     CatField(u8, String),
     CatSave,
     CatCancel,
     SetLanguage(String),
-    QueueFinish(usize),
+    QueueFinishAll,
     TextChanged(String),
     RssUrl(String),
     RssAdd,
@@ -370,6 +376,10 @@ pub enum Msg {
     SchedAdd,
     SchedDel(usize),
     SchedApply,
+    Menu(bool),
+    MiniMon(bool),
+    MenuPick(u8),
+    OpenStats,
 }
 
 pub struct App {
@@ -400,10 +410,14 @@ pub struct App {
     pd_tab: u8,
     pd_limit_mb: u32,
     set_page: u8,
+    /// What 127.0.0.1:7272 answered and when it last answered. The Browser integration
+    /// page reports this instead of a promise, and refreshes it when the page opens.
+    bridge: Option<(std::time::Instant, bool)>,
     set_text: String,
     edits: std::collections::HashMap<&'static str, String>,
     settings_json: Option<serde_json::Value>,
     cat_edit: Option<usize>,
+    cat_confirm: Option<usize>,
     cat_buf: [String; 3],
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
@@ -418,6 +432,14 @@ pub struct App {
     /// The engine's scheduler windows: (start "HH:MM", end "HH:MM", days, kbps).
     sched: Vec<(String, String, Vec<u8>, i32)>,
     sched_note: String,
+    /// The Mini Monitor panel, and the app menu it is opened from (index.html #minimon).
+    minimon: bool,
+    menu: bool,
+    /// The engine's answer to statsGet, kept while the Statistics dialog is open.
+    stats: Option<serde_json::Value>,
+    /// The rates this app itself sampled, oldest first: the panel's graph plots these and
+    /// nothing else, so the curve is measured instead of drawn to look right.
+    spd_hist: Vec<u64>,
 }
 
 /// What the Windows shell asks the window to do. Defined here rather than in lib.rs
@@ -534,8 +556,11 @@ fn filler() -> Element<'static, Msg> {
 }
 
 fn micro(s: impl Into<String>) -> Element<'static, Msg> {
+    // `.micro{letter-spacing:.14em;text-transform:uppercase}` (index.html:86): the page
+    // sets every micro label in capitals, so the native one is capitalised here rather
+    // than at each of its call sites.
     Element::from(
-        text(s.into())
+        text(s.into().to_uppercase())
             .size(10.5)
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
@@ -1286,15 +1311,21 @@ fn ring_or(value: f32, label: String) -> Element<'static, Msg> {
 // ---------------------------------------------------------------------------
 
 fn brand_mark() -> Element<'static, Msg> {
+    brand_mark_sized(26.0, 15.0)
+}
+
+/// The app's logo, one element at any size: the title bar draws it at 26, the Mini Monitor
+/// at the 18 the page gives `.mh .m`. Two copies of a logo drift apart; one does not.
+fn brand_mark_sized(size: f32, glyph: f32) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c("A", 15.0, Color::WHITE))
-            .width(Length::Fixed(26.0))
-            .height(Length::Fixed(26.0))
+        Container::new(txt_c("A", glyph, Color::WHITE))
+            .width(Length::Fixed(size))
+            .height(Length::Fixed(size))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
-            .style(|_t: &Theme| container::Style {
+            .style(move |_t: &Theme| container::Style {
                 background: Some(ACC.into()),
-                border: iced::border::rounded(8),
+                border: iced::border::rounded(size * 0.31),
                 ..Default::default()
             }),
     )
@@ -1383,7 +1414,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                menu_block(),
+                Element::from(mouse_area(menu_block()).on_press(Msg::Menu(!app.menu))),
                 gap(10.0),
                 brand_mark(),
                 gap(9.0),
@@ -2243,6 +2274,10 @@ impl App {
         self.settings_json = self.src.rpc("settings", serde_json::json!({})).ok();
         self.items = self.src.items();
         self.speed_bps = self.src.speed_bps();
+        self.spd_hist.push(self.speed_bps);
+        if self.spd_hist.len() > 40 {
+            self.spd_hist.remove(0);
+        }
         self.torrents = self.src.torrents();
         self.refresh_details();
     }
@@ -2295,10 +2330,12 @@ impl App {
             pd_tab: 0,
             pd_limit_mb: 10,
             set_page: 0,
+            bridge: Some((std::time::Instant::now(), bridge_live_now())),
             set_text: String::new(),
             edits: std::collections::HashMap::new(),
             settings_json: None,
             cat_edit: None,
+            cat_confirm: None,
             cat_buf: [String::new(), String::new(), String::new()],
             video_formats: Vec::new(),
             video_picked: 0,
@@ -2312,7 +2349,21 @@ impl App {
             rss_note: String::new(),
             sched: Vec::new(),
             sched_note: String::new(),
+            minimon: false,
+            menu: false,
+            stats: None,
+            spd_hist: Vec::new(),
         };
+        // The offline fixture reports no rate, so the panel's graph would only ever show its
+        // baseline. AFRAIM72_MINI hands the harness the reference markup's own figures
+        // (18.2 MB/s, 67%, ETA 01:42) with a 40-sample ramp so the line itself can be seen
+        // and paired. Nothing here is reached unless the flag is set.
+        if std::env::var("AFRAIM72_MINI").is_ok() {
+            let peak = 19_084_083f64;
+            app.spd_hist = (0..40)
+                .map(|i| (peak * (0.42 + 0.58 * (i as f64 / 39.0))).round() as u64)
+                .collect();
+        }
         if app.scene {
             // The harness scene: the reference dialog's own sample values, so the pair can
             // be compared 1:1. Nothing here is reached unless AFRAIM72_SCENE is set.
@@ -2400,6 +2451,11 @@ impl App {
                     _ => DetailsTab::Files,
                 };
             }
+            "12" => app.minimon = true,
+            "13" => {
+                app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
+                app.dialog = Some(Dialog::Stats);
+            }
             _ => {}
         }
         (app, Task::none())
@@ -2443,6 +2499,21 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::CloseDialog => app.dialog = None,
+        Msg::Menu(on) => app.menu = on,
+        Msg::MiniMon(on) => {
+            app.minimon = on;
+            app.menu = false;
+        }
+        Msg::OpenStats => {
+            app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
+            app.dialog = Some(Dialog::Stats);
+            app.menu = false;
+        }
+        Msg::MenuPick(page) => {
+            app.screen = Screen::Settings;
+            app.set_page = page;
+            app.menu = false;
+        }
         Msg::DetailsTab(tab) => app.details_tab = tab,
         Msg::MagnetChanged(v) => app.magnet = v,
         Msg::UrlChanged(v) => app.url = v,
@@ -2457,10 +2528,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
+            if p == 5 {
+                bridge_probe(app);
+            }
             if p == 9 {
                 rss_reload(app);
             }
         }
+        Msg::BridgeProbe => bridge_probe(app),
         Msg::RssUrl(v) => app.rss_url = v,
         Msg::RssRefresh => match app.src.rpc("rssRefresh", serde_json::json!({})) {
             Ok(_) => rss_reload(app),
@@ -2489,9 +2564,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 }
                 write_patch(app, serde_json::json!({ "categories": arr }));
             }
+            app.cat_confirm = None;
+            app.cat_edit = None;
         }
+        Msg::CatDeleteAsk(i) => app.cat_confirm = Some(i),
+        Msg::CatDeleteCancel => app.cat_confirm = None,
         Msg::CatEditOpen(i) => {
             app.cat_edit = Some(i);
+            app.cat_confirm = None;
             app.cat_buf = [String::new(), String::new(), String::new()];
             if let Some(arr) = settings_array(app, "categories") {
                 if let Some(c) = arr.get(i) {
@@ -2519,7 +2599,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 *slot = v;
             }
         }
-        Msg::CatCancel => app.cat_edit = None,
+        Msg::CatCancel => {
+            app.cat_edit = None;
+            app.cat_confirm = None;
+        }
         Msg::SetLanguage(code) => {
             app.lang = code.clone();
             match app.src.rpc(
@@ -2550,22 +2633,26 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.cat_edit = Some(n);
             app.cat_buf = [String::new(), app.src.settings().folder, String::new()];
         }
-        Msg::QueueFinish(i) => {
+        Msg::QueueFinishAll => {
             if let Some(mut arr) = settings_array(app, "queues") {
-                if let Some(q) = arr.get_mut(i) {
-                    let now = q
-                        .get("on_finish")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("Nothing");
-                    let next = match now {
-                        "Nothing" => "ExitApp",
-                        "ExitApp" => "ShutdownPc",
-                        "ShutdownPc" => "Hibernate",
-                        _ => "Nothing",
-                    };
+                // The reference puts this control in one place for the whole page, and the
+                // page is the defaults for all queues, so the value is written to every queue
+                // rather than to one row's copy of it.
+                let now = arr
+                    .first()
+                    .and_then(|q| q.get("on_finish"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Nothing");
+                let next = match now {
+                    "Nothing" => "ExitApp",
+                    "ExitApp" => "ShutdownPc",
+                    "ShutdownPc" => "Hibernate",
+                    _ => "Nothing",
+                };
+                for q in arr.iter_mut() {
                     q["on_finish"] = serde_json::json!(next);
-                    write_patch(app, serde_json::json!({ "queues": arr }));
                 }
+                write_patch(app, serde_json::json!({ "queues": arr }));
             }
         }
         Msg::Edit(key, v) => {
@@ -2907,6 +2994,12 @@ fn view(app: &App) -> Element<'_, Msg> {
     );
 
     let mut layers = vec![window];
+    if app.minimon && app.dialog.is_none() {
+        layers.push(minimon_layer(app));
+    }
+    if app.menu {
+        layers.push(menu_layer(app));
+    }
     if app.dialog.is_some() {
         layers.push(dim_layer());
         layers.push(dialog_layer(app));
@@ -2954,6 +3047,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Progress) => progress_dialog(app),
             Some(Dialog::Settings) => settings_dialog(app),
             Some(Dialog::Scheduler) => scheduler_dialog(app),
+            Some(Dialog::Stats) => stats_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -5725,6 +5819,1104 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
+// ---------------------------------------------------------------------------
+// Mini Monitor: the floating panel the app menu opens (index.html #minimon)
+// ---------------------------------------------------------------------------
+
+/// The rates the app has sampled, oldest first. The baseline is drawn whether or not there
+/// is anything to plot, so the axis is visible instead of the panel looking broken.
+struct Spark {
+    samples: Vec<u64>,
+}
+
+impl canvas::Program<Msg> for Spark {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        frame.fill_rectangle(
+            iced::Point::new(0.0, h - 1.0),
+            iced::Size::new(w, 1.0),
+            TRACK,
+        );
+        let max = self.samples.iter().copied().max().unwrap_or(0);
+        if max > 0 && self.samples.len() > 1 {
+            let step = w / (self.samples.len() - 1) as f32;
+            let pts: Vec<iced::Point> = self
+                .samples
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let y = (h - 3.0) - (*s as f32 / max as f32) * (h - 8.0);
+                    iced::Point::new(i as f32 * step, y)
+                })
+                .collect();
+            stroke(
+                &mut frame,
+                canvas::Path::new(|b| {
+                    b.move_to(pts[0]);
+                    for q in &pts[1..] {
+                        b.line_to(*q);
+                    }
+                }),
+                ACC,
+                2.0,
+            );
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// The page's `.seg8`: eight pills, the ones the download has passed in the accent, the one
+/// it is inside in the lighter half of the page's own hatch colours.
+fn seg_bar(progress: f32, rtl: bool) -> Element<'static, Msg> {
+    let filled = (progress.clamp(0.0, 1.0) * 8.0).round() as usize;
+    let mut cells: Vec<Element<'static, Msg>> = Vec::with_capacity(8);
+    for i in 0..8 {
+        let color = if i < filled {
+            if i + 1 == filled {
+                c(0x4E, 0x96, 0xEE)
+            } else {
+                ACC
+            }
+        } else {
+            TRACK
+        };
+        cells.push(Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(8.0))
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(color.into()),
+                    border: iced::border::rounded(99),
+                    ..Default::default()
+                }),
+        ));
+    }
+    wide(row_of(order(rtl, cells), 4.0))
+}
+
+fn minimon_panel(app: &App) -> Element<'static, Msg> {
+    // The panel monitors one download: the first one the engine says is transferring.
+    let active = app.items.iter().find(|i| i.state == "Downloading");
+    let name = active
+        .map(|i| i.name.clone())
+        .unwrap_or_else(|| "—".to_string());
+    let progress = active.map(|i| i.progress).unwrap_or(0.0);
+    // The same figure the hero shows, from the same rule: MB/s to one decimal, 0.0 when
+    // nothing is transferring. A dash would be a second way of saying the same thing.
+    let bps = active.map(|i| i.speed_bps).unwrap_or(0);
+    let num = format!("{:.1}", bps as f64 / 1_048_576.0);
+    let unit = "MB/s";
+    let pct = format!("{:.0}%", progress * 100.0);
+    let eta = match active {
+        Some(i) if i.speed_bps > 0 => {
+            let left = (i.size as f64 * (1.0 - i.progress as f64)).max(0.0) as u64;
+            let secs = left / i.speed_bps.max(1);
+            format!("{:02}:{:02}", secs / 60, secs % 60)
+        }
+        _ => "—".to_string(),
+    };
+    // `t.eta` is a template in the shipped catalogue ("ETA {0}"), so the value goes in
+    // through the same helper every other template in this file uses.
+    // The template carries its own separator; the separator is rebuilt here so the two
+    // halves keep a space on both sides whichever language fills the slot.
+    let tail = format!(
+        " · {}",
+        tf(app, "t.eta", &[("0", &eta)]).trim_start_matches(['·', ' '])
+    );
+    // `t.eta` already carries its own leading separator (" · ETA {0}"), so it follows the
+    // percentage directly instead of picking up a second dot.
+    let small_txt = format!("{unit} · {pct} ");
+
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(brand_mark_sized(18.0, 11.0), 18.0),
+                gap(8.0),
+                wide(Element::from(
+                    Container::new(bold(name, 11.5, TXT))
+                        .width(Length::Fill)
+                        .clip(true),
+                )),
+                gap(8.0),
+                Element::from(
+                    mouse_area(Element::from(
+                        Container::new(txt_c("✕", 12.0, TXT3))
+                            .width(Length::Fixed(24.0))
+                            .height(Length::Fixed(24.0))
+                            .align_x(Alignment::Center)
+                            .align_y(Alignment::Center),
+                    ))
+                    .on_press(Msg::MiniMon(false)),
+                ),
+            ],
+        ),
+        0.0,
+    );
+
+    // The page puts the unit line on the number's own baseline, so the two sit at the
+    // bottom of the row instead of both hanging from its top edge.
+    let spd = Element::from(
+        Row::with_children(order(
+            app.rtl(),
+            vec![
+                bold(num, 24.0, TXT),
+                gap(6.0),
+                txt_c(ltr_run(&small_txt), 11.0, TXT3),
+                txt_c(tail, 11.0, TXT3),
+            ],
+        ))
+        .spacing(0.0)
+        .align_y(Alignment::End),
+    );
+
+    let body = col_of(
+        vec![
+            spd,
+            gap(9.0),
+            seg_bar(progress, app.rtl()),
+            gap(8.0),
+            Element::from(
+                canvas::Canvas::new(Spark {
+                    samples: app.spd_hist.clone(),
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(44.0)),
+            ),
+        ],
+        0.0,
+    );
+
+    Element::from(
+        Container::new(
+            Column::with_children(vec![
+                Element::from(Container::new(head).width(Length::Fill).padding([10, 12])),
+                hline(),
+                Element::from(Container::new(body).width(Length::Fill).padding(12)),
+            ])
+            .spacing(0.0),
+        )
+        .width(Length::Fixed(284.0))
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(16).width(1.0).color(LINE),
+            shadow: card_shadow(),
+            ..Default::default()
+        }),
+    )
+}
+
+/// `#minimon` sits 34 from the window's trailing edge and 110 from its top in the page; the
+/// same distance is used here, mirrored for Arabic because the whole window mirrors.
+fn minimon_layer(app: &App) -> Element<'static, Msg> {
+    let mut pad = iced::Padding::ZERO;
+    pad.top = 110.0;
+    if app.rtl() {
+        pad.left = 34.0;
+    } else {
+        pad.right = 34.0;
+    }
+    Element::from(
+        Container::new(minimon_panel(app))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(pad)
+            .align_x(if app.rtl() {
+                Alignment::Start
+            } else {
+                Alignment::End
+            })
+            .align_y(Alignment::Start),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The app menu the title bar's square opens (index.html .menu, View group)
+// ---------------------------------------------------------------------------
+
+fn menu_item(app: &App, key: &str, on: bool, msg: Msg) -> Element<'static, Msg> {
+    let mark = if on { "✓" } else { " " };
+    let row = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(txt_c(mark.to_string(), 11.0, ACC), 12.0),
+                gap(8.0),
+                wide(txt_c(app.tr(key), 12.0, TXT)),
+            ],
+        ),
+        0.0,
+    );
+    Element::from(
+        mouse_area(Element::from(
+            Container::new(row)
+                .width(Length::Fill)
+                .padding([7, 8])
+                .style(|_t: &Theme| container::Style {
+                    background: Some(CARD.into()),
+                    border: iced::border::rounded(8),
+                    ..Default::default()
+                }),
+        ))
+        .on_press(msg),
+    )
+}
+
+fn menu_layer(app: &App) -> Element<'static, Msg> {
+    let items = col_of(
+        vec![
+            Element::from(
+                Container::new(micro(app.tr("t.view")))
+                    .width(Length::Fill)
+                    .padding([4, 8]),
+            ),
+            menu_item(
+                app,
+                "t.mini-monitor",
+                app.minimon,
+                Msg::MiniMon(!app.minimon),
+            ),
+            menu_item(app, "t.themes", false, Msg::MenuPick(0)),
+            menu_item(app, "t.statistics", false, Msg::OpenStats),
+        ],
+        2.0,
+    );
+    let mut pad = iced::Padding::ZERO;
+    pad.top = 56.0;
+    if app.rtl() {
+        pad.right = 14.0;
+    } else {
+        pad.left = 14.0;
+    }
+    Element::from(
+        Container::new(
+            Container::new(items)
+                .width(Length::Fixed(190.0))
+                .padding(8)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(CARD.into()),
+                    border: iced::border::rounded(12).width(1.0).color(LINE),
+                    shadow: card_shadow(),
+                    ..Default::default()
+                }),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(pad)
+        .align_x(if app.rtl() {
+            Alignment::End
+        } else {
+            Alignment::Start
+        })
+        .align_y(Alignment::Start),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Statistics (index.html #dlg-stats): the engine's five counters, and a dash
+// wherever the engine carries nothing
+// ---------------------------------------------------------------------------
+
+/// Seconds since `bootAt` (RFC 3339, e.g. "2026-12-09T11:05:12+00:00"), or None when the
+/// engine sent something this does not understand: an unreadable stamp is a dash, never a
+/// guess at the uptime.
+fn uptime_secs(boot_at: &str) -> Option<u64> {
+    if boot_at.len() < 19 {
+        return None;
+    }
+    let n = |a: usize, z: usize| boot_at.get(a..z)?.parse::<i64>().ok();
+    let (y, mo, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    let (h, mi, s) = (n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    // days from the civil epoch, so the arithmetic needs no calendar library.
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = if yy >= 0 { yy } else { yy - 399 } / 400;
+    let yoe = yy - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let mut stamp = days * 86_400 + h * 3600 + mi * 60 + s;
+    let tail = &boot_at[19..];
+    if let Some(idx) = tail.find(['+', '-']) {
+        let sign = if tail.as_bytes()[idx] == b'-' { -1 } else { 1 };
+        let oh = tail.get(idx + 1..idx + 3)?.parse::<i64>().ok()?;
+        let om = tail.get(idx + 4..idx + 6)?.parse::<i64>().ok()?;
+        stamp -= sign * (oh * 3600 + om * 60);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    Some((now - stamp).max(0) as u64)
+}
+
+/// Catalogue values sometimes carry the page's own markup (`<span class="dot">`,
+/// `<div class="ct-row">`). The native view draws those elements itself, so it reads the same
+/// words with the tags dropped and the basic entities decoded: the text is the catalogue's,
+/// only the page's markup is not carried across.
+fn plain(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut inside = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ if !inside => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+}
+
+/// Days since 1970-01-01 to a civil date (Howard Hinnant's `civil_from_days`).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// A civil date to days since 1970-01-01 (Hinnant's `days_from_civil`).
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 } as i64;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The month `#stCal` draws, read off the engine's own clock: `bootAt` is an RFC 3339 stamp,
+/// so it carries the machine's UTC offset and the local date follows from it plus the session
+/// uptime. No time-zone table is guessed and nothing is read from the host's locale.
+struct Cal {
+    year: i64,
+    month: u32,
+    today: u32,
+    /// Weekday of the 1st, Sunday = 0, exactly as `new Date(y, m, 1).getDay()` reads it.
+    first_wd: u32,
+    days: u32,
+}
+
+fn month_calendar(boot_at: &str, uptime: u64) -> Option<Cal> {
+    let (date, rest) = boot_at.split_once('T')?;
+    let mut dparts = date.split('-');
+    let y: i64 = dparts.next()?.parse().ok()?;
+    let m: u32 = dparts.next()?.parse().ok()?;
+    let d: u32 = dparts.next()?.parse().ok()?;
+    let mut tparts = rest.split(':');
+    let h: i64 = tparts.next()?.parse().ok()?;
+    let mi: i64 = tparts.next()?.parse().ok()?;
+    let sec_field = tparts.next()?;
+    let sec_str: String = sec_field
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    let s: i64 = sec_str.parse().ok()?;
+    let tail = &sec_field[sec_str.len()..];
+    let offset: i64 = if let Some(z) = tail.strip_prefix('Z') {
+        let _ = z;
+        0
+    } else {
+        let sign = if tail.starts_with('-') { -1 } else { 1 };
+        let body = tail.trim_start_matches(['+', '-']);
+        let (oh, om) = body.split_once(':').unwrap_or((body, "0"));
+        sign * (oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60)
+    };
+    let local = days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60 + s - offset + uptime as i64;
+    let day = local.div_euclid(86_400);
+    let (cy, cm, cd) = civil_from_days(day);
+    let first = days_from_civil(cy, cm, 1);
+    let next = if cm == 12 {
+        days_from_civil(cy + 1, 1, 1)
+    } else {
+        days_from_civil(cy, cm + 1, 1)
+    };
+    Some(Cal {
+        year: cy,
+        month: cm,
+        today: cd,
+        first_wd: (first + 4).rem_euclid(7) as u32,
+        days: (next - first) as u32,
+    })
+}
+
+/// A cell's figure sits at the line's start, which is the right edge inside RTL.
+fn lead(app: &App, child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+    )
+}
+
+/// `.sess` — one cell of the session bar: the figure over its label.
+fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(
+            vec![
+                lead(app, bold(value, 14.0, ACC_INK)),
+                lead(app, micro(app.tr(key))),
+            ],
+            2.0,
+        ))
+        .width(Length::Fill)
+        .padding([8, 10])
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC_SOFT.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+/// One `#stCats` row: the category's name, its bar, its count.
+fn cat_row(app: &App, name: &str, n: u64, max: u64) -> Element<'static, Msg> {
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(
+                    txt_c(name_for(app, NameSpace::Category, name), 11.5, TXT2),
+                    88.0,
+                ),
+                wide(pbar(n as f32 / max as f32)),
+                fixed(txt_c(n.to_string(), 11.5, ACC_INK), 28.0),
+            ],
+        ),
+        8.0,
+    )
+}
+
+/// `.statcard` — a value over its label, with the chip that says where the value would come
+/// from. The value is passed in so the dash is the caller's, never a number this view made up.
+fn stat_card(app: &App, value: String, label_key: &str, chip_key: &str) -> Element<'static, Msg> {
+    let label = row_of(
+        order(
+            app.rtl(),
+            vec![
+                micro(app.tr(label_key)),
+                chip_xs(app.tr(chip_key), 18.0, 9.5, app.rtl()),
+            ],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(col_of(
+            vec![lead(app, bold(value, 18.0, ACC_INK)), lead(app, label)],
+            2.0,
+        ))
+        .width(Length::Fill)
+        .padding([10, 12])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+/// A chip at the size the cards and the mini rows use (`.chip` with its inline override).
+fn chip_xs(label: String, height: f32, size: f32, rtl: bool) -> Element<'static, Msg> {
+    // Inside RTL the cards and the mini rows keep their chips LTR-isolated (index.html:351-352).
+    let label = if rtl { ltr_run(&label) } else { label };
+    Element::from(
+        Container::new(txt_c(label, size, TXT2))
+            .height(Length::Fixed(height))
+            .padding([0, 8])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CHIP_BG.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `.minirow` — a 92px label, the track, the value and its chip. The bar is at zero because
+/// the engine sends neither the disk nor the quota figure, which is why the value is a dash.
+fn mini_row(app: &App, label_key: &str, chip_key: &str, top: f32) -> Element<'static, Msg> {
+    let bar = Element::from(progress_bar(0.0..=1.0, 0.0).girth(8.0).style(|_t: &Theme| {
+        progress_bar::Style {
+            background: TRACK.into(),
+            bar: ACC.into(),
+            border: iced::border::rounded(99),
+        }
+    }));
+    Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    // 92px is the markup width, but at the page's .14em tracking the
+                    // label needs a little more room to stay on one line.
+                    fixed(micro(app.tr(label_key)), 112.0),
+                    wide(bar),
+                    bold("—".to_string(), 12.0, TXT),
+                    chip_xs(app.tr(chip_key), 16.0, 9.0, app.rtl()),
+                ],
+            ),
+            10.0,
+        ))
+        .padding([top, 0.0]),
+    )
+}
+
+fn stats_panel(
+    app: &App,
+    head_key: &str,
+    right: Element<'static, Msg>,
+    body: Vec<Element<'static, Msg>>,
+) -> Element<'static, Msg> {
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![bold(app.tr(head_key), 12.5, TXT), filler(), right],
+        ),
+        6.0,
+    );
+    let mut kids = vec![head];
+    kids.extend(body);
+    Element::from(
+        Container::new(col_of(kids, 7.0))
+            .width(Length::Fill)
+            .padding([8, 10])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `#stCal` (index.html:4291 renderStCal): the shipped calendar is the current month, seven
+/// columns, the weekday initials from the catalogue, a blank cell per leading day, a dash for
+/// every day the engine has no figure for, and today's cell carrying the session's own figure.
+/// The month name is the one piece the catalogue has no key for, so the head shows the month
+/// as the number it is rather than an English word in an Arabic dialog.
+fn month_panel(
+    app: &App,
+    stats: Option<&serde_json::Value>,
+    bytes: Option<u64>,
+    dash: &str,
+) -> Element<'static, Msg> {
+    let cal = stats
+        .and_then(|v| v.get("bootAt"))
+        .and_then(|v| v.as_str())
+        .and_then(|b| month_calendar(b, uptime_secs(b).unwrap_or(0)));
+    let Some(cal) = cal else {
+        return stats_panel(
+            app,
+            "t.this-month-volume",
+            txt_c(dash.to_string(), 11.0, TXT3),
+            Vec::new(),
+        );
+    };
+    let head_right = ltr_run(&format!("{}-{:02}", cal.year, cal.month));
+    let names = [
+        "t.cal-su", "t.cal-mo", "t.cal-tu", "t.cal-we", "t.cal-th", "t.cal-fr", "t.cal-sa",
+    ];
+    let mut grid: Vec<Element<'static, Msg>> = Vec::new();
+    let mut heads: Vec<Element<'static, Msg>> = names.iter().map(|k| cal_head(app.tr(k))).collect();
+    if app.rtl() {
+        heads.reverse();
+    }
+    grid.push(row_of(heads, 3.0));
+    let today_figure = if stats.is_some() {
+        bytes.map(fmt_size).unwrap_or_else(|| dash.to_string())
+    } else {
+        dash.to_string()
+    };
+    let mut weeks: Vec<Vec<Element<'static, Msg>>> = Vec::new();
+    let mut week: Vec<Element<'static, Msg>> = Vec::new();
+    for _ in 0..cal.first_wd {
+        push_cell(&mut week, &mut weeks, cal_cell(None, None, false));
+    }
+    for d in 1..=cal.days {
+        let cell = if d == cal.today {
+            cal_cell(Some(d), Some(today_figure.clone()), true)
+        } else {
+            cal_cell(Some(d), Some(dash.to_string()), false)
+        };
+        push_cell(&mut week, &mut weeks, cell);
+    }
+    while !week.is_empty() {
+        push_cell(&mut week, &mut weeks, cal_cell(None, None, false));
+    }
+    for mut row in weeks {
+        if app.rtl() {
+            row.reverse();
+        }
+        grid.push(row_of(row, 3.0));
+    }
+    stats_panel(
+        app,
+        "t.this-month-volume",
+        txt_c(head_right, 11.0, TXT3),
+        vec![col_of(grid, 3.0)],
+    )
+}
+
+/// One cell into the current week, flushing a full seven into the month grid.
+fn push_cell(
+    week: &mut Vec<Element<'static, Msg>>,
+    weeks: &mut Vec<Vec<Element<'static, Msg>>>,
+    cell: Element<'static, Msg>,
+) {
+    week.push(cell);
+    if week.len() == 7 {
+        weeks.push(std::mem::take(week));
+    }
+}
+
+/// `.cal .ch` — one weekday initial.
+fn cal_head(label: String) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(label.to_uppercase(), 9.0, TXT3))
+            .width(Length::FillPortion(1))
+            .height(Length::Fixed(14.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    )
+}
+
+/// `.cal .cd` — a day cell: the number, then the figure or the dash that says there is none.
+fn cal_cell(day: Option<u32>, figure: Option<String>, today: bool) -> Element<'static, Msg> {
+    let (bg, border, ink) = if day.is_none() {
+        (None, Color::TRANSPARENT, TXT3)
+    } else if today {
+        (
+            Some(ACC_SOFT),
+            Color::from_rgba(0.72, 0.83, 0.97, 1.0),
+            ACC_INK,
+        )
+    } else {
+        (Some(CARD), LINE, TXT3)
+    };
+    let mut kids: Vec<Element<'static, Msg>> = Vec::new();
+    if let Some(d) = day {
+        kids.push(txt_c(d.to_string(), 9.5, ink));
+    }
+    if let Some(f) = figure {
+        let fig_ink = if today {
+            ink
+        } else {
+            Color::from_rgba(0.47, 0.52, 0.61, 0.55)
+        };
+        kids.push(txt_c(ltr_run(&f), 9.5, fig_ink));
+    }
+    Element::from(
+        Container::new(row_of(kids, 3.0))
+            .width(Length::FillPortion(1))
+            .height(Length::Fixed(20.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .padding([1, 2])
+            .style(move |_t: &Theme| container::Style {
+                background: bg.map(Into::into),
+                border: iced::border::rounded(6).width(1.0).color(border),
+                ..Default::default()
+            }),
+    )
+}
+
+/// A filter chip at the run log's size: 20px tall, 10px type, navy when selected.
+fn chip_sm(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
+    let (bg, fg) = if on {
+        (NAVY, Color::WHITE)
+    } else {
+        (CHIP_BG, TXT2)
+    };
+    Element::from(
+        Container::new(txt_c(app.tr(key), 10.0, fg))
+            .height(Length::Fixed(20.0))
+            .padding([0, 9])
+            .align_y(Alignment::Center)
+            .style(move |_t: &Theme| container::Style {
+                background: Some(bg.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+fn stats_dialog(app: &App) -> Element<'static, Msg> {
+    let stats = app.stats.as_ref();
+    let field = |k: &str| stats.and_then(|v| v.get(k).cloned());
+    let bytes = field("sessionReceivedBytes").and_then(|v| v.as_u64());
+    let rate = field("speedBps").and_then(|v| v.as_u64());
+    let n_of = |k: &str| {
+        field("itemsByState")
+            .and_then(|v| v.get(k).and_then(|n| n.as_u64()))
+            .unwrap_or(0)
+    };
+    // bridge-real.js:1739 — `#stActive` is "downloading / queued", those two counters and
+    // nothing else.
+    let active = n_of("downloading");
+    let queued = n_of("queued");
+    let live = stats.is_some();
+    // bridge-real.js:1747 — h:mm:ss, the hours only when there are hours.
+    let run = field("bootAt")
+        .and_then(|v| v.as_str().map(str::to_string))
+        .and_then(|s| uptime_secs(&s))
+        .map(|s| {
+            let (h, m, sec) = (s / 3600, (s % 3600) / 60, s % 60);
+            if h > 0 {
+                format!("{h}:{m:02}:{sec:02}")
+            } else {
+                format!("{m:02}:{sec:02}")
+            }
+        })
+        .unwrap_or_else(|| "—".to_string());
+    // The dash is the page's own convention: it prints one wherever the engine carries no
+    // figure, and says so in the footnote rather than filling the gap.
+    let dash = "—".to_string();
+
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(NavIcon {
+                                kind: 9,
+                                color: ACC,
+                            })
+                            .width(Length::Fixed(20.0))
+                            .height(Length::Fixed(20.0)),
+                        ))
+                        .width(Length::Fixed(46.0))
+                        .height(Length::Fixed(46.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                            border: iced::border::rounded(12),
+                            ..Default::default()
+                        }),
+                    ),
+                    46.0,
+                ),
+                gap(12.0),
+                wide(col_of(
+                    vec![
+                        bold(app.tr("t.statistics"), 15.0, TXT),
+                        // The shipped markup's line, now a catalogue key in all fourteen
+                        // languages (i18n-v2 f657d2d), so there is no English fallback left.
+                        txt_c(
+                            app.tr(
+                                "t.engine-counters-all-time-totals-this-session-and-the-run-log",
+                            ),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                )),
+                Element::from(
+                    mouse_area(Element::from(
+                        Container::new(txt_c("✕", 13.0, TXT3))
+                            .width(Length::Fixed(26.0))
+                            .height(Length::Fixed(26.0))
+                            .align_x(Alignment::Center)
+                            .align_y(Alignment::Center),
+                    ))
+                    .on_press(Msg::CloseDialog),
+                ),
+            ],
+        ),
+        0.0,
+    );
+
+    // `.statgrid` — the three all-time cards (web-assets index.html:1457). statsGet carries
+    // none of these fields, so the value is the page's dash and the card says where the
+    // number would come from; the shipped app paints the same dash.
+    let cards = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(stat_card(
+                    app,
+                    dash.clone(),
+                    "t.all-time-downloaded",
+                    "t.from-the-engine",
+                )),
+                wide(stat_card(
+                    app,
+                    dash.clone(),
+                    "t.all-time-uploaded",
+                    "t.from-the-engine",
+                )),
+                wide(stat_card(
+                    app,
+                    dash.clone(),
+                    "t.completed-items",
+                    "t.from-the-engine",
+                )),
+            ],
+        ),
+        10.0,
+    );
+
+    let session = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(sess_cell(
+                    app,
+                    bytes.map(fmt_size).unwrap_or_else(|| dash.clone()),
+                    "t.session-down",
+                )),
+                // statsGet carries no upload counter and no ratio (download_engine.rs:2816),
+                // so these two read the dash exactly as the page's own renderer does.
+                wide(sess_cell(app, dash.clone(), "t.session-up")),
+                wide(sess_cell(app, dash.clone(), "t.share-ratio")),
+                wide(sess_cell(app, run, "t.running-time")),
+                wide(sess_cell(
+                    app,
+                    if live {
+                        format!("{active} / {queued}")
+                    } else {
+                        dash.clone()
+                    },
+                    "t.active-now",
+                )),
+            ],
+        ),
+        10.0,
+    );
+
+    let curve_head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                micro(app.tr("t.throughput-last-60-s-live")),
+                filler(),
+                txt_c(
+                    match rate {
+                        Some(b) if b > 0 => format!("{:.1} MB/s", b as f64 / 1_048_576.0),
+                        _ => dash.clone(),
+                    },
+                    11.0,
+                    TXT3,
+                ),
+            ],
+        ),
+        6.0,
+    );
+    let curve = col_of(
+        vec![
+            curve_head,
+            Element::from(
+                canvas::Canvas::new(Spark {
+                    samples: app.spd_hist.clone(),
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(44.0)),
+            ),
+            mini_row(app, "t.disk-downloads", "t.from-the-engine", 7.0),
+            mini_row(app, "t.queue-quota", "t.90-safe", 5.0),
+        ],
+        7.0,
+    );
+    let curve_card = Element::from(
+        Container::new(curve)
+            .width(Length::Fill)
+            .padding([8, 10])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    );
+
+    // `#stCats` under a "By category" head (web-assets index.html:1476), fed from the
+    // categories the interface itself carries, each bar scaled to the largest count.
+    let cats = app.src.categories();
+    let total: u64 = cats.iter().map(|(_, n)| *n).sum();
+    let max = cats.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    for (name, n) in &cats {
+        rows.push(cat_row(app, name, *n, max));
+    }
+    if rows.is_empty() {
+        rows.push(txt_c(plain(&app.tr("t.empty-cats")), 10.5, TXT3));
+    }
+    let by_cat = stats_panel(
+        app,
+        "t.by-category",
+        txt_c(
+            if cats.is_empty() {
+                dash.clone()
+            } else {
+                total.to_string()
+            },
+            11.0,
+            TXT3,
+        ),
+        rows,
+    );
+
+    let month = month_panel(app, stats, bytes, &dash);
+
+    // The run log's filter chips: 20px tall at 10px, the selected one in navy
+    // (web-assets index.html:1479 and .chip.on).
+    let chips = row_of(
+        order(
+            app.rtl(),
+            vec![
+                chip_sm(app, "t.all", true),
+                chip_sm(app, "t.downloads", false),
+                chip_sm(app, "t.torrents", false),
+                chip_sm(app, "t.system", false),
+            ],
+        ),
+        5.0,
+    );
+
+    // `#stLogWrap .ct-head` — three columns, 62px / 1fr / 190px (index.html:1150).
+    let log_head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(txt_c(app.tr("t.time"), 10.5, TXT3), 62.0),
+                wide(txt_c(app.tr("t.event"), 10.5, TXT3)),
+                fixed(txt_c(app.tr("t.channel"), 10.5, TXT3), 190.0),
+            ],
+        ),
+        10.0,
+    );
+    let log_head = Element::from(
+        Container::new(log_head)
+            .width(Length::Fill)
+            .height(Length::Fixed(32.0))
+            .padding([0, 12])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::rounded(0).width(0.0),
+                ..Default::default()
+            }),
+    );
+    // `#stLog` is 96px of engine-written rows. The app keeps no run log of its own, so the
+    // body carries the page's own empty row (`#stLog` innerHTML fallback) and nothing else.
+    let empty_row = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(txt_c("—", 10.5, TXT3), 62.0),
+                wide(txt_c(
+                    plain(&app.tr("t.no-events-yet-they-log-as-they-really-happen"))
+                        .trim_start_matches('—')
+                        .trim()
+                        .to_string(),
+                    10.5,
+                    TXT3,
+                )),
+                fixed(txt_c("", 10.5, TXT3), 190.0),
+            ],
+        ),
+        10.0,
+    );
+    let log_body = Element::from(
+        Container::new(empty_row)
+            .width(Length::Fill)
+            .height(Length::Fixed(96.0))
+            .padding([6, 12]),
+    );
+    let runlog = stats_panel(
+        app,
+        "t.run-log-this-session",
+        chips,
+        vec![log_head, log_body],
+    );
+
+    let duo = |a: Element<'static, Msg>, b: Element<'static, Msg>| {
+        row_of(order(app.rtl(), vec![wide(a), wide(b)]), 10.0)
+    };
+
+    let body = Element::from(
+        Container::new(col_of(
+            vec![
+                cards,
+                session,
+                duo(curve_card, by_cat),
+                duo(month, runlog),
+                txt_c(
+                    app.tr("t.every-number-on-this-screen-comes-from-the-engin"),
+                    11.0,
+                    TXT3,
+                ),
+            ],
+            9.0,
+        ))
+        .width(Length::Fill),
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                dot(),
+                gap(6.0),
+                txt_c(
+                    app.tr("t.counters-from-the-engine-empty-until-it-answers"),
+                    10.5,
+                    TXT3,
+                ),
+                filler(),
+                btn_off(app.tr("t.reset-session")),
+                btn(app.tr("t.ok"), true, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    // `.dialog.statsdlg{width:1000px;height:648px}` (index.html:1133)
+    Element::from(
+        Container::new(col_of(vec![head, hline(), body, hline(), footer], 12.0))
+            .width(Length::Fixed(1000.0))
+            .padding(16)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.24),
+                    offset: iced::Vector::new(0.0, 18.0),
+                    blur_radius: 44.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
 fn theme_of(_app: &App) -> Theme {
     Theme::Light
 }
@@ -6047,6 +7239,28 @@ impl canvas::Program<Msg> for NavIcon {
                 stroke(&mut f, p, col, 1.5);
             }
             // rss: a dot and two arcs
+            // 9: chart, three bars over a baseline (the reference's #i-chart)
+            9 => {
+                stroke(
+                    &mut f,
+                    canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(w * 0.16, h * 0.86));
+                        b.line_to(iced::Point::new(w * 0.84, h * 0.86));
+                    }),
+                    col,
+                    1.5,
+                );
+                for (i, hh) in [0.32_f32, 0.50, 0.68].iter().enumerate() {
+                    let x = w * (0.24 + i as f32 * 0.20);
+                    f.fill(
+                        &canvas::Path::rectangle(
+                            iced::Point::new(x, h * (0.86 - hh)),
+                            iced::Size::new(w * 0.12, h * hh),
+                        ),
+                        col,
+                    );
+                }
+            }
             _ => {
                 f.fill(
                     &canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.10),
@@ -6254,7 +7468,7 @@ fn lang_rank(code: &str, name: &str) -> (u8, String) {
 
 /// A category's row turns into three fields while it is being edited; nothing
 /// is written until Save, so a half-typed folder never reaches the engine.
-fn cat_editor(app: &App) -> Element<'static, Msg> {
+fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
     let f = |n: u8, w: f32| -> Element<'static, Msg> {
         Element::from(
             text_input("", &app.cat_buf[n as usize])
@@ -6265,9 +7479,9 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 .width(Length::Fixed(w)),
         )
     };
-    let act = |key: &'static str, msg: Msg, bg: Color| -> Element<'static, Msg> {
+    let act = |key: &'static str, msg: Msg, bg: Color, fg: Color| -> Element<'static, Msg> {
         Element::from(
-            button(txt_c(app.tr(key), 11.0, TXT2))
+            button(txt_c(app.tr(key), 11.0, fg))
                 .padding([5, 10])
                 .on_press(msg)
                 .style(move |_t: &Theme, _s| button::Style {
@@ -6277,6 +7491,38 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 }),
         )
     };
+    // Deleting a category also drops its folder mapping, and there is no undo, so the
+    // question is asked here, in the dialog, before anything is written.
+    if app.cat_confirm == Some(i) {
+        return Element::from(
+            Container::new(col_of(
+                vec![
+                    txt_c(
+                        app.tr("set.delete-this-category-and-its-folder-mapping"),
+                        11.0,
+                        TXT,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                act("t.delete", Msg::CatDelete(i), BAD_SOFT, BAD),
+                                act("t.cancel", Msg::CatDeleteCancel, CHIP_BG, TXT2),
+                            ],
+                        ),
+                        6.0,
+                    ),
+                ],
+                6.0,
+            ))
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+        );
+    }
     row_of(
         order(
             app.rtl(),
@@ -6284,8 +7530,14 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 f(0, 110.0),
                 f(1, 150.0),
                 f(2, 120.0),
-                act("btn.save", Msg::CatSave, ACC_SOFT),
-                act("t.cancel", Msg::CatCancel, CHIP_BG),
+                act("btn.save", Msg::CatSave, ACC_SOFT, TXT2),
+                act("t.cancel", Msg::CatCancel, CHIP_BG, TXT2),
+                act(
+                    "t.delete",
+                    Msg::CatDeleteAsk(i),
+                    CHIP_BG,
+                    c(0xB3, 0x2C, 0x2C),
+                ),
             ],
         ),
         6.0,
@@ -6396,6 +7648,356 @@ fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
     )
 }
 
+/// The dashed pick-and-drop panel under the General fields (index.html:863, :2499). iced has
+/// no dashed container border, so the box keeps the page's radius, fill, padding and type
+/// with a solid hairline in the same colour.
+fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(app.tr(key), 12.0, TXT2))
+            .width(Length::Fill)
+            .padding(14)
+            .align_x(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::rounded(12)
+                    .width(1.5)
+                    .color(c(0xC7, 0xD0, 0xE2)),
+                ..Default::default()
+            }),
+    )
+}
+
+/// Whether a bridge answers on the port the extension pairs with (index.html:7272). A
+/// refused connection answers in microseconds, so this measures instead of waiting.
+fn bridge_live_now() -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    match ("127.0.0.1", 7272u16).to_socket_addrs() {
+        Ok(mut addrs) => match addrs.next() {
+            Some(addr) => {
+                TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(250)).is_ok()
+            }
+            None => false,
+        },
+        Err(_) => false,
+    }
+}
+
+fn bridge_probe(app: &mut App) {
+    app.bridge = Some((std::time::Instant::now(), bridge_live_now()));
+}
+
+/// The catalogue carries the reference's status dot as markup; the view draws its own.
+fn strip_dot(s: &str) -> String {
+    let mut out = s.to_string();
+    while let Some(a) = out.find("<span") {
+        let Some(b) = out[a..].find("</span>") else {
+            break;
+        };
+        out.replace_range(a..a + b + 7, "");
+    }
+    out.trim().to_string()
+}
+
+fn dot_c(color: Color) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(7.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(color.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+/// One `.bcard` (index.html:823-835): the icon tile, the browser name over the connector
+/// line, the measured state, the two buttons, and the reason they are off when they are.
+fn browser_card(
+    app: &App,
+    name: &str,
+    state: &str,
+    tone: Color,
+    first: &str,
+    live: bool,
+) -> Element<'static, Msg> {
+    let icon = Element::from(
+        Container::new(nav_icon(5, ACC))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(34.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(10),
+                ..Default::default()
+            }),
+    );
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                icon,
+                col_of(
+                    vec![
+                        bold(app.tr(name), 13.5, TXT),
+                        txt_c(app.tr("t.connector-2-5"), 10.5, TXT3),
+                    ],
+                    1.0,
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let line = row_of(
+        order(
+            app.rtl(),
+            vec![dot_c(tone), wide(txt_c(state.to_string(), 11.5, tone))],
+        ),
+        7.0,
+    );
+    let first_btn = if live {
+        btn(app.tr(first), false, Msg::BridgeProbe)
+    } else {
+        btn_off(app.tr(first))
+    };
+    let acts = row_of(
+        order(
+            app.rtl(),
+            vec![first_btn, btn_off(app.tr("t.install-extension"))],
+        ),
+        7.0,
+    );
+    // The measured line above is the reason the buttons are off, and it comes from the
+    // catalogue in every language, so the card needs no second sentence under them.
+    let body = vec![head, line, acts];
+    Element::from(
+        Container::new(col_of(body, 10.0))
+            .width(Length::Fill)
+            .padding(14)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 14.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// The two floating-button styles (index.html:836-843), drawn at their own sizes: the pill
+/// is 34 high with a full radius, the tab 30 high pinned to a corner.
+fn pill_style(app: &App) -> Element<'static, Msg> {
+    let opt = |on: bool, demo: Element<'static, Msg>, cap: &str| -> Element<'static, Msg> {
+        Element::from(
+            Container::new(col_of(vec![demo, txt_c(app.tr(cap), 10.5, TXT3)], 8.0))
+                .width(Length::Fill)
+                .padding(10)
+                .align_x(Alignment::Center)
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(if on { ACC_SOFT } else { CARD }.into()),
+                    border: iced::border::Border {
+                        color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                        width: 1.0,
+                        radius: 12.0.into(),
+                    },
+                    ..Default::default()
+                }),
+        )
+    };
+    let pill_demo = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    nav_icon(6, Color::WHITE),
+                    // The shipped page prints this sample size in the demo pill itself
+                    // (web-assets index.html, the browser page's .pill-demo); it is the
+                    // reference's own static text, not an engine figure.
+                    txt_c("1080p · 128 MB".to_string(), 11.0, Color::WHITE),
+                ],
+            ),
+            7.0,
+        ))
+        .width(Length::Shrink)
+        .height(Length::Fixed(34.0))
+        .padding([0, 13])
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC.into()),
+            border: iced::border::rounded(99),
+            ..Default::default()
+        }),
+    );
+    let tab_demo = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    nav_icon(7, Color::WHITE),
+                    txt_c(app.tr("t.download"), 11.0, Color::WHITE),
+                ],
+            ),
+            7.0,
+        ))
+        .width(Length::Shrink)
+        .height(Length::Fixed(30.0))
+        .padding([0, 13])
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC.into()),
+            border: iced::border::rounded(10),
+            ..Default::default()
+        }),
+    );
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                opt(true, pill_demo, "t.pill-expands-on-hover"),
+                opt(false, tab_demo, "t.tab-pinned-to-video-corner"),
+            ],
+        ),
+        8.0,
+    )
+}
+
+/// The same select as `set_box`, stretched to its column: the reference's three field
+/// selects fill a third of the panel each (index.html:2620-2624).
+fn set_box_fill(value: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(row_of(
+            vec![
+                wide(txt_c(value.to_string(), 11.5, TXT3)),
+                txt_c("\u{25be}", 9.0, TXT3),
+            ],
+            6.0,
+        ))
+        .width(Length::Fill)
+        .padding([6, 10])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::Border {
+                color: LINE,
+                width: 1.0,
+                radius: 9.0.into(),
+            },
+            ..Default::default()
+        }),
+    )
+}
+
+/// The same input as `edit_field`, stretched across its column so the three-field row and
+/// the full-width fields fill the panel as the reference's inputs do.
+fn edit_field_fill(
+    app: &App,
+    key: &'static str,
+    current: String,
+    numeric: bool,
+) -> Element<'static, Msg> {
+    let v = app.edits.get(key).cloned().unwrap_or(current);
+    Element::from(
+        text_input("", &v)
+            .on_input(move |s| Msg::Edit(key, s))
+            .on_submit(if numeric {
+                Msg::SetNum(key)
+            } else {
+                Msg::SetText(key)
+            })
+            .padding([6, 10])
+            .size(11.5)
+            .width(Length::Fill),
+    )
+}
+
+/// A labelled field that takes a third of its row (the reference's `.grid3`).
+fn field_col(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), ctl], 5.0))
+            .width(Length::Fill),
+    )
+}
+
+/// A labelled field across the whole panel.
+fn field_col_full(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(
+            vec![txt_c(app.tr(label), 10.5, TXT3), wide(ctl)],
+            5.0,
+        ))
+        .width(Length::Fill),
+    )
+}
+
+/// A radio line. The settings RPC stores no proxy, so these show the choice the reference
+/// shows and stay inert rather than pretending to be selectable.
+fn radio_row(on: bool, label: String) -> Element<'static, Msg> {
+    let mark = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(12.0))
+            .height(Length::Fixed(12.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC.into() } else { CARD.into() }),
+                border: iced::border::Border {
+                    color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                    width: 1.0,
+                    radius: 99.0.into(),
+                },
+                ..Default::default()
+            }),
+    );
+    row_of(vec![mark, txt_c(label, 12.0, TXT2)], 7.0)
+}
+
+/// A catalogue line that carries `<b …>…</b>` in the reference (a staging path, a ladder of
+/// numbers). The marked run is painted as an LTR isolate, so its digits keep the catalogue's
+/// own Latin form inside an Arabic sentence instead of taking the font's Arabic-Indic
+/// substitutes, and it wears the accent ink the reference gives it.
+fn rich_line(app: &App, key: &str, size: f32) -> Element<'static, Msg> {
+    let s = app.tr(key);
+    let mut parts: Vec<Element<'static, Msg>> = Vec::new();
+    let mut rest: &str = &s;
+    loop {
+        let Some(a) = rest.find("<b") else {
+            if !rest.is_empty() {
+                parts.push(txt_c(plain(rest), size, TXT3));
+            }
+            break;
+        };
+        let Some(gt) = rest[a..].find('>') else {
+            parts.push(txt_c(plain(rest), size, TXT3));
+            break;
+        };
+        if a > 0 {
+            parts.push(txt_c(plain(&rest[..a]), size, TXT3));
+        }
+        let tail = &rest[a + gt + 1..];
+        let Some(end) = tail.find("</b>") else {
+            parts.push(txt_c(plain(tail), size, TXT3));
+            break;
+        };
+        parts.push(txt_c(ltr_run(&plain(&tail[..end])), size, ACC_INK));
+        rest = &tail[end + 4..];
+    }
+    row_of(order(app.rtl(), parts), 4.0)
+}
+
+/// One labelled select of the three-column field row (index.html:2620-2624).
+fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(
+            vec![
+                txt_c(app.tr(label), 10.5, TXT3),
+                set_box_fill(&app.tr(value)),
+            ],
+            5.0,
+        ))
+        .width(Length::Fill),
+    )
+}
+
 fn settings_page(app: &App) -> Element<'static, Msg> {
     let sv = app.src.settings();
     let (h2, sub) = SET_PAGES[(app.set_page as usize).min(9)];
@@ -6453,6 +8055,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         true,
                     ),
                 ]),
+                set_dropzone(app, "t.drop-zone-drop-links-torrent-or-magnet-files-any"),
             ],
             14.0,
         ),
@@ -6460,12 +8063,23 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             vec![
                 set_head(app, h2, sub),
                 set_panel(vec![
-                    set_row(
-                        app,
-                        "set.max-conn",
-                        "t.1-64-dynamic-split",
-                        row_of(
-                            order(app.rtl(), vec![
+                    // The reference puts the name and its range on one line, the slider under
+                    // it across the panel, and the number in a boxed chip.
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                bold(app.tr("set.max-conn"), 13.0, TXT),
+                                txt_c(app.tr("t.1-64-dynamic-split"), 10.0, TXT3),
+                                filler(),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
                                 Element::from(
                                     canvas::Canvas::new(LimitSlider {
                                         value: app
@@ -6480,81 +8094,107 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                     .width(Length::Fill)
                                     .height(Length::Fixed(22.0)),
                                 ),
-                                bold(
-                                    ltr_run(
-                                        &app.edits
-                                            .get("max_segments")
-                                            .cloned()
-                                            .unwrap_or_else(|| sv.max_segments.to_string()),
-                                    ),
-                                    12.0,
-                                    TXT,
+                                Element::from(
+                                    Container::new(bold(
+                                        ltr_run(
+                                            &app.edits
+                                                .get("max_segments")
+                                                .cloned()
+                                                .unwrap_or_else(|| sv.max_segments.to_string()),
+                                        ),
+                                        12.0,
+                                        TXT,
+                                    ))
+                                    .padding([4, 10])
+                                    .style(|_t: &Theme| {
+                                        container::Style {
+                                            background: Some(CARD.into()),
+                                            border: iced::border::Border {
+                                                color: LINE,
+                                                width: 1.0,
+                                                radius: 9.0.into(),
+                                            },
+                                            ..Default::default()
+                                        }
+                                    }),
                                 ),
-                            ]),
-                            12.0,
+                            ],
                         ),
-                        None,
-                        false,
+                        12.0,
                     ),
-                    set_row(
-                        app,
-                        "t.per-server-limit",
-                        "",
-                        edit_field(
-                            app,
-                            "max_concurrent_per_host",
-                            sv.max_per_host.to_string(),
-                            90.0,
-                            true,
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                field_col(
+                                    app,
+                                    "t.per-server-limit",
+                                    edit_field_fill(
+                                        app,
+                                        "max_concurrent_per_host",
+                                        sv.max_per_host.to_string(),
+                                        true,
+                                    ),
+                                ),
+                                field_col(app, "t.timeout-s", set_box_fill("—")),
+                                field_col(app, "t.buffer-kb", set_box_fill("—")),
+                            ],
                         ),
-                        None,
-                        false,
+                        12.0,
                     ),
-                    set_row(
-                        app,
-                        "t.timeout-s",
-                        "",
-                        set_box("—".into(), false, true, 90.0),
-                        Some("set.no-backing"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.buffer-kb",
-                        "",
-                        set_box("—".into(), false, true, 90.0),
-                        Some("set.no-backing"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.custom-user-agent",
-                        "",
-                        edit_field(app, "user_agent", sv.user_agent.clone(), 300.0, false),
-                        None,
-                        true,
-                    ),
-                    set_row(
-                        app,
-                        "set.backoff",
-                        "set.backoff-sub",
-                        txt_c(
-                            ltr_run("30 s \u{00d7} 2 per strike \u{00b7} 60 s after a 403 \u{00b7} cap 3600 s"),
-                            11.0,
-                            TXT3,
-                        ),
-                        None,
-                        true,
+                    rich_line(app, "t.retry-backoff-ladder-1-2-4-8-16-30-s", 10.5),
+                    // Timeout and Buffer are the two cells of that row the engine does not
+                    // carry; the sentence names them so Per-server limit is not tarred with
+                    // the same brush.
+                    txt_c(
+                        app.tr("set.timeout-and-buffer-are-not-settings-the-engine-carries"),
+                        10.5,
+                        TXT3,
                     ),
                 ]),
-                set_panel(vec![set_row(
-                    app,
-                    "t.proxy",
-                    "t.proxy-credentials-encrypted-with-dpapi",
-                    set_box(app.tr("t.none-direct-connection"), false, false, 220.0),
-                    Some("set.proxy-gap"),
-                    true,
-                )]),
+                // The proxy panel at the reference's shape. Nothing in the settings RPC
+                // carries a proxy, so its controls are shown off with the reason under them,
+                // and no password field is built: nothing here could hold one.
+                set_panel(vec![
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                bold(app.tr("t.proxy"), 12.5, TXT),
+                                filler(),
+                                txt_c(app.tr("t.manual-proxy-supported"), 10.5, TXT3),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    radio_row(true, app.tr("t.none-direct-connection")),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                radio_row(false, app.tr("t.manual-2")),
+                                set_box(app.tr("t.host"), false, false, 130.0),
+                                set_box(app.tr("t.port"), false, false, 70.0),
+                                set_box(app.tr("t.user"), false, false, 110.0),
+                                filler(),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    txt_c(app.tr("set.proxy-gap"), 10.5, TXT3),
+                ]),
+                set_panel(vec![
+                    field_col_full(
+                        app,
+                        "t.custom-user-agent",
+                        edit_field_fill(app, "user_agent", sv.user_agent.clone(), false),
+                    ),
+                    field_col_full(
+                        app,
+                        "t.default-referrer",
+                        set_box_fill(&app.tr("t.none-per-download-override-available")),
+                    ),
+                ]),
             ],
             14.0,
         ),
@@ -6565,7 +8205,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.check-free-disk-space-before-start",
-                        "",
+                        "t.shows-the-not-enough-space-chooser-when-tight",
                         pill(true, false),
                         Some("set.disk-gap"),
                         false,
@@ -6573,7 +8213,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.detect-file-change-on-server",
-                        "",
+                        "t.etag-last-modified-restart-or-keep-partial",
                         pill(true, false),
                         Some("set.no-backing"),
                         false,
@@ -6581,7 +8221,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.verify-sha-256-after-assembly",
-                        "",
+                        "t.assembled-size-check",
                         set_box("—".into(), false, true, 90.0),
                         Some("set.no-backing"),
                         false,
@@ -6589,7 +8229,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.mark-zone-identifier-motw",
-                        "",
+                        "t.windows-attachment-flag-for-safety",
                         set_tgl(
                             sv.mark_web_files,
                             true,
@@ -6601,20 +8241,44 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.resume-support-check",
-                        "",
+                        "t.accept-ranges-if-range-with-etag-last-modified",
                         set_box("—".into(), false, true, 90.0),
                         Some("set.no-backing"),
                         true,
                     ),
                 ]),
-                set_panel(vec![set_row(
-                    app,
-                    "t.default-folder",
-                    "",
-                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
-                    None,
-                    true,
-                )]),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "t.default-folder",
+                        "",
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    edit_field(
+                                        app,
+                                        "downloads_dir",
+                                        sv.folder.clone(),
+                                        300.0,
+                                        false,
+                                    ),
+                                    btn_off(app.tr("t.browse")),
+                                ],
+                            ),
+                            7.0,
+                        ),
+                        Some("set.no-backing"),
+                        true,
+                    ),
+                    // The staging line under the folder (index.html:2503): the path is the
+                    // engine's own, so it is printed from the catalogue rather than typed.
+                    rich_line(
+                        app,
+                        "t.staging-source-of-truth-appdata-afraim72-staging",
+                        10.5,
+                    ),
+                ]),
             ],
             14.0,
         ),
@@ -6627,30 +8291,24 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     name,
                     &ltr_run(&format!("{folder} · {ext}")),
                     if app.cat_edit == Some(i) {
-                        cat_editor(app)
+                        cat_editor(app, i)
                     } else {
-                    row_of(order(app.rtl(), vec![
-                    Element::from(
-                        button(txt_c(app.tr("t.edit"), 11.0, TXT2))
-                            .padding([5, 10])
-                            .on_press(Msg::CatEditOpen(i))
-                            .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
-                                border: iced::border::rounded(9),
-                                ..Default::default()
-                            }),
-                    ),
-                    Element::from(
-                        button(txt_c(app.tr("t.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
-                            .padding([5, 10])
-                            .on_press(Msg::CatDelete(i))
-                            .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
-                                border: iced::border::rounded(9),
-                                ..Default::default()
-                            }),
-                    ),
-                    ]), 6.0)
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![Element::from(
+                                    button(txt_c(app.tr("t.edit"), 11.0, TXT2))
+                                        .padding([5, 10])
+                                        .on_press(Msg::CatEditOpen(i))
+                                        .style(|_t: &Theme, _s| button::Style {
+                                            background: Some(CHIP_BG.into()),
+                                            border: iced::border::rounded(9),
+                                            ..Default::default()
+                                        }),
+                                )],
+                            ),
+                            6.0,
+                        )
                     },
                     None,
                     i + 1 == n,
@@ -6667,24 +8325,32 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 vec![
                     set_head(app, h2, sub),
                     set_panel(rows),
-                    Element::from(Container::new(row_of(
-                        vec![Element::from(
-                            button(txt_c(app.tr("t.add-category"), 11.5, TXT2))
-                                .padding([6, 12])
-                                .on_press(Msg::CatAdd)
-                                .style(|_t: &Theme, _s| button::Style {
-                                    background: Some(CHIP_BG.into()),
-                                    border: iced::border::rounded(9),
-                                    ..Default::default()
-                                }),
-                        )],
-                        8.0,
-                    )).width(Length::Fill).align_x(if app.rtl() { Alignment::End } else { Alignment::Start })),
+                    Element::from(
+                        Container::new(row_of(
+                            vec![Element::from(
+                                button(txt_c(app.tr("t.add-category"), 11.5, TXT2))
+                                    .padding([6, 12])
+                                    .on_press(Msg::CatAdd)
+                                    .style(|_t: &Theme, _s| button::Style {
+                                        background: Some(CHIP_BG.into()),
+                                        border: iced::border::rounded(9),
+                                        ..Default::default()
+                                    }),
+                            )],
+                            8.0,
+                        ))
+                        .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
+                    ),
                     set_panel(vec![
                         set_row(
                             app,
                             "t.scan-completed-downloads-automatically",
-                            "",
+                            "t.antivirus-runs-right-after-assembly",
                             set_tgl(
                                 sv.auto_virus_scan,
                                 true,
@@ -6696,16 +8362,16 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.antivirus-command",
-                            "",
+                            "t.executed-with-the-file-path",
                             Element::from(
                                 text_input("", &app.set_text)
                                     .on_input(Msg::TextChanged)
                                     .on_submit(Msg::SetText("virus_cmd"))
                                     .padding([6, 10])
                                     .size(11.0)
-                                    .width(Length::Fixed(300.0)),
+                                    .width(Length::Fixed(230.0)),
                             ),
-                            Some("set.virus-cmd-hint"),
+                            None,
                             true,
                         ),
                     ]),
@@ -6718,25 +8384,25 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             let n = sv.queues.len();
             for (i, (name, conc, fin)) in sv.queues.iter().enumerate() {
                 let count = app.items.iter().filter(|it| &it.queue == name).count();
+                let running = app
+                    .items
+                    .iter()
+                    .any(|it| &it.queue == name && it.state == "downloading");
                 rows.push(set_row(
                     app,
                     name,
                     &ltr_run(&format!("{count} · {conc} · {fin}")),
-                    Element::from(
-                        button(txt_c(ltr_run(fin), 11.0, TXT2))
-                            .padding([5, 10])
-                            .on_press(Msg::QueueFinish(i))
-                            .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
-                                border: iced::border::rounded(9),
-                                ..Default::default()
-                            }),
-                    ),
-                    if i + 1 == n {
-                        Some("set.queue-finish")
+                    // Running is derived from the engine's own items in this queue; Idle is
+                    // the absence of one. Scheduled and Paused have no field in the settings
+                    // reply, so they are not painted at all.
+                    if running {
+                        chip(app.tr("t.running"), Some(GOOD))
                     } else {
-                        None
+                        chip(app.tr("t.idle"), None)
                     },
+                    // The finish action now lives in the one control below, so the per-queue
+                    // note that used to explain the row button is gone with it.
+                    None,
                     i + 1 == n,
                 ));
             }
@@ -6748,7 +8414,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.restart-failed-files",
-                            "",
+                            "t.attempts-before-giving-up",
                             set_box("—".into(), false, true, 90.0),
                             Some("set.no-backing"),
                             false,
@@ -6756,7 +8422,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.backoff-ladder",
-                            "",
+                            "t.exponential-between-attempts",
                             set_box(
                                 "1 \u{2192} 2 \u{2192} 4 \u{2192} 8 \u{2192} 16 \u{2192} 30 s"
                                     .into(),
@@ -6770,14 +8436,39 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.when-queue-completes",
-                            "",
-                            set_box(
-                                sv.queues.first().map(|q| q.2.clone()).unwrap_or_default(),
-                                true,
-                                false,
-                                150.0,
+                            "t.default-action",
+                            Element::from(
+                                button(row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            txt_c(
+                                                sv.queues
+                                                    .first()
+                                                    .map(|q| q.2.clone())
+                                                    .unwrap_or_default(),
+                                                11.5,
+                                                TXT,
+                                            ),
+                                            filler(),
+                                            txt_c("\u{2304}", 9.0, TXT3),
+                                        ],
+                                    ),
+                                    6.0,
+                                ))
+                                .padding([5, 10])
+                                .on_press(Msg::QueueFinishAll)
+                                .style(|_t: &Theme, _s| {
+                                    button::Style {
+                                        background: Some(CARD.into()),
+                                        border: iced::border::rounded(9).width(1.0).color(LINE),
+                                        ..Default::default()
+                                    }
+                                }),
                             ),
-                            Some("set.queue-finish"),
+                            // This control now writes on_finish for every queue, so the
+                            // per-queue sentence that explained the row button would be false.
+                            None,
                             true,
                         ),
                     ]),
@@ -6865,17 +8556,21 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     ),
                     14.0,
                 );
-                let line = Element::from(
-                    Container::new(line).padding([9, 0]).width(Length::Fill),
-                );
+                let line = Element::from(Container::new(line).padding([9, 0]).width(Length::Fill));
                 rows.push(line);
                 if i + 1 < n {
                     rows.push(hline());
                 }
             }
             if n == 0 {
-                rows.push(set_row(app, "t.language", "settings.no_catalog",
-                    set_box("—".into(), false, true, 90.0), None, true));
+                rows.push(set_row(
+                    app,
+                    "t.language",
+                    "settings.no_catalog",
+                    set_box("—".into(), false, true, 90.0),
+                    None,
+                    true,
+                ));
             }
             let sub6 = format!("{} {}", n, app.tr("set.packs"));
             col_of(
@@ -6883,6 +8578,36 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_head(app, h2, &sub6),
                     txt_c(app.tr("set.coverage-gap"), 10.5, TXT3),
                     set_panel(rows),
+                    // The import drop zone and the sentence that says what dropping does
+                    // (index.html:2646). iced has no toast, so that sentence is the note under
+                    // the box rather than a popup.
+                    set_dropzone(app, "t.import-community-language-pack-zip-drop-here-or"),
+                    txt_c(
+                        app.tr("t.community-packs-are-not-installed-by-this-build"),
+                        10.5,
+                        TXT3,
+                    ),
+                    // The Community packs panel (index.html:2647-2651): a head with the
+                    // not-in-this-build chip and the body sentence. The kit's table of named
+                    // translators is invented sample data and is deliberately not copied.
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.community-packs"), 12.5, TXT),
+                                    filler(),
+                                    chip_xs(app.tr("t.not-in-this-build"), 20.0, 10.0, app.rtl()),
+                                ],
+                            ),
+                            6.0,
+                        ),
+                        txt_c(
+                            app.tr("t.no-community-pack-is-downloaded-or-installed-by"),
+                            11.0,
+                            TXT3,
+                        ),
+                    ]),
                 ],
                 14.0,
             )
@@ -6891,81 +8616,146 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             vec![
                 set_head(app, h2, sub),
                 set_panel(vec![
-                    set_row(app, "t.site-logins", "",
+                    set_row(
+                        app,
+                        "t.site-logins",
+                        "",
                         set_box("—".into(), false, true, 90.0),
                         Some("set.site-logins-gap"),
                         false,
                     ),
-                    set_row(app, "t.yt-dlp", "",
-                        set_tgl(sv.ytdlp_enabled, true,
-                            Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled)),
-                        None, false),
-                    set_row(app, "set.ytdlp-path", "",
+                    set_row(
+                        app,
+                        "t.yt-dlp",
+                        "",
+                        set_tgl(
+                            sv.ytdlp_enabled,
+                            true,
+                            Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled),
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "set.ytdlp-path",
+                        "",
                         edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
-                        Some("set.path-hint"), false),
-                    set_row(app, "t.ffmpeg", "",
-                        set_box("—".into(), false, true, 90.0), Some("set.ffmpeg-gap"), false),
-                    set_row(app, "t.per-download-overrides", "",
-                        btn_off(app.tr("t.docs")), Some("set.pd-overrides-gap"), true),
+                        Some("set.path-hint"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.ffmpeg",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.ffmpeg-gap"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.per-download-overrides",
+                        "",
+                        btn_off(app.tr("t.docs")),
+                        Some("set.pd-overrides-gap"),
+                        true,
+                    ),
                 ]),
-                set_panel(vec![
-                    set_row(app, "t.maintenance", "",
-                        btn_off(app.tr("t.wipe-staging-files")), Some("set.maintenance-gap"), true),
-                ]),
+                set_panel(vec![set_row(
+                    app,
+                    "t.maintenance",
+                    "",
+                    btn_off(app.tr("t.wipe-staging-files")),
+                    Some("set.maintenance-gap"),
+                    true,
+                )]),
             ],
             14.0,
         ),
         7 => {
-            let rgb = |r: u8, g: u8, b: u8| Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
-            let theme = |label: &'static str, dot: Color| -> Element<'static, Msg> {
+            // The reference's swatches are the theme itself, not a label: a 30px surface in
+            // the theme's own colour with "Aa" set in the theme's ink at the old CSS's
+            // .sw-txt size (11px/800) at the tile's bottom-left, the accent dot (.sw::after,
+            // 14px) in its top-right corner, and the name under the tile. Looks are the same
+            // tile without the dot: the surface is the mode's own background and the Aa is
+            // set in that mode's ink.
+            let swatch = move |bg: Color,
+                               ink: Color,
+                               dot: Option<Color>,
+                               edge: Color|
+                  -> Element<'static, Msg> {
+                let mut inner: Vec<Element<'static, Msg>> = Vec::new();
+                match dot {
+                    Some(d) => inner.push(row_of(
+                        order(
+                            false,
+                            vec![
+                                filler(),
+                                Element::from(
+                                    Container::new(text(" "))
+                                        .width(Length::Fixed(14.0))
+                                        .height(Length::Fixed(14.0))
+                                        .style(move |_t: &Theme| container::Style {
+                                            background: Some(d.into()),
+                                            border: iced::border::rounded(7),
+                                            ..Default::default()
+                                        }),
+                                ),
+                            ],
+                        ),
+                        0.0,
+                    )),
+                    None => inner.push(Element::from(
+                        Container::new(text(" ")).height(Length::Fixed(14.0)),
+                    )),
+                }
+                inner.push(row_of(
+                    order(false, vec![bold("Aa", 11.0, ink), filler()]),
+                    0.0,
+                ));
                 Element::from(
-                    Container::new(col_of(
-                        vec![
-                            Element::from(
-                                Container::new(txt_c("", 1.0, dot))
-                                    .width(Length::Fixed(12.0))
-                                    .height(Length::Fixed(12.0))
-                                    .style(move |_t: &Theme| container::Style {
-                                        background: Some(dot.into()),
-                                        border: iced::border::rounded(6),
-                                        ..Default::default()
-                                    }),
-                            ),
-                            txt_c(label, 10.5, TXT2),
-                        ],
-                        6.0,
-                    ))
-                    .width(Length::Fixed(92.0))
-                    .padding([9, 8])
-                    .style(|_t: &Theme| container::Style {
-                        background: Some(CHIP_BG.into()),
-                        border: iced::border::rounded(10),
-                        ..Default::default()
-                    }),
+                    Container::new(col_of(inner, 0.0))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(30.0))
+                        .padding([2, 7])
+                        .style(move |_t: &Theme| container::Style {
+                            background: Some(bg.into()),
+                            border: iced::border::Border {
+                                color: edge,
+                                width: 1.0,
+                                radius: 8.0.into(),
+                            },
+                            ..Default::default()
+                        }),
                 )
             };
-            let look = |label: &'static str| -> Element<'static, Msg> {
+            let tile = move |label: String,
+                             bg: Color,
+                             ink: Color,
+                             dot: Option<Color>,
+                             edge: Color|
+                  -> Element<'static, Msg> {
                 Element::from(
                     Container::new(col_of(
                         vec![
+                            swatch(bg, ink, dot, edge),
                             Element::from(
-                                Container::new(txt_c("Aa 12:34", 9.5, TXT3))
-                                    .padding([3, 6])
-                                    .style(|_t: &Theme| container::Style {
-                                        background: Some(Color::WHITE.into()),
-                                        border: iced::border::rounded(6),
-                                        ..Default::default()
-                                    }),
+                                Container::new(txt_c(label, 11.0, TXT2))
+                                    .width(Length::Fill)
+                                    .align_x(Alignment::Center),
                             ),
-                            txt_c(label, 10.5, TXT2),
                         ],
-                        6.0,
+                        7.0,
                     ))
-                    .width(Length::Fixed(92.0))
-                    .padding([9, 8])
+                    .width(Length::Fixed(106.0))
+                    .padding(9)
                     .style(|_t: &Theme| container::Style {
-                        background: Some(CHIP_BG.into()),
-                        border: iced::border::rounded(10),
+                        background: Some(CARD.into()),
+                        border: iced::border::Border {
+                            color: LINE,
+                            width: 1.0,
+                            radius: 12.0.into(),
+                        },
                         ..Default::default()
                     }),
                 )
@@ -6982,70 +8772,262 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 if !line.is_empty() {
                     lines.push(row_of(line, 8.0));
                 }
-                col_of(lines, 8.0)
+                col_of(lines, 9.0)
             };
-            let themes = vec![
-                theme("Ocean", rgb(0x25, 0x63, 0xEB)),
-                theme("Emerald", rgb(0x10, 0xB9, 0x81)),
-                theme("Teal", rgb(0x14, 0xB8, 0xA6)),
-                theme("Violet", rgb(0x8B, 0x5C, 0xF6)),
-                theme("Amber", rgb(0xF5, 0x9E, 0x0B)),
-                theme("Indigo", rgb(0x4F, 0x46, 0xE5)),
-                theme("Graphite", rgb(0x64, 0x74, 0x8B)),
-                theme("Navy dark", rgb(0x0B, 0x1F, 0x3A)),
-                theme("Teal dark", rgb(0x05, 0x2E, 0x2A)),
-                theme("Violet dark", rgb(0x2A, 0x1B, 0x4A)),
-                theme("Cyan dark", rgb(0x06, 0x36, 0x3C)),
-                theme("Amber dark", rgb(0x3A, 0x2A, 0x06)),
-                theme("Indigo dark", rgb(0x1B, 0x1B, 0x4A)),
-                theme("Slate dark", rgb(0x1E, 0x29, 0x3B)),
-            ];
-            let looks = vec![
-                look("Flat"),
-                look("Soft"),
-                look("Paper"),
-                look("Ivory"),
-                look("Slate"),
-                look("Glass"),
-                look("3D"),
-                look("Clay"),
-                look("Neon"),
-                look("Carbon"),
-            ];
-            let mut theme_rows = vec![row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        bold(app.tr("t.themes-2"), 12.5, TXT),
-                        filler(),
-                        txt_c(app.tr("set.themes-gap"), 10.5, TXT3),
-                    ],
+            // Theme swatches: (name, surface, ink, accent dot, edge).
+            let themes: Vec<Element<'static, Msg>> = vec![
+                tile(
+                    app.tr("t.ocean"),
+                    c(0xED, 0xEF, 0xF7),
+                    c(0x1A, 0x25, 0x40),
+                    Some(ACC),
+                    LINE,
                 ),
-                8.0,
-            )];
-            theme_rows.push(grid(themes));
-            let mut look_rows = vec![row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        bold(app.tr("set.looks"), 12.5, TXT),
-                        filler(),
-                        txt_c(app.tr("set.looks-gap"), 10.5, TXT3),
-                    ],
+                tile(
+                    app.tr("t.emerald"),
+                    c(0xED, 0xF7, 0xF2),
+                    c(0x16, 0x30, 0x2A),
+                    Some(GOOD),
+                    LINE,
                 ),
-                8.0,
-            )];
-            look_rows.push(grid(looks));
-            look_rows.push(txt_c(
-                format!("{}: {}", app.tr("set.theme-now"), sv.theme),
-                10.5,
-                TXT3,
-            ));
+                tile(
+                    app.tr("t.teal"),
+                    c(0xEC, 0xF6, 0xF6),
+                    c(0x12, 0x30, 0x33),
+                    Some(c(0x14, 0x91, 0x9B)),
+                    LINE,
+                ),
+                tile(
+                    app.tr("t.violet"),
+                    c(0xF2, 0xEF, 0xFB),
+                    c(0x22, 0x1A, 0x3B),
+                    Some(c(0x7C, 0x3A, 0xED)),
+                    LINE,
+                ),
+                tile(
+                    app.tr("t.amber"),
+                    c(0xFB, 0xF3, 0xE4),
+                    c(0x33, 0x28, 0x0F),
+                    Some(c(0xD9, 0x82, 0x0B)),
+                    LINE,
+                ),
+                tile(
+                    app.tr("t.indigo"),
+                    c(0xEE, 0xEF, 0xFB),
+                    c(0x1E, 0x1F, 0x3B),
+                    Some(c(0x4F, 0x46, 0xE5)),
+                    LINE,
+                ),
+                tile(
+                    app.tr("t.graphite"),
+                    c(0xF0, 0xF2, 0xF5),
+                    c(0x23, 0x2A, 0x36),
+                    Some(c(0x64, 0x74, 0x8B)),
+                    LINE,
+                ),
+                tile(
+                    app.tr("t.navy-dark"),
+                    c(0x0A, 0x1E, 0x41),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x4E, 0x96, 0xEE)),
+                    c(0x1D, 0x36, 0x63),
+                ),
+                tile(
+                    app.tr("t.teal-dark"),
+                    c(0x07, 0x21, 0x1D),
+                    c(0xE6, 0xF4, 0xF1),
+                    Some(c(0x2D, 0xD4, 0xBF)),
+                    c(0x14, 0x3D, 0x36),
+                ),
+                tile(
+                    app.tr("t.violet-dark"),
+                    c(0x1B, 0x16, 0x36),
+                    c(0xED, 0xE9, 0xFE),
+                    Some(c(0xA7, 0x8B, 0xFA)),
+                    c(0x32, 0x2A, 0x5C),
+                ),
+                tile(
+                    app.tr("t.cyan-dark"),
+                    c(0x04, 0x20, 0x2B),
+                    c(0xE0, 0xF6, 0xFB),
+                    Some(c(0x22, 0xD3, 0xEE)),
+                    c(0x0B, 0x3C, 0x4E),
+                ),
+                tile(
+                    app.tr("t.amber-dark"),
+                    c(0x2A, 0x1E, 0x08),
+                    c(0xFB, 0xF0, 0xDA),
+                    Some(c(0xF5, 0x9E, 0x0B)),
+                    c(0x4A, 0x37, 0x14),
+                ),
+                tile(
+                    app.tr("t.indigo-dark"),
+                    c(0x14, 0x1A, 0x3C),
+                    c(0xE6, 0xE9, 0xFF),
+                    Some(c(0x81, 0x8C, 0xF8)),
+                    c(0x28, 0x31, 0x66),
+                ),
+                tile(
+                    app.tr("t.slate-dark"),
+                    c(0x1A, 0x22, 0x30),
+                    c(0xE8, 0xED, 0xF6),
+                    Some(c(0x94, 0xA3, 0xB8)),
+                    c(0x30, 0x3B, 0x4D),
+                ),
+            ];
+            // Look tiles: (name, surface, ink, edge). No dot: the surface is the preview.
+            let looks: Vec<Element<'static, Msg>> = vec![
+                tile(app.tr("t.flat"), Color::WHITE, TXT, None, LINE),
+                tile(app.tr("t.soft"), Color::WHITE, TXT, None, LINE),
+                tile(
+                    app.tr("t.paper"),
+                    c(0xFA, 0xF6, 0xEE),
+                    TXT,
+                    None,
+                    c(0xE7, 0xDF, 0xC9),
+                ),
+                tile(
+                    app.tr("t.ivory"),
+                    c(0xF7, 0xF1, 0xE2),
+                    TXT,
+                    None,
+                    c(0xE7, 0xDF, 0xC9),
+                ),
+                tile(app.tr("t.slate"), c(0xE5, 0xEA, 0xF1), TXT, None, LINE),
+                tile(
+                    app.tr("t.glass"),
+                    c(0xED, 0xF2, 0xFA),
+                    TXT,
+                    None,
+                    Color::WHITE,
+                ),
+                tile(app.tr("t.3d"), Color::WHITE, TXT, None, LINE),
+                tile(app.tr("t.clay"), c(0xF5, 0xF7, 0xFB), TXT, None, LINE),
+                tile(
+                    app.tr("t.neon"),
+                    c(0x0E, 0x18, 0x30),
+                    c(0xE8, 0xED, 0xF6),
+                    None,
+                    c(0x2A, 0x3E, 0x68),
+                ),
+                tile(
+                    app.tr("t.carbon"),
+                    c(0x1A, 0x22, 0x30),
+                    c(0xE8, 0xED, 0xF6),
+                    None,
+                    c(0x3A, 0x45, 0x57),
+                ),
+            ];
+            let theme_rows = vec![
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            bold(app.tr("t.themes-2"), 12.5, TXT),
+                            filler(),
+                            txt_c(app.tr("set.themes-gap"), 10.5, TXT3),
+                        ],
+                    ),
+                    8.0,
+                ),
+                grid(themes),
+                txt_c(
+                    format!("{}: {}", app.tr("set.theme-now"), sv.theme),
+                    10.5,
+                    TXT3,
+                ),
+            ];
+            let look_rows = vec![
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            bold(app.tr("t.looks-10-appearance-modes"), 12.5, TXT),
+                            filler(),
+                            txt_c(app.tr("set.looks-gap"), 10.5, TXT3),
+                        ],
+                    ),
+                    8.0,
+                ),
+                grid(looks),
+            ];
+            // Mini Monitor: the engine carries no setting for the overlay, so the panel is
+            // here in the reference's shape, off, with the engine's own reason under it.
+            let mini_rows = vec![
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            bold(app.tr("t.mini-monitor"), 12.5, TXT),
+                            filler(),
+                            txt_c(app.tr("t.floating-speed-widget-idm-style"), 10.5, TXT3),
+                        ],
+                    ),
+                    8.0,
+                ),
+                set_row(
+                    app,
+                    "t.show-mini-monitor",
+                    "t.always-on-top-overlay",
+                    pill(true, false),
+                    Some("set.no-backing"),
+                    true,
+                ),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            select_col(app, "t.size", "t.normal"),
+                            select_col(app, "t.position", "t.right-edge"),
+                            select_col(app, "t.graph", "t.speed-60-s"),
+                        ],
+                    ),
+                    12.0,
+                ),
+            ];
+            // RTL: the reference's own demo box, mirrored with the window because the demo is
+            // the mirror. There is no control in this panel for the engine to fail to back.
+            let rtl_rows = vec![
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            bold(app.tr("t.rtl-2"), 12.5, TXT),
+                            filler(),
+                            txt_c(
+                                app.tr("t.full-mirror-for-arabic-community-packs"),
+                                10.5,
+                                TXT3,
+                            ),
+                        ],
+                    ),
+                    8.0,
+                ),
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            bold(app.tr("t.msg-6f7684"), 12.0, TXT),
+                            txt_c(app.tr("t.msg-59d34d"), 11.0, TXT3),
+                        ],
+                        4.0,
+                    ))
+                    .width(Length::Fill)
+                    .padding(12)
+                    .align_x(Alignment::End)
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(10),
+                        ..Default::default()
+                    }),
+                ),
+            ];
             col_of(
                 vec![
                     set_head(app, h2, sub),
                     set_panel(theme_rows),
                     set_panel(look_rows),
+                    set_panel(mini_rows),
+                    set_panel(rtl_rows),
                 ],
                 14.0,
             )
@@ -7096,22 +9078,22 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 vec![
                     txt_c(app.tr("t.feed-url-https-rss-xml"), 10.5, TXT3),
                     row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        Element::from(
-                            text_input("", &app.rss_url)
-                                .on_input(Msg::RssUrl)
-                                .on_submit(Msg::RssAdd)
-                                .padding([5, 8])
-                                .size(11.0)
-                                .width(Length::Fixed(300.0)),
+                        order(
+                            app.rtl(),
+                            vec![
+                                Element::from(
+                                    text_input("", &app.rss_url)
+                                        .on_input(Msg::RssUrl)
+                                        .on_submit(Msg::RssAdd)
+                                        .padding([5, 8])
+                                        .size(11.0)
+                                        .width(Length::Fixed(300.0)),
+                                ),
+                                btn(app.tr("set.rss-add"), true, Msg::RssAdd),
+                                filler(),
+                            ],
                         ),
-                        btn(app.tr("set.rss-add"), true, Msg::RssAdd),
-                        filler(),
-                    ],
-                ),
-                8.0,
+                        8.0,
                     ),
                 ],
                 4.0,
@@ -7131,6 +9113,149 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         Some("set.rss-rules-gap"),
                         true,
                     )]),
+                ],
+                14.0,
+            )
+        }
+        5 => {
+            // The state is measured, never promised: a dead bridge shows the unreachable
+            // line and both buttons stay off with the reason under them.
+            let live = app.bridge.map(|(_, l)| l).unwrap_or(false);
+            let state_key = if live {
+                "t.connected-live-bridge-answered-on-7272"
+            } else {
+                "t.bridge-unreachable-no-answer-on-127-0-0-1-7272"
+            };
+            let tone = if live { GOOD } else { c(0xD9, 0x9B, 0x1C) };
+            let state = strip_dot(&app.tr(state_key));
+            let card = |name: &str, first: &str| browser_card(app, name, &state, tone, first, live);
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    row_of(
+                        vec![
+                            card("t.chrome", "t.reconnect"),
+                            card("t.firefox", "t.connect"),
+                        ],
+                        12.0,
+                    ),
+                    row_of(vec![card("t.edge", "t.reconnect"), filler()], 12.0),
+                    set_panel(vec![set_row(
+                        app,
+                        "t.extension-package",
+                        "t.connector-2-6-0",
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    btn_off(app.tr("t.copy-extension")),
+                                    btn_off(app.tr("t.open-folder")),
+                                ],
+                            ),
+                            7.0,
+                        ),
+                        Some("set.no-backing"),
+                        true,
+                    )]),
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.pairing-wizard"), 12.5, TXT),
+                                    filler(),
+                                    wide(txt_c(app.tr("t.13-8-help-afraim72"), 10.5, TXT3)),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        set_row(
+                            app,
+                            "t.pair-a-browser-2",
+                            "t.6-hkcu-7272-hmac",
+                            btn_off(app.tr("t.pair-a-browser-3")),
+                            Some("set.no-backing"),
+                            true,
+                        ),
+                    ]),
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.floating-button-on-videos"), 12.5, TXT),
+                                    filler(),
+                                    txt_c(app.tr("t.style-syncs-from-these-settings"), 10.5, TXT3),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        pill_style(app),
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    select_col(app, "t.size", "t.medium"),
+                                    select_col(app, "t.position", "t.bottom-right"),
+                                    select_col(app, "t.per-site-override", "t.default"),
+                                ],
+                            ),
+                            12.0,
+                        ),
+                        set_row(
+                            app,
+                            "t.hide-for-5-minutes",
+                            "t.per-video-remembered-globally-per-site",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.adopt-completed-browser-downloads",
+                            "t.take-over-downloads-started-in-the-browser",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            true,
+                        ),
+                    ]),
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.security"), 12.5, TXT),
+                                    filler(),
+                                    txt_c(app.tr("t.local-http-bridge"), 10.5, TXT3),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        set_row(
+                            app,
+                            "t.signed-bridge",
+                            "t.port-7272-token-nonce-origin-check-local-only",
+                            btn_off(app.tr("t.regenerate")),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.afraim72-protocol-launch",
+                            "t.starts-the-app-if-closed-always-allow-once",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.capture-torrent-magnets",
+                            "t.from-any-tab-including-open-shadow-roots",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            true,
+                        ),
+                    ]),
                 ],
                 14.0,
             )

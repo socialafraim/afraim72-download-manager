@@ -5,12 +5,41 @@
 'use strict';
 
 import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
 import { scanLocale, allowProblems } from './embedded.mjs';
 import { staleKeys, hash } from './source.mjs';
 
 import { WEB, I18N, META, LOCALES, CATALOG, REPO } from './paths.mjs';
+// ---- the tooling this gate is made of is the tooling it was written against
+// A tree that takes check.mjs without dnt.mjs, source.mjs or the page files does not crash: it
+// measures something else and prints a plausible number. That happened once, when an older dnt.mjs
+// moved nine keys out of the denominator. So this refuses to measure at all: MANIFEST.json records
+// the files whose behaviour is the measurement, and a missing manifest or a changed file stops the
+// run before any count is printed. Regenerating it is one command, and it is meant to be a
+// deliberate act after reading the change, not a reflex after a red line.
+{
+  const manifestPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'MANIFEST.json');
+  const fix = 'node RUST/tools/i18n/manifest.mjs --write';
+  if (!fs.existsSync(manifestPath)) {
+    console.error(`manifest: RUST/tools/i18n/MANIFEST.json is missing, so this gate will not measure; run: ${fix}`);
+    process.exit(2);
+  }
+  const doc = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  let faults = 0;
+  for (const [rel, want] of Object.entries(doc.files || {})) {
+    const abs = path.join(REPO, rel);
+    const got = fs.existsSync(abs) ? crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex') : null;
+    if (got !== want) {
+      faults++;
+      console.error(`manifest: ${rel} is ${got ? got.slice(0, 16) : 'missing'} but MANIFEST.json records ${String(want).slice(0, 16)}; this gate was written against the recorded copy, so run: ${fix}`);
+    }
+  }
+  if (faults) process.exit(2);
+}
+
 const args = process.argv.slice(2);
 const update = args.includes('--update');
 const asJson = args.includes('--json');
@@ -133,12 +162,79 @@ for (const l of languages) {
   }
 }
 for (const k of nativeSet) if (!enSet.has(k)) errors.push(`a native declaration names a key that is not in en.json: ${k}`);
+
+// ---- one value, one digit set: a number and its unit cannot switch systems mid-line
+// A hand-patched translation picks up the wrong digits easily: one number in a ladder edited in a
+// tool that localises numerals leaves 1 -> 2 -> 4 -> 8 -> 16 -> 30 s with that last 30 in
+// Arabic-Indic digits, which reads as two number systems in one line. The rule is on the mix
+// rather than on the script, so a pack that one day writes every number in Arabic-Indic digits is
+// consistent and this gate does not stop it. Every pack here uses Latin digits today, so the
+// non-Latin count is printed next to the mixed one to keep that visible instead of assumed.
+const DIGIT_SETS = [
+  ['latin', /[0-9]/],
+  ['arabic-indic', /[\u0660-\u0669]/],
+  ['extended-arabic-indic', /[\u06F0-\u06F9]/],
+  ['devanagari', /[\u0966-\u096F]/],
+  ['bengali', /[\u09E6-\u09EF]/],
+  ['thai', /[\u0E50-\u0E59]/],
+];
+let mixedDigitValues = 0;
+let nonLatinDigitValues = 0;
+for (const l of languages) {
+  const lf = path.join(LOCALES, `${l.code}.json`);
+  if (!fs.existsSync(lf)) continue;
+  const lv = JSON.parse(fs.readFileSync(lf, 'utf8'));
+  for (const [k, v] of Object.entries(lv)) {
+    if (typeof v !== 'string') continue;
+    const sets = DIGIT_SETS.filter(([, re]) => re.test(v)).map(([n]) => n);
+    if (sets.length > 1) {
+      mixedDigitValues++;
+      errors.push(`${l.code}: ${k} mixes digit sets (${sets.join(' + ')}); one line uses one set of numerals`);
+    } else if (sets.length === 1 && sets[0] !== 'latin') {
+      nonLatinDigitValues++;
+    }
+  }
+}
+// ---- the build artifact agrees with the source it was built from
+// catalog.build.json is generated, but it is also filled by hand when a page and the catalog land in
+// different branches, and a hand edit can carry a string en.json no longer has. The loader ships
+// whatever the artifact says, so a disagreement is a stale string on a screen: an error for any key
+// in both files, and a named warning for a key en.json has and the artifact does not yet, because
+// regenerating the artifact is the builder's step and not something this tree can do.
+let artifactDrift = 0;
+const artifactMissing = [];
+for (const k of enKeys) {
+  const row = catalogBuild[k];
+  if (row === undefined) { artifactMissing.push(k); continue; }
+  const built = typeof row === 'string' ? row : row && typeof row.en === 'string' ? row.en : null;
+  if (built !== null && built !== en[k]) {
+    artifactDrift++;
+    errors.push(`catalog.build.json disagrees with en.json for ${k}; the loader would ship the artifact's string, not the catalog's`);
+  }
+}
+if (artifactMissing.length) warnings.push(`catalog.build.json has no entry for ${artifactMissing.length} catalog key(s), so the artifact is older than the catalog (the builder regenerates it): ${artifactMissing.join(' ')}`);
+
 // Data keys (numbers and units the engine prints) are not language, so they are counted apart.
 const paintedKeys = enKeys.filter((k) => used.has(k) && !dntKeys.has(k));
 const nativeKeys = enKeys.filter((k) => !used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
 const bothKeys = enKeys.filter((k) => used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
 const neitherKeys = enKeys.filter((k) => !used.has(k) && !nativeSet.has(k) && !dntKeys.has(k));
-for (const k of neitherKeys) errors.push(`key in en.json that neither the page nor any native declaration names: ${k}`);
+// ---- a key the interface has asked for but this tree's page does not paint yet
+// The catalogue and the page land in separate branches, so a key asked for during a page rebuild is
+// briefly unclaimed. Listing it here with the page and the reason keeps it a warning with a name
+// instead of a dead string, and the two rules below stop the list from becoming a place to hide
+// one: an entry that is not a catalog key is an error, and an entry the page now paints is an error
+// that says to delete it.
+const pendingFile = path.join(META, 'pending-consumer.json');
+const pendingDoc = fs.existsSync(pendingFile) ? JSON.parse(fs.readFileSync(pendingFile, 'utf8')) : { keys: {} };
+const pendingKeys = new Set(Object.keys(pendingDoc.keys || {}));
+const unclaimed = neitherKeys.filter((k) => !pendingKeys.has(k));
+for (const k of unclaimed) errors.push(`key in en.json that neither the page nor any native declaration names: ${k}`);
+for (const k of pendingKeys) {
+  if (!enSet.has(k)) errors.push(`pending-consumer.json names a key that is not in en.json: ${k}`);
+  else if (used.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the page paints it now; delete the entry`);
+}
+if (pendingKeys.size) warnings.push(`${pendingKeys.size} key(s) asked for by the interface are declared in pending-consumer.json because this tree's page does not paint them yet: ${[...pendingKeys].join(' ')}`);
 for (const k of bothKeys) warnings.push(`key painted by the page and also declared native: ${k}`);
 if (catShell.length) warnings.push(`${catShell.length} native-shell key(s) are declared by the catalog with no consumer in this tree yet (the tray and shell port belongs to the interface): ${catShell.join(' ')}`);
 
@@ -277,11 +373,13 @@ if (update) {
 }
 
 if (asJson) {
-  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, report, errors, warnings }, null, 2));
+  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, mixed_digits: mixedDigitValues, artifact_drift: artifactDrift, artifact_missing: artifactMissing.length, non_latin_digits: nonLatinDigitValues, report, errors, warnings }, null, 2));
 } else {
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`${enKeys.length} keys in the English source (${dntKeys.size} are data, not language)\n`);
   console.log(`${taggedNative} native key value(s) carry markup (must be 0), against ${taggedCatalogue} catalogue value(s) that do and are painted by the page as HTML\n`);
+  console.log(`${artifactDrift} value(s) where catalog.build.json and en.json disagree (must be 0)\n`);
+  console.log(`${mixedDigitValues} value(s) mix digit sets (must be 0), against ${nonLatinDigitValues} value(s) whose every number is in a non-Latin set\n`);
   console.log(`${paintedKeys.length} keys painted by the page, ${nativeKeys.length + bothKeys.length} declared native (${declared ? declared.file : 'none'} plus the catalog\'s native-shell), ${neitherKeys.length} neither (must be 0)\n`);
   console.log(pad('lang', 8) + pad('name', 24) + pad('translated', 12) + pad('coverage', 10) + pad('claim', 8) + pad('target', 8) + 'status');
   for (const r of report) {
