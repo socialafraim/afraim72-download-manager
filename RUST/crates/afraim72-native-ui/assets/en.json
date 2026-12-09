@@ -47,5 +47,14 @@
  "vi.url_hint": "https://video-site.example/watch?v=…",
  "vi.ladder_none": "The engine probes with yt-dlp's own client selection — there is no ladder to report.",
  "vi.trim_from_hint": "00:00:00",
- "vi.trim_to_hint": "00:00:00"
+ "vi.trim_to_hint": "00:00:00",
+ "vg.analyze_first": "Analyze first — real formats come from the engine",
+ "vg.no_page": "No page open",
+ "vg.no_video": "No video yet",
+ "vg.stream_card_hint": "The stream card appears on the video. Open it for quality, audio, subtitles and clip.",
+ "vg.formats_from_engine": "Formats appear here once the engine has analysed a page",
+ "vg.subtitles_none": "Subtitles: none reported yet",
+ "vg.filter_links": "Filter links…",
+ "vg.links_empty": "Open a page in the built-in browser and its links are read here.",
+ "vg.downloads_empty": "Live from the AFRAIM72 engine"
 }

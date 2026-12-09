@@ -261,6 +261,7 @@ pub enum Dialog {
     Content,
     Details,
     VideoInfo,
+    Grabber,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -306,6 +307,8 @@ pub enum Msg {
     ToggleRemember(bool),
     ToggleTrim(bool),
     TrimFromChanged(String),
+    PickFormat(usize),
+    GrabTab(u8),
     TrimToChanged(String),
     MagnetChanged(String),
     DetailsTab(DetailsTab),
@@ -334,6 +337,11 @@ pub struct App {
     trim_from: String,
     trim_to: String,
     scene: bool,
+    video_formats: Vec<(String, String, String)>,
+    video_picked: usize,
+    video_title: String,
+    video_status: String,
+    grab_tab: u8,
     magnet: String,
     details_tab: DetailsTab,
 }
@@ -772,6 +780,70 @@ impl canvas::Program<Msg> for Glyph {
                         b.close();
                     }),
                     ACC,
+                );
+            }
+            // check: a tick, in the accent
+            8 => {
+                frame.fill(&canvas::Path::circle(p(0.5, 0.5), w * 0.5), ACC);
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.27, 0.52));
+                        b.line_to(p(0.44, 0.68));
+                        b.line_to(p(0.74, 0.34));
+                    }),
+                    canvas::Stroke::default()
+                        .with_color(Color::WHITE)
+                        .with_width(1.6),
+                );
+            }
+            // empty radio ring
+            9 => {
+                frame.stroke(
+                    &canvas::Path::circle(p(0.5, 0.5), w * 0.45),
+                    canvas::Stroke::default().with_color(LINE).with_width(1.2),
+                );
+            }
+            // shield outline for the address bar
+            10 => {
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.5, 0.05));
+                        b.line_to(p(0.9, 0.2));
+                        b.line_to(p(0.9, 0.55));
+                        b.line_to(p(0.5, 0.95));
+                        b.line_to(p(0.1, 0.55));
+                        b.line_to(p(0.1, 0.2));
+                        b.close();
+                    }),
+                    canvas::Stroke::default().with_color(GOOD).with_width(1.3),
+                );
+            }
+            // play triangle
+            11 => {
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.15, 0.05));
+                        b.line_to(p(0.9, 0.5));
+                        b.line_to(p(0.15, 0.95));
+                        b.close();
+                    }),
+                    Color::WHITE,
+                );
+            }
+            // the player's night scene: two ridges on the dark field
+            7 => {
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.0, 1.0));
+                        b.line_to(p(0.0, 0.78));
+                        b.line_to(p(0.22, 0.58));
+                        b.line_to(p(0.45, 0.80));
+                        b.line_to(p(0.6, 0.66));
+                        b.line_to(p(1.0, 0.95));
+                        b.line_to(p(1.0, 1.0));
+                        b.close();
+                    }),
+                    c(0x16, 0x2B, 0x4D),
                 );
             }
             // folder: a tab and a body
@@ -1878,6 +1950,11 @@ impl App {
             trim_from: String::new(),
             trim_to: String::new(),
             scene: std::env::var("AFRAIM72_SCENE").is_ok(),
+            video_formats: Vec::new(),
+            video_picked: 0,
+            video_title: String::new(),
+            video_status: String::new(),
+            grab_tab: 0,
             magnet: String::new(),
             details_tab: DetailsTab::Files,
         };
@@ -1889,6 +1966,18 @@ impl App {
             app.trim = true;
             app.trim_from = "00:00:30".into();
             app.trim_to = "00:02:10".into();
+            app.video_title = "Lecture Series, Episode 12".into();
+            app.video_picked = 1;
+            app.video_formats = [
+                ("4K", "14 GB"),
+                ("1080p", "128 MB"),
+                ("720p", "74 MB"),
+                ("480p", "41 MB"),
+                ("240p", "12 MB"),
+            ]
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string(), String::new()))
+            .collect();
         }
         app.refresh();
         // A screenshot harness needs the dialog on screen without a click.
@@ -1900,6 +1989,7 @@ impl App {
             "2" => app.dialog = Some(Dialog::Torrent),
             "3" => app.dialog = Some(Dialog::Content),
             "5" => app.dialog = Some(Dialog::VideoInfo),
+            "6" => app.dialog = Some(Dialog::Grabber),
             "4" => {
                 app.dialog = Some(Dialog::Details);
                 app.details_tab = match std::env::var("AFRAIM72_TD_TAB")
@@ -1950,6 +2040,8 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::ToggleRemember(v) => app.remember = v,
         Msg::ToggleTrim(v) => app.trim = v,
         Msg::TrimFromChanged(v) => app.trim_from = v,
+        Msg::PickFormat(i) => app.video_picked = i,
+        Msg::GrabTab(t) => app.grab_tab = t,
         Msg::TrimToChanged(v) => app.trim_to = v,
         Msg::AddUrl => app.dialog = Some(Dialog::Url),
         Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
@@ -2094,6 +2186,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Content) => add_torrent_content_dialog(app),
             Some(Dialog::Details) => torrent_details_dialog(app),
             Some(Dialog::VideoInfo) => video_info_dialog(app),
+            Some(Dialog::Grabber) => video_grabber_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
@@ -3136,6 +3229,550 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
 /// Video info: the IDM-style Save As form. The page URL, the ladder and the format chips
 /// are the engine's answers; a field the engine has not answered stays empty with its
 /// placeholder saying what fills it, never a sample value.
+/// The grabber's stream card: the quality grid the engine actually reported, or the
+/// sentence that says what to do first. No format, no number.
+fn stream_card(app: &App) -> Element<'static, Msg> {
+    let tabs = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tab_pill(app.tr("t.video"), true),
+                tab_pill(app.tr("t.audio"), false),
+                tab_pill(app.tr("t.subtitles"), false),
+                tab_pill(app.tr("t.clip"), false),
+            ],
+        ),
+        4.0,
+    );
+    let grid: Vec<Element<'static, Msg>> = if app.video_formats.is_empty() {
+        vec![txt_c(app.tr("vg.analyze_first"), 11.0, TXT3)]
+    } else {
+        app.video_formats
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let on = i == app.video_picked;
+                Element::from(
+                    button(col_of(
+                        vec![bold(f.0.clone(), 12.0, TXT), txt_c(f.1.clone(), 10.5, TXT3)],
+                        1.0,
+                    ))
+                    .padding([7, 9])
+                    .on_press(Msg::PickFormat(i))
+                    .style(move |_t: &Theme, _s| button::Style {
+                        background: Some(if on { ACC_SOFT } else { CARD }.into()),
+                        border: iced::border::rounded(R_SM).width(1.0).color(if on {
+                            ACC
+                        } else {
+                            LINE
+                        }),
+                        text_color: TXT,
+                        ..Default::default()
+                    }),
+                )
+            })
+            .collect()
+    };
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(txt_c(
+                        if app.video_formats.is_empty() {
+                            String::new()
+                        } else {
+                            app.tr("vg.analyze_first")
+                        },
+                        10.5,
+                        TXT3,
+                    ))
+                    .width(Length::Fill),
+                ),
+                btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![tabs, row_of(grid, 8.0), footer], 9.0))
+            .width(Length::Fixed(338.0))
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD),
+                shadow: iced::Shadow {
+                    color: Color {
+                        a: 0.28,
+                        ..c(0x0F, 0x1B, 0x2E)
+                    },
+                    offset: iced::Vector::new(0.0, 8.0),
+                    blur_radius: 24.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// One format card in the extension panel: what the probe reported, nothing else.
+fn fmt_card(app: &App, i: usize) -> Element<'static, Msg> {
+    let (label, sub, _) = app.video_formats[i].clone();
+    let on = i == app.video_picked;
+    Element::from(
+        button(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    col_of(vec![bold(label, 12.5, TXT), txt_c(sub, 11.0, TXT3)], 2.0),
+                    filler(),
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph {
+                                kind: if on { 8 } else { 9 },
+                            })
+                            .width(Length::Fixed(13.0))
+                            .height(Length::Fixed(13.0)),
+                        ))
+                        .width(Length::Fixed(16.0))
+                        .height(Length::Fixed(16.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center),
+                    ),
+                ],
+            ),
+            8.0,
+        ))
+        .padding([9, 11])
+        .width(Length::Fill)
+        .on_press(Msg::PickFormat(i))
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { ACC_SOFT } else { CARD }.into()),
+            border: iced::border::rounded(R_SM)
+                .width(1.0)
+                .color(if on { ACC } else { LINE }),
+            text_color: TXT,
+            ..Default::default()
+        }),
+    )
+}
+
+/// The Video grabber: the browser side of the app, and the AFRAIM72 panel beside it.
+/// Everything it shows comes from the engine's own probe; the reference scene is reached
+/// only with AFRAIM72_SCENE, for the side-by-side pair.
+fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
+    let dots = row_of(
+        (0..3)
+            .map(|_| {
+                Element::from(
+                    Container::new(txt_c("", 1.0, TXT3))
+                        .width(Length::Fixed(9.0))
+                        .height(Length::Fixed(9.0))
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(CHIP_BG.into()),
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                )
+            })
+            .collect(),
+        6.0,
+    );
+    let chrome = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    dots,
+                    Element::from(
+                        Container::new(row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    Element::from(
+                                        Container::new(Element::from(
+                                            canvas::Canvas::new(Glyph { kind: 10 })
+                                                .width(Length::Fixed(12.0))
+                                                .height(Length::Fixed(12.0)),
+                                        ))
+                                        .width(Length::Fixed(12.0))
+                                        .height(Length::Fixed(12.0)),
+                                    ),
+                                    txt_c(
+                                        if app.scene {
+                                            "video-site.example/watch".to_string()
+                                        } else if app.url.trim().is_empty() {
+                                            app.tr("vg.no_page")
+                                        } else {
+                                            ltr_run(&app.url)
+                                        },
+                                        11.5,
+                                        TXT2,
+                                    ),
+                                    filler(),
+                                ],
+                            ),
+                            7.0,
+                        ))
+                        .width(Length::Fill)
+                        .padding([7, 10])
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(CARD.into()),
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                    ),
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph { kind: 5 })
+                                .width(Length::Fixed(14.0))
+                                .height(Length::Fixed(14.0)),
+                        ))
+                        .width(Length::Fixed(26.0))
+                        .height(Length::Fixed(26.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center),
+                    ),
+                ],
+            ),
+            10.0,
+        ))
+        .width(Length::Fill)
+        .padding([10, 12]),
+    );
+
+    let player_body = col_of(
+        vec![
+            Element::from(
+                Container::new(Element::from(
+                    canvas::Canvas::new(Glyph { kind: 7 })
+                        .width(Length::Fill)
+                        .height(Length::Fill),
+                ))
+                .width(Length::Fill)
+                .height(Length::Fill),
+            ),
+            Element::from(
+                Container::new(stream_card(app))
+                    .width(Length::Fill)
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center),
+            ),
+            Element::from(
+                Container::new(row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(
+                                Container::new(Element::from(
+                                    canvas::Canvas::new(Glyph { kind: 11 })
+                                        .width(Length::Fixed(14.0))
+                                        .height(Length::Fixed(14.0)),
+                                ))
+                                .width(Length::Fixed(14.0))
+                                .height(Length::Fixed(14.0)),
+                            ),
+                            Element::from(
+                                Container::new(txt_c("", 1.0, TXT3))
+                                    .width(Length::Fill)
+                                    .height(Length::Fixed(3.0))
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(c(0x33, 0x46, 0x66).into()),
+                                        border: iced::border::rounded(999),
+                                        ..Default::default()
+                                    }),
+                            ),
+                            txt_c(
+                                if app.scene {
+                                    "04:12 / 7:30"
+                                } else {
+                                    "— / —"
+                                },
+                                10.5,
+                                c(0xB8, 0xC6, 0xDC),
+                            ),
+                        ],
+                    ),
+                    10.0,
+                ))
+                .width(Length::Fill)
+                .padding([0, 16]),
+            ),
+        ],
+        0.0,
+    );
+
+    let player = Element::from(
+        Container::new(player_body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding([14, 0])
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0x0E, 0x1C, 0x33).into()),
+                ..Default::default()
+            }),
+    );
+
+    let meta = Element::from(
+        Container::new(col_of(
+            vec![
+                bold(
+                    if app.scene {
+                        "Lecture Series, Episode 12".to_string()
+                    } else if app.video_title.is_empty() {
+                        app.tr("vg.no_video")
+                    } else {
+                        app.video_title.clone()
+                    },
+                    12.5,
+                    TXT,
+                ),
+                txt_c(app.tr("vg.stream_card_hint"), 11.0, TXT3),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .padding([12, 16])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            ..Default::default()
+        }),
+    );
+
+    let left =
+        Element::from(
+            Container::new(col_of(
+                vec![
+                    Element::from(Container::new(chrome).width(Length::Fill).style(
+                        |_t: &Theme| container::Style {
+                            background: Some(c(0xE8, 0xEC, 0xF3).into()),
+                            border: iced::border::rounded(iced::border::Radius {
+                                top_left: 10.0,
+                                top_right: 10.0,
+                                bottom_left: 0.0,
+                                bottom_right: 0.0,
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    player,
+                    meta,
+                ],
+                0.0,
+            ))
+            .width(Length::Fixed(668.0))
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE8, 0xEC, 0xF3).into()),
+                border: iced::border::rounded(10),
+                shadow: iced::Shadow {
+                    color: Color {
+                        a: 0.22,
+                        ..c(0x0F, 0x1B, 0x2E)
+                    },
+                    offset: iced::Vector::new(0.0, 10.0),
+                    blur_radius: 30.0,
+                },
+                ..Default::default()
+            }),
+        );
+
+    let panel_head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(Element::from(
+                        canvas::Canvas::new(Glyph { kind: 5 })
+                            .width(Length::Fixed(18.0))
+                            .height(Length::Fixed(18.0)),
+                    ))
+                    .width(Length::Fixed(28.0))
+                    .height(Length::Fixed(28.0))
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center),
+                ),
+                bold("AFRAIM72", 13.0, TXT),
+                filler(),
+                Element::from(
+                    Container::new(txt_c("", 1.0, TXT3))
+                        .width(Length::Fixed(34.0))
+                        .height(Length::Fixed(18.0))
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(ACC.into()),
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                ),
+                Element::from(
+                    button(txt_c("✕", 12.0, TXT3))
+                        .padding([3, 6])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        8.0,
+    );
+
+    let panel_tabs = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    button(tab_pill(app.tr("t.video"), app.grab_tab == 0))
+                        .padding(0)
+                        .on_press(Msg::GrabTab(0))
+                        .style(|_t: &Theme, _s| button::Style::default()),
+                ),
+                Element::from(
+                    button(tab_pill(app.tr("t.page-links"), app.grab_tab == 1))
+                        .padding(0)
+                        .on_press(Msg::GrabTab(1))
+                        .style(|_t: &Theme, _s| button::Style::default()),
+                ),
+                Element::from(
+                    button(tab_pill(app.tr("t.downloads"), app.grab_tab == 2))
+                        .padding(0)
+                        .on_press(Msg::GrabTab(2))
+                        .style(|_t: &Theme, _s| button::Style::default()),
+                ),
+            ],
+        ),
+        2.0,
+    );
+
+    let body: Element<'static, Msg> = match app.grab_tab {
+        1 => col_of(
+            vec![
+                input(app, "vg.filter_links", "", Msg::UrlChanged),
+                txt_c(app.tr("vg.links_empty"), 11.0, TXT3),
+            ],
+            8.0,
+        ),
+        2 => col_of(
+            vec![
+                txt_c(app.tr("vg.downloads_empty"), 11.0, TXT3),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            btn(app.tr("t.pause-all"), false, Msg::PauseAll),
+                            btn(app.tr("t.resume-all"), false, Msg::ResumeAll),
+                        ],
+                    ),
+                    8.0,
+                ),
+            ],
+            8.0,
+        ),
+        _ => {
+            let mut rows: Vec<Element<'static, Msg>> = vec![
+                bold(
+                    if app.scene {
+                        "Lecture Series, Episode 12".to_string()
+                    } else if app.video_title.is_empty() {
+                        app.tr("vg.no_video")
+                    } else {
+                        app.video_title.clone()
+                    },
+                    13.5,
+                    TXT,
+                ),
+                txt_c(
+                    if !app.video_status.is_empty() {
+                        app.video_status.clone()
+                    } else if app.scene {
+                        "Real formats from the page · 11:33".to_string()
+                    } else {
+                        app.tr("vg.formats_from_engine")
+                    },
+                    11.0,
+                    TXT3,
+                ),
+            ];
+            for i in 0..app.video_formats.len() {
+                rows.push(fmt_card(app, i));
+            }
+            rows.push(txt_c(app.tr("vg.subtitles_none"), 11.0, TXT3));
+            rows.push(row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("t.trim-clip"), 12.5, TXT),
+                        filler(),
+                        Element::from(
+                            Container::new(input(
+                                app,
+                                "vi.trim_from_hint",
+                                &app.trim_from,
+                                Msg::TrimFromChanged,
+                            ))
+                            .width(Length::Fixed(84.0)),
+                        ),
+                        txt_c("→", 12.0, TXT3),
+                        Element::from(
+                            Container::new(input(
+                                app,
+                                "vi.trim_to_hint",
+                                &app.trim_to,
+                                Msg::TrimToChanged,
+                            ))
+                            .width(Length::Fixed(84.0)),
+                        ),
+                    ],
+                ),
+                8.0,
+            ));
+            rows.push(filler());
+            rows.push(btn(app.tr("t.download-video"), true, Msg::CloseDialog));
+            rows.push(btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog));
+            col_of(rows, 9.0)
+        }
+    };
+
+    let right = Element::from(
+        Container::new(col_of(
+            vec![
+                panel_head,
+                panel_tabs,
+                Element::from(
+                    Container::new(body)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .padding([2, 0]),
+                ),
+            ],
+            10.0,
+        ))
+        .width(Length::Fixed(351.0))
+        .height(Length::Fill)
+        .padding(14)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD),
+            shadow: iced::Shadow {
+                color: Color {
+                    a: 0.22,
+                    ..c(0x0F, 0x1B, 0x2E)
+                },
+                offset: iced::Vector::new(0.0, 10.0),
+                blur_radius: 30.0,
+            },
+            ..Default::default()
+        }),
+    );
+
+    Element::from(
+        Container::new(row_of(order(app.rtl(), vec![left, right]), 14.0))
+            .width(Length::Fixed(1080.0))
+            .height(Length::Fixed(655.0)),
+    )
+}
+
 /// The clip length the engine would cut, from the two times the user typed. Nothing is
 /// shown until both parse: a made-up length would be a number the engine never agreed to.
 fn trim_len(from: &str, to: &str) -> String {
@@ -3147,7 +3784,7 @@ fn trim_len(from: &str, to: &str) -> String {
             total = total * 60 + n;
             parts += 1;
         }
-        if parts >= 2 && parts <= 3 {
+        if (2..=3).contains(&parts) {
             Some(total)
         } else {
             None
@@ -3420,11 +4057,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
             vec![
                 Element::from(
                     checkbox(app.trim)
-                        .label(if app.scene {
-                            app.tr("t.trim-clip")
-                        } else {
-                            app.tr("t.trim-clip")
-                        })
+                        .label(app.tr("t.trim-clip"))
                         .size(14)
                         .text_size(11.5)
                         .on_toggle(Msg::ToggleTrim),
