@@ -246,6 +246,11 @@ Anything that behaves differently or could not be ported, with reason.
     unchanged, defaults to **off**, and is still not exposed over the RPC surface (only
     `AFRAIM72_TORRENT_ENCRYPTION` and `TorrentManager::set_crypto_policy`).
 
+    The initial payload (`len(IA)`) now has a 4096-byte cap of its own, `MAX_INITIAL_PAYLOAD`.
+    That cap is **new, not restored**: before it the field was bounded only by its 16-bit wire
+    width, so a peer could make the acceptor reserve up to 64 KiB per handshake, and no earlier
+    build of this project ever had a smaller limit.
+
 50. uTP (`torrent_utp.rs`) is the BEP 29 transport with LEDBAT: the 20-byte header, SYN/SYNACK,
     windowed DATA with `ST_STATE` acknowledgements, retransmission on a timeout, FIN and RESET,
     and a congestion window that LEDBAT moves by the measured queueing delay. The window field it
@@ -274,6 +279,11 @@ Anything that behaves differently or could not be ported, with reason.
     `PeerHint::tcp` and are always opened over TCP, even when they would accept uTP. Only a PEX
     entry can raise a peer to uTP. There is no uTP listener either, the node opens uTP sessions
     and never accepts an inbound one, so the flag is honoured in one direction only.
+    One outgoing header still carries the default `wnd_size` of 0: `close()` builds its FIN with
+    `UtpHeader::new`, which leaves the field at zero, and under the reading this round settled on
+    (zero means stop) that FIN is a stop on the wire. It is harmless because the session is ending
+    and nothing follows it, but it is the one header we send that does not advertise
+    `receive_window()`, and it is written down here rather than left for a reader to find.
 
 52. Queue dispatch leaves items that need a later pipeline (an HLS playlist, a video page)
     **queued and skipped, not failed** — C# would have started them and failed them somewhere deep

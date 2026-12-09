@@ -987,6 +987,77 @@ mod tests {
     }
 
     #[test]
+    fn a_state_that_carries_a_zero_window_stops_the_sender() {
+        // The zero has to arrive on the wire. A test that assigns peer_wnd directly proves the
+        // getter, not handle_state: with that line reverted to `if wnd_size > 0`, everything still
+        // passes. Here the SYNACK opens exactly one segment, the peer acknowledges it and then
+        // advertises wnd_size 0, which BEP 29 defines as "stop".
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = socket.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut buffer = vec![0u8; 2048];
+            let (size, from) = socket.recv_from(&mut buffer).unwrap();
+            let syn = UtpHeader::decode(&buffer[..size]).unwrap();
+            assert_eq!(syn.packet_type, ST_SYN);
+            let mut synack = UtpHeader::new(ST_SYN, 0x6161);
+            synack.seq_nr = 13;
+            synack.ack_nr = syn.seq_nr;
+            // one segment, so what the second half measures is the stop and not the window size
+            synack.wnd_size = UTP_MSS as u32;
+            socket.send_to(&synack.encode(), from).unwrap();
+            let mut header = UtpHeader::new(ST_STATE, 0);
+            while header.packet_type != ST_DATA {
+                let (size, _) = socket.recv_from(&mut buffer).unwrap();
+                header = UtpHeader::decode(&buffer[..size]).unwrap();
+            }
+            let mut stop = UtpHeader::new(ST_STATE, 0x6161);
+            stop.ack_nr = header.seq_nr;
+            stop.wnd_size = 0;
+            socket.send_to(&stop.encode(), from).unwrap();
+            // a retransmission of the segment already in flight is legal; a segment we have not
+            // seen before is the sender ignoring the stop
+            let mut seen = vec![header.seq_nr];
+            let mut new_segments = 0usize;
+            socket
+                .set_read_timeout(Some(Duration::from_millis(700)))
+                .unwrap();
+            while let Ok((size, _)) = socket.recv_from(&mut buffer) {
+                if let Ok(packet) = UtpHeader::decode(&buffer[..size]) {
+                    if packet.packet_type == ST_DATA && !seen.contains(&packet.seq_nr) {
+                        seen.push(packet.seq_nr);
+                        new_segments += 1;
+                    }
+                }
+            }
+            new_segments
+        });
+        let mut client = connect(addr, 5000).expect("the SYNACK arrives");
+        assert_eq!(
+            client.peer_wnd,
+            Some(UTP_MSS as u32),
+            "the SYNACK window must be adopted before any STATE arrives"
+        );
+        let payload = vec![0u8; UTP_MSS * 4];
+        let error = client
+            .send(&payload, 600)
+            .expect_err("a zero window on the wire must stall the sender");
+        assert!(error.contains("did not finish"), "{error}");
+        assert!(
+            client.in_flight_bytes() <= UTP_MSS,
+            "the sender put {} bytes in flight after the peer said stop",
+            client.in_flight_bytes()
+        );
+        let new_segments = server.join().unwrap();
+        assert_eq!(
+            new_segments, 0,
+            "the peer received {new_segments} new DATA segments after it advertised wnd_size 0"
+        );
+    }
+
+    #[test]
     fn the_advertised_window_is_the_receive_buffer_not_the_congestion_window() {
         let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
         let server_addr = listener.local_addr().unwrap();
