@@ -34,6 +34,15 @@ jobs:
         run: node tools/i18n/extract.mjs --check
       - name: Locale coverage and integrity
         run: node tools/i18n/check.mjs
+      # The gate that keeps an untranslated language out of the menu: it loads the real page
+      # in English and Arabic, reads the topbar submenu and the Settings language table out
+      # of the rendered DOM, and fails if a language that is not offered appears in either
+      # list or if either count differs from languages.json. Fourteen ship, the rest stay
+      # out until they are translated.
+      - name: the language menu lists exactly the offered languages
+        env:
+          CHROME: google-chrome
+        run: node tools/i18n/menu.mjs
 
   load:
     runs-on: ubuntu-latest
