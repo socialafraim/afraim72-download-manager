@@ -6550,6 +6550,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             vec![
                 set_head(app, h2, sub),
                 set_panel(vec![
+                    set_row(app, "set.site-logins", "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.site-logins-gap"),
+                        false,
+                    ),
                     set_row(app, "set.ytdlp", "",
                         set_tgl(sv.ytdlp_enabled, true,
                             Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled)),

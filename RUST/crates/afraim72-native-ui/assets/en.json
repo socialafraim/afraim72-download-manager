@@ -100,5 +100,7 @@
  "set.ffmpeg-gap": "The engine has an FFmpeg path, but the settings RPC cannot write it.",
  "set.maintenance": "Maintenance",
  "set.wipe": "Wipe staging files",
- "set.maintenance-gap": "No RPC exists for staging cleanup or a settings reset."
+ "set.maintenance-gap": "No RPC exists for staging cleanup or a settings reset.",
+ "set.site-logins": "Site logins",
+ "set.site-logins-gap": "The engine stores site logins, but no RPC adds, tests or removes one."
 }
