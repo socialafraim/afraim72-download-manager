@@ -65,5 +65,10 @@
  "nd.note": "Checked before start · choose another folder or free up space",
  "fc.partial": "Your partial download ({size}) may not match the new file.",
  "fc.new": "New",
- "vi.unavailable": "Not available yet: the engine has no folder picker or scheduling."
+ "vi.unavailable": "Not available yet: the engine has no folder picker or scheduling.",
+ "pd.yes": "Yes",
+ "pd.no": "No",
+ "pd.none": "No download is open.",
+ "pd.unavailable": "Not available yet: the engine has no per-download setting for this.",
+ "pd.detail_none": "Connection map and speed graph appear once the engine reports per-connection progress."
 }

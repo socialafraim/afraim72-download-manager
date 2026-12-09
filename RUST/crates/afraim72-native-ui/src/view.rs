@@ -264,6 +264,7 @@ pub enum Dialog {
     Grabber,
     NoSpace,
     Changed,
+    Progress,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -310,6 +311,8 @@ pub enum Msg {
     ToggleTrim(bool),
     TrimFromChanged(String),
     PickFormat(usize),
+    ShowItem(String),
+    PdTab(u8),
     Analyze,
     StartVideo,
     GrabTab(u8),
@@ -342,6 +345,8 @@ pub struct App {
     trim_to: String,
     scene: bool,
     alert: Vec<String>,
+    pd_item: Option<String>,
+    pd_tab: u8,
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -1739,7 +1744,13 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
                 order_items.reverse();
             }
             for item in order_items {
-                line.push(part(active_card(app, item), 1));
+                line.push(part(
+                    Element::from(
+                        iced::widget::mouse_area(active_card(app, item))
+                            .on_press(Msg::ShowItem(item.id.clone())),
+                    ),
+                    1,
+                ));
             }
             for _ in chunk.len()..3 {
                 line.push(part(Element::from(text(" ")), 1));
@@ -2020,6 +2031,8 @@ impl App {
             trim_to: String::new(),
             scene: std::env::var("AFRAIM72_SCENE").is_ok(),
             alert: Vec::new(),
+            pd_item: None,
+            pd_tab: 0,
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -2060,6 +2073,14 @@ impl App {
             "3" => app.dialog = Some(Dialog::Content),
             "5" => app.dialog = Some(Dialog::VideoInfo),
             "6" => app.dialog = Some(Dialog::Grabber),
+            "9" => {
+                app.pd_item = app.items.first().map(|i| i.id.clone());
+                app.dialog = Some(Dialog::Progress);
+                app.pd_tab = std::env::var("AFRAIM72_PD_TAB")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+            }
             "7" => {
                 app.dialog = Some(Dialog::NoSpace);
                 if app.scene {
@@ -2136,6 +2157,12 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::TrimFromChanged(v) => app.trim_from = v,
         Msg::PickFormat(i) => app.video_picked = i,
         Msg::GrabTab(t) => app.grab_tab = t,
+        Msg::PdTab(t) => app.pd_tab = t,
+        Msg::ShowItem(id) => {
+            app.pd_item = Some(id);
+            app.pd_tab = 0;
+            app.dialog = Some(Dialog::Progress);
+        }
         // Blocking by design for now: the engine probe is one call that returns when
         // yt-dlp does (the core caps it at 20 s).
         Msg::Analyze => {
@@ -2348,6 +2375,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::VideoInfo) => video_info_dialog(app),
             Some(Dialog::Grabber) => video_grabber_dialog(app),
             Some(Dialog::NoSpace) => no_space_dialog(app),
+            Some(Dialog::Progress) => progress_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -3874,7 +3902,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                             ))
                             .width(Length::Fixed(84.0)),
                         ),
-                        txt_c("→", 12.0, TXT3),
+                        txt_c(if app.rtl() { "←" } else { "→" }, 12.0, TXT3),
                         Element::from(
                             Container::new(input(
                                 app,
@@ -4244,7 +4272,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                 ))
                                 .width(Length::Fixed(96.0)),
                             ),
-                            txt_c("→", 12.0, TXT3),
+                            txt_c(if app.rtl() { "←" } else { "→" }, 12.0, TXT3),
                             Element::from(
                                 Container::new(input(
                                     app,
@@ -4429,6 +4457,350 @@ fn confirm_shell(
             border: iced::border::rounded(R_MD).width(1.0).color(LINE),
             ..Default::default()
         }),
+    )
+}
+
+struct BigRing {
+    value: f32,
+}
+
+impl canvas::Program<Msg> for BigRing {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let ctr = iced::Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0 - 6.0;
+        frame.stroke(
+            &canvas::Path::circle(ctr, r),
+            canvas::Stroke::default().with_width(11.0).with_color(TRACK),
+        );
+        let steps = (self.value.clamp(0.0, 1.0) * 240.0).round() as i32;
+        for i in 0..steps {
+            let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 240.0) * std::f32::consts::TAU;
+            let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
+            frame.fill(&canvas::Path::circle(p, 5.5), ACC);
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn pd_stat(app: &App, key: &str, value: String) -> Element<'static, Msg> {
+    let al = if app.rtl() {
+        Alignment::End
+    } else {
+        Alignment::Start
+    };
+    Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    Container::new(txt_c(app.tr(key), 10.5, TXT3))
+                        .width(Length::Fill)
+                        .align_x(al),
+                ),
+                Element::from(
+                    Container::new(bold(ltr_run(&value), 13.0, TXT))
+                        .width(Length::Fill)
+                        .align_x(al),
+                ),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .padding([4, 4]),
+    )
+}
+
+fn pd_check(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
+    // No on_toggle: the engine has no per-item completion policy to write to, so the
+    // box is shown and inert, and the dialog says so once, under the tabs.
+    let boxed = Element::from(checkbox(on).size(14));
+    Element::from(
+        Container::new(row_of(
+            order(app.rtl(), vec![boxed, txt_c(app.tr(key), 11.5, TXT)]),
+            8.0,
+        ))
+        .width(Length::Fill)
+        .align_x(if app.rtl() {
+            Alignment::End
+        } else {
+            Alignment::Start
+        }),
+    )
+}
+
+fn progress_dialog(app: &App) -> Element<'static, Msg> {
+    let item = app
+        .pd_item
+        .as_ref()
+        .and_then(|id| app.items.iter().find(|i| &i.id == id));
+    let Some(item) = item else {
+        return confirm_shell(
+            app,
+            480.0,
+            13,
+            c(0xE9, 0xF1, 0xFE),
+            vec![txt_c(app.tr("pd.none"), 12.5, TXT2)],
+            vec![btn(app.tr("t.close"), true, Msg::CloseDialog)],
+        );
+    };
+    let ext = item
+        .name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_uppercase())
+        .unwrap_or_default();
+    let badge = Element::from(
+        Container::new(bold(ext, 9.0, ACC))
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(40.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                border: iced::border::rounded(11),
+                ..Default::default()
+            }),
+    );
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                badge,
+                col_of(
+                    vec![
+                        bold(ltr_run(&item.name), 14.0, TXT),
+                        txt_c(ltr_run(&item.host), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                chip(
+                    match item.state.as_str() {
+                        "Downloading" => app.tr("t.status-receiving-data"),
+                        "Paused" => app.tr("t.paused"),
+                        "Queued" => app.tr("t.queued-2"),
+                        other => state_label(|k| app.tr(k), other),
+                    },
+                    None,
+                ),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let tabs = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                [("t.status", 0u8), ("t.speed-limit", 1), ("t.when-done", 2)]
+                    .iter()
+                    .map(|(k, i)| {
+                        let on = app.pd_tab == *i;
+                        Element::from(
+                            button(
+                                Container::new(txt_c(app.tr(k), 12.5, if on { TXT } else { TXT2 }))
+                                    .width(Length::Fill)
+                                    .align_x(Alignment::Center),
+                            )
+                            .width(Length::Fill)
+                            .padding([7, 10])
+                            .on_press(Msg::PdTab(*i))
+                            .style(move |_t: &Theme, _s| {
+                                button::Style {
+                                    background: Some(if on { CARD } else { PILLS_BG }.into()),
+                                    border: iced::border::rounded(999),
+                                    text_color: TXT,
+                                    ..Default::default()
+                                }
+                            }),
+                        )
+                    })
+                    .collect(),
+            ),
+            2.0,
+        ))
+        .width(Length::Fill)
+        .padding(3)
+        .style(|_t: &Theme| container::Style {
+            background: Some(PILLS_BG.into()),
+            border: iced::border::rounded(999),
+            ..Default::default()
+        }),
+    );
+    let dash = "—".to_string();
+    let done = if item.size > 0 {
+        human_bytes((item.size as f64 * item.progress as f64) as i64)
+    } else {
+        dash.clone()
+    };
+    let body: Element<'static, Msg> = match app.pd_tab {
+        1 => col_of(
+            vec![
+                pd_check(app, "t.enable-speed-limit-for-this-download", false),
+                txt_c(
+                    app.tr("t.opt-in-only-afraim72-never-throttles-silently-di"),
+                    10.5,
+                    TXT3,
+                ),
+                txt_c(app.tr("pd.unavailable"), 10.5, TXT3),
+            ],
+            10.0,
+        ),
+        2 => col_of(
+            vec![
+                pd_check(app, "t.verify-sha-256-after-assembly", false),
+                pd_check(app, "t.scan-with-antivirus", false),
+                pd_check(app, "t.mark-file-with-zone-identifier-motw", false),
+                pd_check(app, "t.open-file-when-done", false),
+                pd_check(app, "t.open-folder-when-done", false),
+                txt_c(app.tr("pd.unavailable"), 10.5, TXT3),
+            ],
+            10.0,
+        ),
+        _ => {
+            let ring = Element::from(iced::widget::stack(vec![
+                Element::from(
+                    canvas::Canvas::new(BigRing {
+                        value: item.progress,
+                    })
+                    .width(Length::Fixed(138.0))
+                    .height(Length::Fixed(138.0)),
+                ),
+                Element::from(
+                    Container::new(bold(format!("{:.0}%", item.progress * 100.0), 22.0, TXT))
+                        .width(Length::Fixed(138.0))
+                        .height(Length::Fixed(138.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center),
+                ),
+            ]));
+            let rate = if item.speed_bps > 0 {
+                format!("{}/s", human_bytes(item.speed_bps as i64))
+            } else {
+                dash.clone()
+            };
+            let stats = col_of(
+                vec![
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                pd_stat(
+                                    app,
+                                    "t.file-size",
+                                    if item.size > 0 {
+                                        human_bytes(item.size)
+                                    } else {
+                                        dash.clone()
+                                    },
+                                ),
+                                pd_stat(app, "t.downloaded", done),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                pd_stat(app, "t.transfer-rate", rate),
+                                pd_stat(app, "t.time-left", dash.clone()),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                pd_stat(
+                                    app,
+                                    "t.resume-capability",
+                                    app.tr(if item.resumable { "pd.yes" } else { "pd.no" }),
+                                ),
+                                pd_stat(app, "t.connections", item.parts.to_string()),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                ],
+                8.0,
+            );
+            col_of(
+                vec![
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                txt_c(app.tr("t.url"), 11.0, TXT3),
+                                bold(ltr_run(&item.host), 11.5, TXT),
+                            ],
+                        ),
+                        10.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                ring,
+                                Element::from(Container::new(stats).width(Length::Fill)),
+                            ],
+                        ),
+                        18.0,
+                    ),
+                    Element::from(
+                        progress_bar(0.0..=1.0, item.progress)
+                            .length(Length::Fill)
+                            .girth(Length::Fixed(6.0)),
+                    ),
+                    txt_c(app.tr("pd.detail_none"), 10.5, TXT3),
+                ],
+                12.0,
+            )
+        }
+    };
+    let paused = item.state == "Paused";
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                filler(),
+                btn(
+                    app.tr(if paused { "t.resume" } else { "t.pause" }),
+                    true,
+                    Msg::TogglePause(item.id.clone(), !paused),
+                ),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![header, tabs, body, footer], 14.0))
+            .width(Length::Fixed(620.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
     )
 }
 
