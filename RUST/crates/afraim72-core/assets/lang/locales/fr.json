@@ -1319,7 +1319,7 @@
   "set.no-categories": "Pas encore de catégories. C'est la liste du moteur qui peint ces lignes.",
   "set.not-a-number": "Ce n'est pas un nombre entier.",
   "set.notify-gap": "Le moteur n'a pas encore de réglage pour cela.",
-  "set.video-tools-check-gap": "Aucun appel du moteur ne demande à GitHub une version plus récente, donc la vérification ne peut pas s'exécuter ici.",
+  "set.rss-check-gap": "Le moteur garde un intervalle de vérification par flux, et n'a pas de réglage pour la déduplication ni la capture silencieuse.",
   "set.queue-row": "{0} éléments · limite {1} · à la fin {2}",
   "set.delete-this-category-and-its-folder-mapping": "Supprimer cette catégorie ? Son association de dossier part avec elle.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Le Délai et le Tampon ne sont pas des réglages du moteur.",

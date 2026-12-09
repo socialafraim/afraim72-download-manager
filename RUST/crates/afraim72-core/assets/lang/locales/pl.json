@@ -1319,7 +1319,7 @@
   "set.no-categories": "Nie ma jeszcze kategorii. Te wiersze rysuje lista silnika.",
   "set.not-a-number": "To nie jest liczba całkowita.",
   "set.notify-gap": "Silnik nie ma jeszcze dla tego ustawienia.",
-  "set.video-tools-check-gap": "Żadne wywołanie silnika nie pyta GitHuba o nowszą wersję, więc sprawdzenie nie może tu działać.",
+  "set.rss-check-gap": "Silnik trzyma interwał sprawdzania dla każdego kanału i nie ma ustawienia deduplikacji ani cichego przechwytywania.",
   "set.queue-row": "{0} elementów · limit {1} · po zakończeniu {2}",
   "set.delete-this-category-and-its-folder-mapping": "Usunąć tę kategorię? Przypisanie folderu zniknie razem z nią.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Limit czasu i bufor nie są ustawieniami silnika.",

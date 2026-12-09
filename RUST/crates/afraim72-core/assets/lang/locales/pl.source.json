@@ -1402,5 +1402,6 @@
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "68ebcaf412879b54",
   "set.delete-this-category-and-its-folder-mapping": "01c8e5f1b2528557",
   "set.queue-row": "8fdb68f749935433",
-  "set.video-tools-check-gap": "f0c84ce916efcca6"
+  "set.video-tools-check-gap": "f0c84ce916efcca6",
+  "set.rss-check-gap": "69f6295d98cd333f"
 }

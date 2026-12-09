@@ -14143,8 +14143,8 @@
       "native-ui"
     ]
   },
-  "set.video-tools-check-gap": {
-    "en": "No engine call asks GitHub for a newer version, so the check cannot run here.",
+  "set.rss-check-gap": {
+    "en": "The engine keeps a check interval per feed, and has no setting for dedupe or silent capture.",
     "sites": [
       "native-ui"
     ]

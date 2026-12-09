@@ -9028,6 +9028,30 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         Some("set.rss-rules-gap"),
                         true,
                     )]),
+                    // The reference's third panel. The engine keeps the check interval on each
+                    // feed, dedupes by guid unconditionally, and has no silent-capture setting,
+                    // so the three switches are shown disabled with one sentence under them.
+                    set_panel(vec![
+                        Element::from(
+                            checkbox(true)
+                                .label(app.tr("t.check-feeds-every-15-minutes-rotates-with-the-al"))
+                                .text_size(11.5)
+                                .size(16.0),
+                        ),
+                        Element::from(
+                            checkbox(true)
+                                .label(app.tr("t.apply-the-episode-filter-after-both-rule-and-fee"))
+                                .text_size(11.5)
+                                .size(16.0),
+                        ),
+                        Element::from(
+                            checkbox(false)
+                                .label(app.tr("t.capture-silently-without-the-add-dialog-default"))
+                                .text_size(11.5)
+                                .size(16.0),
+                        ),
+                        txt_c(app.tr("set.rss-check-gap"), 10.5, TXT3),
+                    ]),
                 ],
                 14.0,
             )

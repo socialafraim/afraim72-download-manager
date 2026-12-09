@@ -1319,7 +1319,7 @@
   "set.no-categories": "Ancora nessuna categoria. È l'elenco del motore a disegnare queste righe.",
   "set.not-a-number": "Non è un numero intero.",
   "set.notify-gap": "Il motore non ha ancora un'impostazione per questo.",
-  "set.video-tools-check-gap": "Nessuna chiamata del motore chiede a GitHub una versione più recente, quindi il controllo non può essere eseguito qui.",
+  "set.rss-check-gap": "Il motore tiene un intervallo di controllo per feed, e non ha un'impostazione per la deduplica o l'intercettazione in silenzio.",
   "set.queue-row": "{0} elementi · limite {1} · al completamento {2}",
   "set.delete-this-category-and-its-folder-mapping": "Eliminare questa categoria? La sua associazione di cartella se ne va con essa.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Timeout e Buffer non sono impostazioni del motore.",
