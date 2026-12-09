@@ -10,6 +10,10 @@ const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
 const extraPath = path.join(WEB, 'i18n', 'dnt.json');
 let extra = [];
 try { extra = JSON.parse(fs.readFileSync(extraPath, 'utf8')); } catch (e) { extra = []; }
+try {
+  const allow = JSON.parse(fs.readFileSync(path.join(WEB, 'i18n', 'allow-english.json'), 'utf8'));
+  for (const k of Object.keys(allow.strings || {})) extra.push(k);
+} catch (e) { /* no allow-list yet */ }
 const EXTRA = new Set(extra);
 
 const UNIT = /^[\d.,:\s/+-]*\s?(B|KB|KiB|MB|MiB|GB|GiB|TB|TiB|PB|%|s|ms|h|min|m|k|M|G|fps|kbps|Mbps|MB\/s|KiB\/s|GB\/s|p|K|k)$/i;

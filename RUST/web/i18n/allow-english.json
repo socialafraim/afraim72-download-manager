@@ -1,0 +1,725 @@
+{
+ "note": "Strings deliberately left in English, with the reason each one is here. Every entry is excluded from the coverage denominator because translating it would either corrupt a value the user has to read exactly or invent a name. Anything not in this file and not translated counts as missing coverage.",
+ "strings": {
+  "t.0-b": {
+   "en": "0 B",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.06-nov-2026": {
+   "en": "06 Nov 2026",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.1-1-mb": {
+   "en": "1.1 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1-2-4-8-16-30-s": {
+   "en": "1 → 2 → 4 → 8 → 16 → 30 s",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.1-2-4-8-16-30-s-2": {
+   "en": "1→2→4→8→16→30 s",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.1-20-gb": {
+   "en": "1.20 GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1-20-gib": {
+   "en": "1.20 GiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1-23-gb": {
+   "en": "1.23 GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1-77-gib": {
+   "en": "1.77 GiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1-77-gib-of-1-77-gib": {
+   "en": "1.77 GiB of 1.77 GiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.101-4-kib": {
+   "en": "101.4 KiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1080p": {
+   "en": "1080p",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1080p-mp4": {
+   "en": "1080p · MP4",
+   "why": "a resolution and container tag the engine reports"
+  },
+  "t.12-mb": {
+   "en": "12 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.128k-mp3": {
+   "en": "128k · MP3",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.14-4-mb": {
+   "en": "14.4 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.14-gb": {
+   "en": "14 GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.15-2-mb": {
+   "en": "15.2 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.18-2-mb-s": {
+   "en": "18.2 MB/s",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.19-2-gb-of-50-gb-used": {
+   "en": "19.2 GB of 50 GB used",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.1f7727ee711516d27a79abe35af71c668c8272c0": {
+   "en": "1f7727ee711516d27a79abe35af71c668c8272c0",
+   "why": "a hash or identifier: it must match the value the engine holds"
+  },
+  "t.2-1-kb": {
+   "en": "2.1 KB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.2-10-gb": {
+   "en": "2.10 GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.2-4-gb": {
+   "en": "2.4 GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.240p": {
+   "en": "240p",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.25-mb-s-cap": {
+   "en": "25 MB/s cap",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.26-3-mib": {
+   "en": "26.3 MiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.33-0-kib": {
+   "en": "33.0 KiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.34-21-4-mb-s": {
+   "en": "34% · 21.4 MB/s",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.361-8-mib": {
+   "en": "361.8 MiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.3d": {
+   "en": "3D",
+   "why": "a resolution or quality tag the engine reports"
+  },
+  "t.4-7-kb": {
+   "en": "4.7 KB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.4-70-gb": {
+   "en": "4.70 GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.4096-kb": {
+   "en": "4096 KB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.41-mb": {
+   "en": "41 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.412-mb": {
+   "en": "412 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.480p": {
+   "en": "480p",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.49-mb": {
+   "en": "49 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.492-4-mib": {
+   "en": "492.4 MiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.4k": {
+   "en": "4K",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.6-2-mib": {
+   "en": "6.2 MiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.640-mb": {
+   "en": "640 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.67-18-2-mb-s": {
+   "en": "67% · 18.2 MB/s",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.68-4-kib": {
+   "en": "68.4 KiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.69-b": {
+   "en": "69 B",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.720p": {
+   "en": "720p",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.720p-74-mb": {
+   "en": "720p · 74 MB",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.720p-mp4": {
+   "en": "720p · MP4",
+   "why": "a resolution and container tag the engine reports"
+  },
+  "t.74-mb": {
+   "en": "74 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.77-55-gib-free-on-c": {
+   "en": "77.55 GiB free on C:\\",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.8-h": {
+   "en": "8 h",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.86-4-mb": {
+   "en": "86.4 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.86-mb": {
+   "en": "86 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.91-9-0-mb-s": {
+   "en": "91% · 9.0 MB/s",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.927-0-mib": {
+   "en": "927.0 MiB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.96-8-mb": {
+   "en": "96.8 MB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.a72f9c8e": {
+   "en": "\"a72f9c8e…\" <span class=\"dim\">→</span>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.aa": {
+   "en": "Aa",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.afraim70-instapay": {
+   "en": "afraim70@instapay",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.afraim72": {
+   "en": "AFRAIM72",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.afraim72-exe-headless-o-q-best-720p-audio": {
+   "en": "Afraim72.exe --headless -o <dir> [-q best|720p|audio] <url>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.android-vr": {
+   "en": "android_vr —",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.annual-report-pdf": {
+   "en": "annual-report.pdf",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.appdata-afraim72-staging": {
+   "en": "%APPDATA%\\Afraim72\\staging\\",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.ar": {
+   "en": "AR",
+   "why": "a language code"
+  },
+  "t.ar-en": {
+   "en": "ar · en",
+   "why": "a language code"
+  },
+  "t.b41d02aa": {
+   "en": "\"b41d02aa…\"",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.backup-2026-tar": {
+   "en": "backup-2026.tar",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.basic-auth": {
+   "en": "basic auth ••••",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.cdn-example-com": {
+   "en": "cdn.example.com",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.chrome": {
+   "en": "Chrome",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.clip-720p-mp4": {
+   "en": "clip-720p.mp4",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.connector-2-5": {
+   "en": "Connector 2.5",
+   "why": "a version number read from the program"
+  },
+  "t.cover-jpg": {
+   "en": "cover.jpg",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.crack-hash-check-txt": {
+   "en": "Crack/hash-check.txt",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.ctrl-m": {
+   "en": "Ctrl+M",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ctrl-q": {
+   "en": "Ctrl+Q",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ctrl-shift-i": {
+   "en": "Ctrl+Shift+I",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.d-courses-python": {
+   "en": "D:\\Courses\\Python",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-downloads-archives-zip-rar-7z": {
+   "en": "D:\\Downloads\\Archives · .zip .rar .7z",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-downloads-documents-pdf-docx-epub": {
+   "en": "D:\\Downloads\\Documents · .pdf .docx .epub",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-downloads-games-iso-pak": {
+   "en": "D:\\Downloads\\Games · .iso .pak",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-downloads-music-mp3-flac-m4a": {
+   "en": "D:\\Downloads\\Music · .mp3 .flac .m4a",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-downloads-programs-exe-msi": {
+   "en": "D:\\Downloads\\Programs · .exe .msi",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-downloads-video-mp4-mkv-webm-mov": {
+   "en": "D:\\Downloads\\Video · .mp4 .mkv .webm .mov",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.d-podcasts": {
+   "en": "D:\\Podcasts",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.de": {
+   "en": "DE",
+   "why": "a language code"
+  },
+  "t.del": {
+   "en": "Del",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.deutsch": {
+   "en": "Deutsch",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.dht": {
+   "en": "DHT ✓",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.dht-2": {
+   "en": "DHT — <span class=\"dot\" style=\"width:6px;height:6px;background:var(--txt3)\"></span>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.dht-3": {
+   "en": "DHT —",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.edge": {
+   "en": "Edge",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.en": {
+   "en": "EN",
+   "why": "a language code"
+  },
+  "t.es": {
+   "en": "ES",
+   "why": "a language code"
+  },
+  "t.espanol": {
+   "en": "Español",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.etag": {
+   "en": "ETag",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.facebook": {
+   "en": "Facebook",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ffmpeg": {
+   "en": "FFmpeg",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ffmpeg-7-1": {
+   "en": "FFmpeg 7.1",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.fg-01-bin": {
+   "en": "fg-01.bin",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.fg-02-bin": {
+   "en": "fg-02.bin",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.fg-03-bin": {
+   "en": "fg-03.bin",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.fg-optional-bonus-content-bin": {
+   "en": "fg-optional-bonus-content.bin",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.firefox": {
+   "en": "Firefox",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.fr": {
+   "en": "FR",
+   "why": "a language code"
+  },
+  "t.francais": {
+   "en": "Français",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.from-space-fitgirl-repack": {
+   "en": "From Space [FitGirl Repack]",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.from-space-md5-md5": {
+   "en": "from-space-md5.md5",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.from-space-sfv": {
+   "en": "from-space.sfv",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.gb": {
+   "en": "GB",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.get-https-api-github-com-repos-releases-latest": {
+   "en": "GET https://api.github.com/repos/{0}/releases/latest → {1}",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.https-blog-example-org-feed": {
+   "en": "https://blog.example.org/feed",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.https-cdn-example-com-media-lecture-series-ep12": {
+   "en": "https://cdn.example.com/media/Lecture_Series_Ep12.mp4",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.https-example-edu-rss-course-feed-xml": {
+   "en": "https://example.edu/rss/course-feed.xml",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.https-mirror-example-soft-com-get-swiftvideo-con": {
+   "en": "https://mirror.example-soft.com/get/swiftvideo-converter-setup.exe?b=1&filename=swiftvideo-converter-setup.exe",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.https-podcasts-example-net-weekly-rss": {
+   "en": "https://podcasts.example.net/weekly.rss",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.https-torrent-example-org-announce-passkey": {
+   "en": "https://torrent.example.org/announce?passkey=••••",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.info-hash-v1": {
+   "en": "Info hash v1",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.info-hash-v2": {
+   "en": "Info hash v2",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.instapay-afraim70-instapay-ipn-eg-s-afraim70": {
+   "en": "InstaPay: <b>afraim70@instapay</b> · ipn.eg/S/afraim70",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.lecture-series-ep12-mp4": {
+   "en": "Lecture_Series_Ep12.mp4",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.magnet-tr": {
+   "en": "magnet tr=",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.max-concurrent": {
+   "en": "max_concurrent: {0}",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.mb-s": {
+   "en": "MB/s",
+   "why": "a measurement and its unit: translating it would break the number"
+  },
+  "t.md5": {
+   "en": "MD5",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.mirror-example-soft-com-download": {
+   "en": "mirror.example-soft.com/download",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.mo-mon": {
+   "en": "Mo<small>mon</small>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.mp4": {
+   "en": "MP4",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.mp4-2": {
+   "en": "{0} · MP4 · {1}",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-298fc8": {
+   "en": "<b style=\"color:var(--bad)\">✗ {0} — {1}</b><span>{2}</span>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-484730": {
+   "en": "<span class=\"dot {0}\"></span>{1}",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-57a21a": {
+   "en": "{0}<span>{1}</span>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-5d0258": {
+   "en": "Русский",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.msg-6915b4": {
+   "en": "<span class=\"vchip\">{0}</span>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-9e4d87": {
+   "en": "<span class=\"tick\">{0}</span><span>{1}</span>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-f67758": {
+   "en": "{0} <em>( {1} % )</em>",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.msg-fa015d": {
+   "en": "<span class=\"mini\"></span>{0}",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.n": {
+   "en": "N.",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.n-a": {
+   "en": "N/A",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ok": {
+   "en": "OK",
+   "why": "a language code"
+  },
+  "t.os-img-amd64-iso": {
+   "en": "os-img-amd64.iso",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.podcast-ep45-mp3": {
+   "en": "podcast-ep45.mp3",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.portugues": {
+   "en": "Português",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ps-d": {
+   "en": "PS D:\\>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ps-d-afraim72-exe-headless-o-d-videos-q-best": {
+   "en": "<span class=\"p\">PS D:\\&gt;</span> Afraim72.exe --headless -o D:\\Videos -q best \"\"",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.pt": {
+   "en": "PT",
+   "why": "a language code"
+  },
+  "t.readme-txt": {
+   "en": "README.txt",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.redist-directx-jun2010-redist-exe": {
+   "en": "Redist/directx_Jun2010_redist.exe",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.redist-vcredist-x64-exe": {
+   "en": "Redist/vcredist_x64.exe",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.rss": {
+   "en": "RSS",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.rtl": {
+   "en": "RTL ✓",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.rtl-2": {
+   "en": "RTL",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.ru": {
+   "en": "RU",
+   "why": "a language code"
+  },
+  "t.sa-sat": {
+   "en": "Sa<small>sat</small>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.setup-1-bin": {
+   "en": "setup-1.bin",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.setup-2-bin": {
+   "en": "setup-2.bin",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.setup-builder-exe": {
+   "en": "setup-builder.exe",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.setup-exe": {
+   "en": "setup.exe",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.setup-exe-2": {
+   "en": "Setup.exe",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.sim": {
+   "en": "Sim ●",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.sim-2": {
+   "en": "Sim ○",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.stream-1080p-mp4": {
+   "en": "stream-1080p.mp4",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.su-sun": {
+   "en": "Su<small>sun</small>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.swiftvideo-converter-setup-exe-24-6-mb": {
+   "en": "swiftvideo-converter-setup.exe · 24.6 MB",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.th-thu": {
+   "en": "Th<small>thu</small>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.torrent-2": {
+   "en": ".torrent",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.torrent-meta": {
+   "en": "torrent_meta",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.tr": {
+   "en": "TR",
+   "why": "a language code"
+  },
+  "t.tu-tue": {
+   "en": "Tu<small>tue</small>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.turkce": {
+   "en": "Türkçe",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.tv-embedded": {
+   "en": "tv_embedded ✓",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.udp-tracker-opentrackr-org-1337-announce": {
+   "en": "udp://tracker.opentrackr.org:1337/announce",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.udp-tracker-tiny-vps-com-6969-announce": {
+   "en": "udp://tracker.tiny-vps.com:6969/announce",
+   "why": "a value with a number in it that the engine reports"
+  },
+  "t.url": {
+   "en": "URL",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.verify-bin-files-before-installation-bat": {
+   "en": "Verify BIN files before installation.bat",
+   "why": "a file name or path the engine reported: the user has to see it exactly"
+  },
+  "t.we-wed": {
+   "en": "We<small>wed</small>",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.youtube": {
+   "en": "YouTube",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.yt-dlp": {
+   "en": "yt-dlp",
+   "why": "content the engine reports (a proper name or a demo value)"
+  },
+  "t.yt-dlp-2026-10-30": {
+   "en": "yt-dlp 2026.10.30",
+   "why": "a value with a number in it that the engine reports"
+  }
+ }
+}
