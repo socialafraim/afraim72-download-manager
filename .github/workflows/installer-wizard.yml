@@ -64,7 +64,7 @@ jobs:
           $rel = "RUST\target\release"
           $bin = "RUST\installer\bin"
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+          foreach ($exe in @("afraim72-cli.exe", "afraim72.exe", "afraim72-webui.exe")) {
             if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
             Copy-Item "$rel\$exe" "$bin\$exe" -Force
           }
@@ -190,7 +190,7 @@ jobs:
           # binaries it ships, so the three jobs can be compared byte for byte instead of
           # by size alone.
           Write-Host "setup sha256: $((Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower())"
-          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72.exe", "RUST\installer\bin\afraim72-webui.exe")) {
             if (Test-Path $f) { Write-Host "$($f) sha256: $((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) size: $((Get-Item $f).Length)" }
           }
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/LANG=arabic","/SP-" -PassThru

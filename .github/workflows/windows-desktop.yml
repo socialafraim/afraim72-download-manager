@@ -103,11 +103,11 @@ jobs:
         run: cargo build --release --workspace
 
       # What the installer consumes is defined by AFRAIM72-Setup.iss, not by a second list
-      # in this workflow. This step used to demand afraim72.exe, a name no crate in this
-      # workspace produces: the desktop shell is afraim72-ui.exe and the .iss does not ship
-      # it, so every run on this branch died here and none ever reached iscc. The .iss is
-      # now the source of truth: stage the two binaries it names, then verify every
-      # Source: entry in it resolves, so the workflow and the installer cannot drift apart.
+      # in this workflow. Since the seam landed, afraim72.exe is real: the afraim72-ui crate
+      # declares [[bin]] name = "afraim72", the shell hosts the iced window, and the .iss
+      # ships it as the desktop app. Stage the three binaries the .iss names, then verify
+      # every Source: entry in it resolves, so the workflow and the installer cannot drift
+      # apart.
       - name: stage installer\bin
         shell: pwsh
         working-directory: .
@@ -115,7 +115,7 @@ jobs:
           $rel = "RUST\target\release"
           $bin = "RUST\installer\bin"
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+          foreach ($exe in @("afraim72-cli.exe", "afraim72.exe", "afraim72-webui.exe")) {
             if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
             Copy-Item "$rel\$exe" "$bin\$exe" -Force
           }
@@ -187,7 +187,7 @@ jobs:
         working-directory: .
         run: |
           $lines = @()
-          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72.exe", "RUST\installer\bin\afraim72-webui.exe")) {
             if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
             $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
             $leaf = Split-Path $f -Leaf
@@ -354,11 +354,10 @@ jobs:
           $rel = "RUST\target\release"
           $bin = "RUST\installer\bin"
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          # afraim72.exe does not exist in this workspace: the .iss ships afraim72-cli.exe
-          # and afraim72-webui.exe, and the desktop shell is afraim72-ui.exe, which the
-          # installer does not carry. Demanding the other lineage's binary name is what
-          # kept this job from ever reaching iscc.
-          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+          # afraim72.exe is the afraim72-ui crate's [[bin]]: the shell that hosts the iced
+          # window, and the binary the .iss now ships as the desktop app. It was absent on
+          # the earlier lineage, which is what kept this job from ever reaching iscc.
+          foreach ($exe in @("afraim72-cli.exe", "afraim72.exe", "afraim72-webui.exe")) {
             if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
             Copy-Item "$rel\$exe" "$bin\$exe" -Force
           }
@@ -438,7 +437,7 @@ jobs:
         working-directory: .
         run: |
           $lines = @()
-          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72.exe", "RUST\installer\bin\afraim72-webui.exe")) {
             if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
             $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
             $leaf = Split-Path $f -Leaf

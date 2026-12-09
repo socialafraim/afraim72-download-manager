@@ -74,7 +74,7 @@ jobs:
           $rel = "RUST\target\release"
           $bin = "RUST\installer\bin"
           New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+          foreach ($exe in @("afraim72-cli.exe", "afraim72.exe", "afraim72-webui.exe")) {
             if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
             Copy-Item "$rel\$exe" "$bin\$exe" -Force
           }
@@ -142,7 +142,7 @@ jobs:
         working-directory: .
         run: |
           $lines = @()
-          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72.exe", "RUST\installer\bin\afraim72-webui.exe")) {
             if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
             $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
             $leaf = Split-Path $f -Leaf

@@ -8,12 +8,14 @@
 ; تسمية الإصدار: R9 — كل ثنائيات bin\ الآن 0.1.0 win64 حقيقية (PE) مطابقة لـ Cargo.toml
 ; workspace، والتحقق تم داخل الثنائيات نفسها (سلسلة 0.1.0 + manifest longPathAware/UTF-8).
 ;
-; وضع سطح المكتب (afraim72.exe / crate afraim72-ui) الصادق الحالي R9: لا يُشحن إطلاقًا —
-; الجسم الحقيقي tao+wry يعيش في شجرة المالك (خط 2.18.x على windows-latest) وstub هذه
-; الشجرة لا يفعل شيئًا مفيدًا للمستخدم (خروج 3 بصمت). نقطة الدخول الرئيسية للمُثبّت هي
-; afraim72-webui.exe (السطح الحي المُتحقَّق)، والنقاط المُتحقَّقة بالقياس الحي:
-; afraim72-cli + afraim72-webui — ومضيف الإكستنشن الأصلي (--native-host) يعيش في
-; afraim72-cli فعليًا، فكل التسجيلات هنا تشير إليه هو لا إلى stub.
+; وضع سطح المكتب تغيّر: نقطة الدخول الرئيسية للمُثبّت الآن afraim72.exe (crate afraim72-ui)
+; — الشل يستضيف نافذة iced من afraim72-native-ui ويُقلع المحرك في نفس العملية، وهذا ما
+; يفتحه المستخدم من قائمة ابدأ وسطح المكتب وبعد التثبيت ومن Startup.
+; ويبقى afraim72-webui.exe مُثبَّتًا للسطح المتصفح وحده: هو من يفتح السطح المحلي على
+; 127.0.0.1 (TcpListener في webui/src/main.rs) الذي تتصل به الإكستنشن، والشل iced لا
+; يفتح أي منفذ. حذفه كان سيقطع الإكستنشن عن التطبيق.
+; ومضيف الإكستنشن الأصلي (--native-host) يعيش في afraim72-cli فعليًا، وكل تسجيلات
+; البروتوكول هنا تشير إليه هو.
 ; ==========================================================================================================
 
 ; ---------- رقم الإصدار: مصدر واحد ----------
@@ -38,7 +40,7 @@ DefaultDirName={autopf}\AFRAIM72
 DefaultGroupName=AFRAIM72 Download Manager
 UninstallDisplayName=AFRAIM72 Download Manager {#AppVersion}
 ; أيقونة صفحة "إزالة التثبيت" في إعدادات Windows — تُقرأ من الثنائي الرئيسي.
-UninstallDisplayIcon={app}\afraim72-webui.exe
+UninstallDisplayIcon={app}\afraim72.exe
 SetupIconFile=assets\afraim72.ico
 LicenseFile=license\LICENSE
 ; ---------- شكل المُعالج (الطلب الصريح من المالك: sidebar look) ----------
@@ -96,9 +98,10 @@ Name: "autostart"; Description: "تشغيل AFRAIM72 تلقائيًا عند ب�
 
 [Files]
 ; ---------- الثنائيات من بناء Release على Windows (البوابة G1 في الـrunbook) ----------
-; R9: بنّان فقط في هذه الشجرة — سطح المكتب (afraim72.exe) لا يُشحن (انظر الترويسة):
-; stub الجسم الحقيقي يعيش في شجرة المالك 2.18.x. الثنائيات هنا win64 حقيقية 0.1.0.
+; الثنائيات هنا win64 حقيقية 0.1.0، وafraim72.exe هو سطح المكتب المشحون (انظر الترويسة).
 Source: "bin\afraim72-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\afraim72.exe"; DestDir: "{app}"; Flags: ignoreversion
+; webui يبقى للسطح المتصفح وحده — هو خادم 127.0.0.1 الذي تتصل به الإكستنشن.
 Source: "bin\afraim72-webui.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; ---------- كِت الواجهة المعتمد (الزوج المُتحقَّق منه بالقياس: 271,845B + 55,078B) ----------
 ; afraim72-webui يخدم أي ملف داخل مجلد web (افتراضي "web" نسبة لمجلد التشغيل CWD) —
@@ -127,17 +130,18 @@ Root: "HKCU"; Subkey: "Software\Classes\afraim72\shell\open\command"; ValueType:
 
 [Icons]
 ; مجموعة البرامج في قائمة ابدأ + أيقونة سطح المكتب (task) + التشغيل التلقائي (task).
-; WorkingDir={app} ضروري: afraim72-webui يقرأ مجلد web\ من CWD وبياناته من .afraim72-data.
-Name: "{group}\AFRAIM72 Download Manager"; Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"
+; WorkingDir={app} ضروري: afraim72.exe يقرأ بياناته من .afraim72-data نسبة لمجلد التشغيل،
+; وafraim72-webui يقرأ مجلد web\ من CWD.
+Name: "{group}\AFRAIM72 Download Manager"; Filename: "{app}\afraim72.exe"; WorkingDir: "{app}"
 Name: "{group}\AFRAIM72 WebUI (واجهة المتصفح)"; Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"
 Name: "{group}\AFRAIM72 CLI"; Filename: "{app}\afraim72-cli.exe"; WorkingDir: "{app}"
-Name: "{commondesktop}\AFRAIM72 Download Manager"; Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{userstartup}\AFRAIM72 Download Manager"; Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"; Tasks: autostart
+Name: "{commondesktop}\AFRAIM72 Download Manager"; Filename: "{app}\afraim72.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userstartup}\AFRAIM72 Download Manager"; Filename: "{app}\afraim72.exe"; WorkingDir: "{app}"; Tasks: autostart
 
 [Run]
-; الإطلاق بعد التثبيت (postinstall) — R9: يشغّل السطح الحي afraim72-webui (المتصفح).
+; الإطلاق بعد التثبيت (postinstall) — يشغّل السطح المشحون afraim72.exe (نافذة iced).
 Filename: "{app}\afraim72-cli.exe"; Parameters: "install-native-host"; WorkingDir: "{app}"; Description: "register the browser native messaging host (afraim72.host)"; Flags: runhidden
-Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,AFRAIM72 Download Manager}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\afraim72.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,AFRAIM72 Download Manager}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; لا نحذف بيانات المستخدم إطلاقًا: التنزيلات/الإعدادات تعيش في {app}\.afraim72-data
@@ -145,16 +149,16 @@ Filename: "{app}\afraim72-webui.exe"; WorkingDir: "{app}"; Description: "{cm:Lau
 ; لو قرر المالك عكس ذلك يُضاف سطر صريح هنا — لا حذف ضمني أبدًا.
 
 [Code]
-// ---------- فحص WebView2 لسطح المكتب (موثَّق وصدوق) ----------
-// afraim72-ui (tao+wry) على Windows يعمل عبر WebView2 Runtime. الفحص هنا يقرأ مفاتيح
-// EdgeUpdate المعروفة لمنتج WebView2 (الـGUID ثابت ومعلن من مايكروسوفت):
+// ---------- فحص WebView2: بقي للتنبيه فقط، ولم يبقَ له مستهلك ----------
+// كان afraim72-ui القديم (tao+wry) يحتاج WebView2. الشل الحالي يستضيف نافذة iced ولا
+// يستعمل WebView2 إطلاقًا، ولا afraim72-webui ولا afraim72-cli. الفحص أدناه يقرأ مفاتيح
+// EdgeUpdate المعروفة لمنتج WebView2 (الـGUID ثابت ومعلن من مايكروسوفت) وينبّه فقط:
 //   HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}
 //   HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}
 //   HKCU\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}
-// صدق الفحص: غياب WebView2 لا يمنع التثبيت ولا يوقفه — الأسطح afraim72-cli و
-// afraim72-webui لا تحتاج WebView2 إطلاقًا (سطح HTTP محلي). نعرض تحذيرًا فقط بمنبه
-// إلى مثبّت Evergreen الرسمي. هذا الفحص مكتوب نصيًا هنا ويُختبر فعليًا لأول مرة مع
-// أول تنفيذ iscc على Windows (البوابة G4) — لا ادعاء أنه «مُختبَر» قبل ذلك.
+// صدق الفحص: غياب WebView2 لا يمنع التثبيت ولا يوقفه، ولا سطح واحد من الأسطح الثلاثة
+// يحتاجه. نعرض تحذيرًا معلوماتيًا فقط، ونقول ذلك صريحًا في نصه. هذا الفحص مكتوب نصيًا
+// هنا ويُختبر فعليًا لأول مرة مع أول تنفيذ iscc على Windows (البوابة G4).
 function IsWebView2RuntimeInstalled: Boolean;
 begin
   Result :=
@@ -172,13 +176,12 @@ begin
   begin
     Msg :=
       'WebView2 Runtime was not detected on this machine.' + #13#10 + #13#10 +
-      'Only the future desktop shell would need the Microsoft WebView2 Runtime.' + #13#10 +
-      'The CLI and the WebUI (browser) surfaces you are installing do NOT need it.' + #13#10 + #13#10 +
-      'If you need the desktop shell, install the Evergreen Runtime later from:' + #13#10 +
-      'https://go.microsoft.com/fwlink/p/?LinkId=2124703' + #13#10 + #13#10 +
-      'فحص WebView2: لم يُكتشف رانتايم على الجهاز. التثبيت سيكمل عادي،' + #13#10 +
-      'وسطح المكتب فقط هو المتأثر (CLI وWebUI يعملان بدونه).' + #13#10 +
-      'حمّل المثبّت الرسمي دائم التحديث من الرابط أعلاه إن احتجت سطح المكتب.';
+      'Nothing this installer puts on your machine needs it:' + #13#10 +
+      'afraim72.exe opens a native iced window, afraim72-webui.exe serves a local page,' + #13#10 +
+      'and afraim72-cli.exe is headless. Setup continues normally.' + #13#10 + #13#10 +
+      'فحص WebView2: لم يُكتشف رانتايم على الجهاز. لا شيء يُثبَّت هنا يحتاجه:' + #13#10 +
+      'afraim72.exe يفتح نافذة iced أصلية، وafraim72-webui.exe يخدم صفحة محلية،' + #13#10 +
+      'وafraim72-cli.exe بلا واجهة. التثبيت سيكمل عادي.';
     MsgBox(Msg, mbInformation, MB_OK);
   end;
 end;
