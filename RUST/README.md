@@ -1,3 +1,22 @@
+> ## 0.1.0 — read this before anything below
+>
+> The version of this build is **0.1.0** (owner decision, 08:56). Everything below was
+> written at the R9 stamp and describes that older state; its numbers are history, not this
+> build's numbers. This build's numbers live in the CI runs, and this file does not restate
+> them.
+>
+> **What the 0.1.0 installer ships:** `afraim72-webui.exe` (the local interface you open in a
+> browser) and `afraim72-cli.exe` (headless, `--mcp`, `--native-host`). That is the entry
+> point the Start-menu shortcut opens.
+>
+> **What it does not ship: the native desktop shell.** `crates/afraim72-ui` is still a stub:
+> on Windows it prints "restore the full tao+wry body from the owner tree before shipping"
+> and exits 3, and the crate is `windows_subsystem = "windows"`, so a user who double-clicked
+> a shortcut to it would see nothing at all. The installer's entry point therefore stays on
+> `afraim72-webui.exe`, and `crates/afraim72-core/tests/repo_hygiene.rs` fails if the
+> installer is ever pointed at a stub. The shell moves to `afraim72-ui.exe` in the same
+> commit that gives it a real body.
+
 # AFRAIM72 — Rust port (R9 stamp, 2.19.0)
 
 This folder is the AFRAIM72 download-manager Rust workspace (version **2.19.0**,
@@ -9,7 +28,8 @@ What is here (all measured on this tree, 2026-12-09):
   `crates/afraim72-cli` (headless CLI + `--mcp` + `--native-host` + install actions),
   `crates/afraim72-webui` (local HTTP interface server + browser bridge),
   `crates/afraim72-ui` (desktop-shell stub — the real tao/wry body lives in the
-  owner's 2.18.x tree; the stub is NOT shipped in the R9 installer).
+  owner's 2.18.x tree; the stub is NOT shipped, and the installer must not point at it:
+  see the 0.1.0 note at the top of this file).
 - Gate (raw `test result:` lines at the R9 stamp, this exact source state):
   `cargo fmt --all -- --check` EXIT=0 ·
   `cargo clippy --workspace --all-targets -- -D warnings` EXIT=0 ·
