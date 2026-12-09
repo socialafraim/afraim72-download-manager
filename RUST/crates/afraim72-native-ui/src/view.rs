@@ -533,6 +533,26 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
     )
 }
 
+/// A button the engine cannot back yet: shown, dimmed, with no action. The reason is
+/// printed next to it by the caller; hiding it would hide the gap.
+fn btn_off(label: impl Into<String>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(
+            text(label.into())
+                .size(12.5)
+                .color(TXT3)
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([8, 16])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
 fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
     let mut out = app.tr(key);
     for (name, value) in vars {
@@ -4162,7 +4182,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                             ))
                                             .width(Length::Fill),
                                         ),
-                                        btn(app.tr("vi.browse"), false, Msg::CloseDialog),
+                                        btn_off(app.tr("vi.browse")),
                                     ],
                                 ),
                                 8.0,
@@ -4315,7 +4335,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     TXT3,
                 ),
                 filler(),
-                btn(app.tr("t.download-later"), false, Msg::CloseDialog),
+                btn_off(app.tr("t.download-later")),
                 btn(app.tr("t.start-download"), true, Msg::StartVideo),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
             ],
@@ -4324,14 +4344,22 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     Element::from(
-        Container::new(col_of(vec![header, body, footer], 14.0))
-            .width(Length::Fixed(680.0))
-            .padding(18)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
+        Container::new(col_of(
+            vec![
+                header,
+                body,
+                txt_c(app.tr("vi.unavailable"), 10.5, TXT3),
+                footer,
+            ],
+            14.0,
+        ))
+        .width(Length::Fixed(680.0))
+        .padding(18)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
     )
 }
 
@@ -4366,7 +4394,23 @@ fn confirm_shell(
             app.rtl(),
             vec![
                 tile,
-                Element::from(Container::new(col_of(text, 8.0)).width(Length::Fill)),
+                Element::from(
+                    Container::new(col_of(
+                        text.into_iter()
+                            .map(|e| {
+                                Element::from(Container::new(e).width(Length::Fill).align_x(
+                                    if app.rtl() {
+                                        Alignment::End
+                                    } else {
+                                        Alignment::Start
+                                    },
+                                ))
+                            })
+                            .collect(),
+                        8.0,
+                    ))
+                    .width(Length::Fill),
+                ),
             ],
         ),
         14.0,
@@ -4397,10 +4441,10 @@ fn no_space_dialog(app: &App) -> Element<'static, Msg> {
         app,
         "nd.sentence",
         &[
-            ("name", &alert_at(app, 0)),
-            ("need", &alert_at(app, 1)),
-            ("folder", &alert_at(app, 3)),
-            ("free", &alert_at(app, 2)),
+            ("name", &ltr_run(&alert_at(app, 0))),
+            ("need", &ltr_run(&alert_at(app, 1))),
+            ("folder", &ltr_run(&alert_at(app, 3))),
+            ("free", &ltr_run(&alert_at(app, 2))),
         ],
     );
     confirm_shell(
@@ -4427,8 +4471,24 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
             order(
                 app.rtl(),
                 vec![
-                    Element::from(Container::new(txt_c(k, 11.5, TXT3)).width(Length::Fixed(70.0))),
-                    txt_c(v, 11.5, if new { ACC } else { TXT }),
+                    Element::from(
+                        Container::new(txt_c(k, 11.5, TXT3))
+                            .width(Length::Fixed(70.0))
+                            .align_x(if app.rtl() {
+                                Alignment::End
+                            } else {
+                                Alignment::Start
+                            }),
+                    ),
+                    Element::from(
+                        Container::new(txt_c(ltr_run(&v), 11.5, if new { ACC } else { TXT }))
+                            .width(Length::Fill)
+                            .align_x(if app.rtl() {
+                                Alignment::End
+                            } else {
+                                Alignment::Start
+                            }),
+                    ),
                 ],
             ),
             8.0,
