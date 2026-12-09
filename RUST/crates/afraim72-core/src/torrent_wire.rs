@@ -1,13 +1,15 @@
 //! Ported from TorrentWire.cs — the BitTorrent wire protocol for our first-party engine
 //! (decision D6/D13): handshake, length-prefixed messages, 16KiB piece requests with
-//! per-piece SHA-1 verification, ut_metadata for magnets, and HTTP tracker announce.
+//! per-piece SHA-1 verification, ut_metadata for magnets, HTTP tracker announce, and the
+//! MSE/PE transport policy ([`PeerCrypto`]) that lets a session reach peers which require
+//! encrypted connections.
 
 use crate::torrent_meta::{BValue, TorrentMeta};
 use crate::torrent_pex::{
     encode_ut_pex, parse_extended_handshake, parse_ut_pex, ut_pex_id_in_handshake, PexDelta,
 };
 use sha1::{Digest as _, Sha1};
-use std::io::{Read as _, Write as _};
+use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -25,8 +27,11 @@ pub const MAX_MESSAGE_BYTES: usize = 1_048_576;
 
 /// The wire message id all extended messages travel under (BEP 9/10).
 pub const EXTENDED_ID: u8 = 20;
-/// The extended-message id of the handshake itself.
-pub const EXT_HANDSHAKE_ID: u8 = 1;
+/// The extended-message id of the handshake itself: BEP 10 fixes it at **0**. It used to be
+/// 1 here and the handshake was framed without any extended-id byte at all, so a real peer
+/// read the bencoded dict as an extension id it had never heard of and never learned our
+/// ut_metadata/ut_pex ids — the exchange only ever worked against our own mocks.
+pub const EXT_HANDSHAKE_ID: u8 = 0;
 /// The local id **we** declare for ut_pex in our handshake (BEP 11): our outgoing ut_pex
 /// messages carry it. The peer's outgoing ut_pex carries the id *their* handshake declared —
 /// the receive window reads that id from their handshake reply.
@@ -81,7 +86,10 @@ pub fn interested_message() -> Vec<u8> {
 /// The extension handshake carrying the ut_metadata (BEP 9) and ut_pex (BEP 11) mappings.
 pub fn extension_handshake(metadata_size: Option<u32>) -> Vec<u8> {
     let m = BValue::Dict(vec![
-        (b"ut_metadata".to_vec(), BValue::Int(3)),
+        (
+            b"ut_metadata".to_vec(),
+            BValue::Int(i64::from(OUR_UT_METADATA_ID)),
+        ),
         (
             b"ut_pex".to_vec(),
             BValue::Int(i64::from(UT_PEX_OUR_EXT_ID)),
@@ -95,7 +103,10 @@ pub fn extension_handshake(metadata_size: Option<u32>) -> Vec<u8> {
         }
     }
     let body = crate::torrent_meta::encode(&body);
-    message_bytes(EXTENDED_ID, &body)
+    // [20][extended id 0][bencoded handshake]
+    let mut payload = vec![EXT_HANDSHAKE_ID];
+    payload.extend_from_slice(&body);
+    message_bytes(EXTENDED_ID, &payload)
 }
 
 /// Builds a full ut_pex extended message: [id 20][our ut_pex ext id][bencoded delta].
@@ -239,19 +250,27 @@ pub fn read_ut_pex_window(stream: &mut TcpStream, timeout_ms: u64) -> UtpexWindo
     out
 }
 
-/// ut_metadata data request for a metadata piece.
+/// The ut_metadata id this build declares in its extension handshake (`m.ut_metadata`).
+pub const OUR_UT_METADATA_ID: u8 = 3;
+
+/// ut_metadata data request for a metadata piece, under our own declared id.
 pub fn ut_metadata_request(piece: u32) -> Vec<u8> {
+    ut_metadata_request_with(OUR_UT_METADATA_ID, piece)
+}
+
+/// ut_metadata data request under an explicit extended id — the id the peer declared in
+/// its handshake, which is what BEP 9 requires for messages sent to that peer.
+pub fn ut_metadata_request_with(ext_id: u8, piece: u32) -> Vec<u8> {
     let body = crate::torrent_meta::encode(&BValue::Dict(vec![
         (b"msg_type".to_vec(), BValue::Int(0)),
         (b"piece".to_vec(), BValue::Int(piece as i64)),
     ]));
-    // extended message id 3 (as declared in our handshake) + bencoded dict
-    let mut payload = vec![3u8];
+    let mut payload = vec![ext_id];
     payload.extend_from_slice(&body);
-    message_bytes(20, &payload)
+    message_bytes(EXTENDED_ID, &payload)
 }
 
-pub fn read_exact_stream(stream: &mut TcpStream, n: usize) -> Result<Vec<u8>, String> {
+pub fn read_exact_stream<S: Read>(stream: &mut S, n: usize) -> Result<Vec<u8>, String> {
     let mut buf = vec![0u8; n];
     stream
         .read_exact(&mut buf)
@@ -259,7 +278,7 @@ pub fn read_exact_stream(stream: &mut TcpStream, n: usize) -> Result<Vec<u8>, St
     Ok(buf)
 }
 
-pub fn write_all_stream(stream: &mut TcpStream, bytes: &[u8]) -> Result<(), String> {
+pub fn write_all_stream<S: Write>(stream: &mut S, bytes: &[u8]) -> Result<(), String> {
     stream
         .write_all(bytes)
         .map_err(|e| format!("write failed: {e}"))
@@ -273,16 +292,120 @@ pub fn connect_and_handshake(
     peer_id: &[u8; 20],
     timeout_ms: u64,
 ) -> Result<(TcpStream, [u8; 8]), String> {
-    let stream = TcpStream::connect(peer).map_err(|e| format!("connect to {peer} failed: {e}"))?;
-    stream
-        .set_read_timeout(Some(Duration::from_millis(timeout_ms)))
-        .ok();
-    stream
-        .set_write_timeout(Some(Duration::from_millis(timeout_ms)))
-        .ok();
-    let mut stream = stream;
-    write_all_stream(&mut stream, &handshake_bytes(infohash_hex, peer_id)?)?;
-    let reply = read_exact_stream(&mut stream, 68)?;
+    match connect_and_handshake_with(peer, infohash_hex, peer_id, timeout_ms, PeerCrypto::Off)? {
+        (PeerStream::Plain(stream), reserved) => Ok((stream, reserved)),
+        // PeerCrypto::Off never wraps the socket, so this arm is unreachable by construction
+        (PeerStream::Encrypted(_), _) => Err(format!(
+            "{peer} was opened encrypted under the plaintext policy"
+        )),
+    }
+}
+
+/// What a peer connection may negotiate in transport encryption (MSE/PE).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerCrypto {
+    /// Plaintext only — the historical behaviour, and what the mock-peer fixtures speak.
+    Off,
+    /// Try MSE first, then reconnect in the clear when the peer does not answer the
+    /// handshake (a plaintext-only peer). Costs one extra connection to such a peer.
+    PreferEncrypted,
+    /// MSE only: a peer that will not encrypt is refused with the reason.
+    RequireEncrypted,
+}
+
+impl PeerCrypto {
+    /// The value `AFRAIM72_TORRENT_ENCRYPTION` takes: `off`, `prefer`, `require`.
+    pub fn parse(raw: &str) -> Result<PeerCrypto, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "off" | "none" | "plaintext" | "0" | "" => Ok(PeerCrypto::Off),
+            "prefer" | "preferred" | "auto" | "1" => Ok(PeerCrypto::PreferEncrypted),
+            "require" | "required" | "encrypted" | "on" | "2" => Ok(PeerCrypto::RequireEncrypted),
+            other => Err(format!(
+                "unknown encryption mode {other:?}; expected off, prefer or require"
+            )),
+        }
+    }
+
+    /// The policy named by `AFRAIM72_TORRENT_ENCRYPTION`, or [`PeerCrypto::Off`] when unset.
+    pub fn from_env() -> PeerCrypto {
+        match std::env::var("AFRAIM72_TORRENT_ENCRYPTION") {
+            Ok(raw) => PeerCrypto::parse(&raw).unwrap_or(PeerCrypto::Off),
+            Err(_) => PeerCrypto::Off,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PeerCrypto::Off => "off",
+            PeerCrypto::PreferEncrypted => "prefer",
+            PeerCrypto::RequireEncrypted => "require",
+        }
+    }
+}
+
+/// A peer connection: the raw socket, or the MSE stream wrapped around it. Every wire loop
+/// in this module and in the manager reads and writes through this type, so an encrypted
+/// session and a plaintext one take the same code path.
+pub enum PeerStream {
+    Plain(TcpStream),
+    Encrypted(Box<crate::torrent_mse::MseStream<TcpStream>>),
+}
+
+impl PeerStream {
+    pub fn is_encrypted(&self) -> bool {
+        matches!(self, PeerStream::Encrypted(_))
+    }
+
+    /// The socket underneath, for timeout and shutdown control.
+    pub fn tcp(&self) -> &TcpStream {
+        match self {
+            PeerStream::Plain(stream) => stream,
+            PeerStream::Encrypted(mse) => mse.get_ref(),
+        }
+    }
+
+    pub fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        self.tcp().set_read_timeout(timeout)
+    }
+
+    pub fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        self.tcp().set_write_timeout(timeout)
+    }
+}
+
+impl std::io::Read for PeerStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            PeerStream::Plain(stream) => stream.read(buf),
+            PeerStream::Encrypted(mse) => mse.read(buf),
+        }
+    }
+}
+
+impl std::io::Write for PeerStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            PeerStream::Plain(stream) => stream.write(buf),
+            PeerStream::Encrypted(mse) => mse.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            PeerStream::Plain(stream) => stream.flush(),
+            PeerStream::Encrypted(mse) => mse.flush(),
+        }
+    }
+}
+
+/// The 68-byte handshake exchange over an established transport, encrypted or not.
+fn exchange_handshake<S: Read + Write>(
+    stream: &mut S,
+    peer: &str,
+    infohash_hex: &str,
+    peer_id: &[u8; 20],
+) -> Result<[u8; 8], String> {
+    write_all_stream(stream, &handshake_bytes(infohash_hex, peer_id)?)?;
+    let reply = read_exact_stream(stream, 68)?;
     if &reply[1..20] != PROTOCOL {
         return Err(format!("{peer} is not speaking the BitTorrent protocol"));
     }
@@ -294,7 +417,62 @@ pub fn connect_and_handshake(
     }
     let mut reserved = [0u8; 8];
     reserved.copy_from_slice(&reply[20..28]);
-    Ok((stream, reserved))
+    Ok(reserved)
+}
+
+fn open_tcp(peer: &str, timeout_ms: u64) -> Result<TcpStream, String> {
+    let stream = TcpStream::connect(peer).map_err(|e| format!("connect to {peer} failed: {e}"))?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(timeout_ms)))
+        .ok();
+    stream
+        .set_write_timeout(Some(Duration::from_millis(timeout_ms)))
+        .ok();
+    Ok(stream)
+}
+
+/// Connects under an explicit encryption policy: the MSE handshake and the BitTorrent
+/// handshake that follows it, or plaintext for [`PeerCrypto::Off`].
+pub fn connect_and_handshake_with(
+    peer: &str,
+    infohash_hex: &str,
+    peer_id: &[u8; 20],
+    timeout_ms: u64,
+    crypto: PeerCrypto,
+) -> Result<(PeerStream, [u8; 8]), String> {
+    let infohash_bytes = hex::decode(infohash_hex).map_err(|e| format!("bad infohash: {e}"))?;
+    if infohash_bytes.len() != 20 {
+        return Err(format!(
+            "infohash must be 20 bytes, got {}",
+            infohash_bytes.len()
+        ));
+    }
+    let mut infohash = [0u8; 20];
+    infohash.copy_from_slice(&infohash_bytes);
+    if crypto != PeerCrypto::Off {
+        let stream = open_tcp(peer, timeout_ms)?;
+        match crate::torrent_mse::initiate(
+            stream,
+            &infohash,
+            crate::torrent_mse::CRYPTO_PROVIDE_ALL,
+        ) {
+            Ok(mse) => {
+                let mut mse = mse;
+                let reserved = exchange_handshake(&mut mse, peer, infohash_hex, peer_id)?;
+                return Ok((PeerStream::Encrypted(Box::new(mse)), reserved));
+            }
+            Err(error) => {
+                if crypto == PeerCrypto::RequireEncrypted {
+                    return Err(format!("{peer} refused the MSE handshake: {error}"));
+                }
+                // PreferEncrypted: the peer does not speak MSE; a fresh plaintext
+                // connection is the only honest fallback (the MSE attempt consumed this one)
+            }
+        }
+    }
+    let mut stream = open_tcp(peer, timeout_ms)?;
+    let reserved = exchange_handshake(&mut stream, peer, infohash_hex, peer_id)?;
+    Ok((PeerStream::Plain(stream), reserved))
 }
 
 /// Fetches the info-dict bytes from one peer via the extension handshake + ut_metadata
@@ -304,18 +482,40 @@ pub fn fetch_metadata_from_peer(
     infohash: &str,
     timeout_ms: u64,
 ) -> Result<Vec<u8>, String> {
+    fetch_metadata_from_peer_with_crypto(peer, infohash, timeout_ms, PeerCrypto::Off)
+}
+
+/// `fetch_metadata_from_peer` under an explicit MSE/PE policy: BEP 9 over an encrypted
+/// stream when the policy negotiates one, the same exchange otherwise.
+pub fn fetch_metadata_from_peer_with_crypto(
+    peer: &str,
+    infohash: &str,
+    timeout_ms: u64,
+    crypto: PeerCrypto,
+) -> Result<Vec<u8>, String> {
     let peer_id = local_peer_id();
-    let (mut stream, reserved) = connect_and_handshake(peer, infohash, &peer_id, timeout_ms)?;
+    let (mut stream, reserved) =
+        connect_and_handshake_with(peer, infohash, &peer_id, timeout_ms, crypto)?;
     let ext_enabled = reserved[5] & 0x10 != 0;
     if !ext_enabled {
         return Err(format!("{peer} does not advertise the extension protocol"));
     }
-    write_all_stream(&mut stream, &interested_message())?;
+    fetch_metadata_over(&mut stream, peer, timeout_ms)
+}
+
+/// The BEP 9 exchange itself, over any established stream (plaintext or MSE).
+fn fetch_metadata_over<S: Read + Write>(
+    mut stream: &mut S,
+    peer: &str,
+    timeout_ms: u64,
+) -> Result<Vec<u8>, String> {
+    write_all_stream(stream, &interested_message())?;
     write_all_stream(&mut stream, &extension_handshake(None))?;
     // read messages until we receive the metadata answer pieces
     let mut collected: Vec<Vec<u8>> = Vec::new();
     let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
     let mut metadata_size: Option<usize> = None;
+    let mut peer_ut_metadata_id: Option<u8> = None;
     while std::time::Instant::now() < deadline {
         let mut len_buf = [0u8; 4];
         if stream.read_exact(&mut len_buf).is_err() {
@@ -340,32 +540,35 @@ pub fn fetch_metadata_from_peer(
         }
         // extended message: [ext_id][bencoded dict][data?]
         let ext_id = body[1];
-        if ext_id != 1 && ext_id != 0 && ext_id != 3 {
-            // not the ut_metadata id we asked for nor the handshake reply id 1
-            // (peers may pick their own ut_metadata id in the handshake dict — accept 1..=255)
-        }
-        if ext_id == 1 {
+        if ext_id == EXT_HANDSHAKE_ID {
             // handshake reply: parse dict for m.ut_metadata and metadata_size
             if let Ok(v) = crate::torrent_meta::parse(&body[2..]) {
                 let ut_id = v
                     .dict_get("m")
                     .and_then(|m| m.dict_get("ut_metadata"))
                     .and_then(|x| x.as_int());
-                if let Some(_id) = ut_id {
-                    metadata_size = v
-                        .dict_get("metadata_size")
-                        .and_then(|x| x.as_int())
-                        .map(|x| x as usize);
+                if let Some(id) = ut_id {
+                    // the peer's own ut_metadata id: their data answers carry it, ours is 3
+                    peer_ut_metadata_id = Some(id as u8);
+                }
+                if let Some(size) = v.dict_get("metadata_size").and_then(|x| x.as_int()) {
+                    metadata_size = Some(size as usize);
                 }
             }
             if let Some(size) = metadata_size {
+                // BEP 9: a request carries the id the PEER declared for ut_metadata in its
+                // handshake; its answers come back under the id WE declared.
+                let request_id = peer_ut_metadata_id.unwrap_or(OUR_UT_METADATA_ID);
                 let pieces = size.div_ceil(BLOCK_SIZE as usize);
                 for p in 0..pieces {
-                    write_all_stream(&mut stream, &ut_metadata_request(p as u32))?;
+                    write_all_stream(&mut stream, &ut_metadata_request_with(request_id, p as u32))?;
                 }
             }
             continue;
         }
+        // any other extended id that carries a ut_metadata dict is an answer: peers that
+        // mirror our request id instead of using ours are tolerated, a refusal (msg_type 2)
+        // is still an honest error below.
         // data answer: dict + data
         if let Some((dict_end, dict)) = parse_dict_prefix(&body[2..]) {
             if dict.dict_get("msg_type").and_then(|x| x.as_int()) == Some(1) {
@@ -542,6 +745,29 @@ pub fn download_pieces(
     cancel: &Arc<AtomicBool>,
     pex_sink: Option<&PexSink>,
 ) -> Result<std::path::PathBuf, String> {
+    download_pieces_with_crypto(
+        meta,
+        peers,
+        out_dir,
+        on_piece,
+        cancel,
+        pex_sink,
+        PeerCrypto::Off,
+    )
+}
+
+/// `download_pieces` under an explicit MSE/PE policy: an encrypted session takes the same
+/// read/write path as a plaintext one (both are a [`PeerStream`]).
+#[allow(clippy::too_many_arguments)]
+pub fn download_pieces_with_crypto(
+    meta: &TorrentMeta,
+    peers: &[String],
+    out_dir: &std::path::Path,
+    on_piece: &dyn Fn(u32),
+    cancel: &Arc<AtomicBool>,
+    pex_sink: Option<&PexSink>,
+    crypto: PeerCrypto,
+) -> Result<std::path::PathBuf, String> {
     if meta.files.len() != 1 {
         return Err("download_pieces handles single-file torrents only".into());
     }
@@ -559,13 +785,14 @@ pub fn download_pieces(
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled by user".into());
         }
-        let mut stream = match connect_and_handshake(peer, &meta.infohash, &peer_id, 10000) {
-            Ok((s, _)) => s,
-            Err(e) => {
-                last_error = e;
-                continue;
-            }
-        };
+        let mut stream =
+            match connect_and_handshake_with(peer, &meta.infohash, &peer_id, 10000, crypto) {
+                Ok((s, _)) => s,
+                Err(e) => {
+                    last_error = e;
+                    continue;
+                }
+            };
         let _ = write_all_stream(&mut stream, &interested_message());
         // R7-5 (BEP-11): the peer's ut_pex id (learned from their extended handshake,
         // if they speak extensions) and the flag that gates OUR handshake reply —
@@ -809,7 +1036,7 @@ mod tests {
     #[test]
     fn extension_handshake_declares_ut_metadata() {
         let m = extension_handshake(Some(512));
-        let s = String::from_utf8_lossy(&m[5..]).into_owned();
+        let s = String::from_utf8_lossy(&m[6..]).into_owned();
         assert!(s.contains("ut_metadatai3e"));
         assert!(s.contains("metadata_sizei512e"));
     }
@@ -830,7 +1057,7 @@ mod tests {
     #[test]
     fn extension_handshake_now_declares_ut_pex() {
         let bytes = extension_handshake(Some(512));
-        let root = crate::torrent_meta::parse(&bytes[5..]).expect("the handshake body is bencode");
+        let root = crate::torrent_meta::parse(&bytes[6..]).expect("the handshake body is bencode");
         let m = root.dict_get("m").expect("the m-dictionary is present");
         assert_eq!(m.dict_get("ut_metadata").and_then(BValue::as_int), Some(3));
         assert_eq!(
@@ -1075,5 +1302,303 @@ mod tests {
         assert!(error.contains("104857600"), "{error}");
         assert!(error.contains("sanity cap"), "{error}");
         let _ = std::fs::remove_dir_all(&out_dir);
+    }
+    // ── MSE/PE wiring (peer session under an encryption policy) ──────────────
+
+    const MSE_INFOHASH_HEX: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    fn mse_infohash_bytes() -> [u8; 20] {
+        let mut out = [0u8; 20];
+        out.copy_from_slice(&hex::decode(MSE_INFOHASH_HEX).unwrap());
+        out
+    }
+
+    /// One single-file torrent whose only piece is `payload`.
+    fn single_piece_meta(payload: &[u8]) -> TorrentMeta {
+        let digest = Sha1::digest(payload);
+        let doc = crate::torrent_meta::encode(&BValue::Dict(vec![(
+            b"info".to_vec(),
+            BValue::Dict(vec![
+                (b"name".to_vec(), BValue::Bytes(b"mse.bin".to_vec())),
+                (b"length".to_vec(), BValue::Int(payload.len() as i64)),
+                (b"piece length".to_vec(), BValue::Int(16384)),
+                (b"pieces".to_vec(), BValue::Bytes(digest.to_vec())),
+            ]),
+        )]));
+        crate::torrent_meta::from_bytes(&doc).expect("the fixture torrent parses")
+    }
+
+    /// A minimal leech-serving peer over any established stream: answers the handshake,
+    /// unchokes on interested, and serves requested byte ranges from `payload`.
+    fn serve_payload<S: Read + Write>(stream: &mut S, payload: &[u8]) {
+        let mut handshake = [0u8; 68];
+        stream.read_exact(&mut handshake).expect("peer handshake");
+        let mut reply = Vec::new();
+        reply.push(19u8);
+        reply.extend_from_slice(PROTOCOL);
+        reply.extend_from_slice(&[0u8; 8]);
+        reply.extend_from_slice(&handshake[28..48]);
+        reply.extend_from_slice(b"a72-mse-mock-peer-xx");
+        stream.write_all(&reply).expect("handshake reply");
+        loop {
+            let mut len_buf = [0u8; 4];
+            if stream.read_exact(&mut len_buf).is_err() {
+                return;
+            }
+            let len = u32::from_be_bytes(len_buf) as usize;
+            if len == 0 {
+                continue;
+            }
+            let mut body = vec![0u8; len];
+            if stream.read_exact(&mut body).is_err() {
+                return;
+            }
+            match body[0] {
+                2 => {
+                    // interested -> unchoke
+                    if stream.write_all(&[0, 0, 0, 1, 1]).is_err() {
+                        return;
+                    }
+                }
+                6 => {
+                    let index = u32::from_be_bytes([body[1], body[2], body[3], body[4]]);
+                    let begin = u32::from_be_bytes([body[5], body[6], body[7], body[8]]);
+                    let length =
+                        u32::from_be_bytes([body[9], body[10], body[11], body[12]]) as usize;
+                    let start = begin as usize;
+                    let end = (start + length).min(payload.len());
+                    let mut msg = vec![7u8];
+                    msg.extend_from_slice(&index.to_be_bytes());
+                    msg.extend_from_slice(&begin.to_be_bytes());
+                    msg.extend_from_slice(&payload[start..end]);
+                    let mut out = (msg.len() as u32).to_be_bytes().to_vec();
+                    out.extend_from_slice(&msg);
+                    if stream.write_all(&out).is_err() {
+                        return;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn a_peer_that_requires_encryption_is_downloaded_from_over_mse() {
+        let payload: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+        let meta = single_piece_meta(&payload);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_payload = payload.clone();
+        let server_infohash = {
+            let mut out = [0u8; 20];
+            out.copy_from_slice(&hex::decode(&meta.infohash).unwrap());
+            out
+        };
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+            let infohash = server_infohash;
+            let (mut mse, matched) = crate::torrent_mse::accept(
+                stream,
+                &[infohash],
+                crate::torrent_mse::CRYPTO_PROVIDE_ALL,
+            )
+            .expect("the peer completes the MSE handshake");
+            assert_eq!(matched, infohash);
+            assert!(mse.is_encrypted(), "the session must be encrypted");
+            serve_payload(&mut mse, &server_payload);
+        });
+        let out_dir = std::env::temp_dir().join(format!("a72-mse-dl-{}", std::process::id()));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let path = download_pieces_with_crypto(
+            &meta,
+            &[addr.to_string()],
+            &out_dir,
+            &|_| {},
+            &cancel,
+            None,
+            PeerCrypto::RequireEncrypted,
+        )
+        .expect("the encrypted peer serves the piece");
+        assert_eq!(std::fs::read(&path).unwrap(), payload);
+        let _ = std::fs::remove_dir_all(&out_dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn preferring_encryption_falls_back_to_a_plaintext_peer() {
+        let payload: Vec<u8> = (0..1024u32).map(|i| (i % 97) as u8).collect();
+        let meta = single_piece_meta(&payload);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_payload = payload.clone();
+        let server = std::thread::spawn(move || {
+            // first connection: a plaintext-only peer that drops the MSE attempt
+            let (mut first, _) = listener.accept().unwrap();
+            let mut junk = [0u8; 96];
+            let _ = first.read_exact(&mut junk);
+            drop(first);
+            // second connection: the same peer, speaking plaintext BitTorrent
+            let (second, _) = listener.accept().unwrap();
+            second.set_read_timeout(Some(Duration::from_secs(10))).ok();
+            let mut stream = second;
+            serve_payload(&mut stream, &server_payload);
+        });
+        let out_dir = std::env::temp_dir().join(format!("a72-mse-fb-{}", std::process::id()));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let path = download_pieces_with_crypto(
+            &meta,
+            &[addr.to_string()],
+            &out_dir,
+            &|_| {},
+            &cancel,
+            None,
+            PeerCrypto::PreferEncrypted,
+        )
+        .expect("the fallback reaches the plaintext peer");
+        assert_eq!(std::fs::read(&path).unwrap(), payload);
+        let _ = std::fs::remove_dir_all(&out_dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn requiring_encryption_refuses_a_plaintext_peer_with_the_reason() {
+        let payload: Vec<u8> = vec![7u8; 512];
+        let meta = single_piece_meta(&payload);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut junk = [0u8; 96];
+            let _ = stream.read_exact(&mut junk);
+            // a plaintext peer answers the DH key with its BitTorrent handshake
+            let _ = stream.write_all(&[0x33u8; 68]);
+        });
+        let out_dir = std::env::temp_dir().join(format!("a72-mse-rq-{}", std::process::id()));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let error = download_pieces_with_crypto(
+            &meta,
+            &[addr.to_string()],
+            &out_dir,
+            &|_| {},
+            &cancel,
+            None,
+            PeerCrypto::RequireEncrypted,
+        )
+        .expect_err("a plaintext peer must not be accepted under a require policy");
+        assert!(error.contains("all peers failed"), "{error}");
+        assert!(error.contains("MSE handshake"), "{error}");
+        let _ = std::fs::remove_dir_all(&out_dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn the_encryption_policy_parses_its_three_modes_and_refuses_anything_else() {
+        assert_eq!(PeerCrypto::parse("off").unwrap(), PeerCrypto::Off);
+        assert_eq!(
+            PeerCrypto::parse("Prefer").unwrap(),
+            PeerCrypto::PreferEncrypted
+        );
+        assert_eq!(
+            PeerCrypto::parse("require").unwrap(),
+            PeerCrypto::RequireEncrypted
+        );
+        assert_eq!(PeerCrypto::parse("").unwrap(), PeerCrypto::Off);
+        assert!(PeerCrypto::parse("maybe").is_err());
+        assert_eq!(PeerCrypto::RequireEncrypted.as_str(), "require");
+    }
+
+    #[test]
+    fn metadata_is_fetched_over_an_encrypted_stream_too() {
+        // BEP 9 over MSE: the peer answers the extension handshake and serves one
+        // metadata piece; the client must return the exact info dict.
+        let info = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (b"name".to_vec(), BValue::Bytes(b"meta.bin".to_vec())),
+            (b"length".to_vec(), BValue::Int(16)),
+            (b"piece length".to_vec(), BValue::Int(16384)),
+            (b"pieces".to_vec(), BValue::Bytes(vec![0u8; 20])),
+        ]));
+        let server_info = info.clone();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+            let (mut mse, _) = crate::torrent_mse::accept(
+                stream,
+                &[mse_infohash_bytes()],
+                crate::torrent_mse::CRYPTO_PROVIDE_ALL,
+            )
+            .expect("MSE completes");
+            let mut handshake = [0u8; 68];
+            mse.read_exact(&mut handshake).expect("peer handshake");
+            let mut reply = Vec::new();
+            reply.push(19u8);
+            reply.extend_from_slice(PROTOCOL);
+            let mut reserved = [0u8; 8];
+            reserved[5] |= 0x10; // extension protocol
+            reply.extend_from_slice(&reserved);
+            reply.extend_from_slice(&handshake[28..48]);
+            reply.extend_from_slice(b"a72-mse-meta-peer-xx");
+            mse.write_all(&reply).expect("handshake reply");
+            loop {
+                let mut len_buf = [0u8; 4];
+                if mse.read_exact(&mut len_buf).is_err() {
+                    return;
+                }
+                let len = u32::from_be_bytes(len_buf) as usize;
+                if len == 0 {
+                    continue;
+                }
+                let mut body = vec![0u8; len];
+                if mse.read_exact(&mut body).is_err() {
+                    return;
+                }
+                if body[0] != EXTENDED_ID || body.len() < 2 {
+                    continue;
+                }
+                if body[1] == EXT_HANDSHAKE_ID {
+                    let dict = crate::torrent_meta::encode(&BValue::Dict(vec![
+                        (
+                            b"m".to_vec(),
+                            BValue::Dict(vec![(b"ut_metadata".to_vec(), BValue::Int(3))]),
+                        ),
+                        (
+                            b"metadata_size".to_vec(),
+                            BValue::Int(server_info.len() as i64),
+                        ),
+                    ]));
+                    let mut payload = vec![EXTENDED_ID, EXT_HANDSHAKE_ID];
+                    payload.extend_from_slice(&dict);
+                    let mut out = (payload.len() as u32).to_be_bytes().to_vec();
+                    out.extend_from_slice(&payload);
+                    mse.write_all(&out).expect("ext handshake reply");
+                } else if body[1] == 3 {
+                    let dict = crate::torrent_meta::encode(&BValue::Dict(vec![
+                        (b"msg_type".to_vec(), BValue::Int(1)),
+                        (b"piece".to_vec(), BValue::Int(0)),
+                        (
+                            b"total_size".to_vec(),
+                            BValue::Int(server_info.len() as i64),
+                        ),
+                    ]));
+                    let mut payload = vec![EXTENDED_ID, 3u8];
+                    payload.extend_from_slice(&dict);
+                    payload.extend_from_slice(&server_info);
+                    let mut out = (payload.len() as u32).to_be_bytes().to_vec();
+                    out.extend_from_slice(&payload);
+                    mse.write_all(&out).expect("metadata piece");
+                }
+            }
+        });
+        let got = fetch_metadata_from_peer_with_crypto(
+            &addr.to_string(),
+            MSE_INFOHASH_HEX,
+            10000,
+            PeerCrypto::RequireEncrypted,
+        )
+        .expect("the encrypted peer serves the metadata");
+        assert_eq!(got, info);
+        server.join().unwrap();
     }
 }

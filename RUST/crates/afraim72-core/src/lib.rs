@@ -63,6 +63,7 @@ pub mod torrent_files;
 pub mod torrent_limits;
 pub mod torrent_manager;
 pub mod torrent_meta;
+pub mod torrent_mse;
 pub mod torrent_pex;
 pub mod torrent_udp_tracker;
 pub mod torrent_webseed;
