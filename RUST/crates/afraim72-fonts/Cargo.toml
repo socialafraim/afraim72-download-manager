@@ -1,0 +1,20 @@
+[package]
+name = "afraim72-fonts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# The two script faces the interface cannot borrow from the machine it runs on.
+#
+# The app is Arabic first and ships as one executable that people move between machines. A
+# clean Windows has no Arabic face the interface can fall back on, so the Arabic and Hebrew
+# faces travel inside the binary as bytes and are registered with the renderer at startup.
+# Latin still comes from the system face the old page asked for (Segoe UI Variable Text on
+# Windows, Noto Sans in the sandbox), so its look does not change.
+#
+# Both families are Noto, under the SIL Open Font License 1.1; the licence text of each one
+# sits beside the file it covers in `fonts/`. Files taken from the upstream releases:
+#   Noto Naskh Arabic v2.021  https://github.com/notofonts/arabic/releases
+#   Noto Sans Hebrew v3.001   https://github.com/notofonts/hebrew/releases
+# The hinted builds are the ones shipped, so the faces are grid-fitted at UI sizes.

@@ -36,6 +36,13 @@ use crate::i18n::Catalog;
 /// regular share metrics instead of drifting apart.
 const UI_FAMILY: &str = "Noto Sans";
 
+/// The Arabic and Hebrew faces are not borrowed from the machine: they are compiled into the
+/// binary (`afraim72-fonts`) and registered at startup under the names their own name tables
+/// carry. A machine with no Arabic face therefore still draws Arabic, and the face is the same
+/// one everywhere instead of whichever fallback the system happens to hold.
+const ARABIC_FAMILY: &str = afraim72_fonts::ARABIC_FAMILY;
+const HEBREW_FAMILY: &str = afraim72_fonts::HEBREW_FAMILY;
+
 fn ui_font() -> iced::Font {
     iced::Font {
         family: iced::font::Family::Name(UI_FAMILY),
@@ -43,8 +50,51 @@ fn ui_font() -> iced::Font {
     }
 }
 
+/// Arabic block, its supplements and its presentation forms.
+fn is_arabic(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF
+    )
+}
+
+/// Hebrew block and its presentation forms.
+fn is_hebrew(c: char) -> bool {
+    matches!(c as u32, 0x0590..=0x05FF | 0xFB1D..=0xFB4F)
+}
+
+/// The family a string is set in. The script decides, so Arabic is drawn by the face the
+/// binary carries on every machine, Hebrew by its own, and a Latin string keeps the family the
+/// page asks for. A string with Arabic in it goes to the Arabic face even when it also carries
+/// Latin or digits: those characters are not in the Arabic face, and the renderer takes them
+/// from the family above, so a product name inside an Arabic label keeps its Latin look.
+fn family_for(s: &str) -> &'static str {
+    if s.chars().any(is_arabic) {
+        ARABIC_FAMILY
+    } else if s.chars().any(is_hebrew) {
+        HEBREW_FAMILY
+    } else {
+        UI_FAMILY
+    }
+}
+
+fn font_for(s: &str) -> iced::Font {
+    iced::Font {
+        family: iced::font::Family::Name(family_for(s)),
+        ..Default::default()
+    }
+}
+
+fn font_for_bold(s: &str) -> iced::Font {
+    iced::Font {
+        weight: iced::font::Weight::Bold,
+        ..font_for(s)
+    }
+}
+
 /// Loads the first font file that exists. On Windows that is Segoe UI Variable Text; in the
-/// sandbox it is Noto Sans, which is the page's own fallback.
+/// sandbox it is Noto Sans, which is the page's own fallback. This is the Latin face only: the
+/// two script faces come from the binary, not from here.
 fn load_ui_font() -> Option<Vec<u8>> {
     let candidates = [
         "C:\\Windows\\Fonts\\SegUIVar.ttf",
@@ -591,36 +641,34 @@ fn micro(s: impl Into<String>) -> Element<'static, Msg> {
     // `.micro{letter-spacing:.14em;text-transform:uppercase}` (index.html:86): the page
     // sets every micro label in capitals, so the native one is capitalised here rather
     // than at each of its call sites.
+    let s = s.into().to_uppercase();
     Element::from(
-        text(s.into().to_uppercase())
+        text(s.clone())
             .size(10.5)
-            .font(iced::Font {
-                weight: iced::font::Weight::Bold,
-                ..ui_font()
-            })
+            .font(font_for_bold(&s))
             .color(TXT3)
             .shaping(Shaping::Advanced),
     )
 }
 
 fn txt_c(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
+    let s = s.into();
     Element::from(
-        text(s.into())
+        text(s.clone())
             .size(size)
+            .font(font_for(&s))
             .color(color)
             .shaping(Shaping::Advanced),
     )
 }
 
 fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
+    let s = s.into();
     Element::from(
-        text(s.into())
+        text(s.clone())
             .size(size)
             .color(color)
-            .font(iced::Font {
-                weight: iced::font::Weight::Bold,
-                ..ui_font()
-            })
+            .font(font_for_bold(&s))
             .shaping(Shaping::Advanced),
     )
 }
@@ -725,10 +773,12 @@ fn pbar(value: f32) -> Element<'static, Msg> {
 
 /// A button in the page's idiom.
 fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Msg> {
+    let label = label.into();
     Element::from(
         button(Element::from(
-            text(label.into())
+            text(label.clone())
                 .size(12.5)
+                .font(font_for(&label))
                 .color(if primary { Color::WHITE } else { TXT2 })
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),
@@ -747,10 +797,12 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
 /// A button the engine cannot back yet: shown, dimmed, with no action. The reason is
 /// printed next to it by the caller; hiding it would hide the gap.
 fn btn_off(label: impl Into<String>) -> Element<'static, Msg> {
+    let label = label.into();
     Element::from(
         Container::new(
-            text(label.into())
+            text(label.clone())
                 .size(12.5)
+                .font(font_for(&label))
                 .color(TXT3)
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),
@@ -7727,6 +7779,12 @@ pub fn run(
         })
         .exit_on_close_request(!prefs.close_to_tray)
         .default_font(ui_font());
+    // The Arabic and Hebrew faces travel in the binary, so they are registered before the
+    // window opens and the first frame already draws them. The Latin face still comes from
+    // the machine, which is the family the page asks for.
+    for face in afraim72_fonts::ALL {
+        app = app.font(face);
+    }
     if let Some(bytes) = load_ui_font() {
         app = app.font(bytes);
     }
