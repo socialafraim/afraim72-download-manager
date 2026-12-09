@@ -4108,9 +4108,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "open finding, not a green test: our engine gives up after the first peer \
-                error (libtorrent resets a connection it does not yet hold the torrent for) \
-                and never retries, so this direction has not been proven yet"]
+    #[ignore = "open finding, not a green test: libtorrent closes our connection with \
+                PEER_ERROR (libtorrent:104) invalid metadata message. Our request builder \
+                looks correct, and a raw dump shows we send no extended frame at all in the \
+                download path, so the sender of that frame is not yet attributed. Not proven"]
     fn our_engine_downloads_what_libtorrent_seeds() {
         if !libtorrent_available() {
             return;
