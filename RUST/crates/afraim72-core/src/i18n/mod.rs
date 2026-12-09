@@ -446,27 +446,54 @@ mod tests {
     }
 }
 
-    /// The real packaged asset, when the build has one: `AFRAIM72_DATA_DIR` pointing at a
-    /// tree whose `lang/` holds the v7 catalog. Skips (does not fail) when absent, so a
-    /// plain `cargo test` on a machine without the asset is still green.
+    /// The committed fixture asset: three locales, the 28 native keys plus the tray keys,
+    /// one identical-to-English case and one RTL locale. This test always runs, so the
+    /// drift line lands in every CI log instead of depending on someone setting a variable.
     #[test]
-    fn the_v7_asset_answers_in_arabic_and_french() {
+    fn the_fixture_asset_answers_in_arabic_and_french() {
+        let c = Catalog::load(&fixture_dir());
+        println!("{}", c.drift_line(&["en", "ar", "fr"]));
+        assert_eq!(c.drift("en"), Vec::<String>::new(), "en carries every native key");
+        assert_eq!(c.drift("ar"), Vec::<String>::new(), "ar carries every native key");
+        assert_eq!(c.drift("fr"), Vec::<String>::new(), "fr carries every native key");
+        let ar = c.t("ar", "nav.downloads");
+        assert_ne!(ar, "nav.downloads", "arabic resolves the key");
+        assert!(
+            ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)),
+            "arabic text: {ar}"
+        );
+        assert_ne!(c.t("ar", "t.tray-show"), "t.tray-show", "arabic tray label resolves");
+        assert_ne!(c.t("fr", "t.tray-show"), "t.tray-show", "french tray label resolves");
+        assert_ne!(c.t("ar", "t.tray-show"), c.t("fr", "t.tray-show"), "ar and fr differ");
+        assert!(c.is_rtl("ar"), "arabic is right to left");
+        assert!(!c.is_rtl("fr"), "french is left to right");
+        assert_eq!(c.menu().len(), 3, "the fixture offers exactly its three locales");
+        assert!(c.menu().iter().any(|l| l.code == "ar"));
+    }
+
+    /// The real packaged asset, when CI extracts it: setting AFRAIM72_DATA_DIR is a promise
+    /// that the asset is there, so a set-but-broken asset fails instead of skipping.
+    #[test]
+    fn the_real_asset_is_complete_when_it_is_present() {
         let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
             return;
         };
         let c = Catalog::load(&Path::new(&dir).join("lang"));
-        if !c.is_loaded("ar") {
-            return;
+        assert!(c.is_loaded("en"), "AFRAIM72_DATA_DIR is set but <data>/lang has no en.json");
+        for lang in ["ar", "fr", "de"] {
+            assert!(c.is_loaded(lang), "AFRAIM72_DATA_DIR is set but {lang} did not load");
+            assert_eq!(c.drift(lang), Vec::<String>::new(), "{lang} is missing native keys");
         }
-        assert_eq!(c.drift("en"), Vec::<String>::new(), "en must carry every native key");
-        assert_eq!(c.drift("ar"), Vec::<String>::new(), "ar must carry every native key");
-        let ar = c.t("ar", "nav.downloads");
-        assert_ne!(ar, "nav.downloads", "arabic must resolve the key");
-        assert!(ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)), "arabic text: {ar}");
-        let fr = c.t("fr", "nav.torrents");
-        assert_ne!(fr, "nav.torrents", "french must resolve the key");
-        assert!(!c.is_rtl("fr"), "french is left to right");
-        assert!(c.is_rtl("ar"), "arabic is right to left");
-        assert!(c.menu().iter().any(|l| l.code == "ar"), "arabic is offered in the menu");
-        println!("{}", c.drift_line(&["en", "ar", "fr"]));
+        println!("{}", c.drift_line(&["en", "ar", "fr", "de"]));
     }
+
+
+/// The committed fixture asset. `AFRAIM72_FIXTURE_DIR` exists only so a harness that compiles
+/// this file by path (the sandbox cannot link this crate) can point at the same bytes; in a
+/// normal build the manifest dir is the crate's own.
+fn fixture_dir() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("AFRAIM72_FIXTURE_DIR") {
+        return std::path::PathBuf::from(dir);
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/i18n/testdata/lang")
+}

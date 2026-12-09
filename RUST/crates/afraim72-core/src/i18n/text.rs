@@ -194,7 +194,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(bold_args, vec![1], "only {1} is bold");
+        assert_eq!(bold_args, vec![1], "only {{1}} is bold");
         assert_eq!(
             t.render_plain(&["v0.1.0".into(), "0.1.1".into(), "0.0.9".into()]),
             "A newer v0.1.0 is on GitHub — 0.1.1 (installed: 0.0.9)."
