@@ -469,6 +469,10 @@ pub struct TorrentManager {
     max_jobs: usize,
     events: Arc<Mutex<Option<Arc<AppEvents>>>>,
     jobs: Mutex<HashMap<String, Arc<Mutex<JobInner>>>>,
+    /// The peer encryption policy (MSE/PE) every job run this manager starts opens its
+    /// peer sessions under. `off` unless the user (or `AFRAIM72_TORRENT_ENCRYPTION`) says
+    /// otherwise.
+    crypto: Mutex<crate::torrent_wire::PeerCrypto>,
 }
 
 impl TorrentManager {
@@ -479,7 +483,20 @@ impl TorrentManager {
             max_jobs,
             events: Arc::new(Mutex::new(None)),
             jobs: Mutex::new(HashMap::new()),
+            crypto: Mutex::new(crate::torrent_wire::PeerCrypto::from_env()),
         }
+    }
+
+    /// Sets the peer encryption policy for every job run started from now on: `off` speaks
+    /// plaintext only, `prefer` tries MSE and falls back, `require` refuses a peer that will
+    /// not encrypt. A run already in flight keeps the policy it started with.
+    pub fn set_crypto_policy(&self, policy: crate::torrent_wire::PeerCrypto) {
+        *lock_ok(&self.crypto) = policy;
+    }
+
+    /// The policy new runs start with.
+    pub fn crypto_policy(&self) -> crate::torrent_wire::PeerCrypto {
+        *lock_ok(&self.crypto)
     }
 
     /// Parses a `.torrent` document and registers it as a job.
@@ -1122,9 +1139,10 @@ impl TorrentManager {
             (g.generation, g.id.clone())
         };
         let run_job = job.clone();
+        let crypto = self.crypto_policy();
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
-            .spawn(move || job_thread(run_job, cancel, gen));
+            .spawn(move || job_thread(run_job, cancel, gen, crypto));
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -1267,7 +1285,12 @@ fn announce_round(
 }
 
 /// Worker entry: magnet jobs fetch metadata first, then every job downloads.
-fn job_thread(job: Arc<Mutex<JobInner>>, cancel: Arc<AtomicBool>, gen: u64) {
+fn job_thread(
+    job: Arc<Mutex<JobInner>>,
+    cancel: Arc<AtomicBool>,
+    gen: u64,
+    crypto: crate::torrent_wire::PeerCrypto,
+) {
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
         let is_magnet = { lock_ok(&job).source_kind == "magnet" };
@@ -1279,13 +1302,13 @@ fn job_thread(job: Arc<Mutex<JobInner>>, cancel: Arc<AtomicBool>, gen: u64) {
             }
             return;
         }
-        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen) {
-            download_phase(&job, meta, &cancel, gen, "")
+        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto) {
+            download_phase(&job, meta, &cancel, gen, "", crypto)
         }
     } else {
         let meta = { lock_ok(&job).meta.clone() };
         if let Some(meta) = meta {
-            download_phase(&job, meta, &cancel, gen, "started")
+            download_phase(&job, meta, &cancel, gen, "started", crypto)
         }
     }
 }
@@ -1297,6 +1320,7 @@ fn fetch_metadata_loop(
     job: &Arc<Mutex<JobInner>>,
     cancel: &Arc<AtomicBool>,
     gen: u64,
+    crypto: crate::torrent_wire::PeerCrypto,
 ) -> Option<TorrentMeta> {
     let mut started_sent = false;
     loop {
@@ -1336,7 +1360,12 @@ fn fetch_metadata_loop(
             if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
                 return None;
             }
-            match torrent_wire::fetch_metadata_from_peer(&peer.to_string(), &infohash, 10000) {
+            match torrent_wire::fetch_metadata_from_peer_with_crypto(
+                &peer.to_string(),
+                &infohash,
+                10000,
+                crypto,
+            ) {
                 Ok(info_bytes) => {
                     let got = hex::encode(Sha1::digest(&info_bytes));
                     if got != infohash.to_ascii_lowercase() {
@@ -1438,6 +1467,7 @@ fn download_phase(
     cancel: &Arc<AtomicBool>,
     gen: u64,
     first_announce_event: &str,
+    crypto: crate::torrent_wire::PeerCrypto,
 ) {
     {
         let mut g = lock_ok(job);
@@ -1639,9 +1669,12 @@ fn download_phase(
                 &priorities,
                 &on_piece_multi,
                 cancel,
+                crypto,
             )
         } else {
-            torrent_wire::download_pieces(&meta, &peer_strs, &folder, &on_piece, cancel)
+            torrent_wire::download_pieces_with_crypto(
+                &meta, &peer_strs, &folder, &on_piece, cancel, crypto,
+            )
         };
         let mut g = lock_ok(job);
         if g.generation != gen {
@@ -1791,6 +1824,7 @@ fn piece_size(index: usize, piece_len: usize, total: usize) -> usize {
 /// `torrent_wire::download_pieces` itself stays untouched — a classic single-file
 /// `length` torrent keeps its exact original route (only a `files` list — even a
 /// one-entry one, R5-TR-A-F challenge C3 — reaches this function).
+#[allow(clippy::too_many_arguments)]
 fn download_pieces_multi(
     meta: &TorrentMeta,
     peers: &[String],
@@ -1798,6 +1832,7 @@ fn download_pieces_multi(
     priorities: &[i32],
     on_piece: &dyn Fn(u32),
     cancel: &Arc<AtomicBool>,
+    crypto: crate::torrent_wire::PeerCrypto,
 ) -> Result<std::path::PathBuf, String> {
     // R5-TR-A-F (challenges C3/C4 + owner fix list): the torrent ROOT is built with the
     // SAME refusal-based policy as every file path (safe_join — the old sanitize()
@@ -1829,14 +1864,19 @@ fn download_pieces_multi(
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled by user".into());
         }
-        let mut stream =
-            match torrent_wire::connect_and_handshake(peer, &meta.infohash, &peer_id, 10000) {
-                Ok((s, _)) => s,
-                Err(e) => {
-                    last_error = e;
-                    continue;
-                }
-            };
+        let mut stream = match torrent_wire::connect_and_handshake_with(
+            peer,
+            &meta.infohash,
+            &peer_id,
+            10000,
+            crypto,
+        ) {
+            Ok((s, _)) => s,
+            Err(e) => {
+                last_error = e;
+                continue;
+            }
+        };
         let _ = torrent_wire::write_all_stream(&mut stream, &torrent_wire::interested_message());
         // read until unchoke (id 1) arrives; tolerate bitfield/have/keep-alive
         let mut unchoked = false;
@@ -2663,6 +2703,59 @@ mod tests {
     }
 
     #[test]
+    fn the_manager_carries_the_encryption_policy_it_was_given() {
+        let mgr = TorrentManager::new(1);
+        assert_eq!(
+            mgr.crypto_policy(),
+            crate::torrent_wire::PeerCrypto::Off,
+            "plaintext unless the user or the environment asks otherwise"
+        );
+        mgr.set_crypto_policy(crate::torrent_wire::PeerCrypto::RequireEncrypted);
+        assert_eq!(
+            mgr.crypto_policy(),
+            crate::torrent_wire::PeerCrypto::RequireEncrypted
+        );
+    }
+
+    #[test]
+    fn a_magnet_job_under_the_require_policy_names_the_refused_handshake() {
+        // The loopback seeder speaks plaintext BitTorrent. Under `require` the metadata
+        // fetch must fail with the MSE reason instead of quietly fetching in the clear —
+        // which is what it would do if the policy never reached the peer session.
+        let fx = build_fixture("fixture.bin", &[]);
+        let seeder = start_loop_seeder(&fx, Duration::ZERO);
+        let tracker = start_loop_tracker(
+            vec![seeder.addr.parse::<SocketAddr>().expect("seeder addr")],
+            1,
+            0,
+            60,
+        );
+        let uri = format!(
+            "magnet:?xt=urn:btih:{}&dn=fixture.bin&tr={}",
+            fx.meta.infohash,
+            percent_encode(&tracker.url)
+        );
+        let dir = temp_test_dir("magnet-crypto");
+        let mgr = TorrentManager::new(8);
+        mgr.set_crypto_policy(crate::torrent_wire::PeerCrypto::RequireEncrypted);
+        let id = mgr
+            .add_from_magnet(&uri, dir.to_str().expect("dir"))
+            .expect("magnet accepted");
+        let seen = wait_for(&mgr, &id, 30, |s| {
+            s.error
+                .as_deref()
+                .is_some_and(|e| e.contains("MSE handshake"))
+        });
+        assert_ne!(
+            seen.state, "Completed",
+            "a plaintext seed must never satisfy a require policy"
+        );
+        assert_eq!(seen.pieces_done, 0, "nothing was fetched in the clear");
+        let _ = mgr.remove(&id);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn torrent_details_reports_trackers_verbatim_and_no_invented_counts() {
         let tracker = start_loop_tracker(
             vec!["127.0.0.1:9".parse::<SocketAddr>().expect("addr")],
@@ -3129,6 +3222,7 @@ mod tests {
             &[2, 2],
             &noop,
             &cancel,
+            crate::torrent_wire::PeerCrypto::Off,
         )
         .expect("leech download from our multi seeder succeeds");
         assert_eq!(
@@ -3144,6 +3238,40 @@ mod tests {
     }
 
     // ─────────────────── R5-TR-A-F fix-round regressions ───────────────────
+
+    #[test]
+    fn the_multi_file_path_honours_the_require_encryption_policy() {
+        let fx = multi_fx();
+        let dir = temp_test_dir("mf-crypto");
+        flush_selected_files(&fx.payload, &fx.meta, &dir.join("mfx-root"), &[2, 2])
+            .expect("pre-place the layout");
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr.seed(&id).expect("seeding accepted");
+        let leech_dir = temp_test_dir("mf-crypto-leech");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let noop = |_: u32| {};
+        let err = download_pieces_multi(
+            &fx.meta,
+            &[format!("127.0.0.1:{port}")],
+            &leech_dir,
+            &[2, 2],
+            &noop,
+            &cancel,
+            crate::torrent_wire::PeerCrypto::RequireEncrypted,
+        )
+        .expect_err("our own seeder speaks plaintext, so a require policy must refuse it");
+        assert!(
+            err.contains("MSE handshake"),
+            "the refusal names the reason: {err}"
+        );
+        let _ = mgr.remove(&id);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&leech_dir);
+    }
 
     #[test]
     fn a_piece_count_larger_than_the_payload_is_refused_not_panicked() {
@@ -3290,8 +3418,16 @@ mod tests {
         let dir = temp_test_dir("coll-dl");
         let cancel = Arc::new(AtomicBool::new(false));
         let noop = |_: u32| {};
-        let err = download_pieces_multi(&meta, &[], &dir, &[2, 2], &noop, &cancel)
-            .expect_err("the collision must be refused");
+        let err = download_pieces_multi(
+            &meta,
+            &[],
+            &dir,
+            &[2, 2],
+            &noop,
+            &cancel,
+            crate::torrent_wire::PeerCrypto::Off,
+        )
+        .expect_err("the collision must be refused");
         assert!(
             err.contains("torrent layout collision"),
             "the named pre-flight refusal: {err}"
