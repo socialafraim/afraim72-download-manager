@@ -48,5 +48,6 @@
   "t.trackers": "Tracker is the Dutch word",
   "t.video": "Video is the Dutch word",
   "t.video-3": "Video is the Dutch word; the badge is a number",
-  "t.violet": "Violet is the Dutch colour name"
+  "t.violet": "Violet is the Dutch colour name",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Dutch"
 }

@@ -44,5 +44,6 @@
   "t.version-3": "Version is the German word; only the placeholder carries the number",
   "t.video": "Video is the German word",
   "t.video-3": "Video is the German word; the badge is a number",
-  "t.x-com-tab": "x.com is a domain and Tab is the German word"
+  "t.x-com-tab": "x.com is a domain and Tab is the German word",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in German"
 }

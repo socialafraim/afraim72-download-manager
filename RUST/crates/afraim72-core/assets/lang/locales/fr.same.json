@@ -35,5 +35,6 @@
   "t.trackers": "trackers is the word French uses for trackers",
   "t.version": "version is the French word too; the dash stands where the engine's number goes",
   "t.version-3": "version is the French word too; the rest is the engine's number",
-  "t.violet": "the colour name is violet in French too"
+  "t.violet": "the colour name is violet in French too",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in French"
 }
