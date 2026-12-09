@@ -3008,7 +3008,6 @@ mod tests {
         assert!(!server.is_running(), "stop joins the node thread");
     }
 
-    #[test]
     /// Windows refuses a send to the unspecified address (WSAEADDRNOTAVAIL, 10049), while
     /// Linux quietly treats 0.0.0.0 as loopback. The client's node socket binds 0.0.0.0:0 on
     /// purpose - a DHT node has to hear peers from anywhere - so a test that talks to that
@@ -3021,6 +3020,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn serve_once_answers_a_find_node_with_the_table_it_holds() {
         let router = spawn_fake_router();
         let mut client = DhtClient::from_hints(&[router.to_string()], 3000)
