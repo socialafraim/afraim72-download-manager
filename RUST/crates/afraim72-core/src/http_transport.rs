@@ -327,6 +327,96 @@ mod tests {
         );
     }
 
+    /// The end of the SOCKS5 item: a real loopback proxy that refuses the "no
+    /// authentication" method and demands RFC 1929 username/password. It records exactly
+    /// what arrived, so the claim is measured rather than assumed. Without the credentials
+    /// being passed through, the client offers only no-auth, the proxy refuses the
+    /// handshake, and this assertion sees nothing.
+    #[test]
+    fn a_socks5_proxy_that_demands_a_password_receives_the_typed_in_credentials() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().expect("local addr").port();
+        let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen_srv = Arc::clone(&seen);
+        let server = std::thread::spawn(move || {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return;
+            };
+            let _ = sock.set_read_timeout(Some(Duration::from_secs(5)));
+            // greeting: VER, NMETHODS, METHODS...
+            let mut head = [0u8; 2];
+            if sock.read_exact(&mut head).is_err() {
+                return;
+            }
+            let mut methods = vec![0u8; head[1] as usize];
+            if sock.read_exact(&mut methods).is_err() {
+                return;
+            }
+            // this proxy offers username/password only
+            if !methods.contains(&0x02) {
+                let _ = sock.write_all(&[0x05, 0xff]);
+                return;
+            }
+            if sock.write_all(&[0x05, 0x02]).is_err() {
+                return;
+            }
+            // RFC 1929: VER=1, ULEN, UNAME, PLEN, PASSWD
+            let mut ver = [0u8; 1];
+            let mut ulen = [0u8; 1];
+            if sock.read_exact(&mut ver).is_err() || sock.read_exact(&mut ulen).is_err() {
+                return;
+            }
+            let mut user = vec![0u8; ulen[0] as usize];
+            if sock.read_exact(&mut user).is_err() {
+                return;
+            }
+            let mut plen = [0u8; 1];
+            if sock.read_exact(&mut plen).is_err() {
+                return;
+            }
+            let mut pass = vec![0u8; plen[0] as usize];
+            if sock.read_exact(&mut pass).is_err() {
+                return;
+            }
+            seen_srv.lock().unwrap_or_else(|p| p.into_inner()).push((
+                String::from_utf8_lossy(&user).into_owned(),
+                String::from_utf8_lossy(&pass).into_owned(),
+            ));
+            // accept the sub-negotiation, then refuse the CONNECT: the request must fail,
+            // and what this test measures is the credentials that arrived, not a transfer
+            let _ = sock.write_all(&[0x01, 0x00]);
+        });
+
+        let mut s = AppSettings::default();
+        s.proxy = ProxySettings {
+            enabled: true,
+            host: "socks5://127.0.0.1".into(),
+            port: port as i32,
+            user: "ahmed".into(),
+            password: "s3cret".into(),
+        };
+        s.proxy.enabled = true;
+        let t = HttpTransport::with_settings(&s);
+        assert!(t.has_proxy(), "the socks5 proxy must be attached");
+        let client = t.build().expect("client builds with socks5 credentials");
+        // an IP literal, so no DNS lookup can pre-empt the proxy connection
+        let _ = client
+            .get("http://127.0.0.1:9/")
+            .timeout(Duration::from_secs(5))
+            .send();
+        let _ = server.join();
+        let got = seen.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        assert_eq!(
+            got,
+            vec![("ahmed".to_string(), "s3cret".to_string())],
+            "the proxy must receive the user and password typed into the settings"
+        );
+    }
+
     #[test]
     fn an_invalid_proxy_is_dropped_with_a_warning_and_downloads_still_work() {
         let mut s = AppSettings::default();
