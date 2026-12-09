@@ -368,6 +368,9 @@ pub enum Msg {
     SchedAdd,
     SchedDel(usize),
     SchedApply,
+    Menu(bool),
+    MiniMon(bool),
+    MenuPick(u8),
 }
 
 pub struct App {
@@ -415,6 +418,12 @@ pub struct App {
     /// The engine's scheduler windows: (start "HH:MM", end "HH:MM", days, kbps).
     sched: Vec<(String, String, Vec<u8>, i32)>,
     sched_note: String,
+    /// The Mini Monitor panel, and the app menu it is opened from (index.html #minimon).
+    minimon: bool,
+    menu: bool,
+    /// The rates this app itself sampled, oldest first: the panel's graph plots these and
+    /// nothing else, so the curve is measured instead of drawn to look right.
+    spd_hist: Vec<u64>,
 }
 
 /// What the binary hands the view before the window opens: the engine adapter, the
@@ -1335,7 +1344,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                menu_block(),
+                Element::from(mouse_area(menu_block()).on_press(Msg::Menu(!app.menu))),
                 gap(10.0),
                 brand_mark(),
                 gap(9.0),
@@ -2195,6 +2204,10 @@ impl App {
         self.settings_json = self.src.rpc("settings", serde_json::json!({})).ok();
         self.items = self.src.items();
         self.speed_bps = self.src.speed_bps();
+        self.spd_hist.push(self.speed_bps);
+        if self.spd_hist.len() > 40 {
+            self.spd_hist.remove(0);
+        }
         self.torrents = self.src.torrents();
         self.refresh_details();
     }
@@ -2263,6 +2276,9 @@ impl App {
             rss_note: String::new(),
             sched: Vec::new(),
             sched_note: String::new(),
+            minimon: false,
+            menu: false,
+            spd_hist: Vec::new(),
         };
         if app.scene {
             // The harness scene: the reference dialog's own sample values, so the pair can
@@ -2351,6 +2367,7 @@ impl App {
                     _ => DetailsTab::Files,
                 };
             }
+            "12" => app.minimon = true,
             _ => {}
         }
         (app, Task::none())
@@ -2394,6 +2411,16 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::CloseDialog => app.dialog = None,
+        Msg::Menu(on) => app.menu = on,
+        Msg::MiniMon(on) => {
+            app.minimon = on;
+            app.menu = false;
+        }
+        Msg::MenuPick(page) => {
+            app.screen = Screen::Settings;
+            app.set_page = page;
+            app.menu = false;
+        }
         Msg::DetailsTab(tab) => app.details_tab = tab,
         Msg::MagnetChanged(v) => app.magnet = v,
         Msg::UrlChanged(v) => app.url = v,
@@ -2815,6 +2842,12 @@ fn view(app: &App) -> Element<'_, Msg> {
     );
 
     let mut layers = vec![window];
+    if app.minimon && app.dialog.is_none() {
+        layers.push(minimon_layer(app));
+    }
+    if app.menu {
+        layers.push(menu_layer(app));
+    }
     if app.dialog.is_some() {
         layers.push(dim_layer());
         layers.push(dialog_layer(app));
@@ -5630,6 +5663,318 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                 },
                 ..Default::default()
             }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Mini Monitor: the floating panel the app menu opens (index.html #minimon)
+// ---------------------------------------------------------------------------
+
+/// The rates the app has sampled, oldest first. The baseline is drawn whether or not there
+/// is anything to plot, so the axis is visible instead of the panel looking broken.
+struct Spark {
+    samples: Vec<u64>,
+}
+
+impl canvas::Program<Msg> for Spark {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        frame.fill_rectangle(
+            iced::Point::new(0.0, h - 1.0),
+            iced::Size::new(w, 1.0),
+            TRACK,
+        );
+        let max = self.samples.iter().copied().max().unwrap_or(0);
+        if max > 0 && self.samples.len() > 1 {
+            let step = w / (self.samples.len() - 1) as f32;
+            let pts: Vec<iced::Point> = self
+                .samples
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let y = (h - 3.0) - (*s as f32 / max as f32) * (h - 8.0);
+                    iced::Point::new(i as f32 * step, y)
+                })
+                .collect();
+            stroke(
+                &mut frame,
+                canvas::Path::new(|b| {
+                    b.move_to(pts[0]);
+                    for q in &pts[1..] {
+                        b.line_to(*q);
+                    }
+                }),
+                ACC,
+                2.0,
+            );
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// The page's `.seg8`: eight pills, the ones the download has passed in the accent, the one
+/// it is inside in the lighter half of the page's own hatch colours.
+fn seg_bar(progress: f32, rtl: bool) -> Element<'static, Msg> {
+    let filled = (progress.clamp(0.0, 1.0) * 8.0).round() as usize;
+    let mut cells: Vec<Element<'static, Msg>> = Vec::with_capacity(8);
+    for i in 0..8 {
+        let color = if i < filled {
+            if i + 1 == filled {
+                c(0x4E, 0x96, 0xEE)
+            } else {
+                ACC
+            }
+        } else {
+            TRACK
+        };
+        cells.push(Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(8.0))
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(color.into()),
+                    border: iced::border::rounded(99),
+                    ..Default::default()
+                }),
+        ));
+    }
+    wide(row_of(order(rtl, cells), 4.0))
+}
+
+fn minimon_panel(app: &App) -> Element<'static, Msg> {
+    // The panel monitors one download: the first one the engine says is transferring.
+    let active = app.items.iter().find(|i| i.state == "Downloading");
+    let name = active
+        .map(|i| i.name.clone())
+        .unwrap_or_else(|| "—".to_string());
+    let progress = active.map(|i| i.progress as f32).unwrap_or(0.0);
+    // The same figure the hero shows, from the same rule: MB/s to one decimal, 0.0 when
+    // nothing is transferring. A dash would be a second way of saying the same thing.
+    let bps = active.map(|i| i.speed_bps).unwrap_or(0);
+    let num = format!("{:.1}", bps as f64 / 1_048_576.0);
+    let unit = "MB/s";
+    let pct = format!("{:.0}%", progress * 100.0);
+    let eta = match active {
+        Some(i) if i.speed_bps > 0 => {
+            let left = (i.size as f64 * (1.0 - i.progress as f64)).max(0.0) as u64;
+            let secs = left / i.speed_bps.max(1);
+            format!("{:02}:{:02}", secs / 60, secs % 60)
+        }
+        _ => "—".to_string(),
+    };
+    // `t.eta` is a template in the shipped catalogue ("ETA {0}"), so the value goes in
+    // through the same helper every other template in this file uses.
+    // The template carries its own separator; the separator is rebuilt here so the two
+    // halves keep a space on both sides whichever language fills the slot.
+    let tail = format!(
+        " · {}",
+        tf(app, "t.eta", &[("0", &eta)]).trim_start_matches(['·', ' '])
+    );
+    // `t.eta` already carries its own leading separator (" · ETA {0}"), so it follows the
+    // percentage directly instead of picking up a second dot.
+    let small_txt = format!("{unit} · {pct} ");
+
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(
+                    Element::from(
+                        Container::new(txt_c("A", 11.0, Color::WHITE))
+                            .width(Length::Fixed(18.0))
+                            .height(Length::Fixed(18.0))
+                            .align_x(Alignment::Center)
+                            .align_y(Alignment::Center)
+                            .style(|_t: &Theme| container::Style {
+                                background: Some(ACC.into()),
+                                border: iced::border::rounded(6),
+                                ..Default::default()
+                            }),
+                    ),
+                    18.0,
+                ),
+                gap(8.0),
+                wide(Element::from(
+                    Container::new(bold(name, 11.5, TXT))
+                        .width(Length::Fill)
+                        .clip(true),
+                )),
+                gap(8.0),
+                Element::from(
+                    mouse_area(Element::from(
+                        Container::new(txt_c("✕", 12.0, TXT3))
+                            .width(Length::Fixed(24.0))
+                            .height(Length::Fixed(24.0))
+                            .align_x(Alignment::Center)
+                            .align_y(Alignment::Center),
+                    ))
+                    .on_press(Msg::MiniMon(false)),
+                ),
+            ],
+        ),
+        0.0,
+    );
+
+    // The page puts the unit line on the number's own baseline, so the two sit at the
+    // bottom of the row instead of both hanging from its top edge.
+    let spd = Element::from(
+        Row::with_children(order(
+            app.rtl(),
+            vec![
+                bold(num, 24.0, TXT),
+                gap(6.0),
+                txt_c(ltr_run(&small_txt), 11.0, TXT3),
+                txt_c(tail, 11.0, TXT3),
+            ],
+        ))
+        .spacing(0.0)
+        .align_y(Alignment::End),
+    );
+
+    let body = col_of(
+        vec![
+            spd,
+            gap(9.0),
+            seg_bar(progress, app.rtl()),
+            gap(8.0),
+            Element::from(
+                canvas::Canvas::new(Spark {
+                    samples: app.spd_hist.clone(),
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(44.0)),
+            ),
+        ],
+        0.0,
+    );
+
+    Element::from(
+        Container::new(
+            Column::with_children(vec![
+                Element::from(Container::new(head).width(Length::Fill).padding([10, 12])),
+                hline(),
+                Element::from(Container::new(body).width(Length::Fill).padding(12)),
+            ])
+            .spacing(0.0),
+        )
+        .width(Length::Fixed(284.0))
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(16).width(1.0).color(LINE),
+            shadow: card_shadow(),
+            ..Default::default()
+        }),
+    )
+}
+
+/// `#minimon` sits 34 from the window's trailing edge and 110 from its top in the page; the
+/// same distance is used here, mirrored for Arabic because the whole window mirrors.
+fn minimon_layer(app: &App) -> Element<'static, Msg> {
+    let mut pad = iced::Padding::ZERO;
+    pad.top = 110.0;
+    if app.rtl() {
+        pad.left = 34.0;
+    } else {
+        pad.right = 34.0;
+    }
+    Element::from(
+        Container::new(minimon_panel(app))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(pad)
+            .align_x(if app.rtl() {
+                Alignment::Start
+            } else {
+                Alignment::End
+            })
+            .align_y(Alignment::Start),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The app menu the title bar's square opens (index.html .menu, View group)
+// ---------------------------------------------------------------------------
+
+fn menu_item(app: &App, key: &str, on: bool, msg: Msg) -> Element<'static, Msg> {
+    let mark = if on { "✓" } else { " " };
+    let row = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(txt_c(mark.to_string(), 11.0, ACC), 12.0),
+                gap(8.0),
+                wide(txt_c(app.tr(key), 12.0, TXT)),
+            ],
+        ),
+        0.0,
+    );
+    Element::from(
+        mouse_area(Element::from(
+            Container::new(row)
+                .width(Length::Fill)
+                .padding([7, 8])
+                .style(|_t: &Theme| container::Style {
+                    background: Some(CARD.into()),
+                    border: iced::border::rounded(8),
+                    ..Default::default()
+                }),
+        ))
+        .on_press(msg),
+    )
+}
+
+fn menu_layer(app: &App) -> Element<'static, Msg> {
+    let items = col_of(
+        vec![
+            Element::from(
+                Container::new(micro(app.tr("t.view")))
+                    .width(Length::Fill)
+                    .padding([4, 8]),
+            ),
+            menu_item(app, "t.mini-monitor", app.minimon, Msg::MiniMon(!app.minimon)),
+            menu_item(app, "t.themes", false, Msg::MenuPick(0)),
+        ],
+        2.0,
+    );
+    let mut pad = iced::Padding::ZERO;
+    pad.top = 56.0;
+    if app.rtl() {
+        pad.right = 14.0;
+    } else {
+        pad.left = 14.0;
+    }
+    Element::from(
+        Container::new(
+            Container::new(items)
+                .width(Length::Fixed(190.0))
+                .padding(8)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(CARD.into()),
+                    border: iced::border::rounded(12).width(1.0).color(LINE),
+                    shadow: card_shadow(),
+                    ..Default::default()
+                }),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(pad)
+        .align_x(if app.rtl() {
+            Alignment::End
+        } else {
+            Alignment::Start
+        })
+        .align_y(Alignment::Start),
     )
 }
 
