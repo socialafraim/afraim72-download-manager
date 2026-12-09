@@ -1,0 +1,60 @@
+name: engine-repeat (diagnostic)
+
+# Diagnostic only: do three resume/retry engine tests reproduce on Windows, and is the
+# race parallelism inside the test binary? Not part of the release gate.
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeats:
+        description: how many passes over the module
+        default: "6"
+
+jobs:
+  repeat:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST -> target
+
+      - name: head under test
+        shell: bash
+        run: git log --oneline -1
+
+      - name: parallel passes over the whole download_engine module
+        shell: bash
+        run: |
+          n="${{ inputs.repeats }}"
+          fails=0
+          for i in $(seq 1 "$n"); do
+            if cargo test -p afraim72-core --lib download_engine::tests 2>&1 | tee "/tmp/par-$i.log" | tail -3; then :; fi
+            if grep -q "^test result: FAILED" "/tmp/par-$i.log"; then
+              fails=$((fails+1))
+              echo "::error::parallel pass $i failed"
+              grep -E "^test .* FAILED|assertion|assembled .* bytes" "/tmp/par-$i.log" | head -10
+            fi
+          done
+          echo "parallel passes failed: $fails of $n"
+
+      - name: serial passes over the same module
+        shell: bash
+        run: |
+          n="${{ inputs.repeats }}"
+          fails=0
+          for i in $(seq 1 "$n"); do
+            if cargo test -p afraim72-core --lib download_engine::tests -- --test-threads=1 2>&1 | tee "/tmp/ser-$i.log" | tail -3; then :; fi
+            if grep -q "^test result: FAILED" "/tmp/ser-$i.log"; then
+              fails=$((fails+1))
+              echo "::error::serial pass $i failed"
+              grep -E "^test .* FAILED|assertion|assembled .* bytes" "/tmp/ser-$i.log" | head -10
+            fi
+          done
+          echo "serial passes failed: $fails of $n"
