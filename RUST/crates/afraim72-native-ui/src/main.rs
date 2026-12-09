@@ -112,6 +112,7 @@ impl App {
             None => ("en".to_string(), "dark".to_string()),
         };
 
+        let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or(lang);
         let mut app = App {
             engine,
             torrents,
