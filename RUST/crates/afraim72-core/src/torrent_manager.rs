@@ -307,8 +307,16 @@ fn announce_full_udp(
         "completed" => crate::torrent_udp_tracker::EVENT_COMPLETED,
         _ => crate::torrent_udp_tracker::EVENT_NONE,
     };
-    let sock = UdpSocket::bind("0.0.0.0:0").map_err(|e| AnnounceError {
-        text: format!("udp announce socket bind failed: {e}"),
+    // The announce socket follows the tracker's own family: an IPv4 socket cannot send a
+    // datagram to an IPv6 address at all, so a `udp://[2001:db8::1]:6969` tracker announced
+    // from `0.0.0.0:0` failed before the first byte. `[::]:0` sends to both families here.
+    let bind = if addr.is_ipv6() {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    };
+    let sock = UdpSocket::bind(bind).map_err(|e| AnnounceError {
+        text: format!("udp announce socket bind to {bind} failed: {e}"),
         tracker_reason: None,
     })?;
     let ladder = [timeout_ms / 2, timeout_ms];
@@ -6152,5 +6160,77 @@ mod tests {
             transport, "utp",
             "the stream must be uTP, not the TCP fallback: the transport is named, not inferred"
         );
+    }
+
+    /// The live announce path, not the protocol module: a `udp://` tracker on IPv6. The path
+    /// used to bind `0.0.0.0:0` for every UDP tracker, so an IPv6 one could never be reached —
+    /// the datagram died inside send_to before the first byte. The mock speaks BEP 15 over
+    /// `[::1]` and answers with 18-byte peers.
+    #[test]
+    fn a_udp_tracker_on_ipv6_is_reached_through_the_announce_path() {
+        let sock = std::net::UdpSocket::bind("[::1]:0").expect("ipv6 loopback udp bind");
+        let tracker = sock.local_addr().expect("tracker addr");
+        assert!(tracker.is_ipv6(), "the mock tracker itself has to be IPv6");
+        sock.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("read timeout");
+        let handle = std::thread::spawn(move || {
+            let buf = &mut [0u8; 2048];
+            for _ in 0..2 {
+                let (size, from) = sock.recv_from(buf).expect("a datagram from our engine");
+                let req = &buf[..size];
+                let action = u32::from_be_bytes([req[8], req[9], req[10], req[11]]);
+                let mut reply = Vec::new();
+                if action == crate::torrent_udp_tracker::ACTION_CONNECT {
+                    reply.extend_from_slice(
+                        &crate::torrent_udp_tracker::ACTION_CONNECT.to_be_bytes(),
+                    );
+                    reply.extend_from_slice(&req[12..16]);
+                    reply.extend_from_slice(&0x1122_3344_5566_7788u64.to_be_bytes());
+                } else {
+                    assert_eq!(
+                        req.len(),
+                        98,
+                        "the announce keeps its fixed layout over IPv6"
+                    );
+                    assert_eq!(action, crate::torrent_udp_tracker::ACTION_ANNOUNCE);
+                    reply.extend_from_slice(
+                        &crate::torrent_udp_tracker::ACTION_ANNOUNCE.to_be_bytes(),
+                    );
+                    reply.extend_from_slice(&req[12..16]);
+                    reply.extend_from_slice(&1800u32.to_be_bytes()); // interval
+                    reply.extend_from_slice(&4u32.to_be_bytes()); // leechers
+                    reply.extend_from_slice(&9u32.to_be_bytes()); // seeders
+                    let mut peer = [0u8; 16];
+                    peer[15] = 1; // ::1, 18-byte entry
+                    reply.extend_from_slice(&peer);
+                    reply.extend_from_slice(&51413u16.to_be_bytes());
+                }
+                sock.send_to(&reply, from).expect("reply to our engine");
+            }
+        });
+        let infohash = "aa".repeat(20);
+        let peer_id = "bb".repeat(20);
+        let outcome = match announce_full(
+            &format!("udp://{tracker}/announce"),
+            &infohash,
+            &peer_id,
+            51413,
+            0,
+            0,
+            100,
+            "started",
+            2000,
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => panic!("an IPv6 UDP tracker answers our announce: {}", error.text),
+        };
+        handle.join().expect("mock tracker thread");
+        assert_eq!(
+            outcome.peers,
+            vec![SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 51413))]
+        );
+        assert_eq!(outcome.interval, Some(1800));
+        assert_eq!(outcome.complete, Some(9));
+        assert_eq!(outcome.incomplete, Some(4));
     }
 }

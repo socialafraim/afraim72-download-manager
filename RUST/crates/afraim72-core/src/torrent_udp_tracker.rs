@@ -11,10 +11,14 @@
 //! malformed datagram surfaces as a string the caller can show. Silence is never parsed as a
 //! success, and a reply whose transaction id does not match is a stale datagram, not an answer.
 //!
+//! Both address families are spoken: the reply's peers are 6-byte IPv4 entries or 18-byte IPv6
+//! ones, and the family follows the announce that produced the reply ([`PeerFamily`]) rather
+//! than the reply's length, which cannot tell them apart.
+//!
 //! Loopback-mock tested only; no datagram leaves the machine unless a real tracker address is
 //! handed to [`announce_udp`] by the engine's live path.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
 /// Builds the request datagram for an action (connect/announce/scrape).
@@ -277,12 +281,51 @@ fn error_reply_message(bytes: &[u8]) -> Option<String> {
     }
 }
 
-/// Parses an announce reply: action 1, matching transaction, interval/leechers/seeders, then
-/// 6-byte compact IPv4 peers. Anything else — refusals, short replies, wrong actions, peers
-/// that are not a multiple of 6 — is an explicit error.
+/// The address family of an announce reply's compact peer list. BEP 15 keeps the family of the
+/// announce the reply answers: an IPv4 announce gets 6-byte entries, an IPv6 announce 18-byte
+/// ones. It is never guessed from the reply's length, because 18 is a multiple of 6 and a guess
+/// there turns one IPv6 peer into three meaningless IPv4 ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerFamily {
+    V4,
+    V6,
+}
+
+impl PeerFamily {
+    /// The family a reply from `tracker` carries: the one the announce was sent in.
+    pub fn of(tracker: SocketAddr) -> Self {
+        if tracker.is_ipv6() {
+            Self::V6
+        } else {
+            Self::V4
+        }
+    }
+
+    /// Bytes per compact peer entry: 4 address + 2 port for IPv4 (BEP 23), 16 + 2 for IPv6.
+    fn entry_len(self) -> usize {
+        match self {
+            Self::V4 => 6,
+            Self::V6 => 18,
+        }
+    }
+}
+
+/// Parses an announce reply whose peers are IPv4 compact entries: action 1, matching
+/// transaction, interval/leechers/seeders, then 6-byte peers. Anything else — refusals, short
+/// replies, wrong actions, peers that are not a whole number of entries — is an explicit error.
 pub fn parse_announce_reply(
     bytes: &[u8],
     expected_transaction_id: u32,
+) -> Result<UdpAnnounceReply, String> {
+    parse_announce_reply_in(bytes, expected_transaction_id, PeerFamily::V4)
+}
+
+/// [`parse_announce_reply`] for a named family: a tracker reached over IPv6 answers with
+/// 18-byte entries (16-byte address + port), the same layout BEP 7 uses for `peers6`.
+pub fn parse_announce_reply_in(
+    bytes: &[u8],
+    expected_transaction_id: u32,
+    family: PeerFamily,
 ) -> Result<UdpAnnounceReply, String> {
     if let Some(message) = error_reply_message(bytes) {
         return Err(format!("tracker refused the announce: {message}"));
@@ -320,7 +363,7 @@ pub fn parse_announce_reply(
         ])
     };
     let peers_raw = &bytes[ANNOUNCE_REPLY_MIN_LEN..];
-    let peers = compact_tracker_peers(peers_raw)?;
+    let peers = compact_tracker_peers(peers_raw, family)?;
     Ok(UdpAnnounceReply {
         transaction_id: transaction,
         interval: field(8),
@@ -330,19 +373,34 @@ pub fn parse_announce_reply(
     })
 }
 
-/// Decodes the reply's peers section (4-byte IPv4 + 2-byte big-endian port per entry).
-fn compact_tracker_peers(raw: &[u8]) -> Result<Vec<SocketAddr>, String> {
-    if !raw.len().is_multiple_of(6) {
+/// Decodes the reply's peers section: 4-byte IPv4 address + 2-byte big-endian port per entry,
+/// or 16-byte IPv6 address + port when the announce went out over IPv6.
+fn compact_tracker_peers(raw: &[u8], family: PeerFamily) -> Result<Vec<SocketAddr>, String> {
+    let entry = family.entry_len();
+    if !raw.len().is_multiple_of(entry) {
+        let name = match family {
+            PeerFamily::V4 => "IPv4",
+            PeerFamily::V6 => "IPv6",
+        };
         return Err(format!(
-            "the announce reply's peers section has {} bytes, which is not a multiple of 6",
+            "the announce reply's peers section has {} bytes, which is not a multiple of {entry} \
+             ({entry}-byte compact {name} peers)",
             raw.len()
         ));
     }
-    let mut peers = Vec::with_capacity(raw.len() / 6);
-    for chunk in raw.as_chunks::<6>().0 {
+    let mut peers = Vec::with_capacity(raw.len() / entry);
+    for chunk in raw.chunks_exact(entry) {
+        let ip = match family {
+            PeerFamily::V4 => IpAddr::V4(Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3])),
+            PeerFamily::V6 => {
+                let mut octets = [0u8; 16];
+                octets.copy_from_slice(&chunk[..16]);
+                IpAddr::V6(Ipv6Addr::from(octets))
+            }
+        };
         peers.push(SocketAddr::new(
-            IpAddr::V4(Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3])),
-            u16::from_be_bytes([chunk[4], chunk[5]]),
+            ip,
+            u16::from_be_bytes([chunk[entry - 2], chunk[entry - 1]]),
         ));
     }
     Ok(peers)
@@ -455,6 +513,18 @@ pub fn announce_udp(
             "unknown announce event {event} (BEP 15 defines {EVENT_NONE}..={EVENT_STOPPED})"
         ));
     }
+    // The socket decides the family of the datagram, and BEP 15 has no way to ask a tracker for
+    // the other family: an IPv4 socket aimed at an IPv6 tracker fails inside send_to with a
+    // kernel error nobody can act on. Refuse it here, with the fix in the message.
+    if let Ok(local) = sock.local_addr() {
+        if local.is_ipv4() && tracker_addr.is_ipv6() {
+            return Err(format!(
+                "the announce socket is bound to {local}, so it cannot reach the IPv6 tracker \
+                 {tracker_addr} — bind it to the tracker's own family ([::]:0 for an IPv6 tracker)"
+            ));
+        }
+    }
+    let family = PeerFamily::of(tracker_addr);
     let connection_id = transact(
         sock,
         tracker_addr,
@@ -477,14 +547,15 @@ pub fn announce_udp(
                 left,
                 uploaded,
                 event,
-                0, // ip: the tracker uses the datagram's source address
+                0, // ip: BEP 15's field is IPv4-only, so an IPv6 announce carries 0 and the
+                // tracker reads the source address of the datagram
                 key,
                 num_want,
                 port,
             )
             .to_vec()
         },
-        &|bytes, transaction| parse_announce_reply(bytes, transaction),
+        &|bytes, transaction| parse_announce_reply_in(bytes, transaction, family),
         backoff_ms,
     )
 }
@@ -1019,5 +1090,147 @@ mod tests {
         )
         .expect_err("event 99 is not a BEP 15 event");
         assert!(error.contains("unknown announce event 99"), "{error}");
+    }
+
+    #[test]
+    fn an_ipv6_announce_reply_is_read_as_eighteen_byte_peers() {
+        let mut reply = Vec::new();
+        reply.extend_from_slice(&ACTION_ANNOUNCE.to_be_bytes());
+        reply.extend_from_slice(&0xABCD_1234u32.to_be_bytes());
+        reply.extend_from_slice(&1800u32.to_be_bytes()); // interval
+        reply.extend_from_slice(&2u32.to_be_bytes()); // leechers
+        reply.extend_from_slice(&5u32.to_be_bytes()); // seeders
+        let mut loopback = [0u8; 16];
+        loopback[15] = 1; // ::1
+        reply.extend_from_slice(&loopback);
+        reply.extend_from_slice(&51413u16.to_be_bytes());
+        let mut documentation = [0u8; 16];
+        documentation[0] = 0x20;
+        documentation[1] = 0x01;
+        documentation[2] = 0x0d;
+        documentation[3] = 0xb8;
+        documentation[15] = 1; // 2001:db8::1
+        reply.extend_from_slice(&documentation);
+        reply.extend_from_slice(&6881u16.to_be_bytes());
+
+        let parsed = parse_announce_reply_in(&reply, 0xABCD_1234, PeerFamily::V6).unwrap();
+        assert_eq!(parsed.interval, 1800);
+        assert_eq!(parsed.leechers, 2);
+        assert_eq!(parsed.seeders, 5);
+        assert_eq!(
+            parsed.peers,
+            vec![
+                SocketAddr::from((Ipv6Addr::LOCALHOST, 51413)),
+                SocketAddr::from((Ipv6Addr::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 1), 6881)),
+            ]
+        );
+        // The same 36 bytes read as IPv4 are six meaningless peers: 18 is a multiple of 6, so
+        // the family has to come from the announce that produced the reply.
+        let as_v4 = parse_announce_reply(&reply, 0xABCD_1234).unwrap();
+        assert_eq!(as_v4.peers.len(), 6);
+        assert!(as_v4.peers.iter().all(|p| p.ip().is_ipv4()));
+    }
+
+    #[test]
+    fn an_ipv6_peer_section_that_is_not_whole_entries_is_refused() {
+        let mut reply = vec![0u8; ANNOUNCE_REPLY_MIN_LEN];
+        reply[..4].copy_from_slice(&ACTION_ANNOUNCE.to_be_bytes());
+        reply[4..8].copy_from_slice(&7u32.to_be_bytes());
+        reply.extend_from_slice(&[0u8; 17]);
+        let error = parse_announce_reply_in(&reply, 7, PeerFamily::V6).unwrap_err();
+        assert!(error.contains("not a multiple of 18"), "{error}");
+        assert!(error.contains("IPv6"), "{error}");
+    }
+
+    #[test]
+    fn announce_udp_reaches_an_ipv6_loopback_tracker_and_reads_its_peers() {
+        let sock = UdpSocket::bind("[::1]:0").unwrap();
+        let addr = sock.local_addr().unwrap();
+        assert!(addr.is_ipv6(), "the mock tracker itself has to be IPv6");
+        sock.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let handle = std::thread::spawn(move || {
+            let buf = &mut [0u8; 2048];
+            // step 1: connect
+            let (size, from) = sock.recv_from(buf).unwrap();
+            let req = &buf[..size];
+            assert_eq!(req.len(), 16);
+            let mut reply = vec![0u8; 16];
+            reply[..4].copy_from_slice(&ACTION_CONNECT.to_be_bytes());
+            reply[4..8].copy_from_slice(&req[12..16]);
+            reply[8..16].copy_from_slice(&LEASED_CONNECTION_ID.to_be_bytes());
+            sock.send_to(&reply, from).unwrap();
+            // step 2: announce — 98 bytes, same layout as over IPv4
+            let (size, from) = sock.recv_from(buf).unwrap();
+            let req = &buf[..size];
+            assert_eq!(req.len(), 98);
+            assert_eq!(
+                u32::from_be_bytes([req[8], req[9], req[10], req[11]]),
+                ACTION_ANNOUNCE
+            );
+            // BEP 15's `ip` field is IPv4-only, so an IPv6 announce leaves it zero and the
+            // tracker reads the datagram's source address
+            assert_eq!(u32::from_be_bytes([req[84], req[85], req[86], req[87]]), 0);
+            let mut reply = Vec::new();
+            reply.extend_from_slice(&ACTION_ANNOUNCE.to_be_bytes());
+            reply.extend_from_slice(&req[12..16]);
+            reply.extend_from_slice(&60u32.to_be_bytes()); // interval
+            reply.extend_from_slice(&1u32.to_be_bytes()); // leechers
+            reply.extend_from_slice(&2u32.to_be_bytes()); // seeders
+            let mut peer = [0u8; 16];
+            peer[15] = 1; // ::1
+            reply.extend_from_slice(&peer);
+            reply.extend_from_slice(&40000u16.to_be_bytes());
+            sock.send_to(&reply, from).unwrap();
+        });
+        let client = UdpSocket::bind("[::]:0").unwrap();
+        let reply = announce_udp(
+            &client,
+            addr,
+            &INFOHASH,
+            &PEER_ID,
+            1024,
+            4096,
+            2048,
+            EVENT_STARTED,
+            0xABCD_EF01,
+            -1,
+            51413,
+            &short_backoff(),
+        )
+        .expect("an IPv6 UDP tracker answers the same two-step protocol");
+        handle.join().unwrap();
+        assert_eq!(reply.interval, 60);
+        assert_eq!(reply.leechers, 1);
+        assert_eq!(reply.seeders, 2);
+        assert_eq!(
+            reply.peers,
+            vec![SocketAddr::from((Ipv6Addr::LOCALHOST, 40000))]
+        );
+    }
+
+    #[test]
+    fn a_v4_socket_is_refused_before_it_announces_to_an_ipv6_tracker() {
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let tracker: SocketAddr = "[::1]:6969".parse().unwrap();
+        let error = announce_udp(
+            &client,
+            tracker,
+            &INFOHASH,
+            &PEER_ID,
+            0,
+            0,
+            0,
+            EVENT_STARTED,
+            0,
+            -1,
+            51413,
+            &short_backoff(),
+        )
+        .expect_err("an IPv4 socket cannot reach an IPv6 tracker");
+        assert!(error.contains("cannot reach the IPv6 tracker"), "{error}");
+        assert!(
+            error.contains("[::]:0"),
+            "the fix belongs in the message: {error}"
+        );
     }
 }
