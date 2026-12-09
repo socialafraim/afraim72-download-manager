@@ -162,17 +162,29 @@ impl YtDlp {
         on_line: &dyn Fn(&str),
         cancel: &Arc<AtomicBool>,
     ) -> Result<PathBuf, String> {
+        // the old call shape is the new request with one explicit selector: the argv is the
+        // same, flag for flag, so every existing caller keeps the behaviour it was tested with
+        let options = DownloadOptions {
+            selector: Selector::Explicit(format_spec.to_string()),
+            ..Default::default()
+        };
+        self.download_with(url, &options, out_dir, on_line, cancel)
+    }
+
+    /// Downloads what `options` asks for: a quality cap, sound only, subtitles, a clip range,
+    /// a merge container. Every option is a documented yt-dlp flag and nothing else; an option
+    /// left at its default adds no flag at all. A clip range and an audio extraction both need
+    /// ffmpeg, which this program already requires.
+    pub fn download_with(
+        &self,
+        url: &str,
+        options: &DownloadOptions,
+        out_dir: &std::path::Path,
+        on_line: &dyn Fn(&str),
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<PathBuf, String> {
         std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-        let tmpl = out_dir.join("%(title).180s-%(id)s.%(ext)s");
-        let args = vec![
-            "-f".to_string(),
-            format_spec.to_string(),
-            "--newline".to_string(),
-            "--no-playlist".to_string(),
-            "-o".to_string(),
-            tmpl.to_string_lossy().into_owned(),
-            url.to_string(),
-        ];
+        let args = download_args(url, options, out_dir);
         let mut child = std::process::Command::new(&self.binary)
             .args(&args)
             .stdout(std::process::Stdio::piped())
@@ -301,9 +313,361 @@ fn first_line(s: &str) -> String {
     s.lines().next().unwrap_or("").to_string()
 }
 
+// ── the download request: what to fetch, not how to spawn it ─────────────────
+
+/// Which format selector a download asks yt-dlp for.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Selector {
+    /// No `-f` at all: yt-dlp's own documented default (best combined).
+    #[default]
+    Default,
+    /// A selector used exactly as given: a format id ("18") or a yt-dlp selector string.
+    Explicit(String),
+    /// A height cap: `bv*[height<=H]+ba/b[height<=H]`. A cap is a ceiling, never a promise
+    /// that H exists — the probe's format list is what says what does.
+    MaxHeight(u32),
+    /// Sound only: the best audio, extracted into `format` (an ffmpeg muxer name such as
+    /// "mp3" or "m4a").
+    AudioOnly { format: String },
+}
+
+impl Selector {
+    fn flags(&self, out: &mut Vec<String>) {
+        match self {
+            Selector::Default => {}
+            Selector::Explicit(spec) => {
+                out.push("-f".into());
+                out.push(spec.clone());
+            }
+            Selector::MaxHeight(height) => {
+                out.push("-f".into());
+                out.push(format!("bv*[height<={height}]+ba/b[height<={height}]"));
+            }
+            Selector::AudioOnly { format } => {
+                out.push("-f".into());
+                out.push("ba/b".into());
+                out.push("-x".into());
+                out.push("--audio-format".into());
+                out.push(format.clone());
+            }
+        }
+    }
+}
+
+/// Which subtitle files a download asks for, if any.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Subtitles {
+    #[default]
+    None,
+    /// `--write-subs --sub-langs all`: every language the extractor offers.
+    All,
+    /// `--write-subs --sub-langs a,b`: the languages named, and only those. An empty list is
+    /// no request at all, not a request for every language.
+    Languages(Vec<String>),
+}
+
+/// A clip range in the `*from-to` shape `--download-sections` documents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clip {
+    pub from: String,
+    pub to: String,
+}
+
+/// One download request.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DownloadOptions {
+    pub selector: Selector,
+    pub subtitles: Subtitles,
+    pub clip: Option<Clip>,
+    /// `--merge-output-format`: the container a separate video+audio pair is merged into.
+    pub container: Option<String>,
+}
+
+/// The argv for one download. Pure, so the exact flags a request produces can be read and
+/// pinned without running anything; the spawn path adds nothing of its own.
+pub fn download_args(
+    url: &str,
+    options: &DownloadOptions,
+    out_dir: &std::path::Path,
+) -> Vec<String> {
+    let template = out_dir.join("%(title).180s-%(id)s.%(ext)s");
+    let mut args: Vec<String> = Vec::new();
+    options.selector.flags(&mut args);
+    args.push("--newline".into());
+    args.push("--no-playlist".into());
+    if let Some(clip) = &options.clip {
+        args.push("--download-sections".into());
+        args.push(format!("*{}-{}", clip.from, clip.to));
+    }
+    match &options.subtitles {
+        Subtitles::None => {}
+        Subtitles::All => {
+            args.push("--write-subs".into());
+            args.push("--sub-langs".into());
+            args.push("all".into());
+        }
+        Subtitles::Languages(languages) => {
+            if !languages.is_empty() {
+                args.push("--write-subs".into());
+                args.push("--sub-langs".into());
+                args.push(languages.join(","));
+            }
+        }
+    }
+    if let Some(container) = &options.container {
+        args.push("--merge-output-format".into());
+        args.push(container.clone());
+    }
+    args.push("-o".into());
+    args.push(template.to_string_lossy().into_owned());
+    args.push(url.to_string());
+    args
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    // ── the download request: exact flags, and that they reach the child ─────
+
+    fn out_dir() -> std::path::PathBuf {
+        std::env::temp_dir().join("afraim72-ytdlp-args")
+    }
+
+    #[test]
+    fn an_explicit_selector_produces_exactly_the_old_argv() {
+        let dir = out_dir();
+        let args = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                selector: Selector::Explicit("18".into()),
+                ..Default::default()
+            },
+            &dir,
+        );
+        let template = dir.join("%(title).180s-%(id)s.%(ext)s");
+        assert_eq!(
+            args,
+            vec![
+                "-f".to_string(),
+                "18".to_string(),
+                "--newline".to_string(),
+                "--no-playlist".to_string(),
+                "-o".to_string(),
+                template.to_string_lossy().into_owned(),
+                "https://v.test/1".to_string(),
+            ],
+            "the old call shape must keep the exact argv it was tested with"
+        );
+    }
+
+    #[test]
+    fn a_request_with_no_options_names_no_selector_and_no_extras() {
+        let args = download_args("https://v.test/1", &DownloadOptions::default(), &out_dir());
+        assert!(
+            !args.iter().any(|a| a == "-f"),
+            "yt-dlp's own default is asked for by naming no selector: {args:?}"
+        );
+        for flag in [
+            "--write-subs",
+            "--sub-langs",
+            "--download-sections",
+            "--merge-output-format",
+            "-x",
+        ] {
+            assert!(
+                !args.contains(&flag.to_string()),
+                "{flag} is not in {args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_height_cap_is_a_ceiling_and_says_so_in_the_selector() {
+        let args = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                selector: Selector::MaxHeight(1080),
+                ..Default::default()
+            },
+            &out_dir(),
+        );
+        let position = args
+            .iter()
+            .position(|a| a == "-f")
+            .expect("a selector is named");
+        assert_eq!(
+            args[position + 1],
+            "bv*[height<=1080]+ba/b[height<=1080]",
+            "the cap has to be in the selector itself, or yt-dlp picks whatever it likes"
+        );
+    }
+
+    #[test]
+    fn audio_only_asks_for_extraction_into_the_named_container() {
+        let args = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                selector: Selector::AudioOnly {
+                    format: "mp3".into(),
+                },
+                ..Default::default()
+            },
+            &out_dir(),
+        );
+        let position = args.iter().position(|a| a == "-f").expect("-f");
+        assert_eq!(
+            args[position + 1],
+            "ba/b",
+            "audio-only starts from the best audio"
+        );
+        assert!(
+            args.contains(&"-x".to_string()),
+            "-x is what makes it sound only: {args:?}"
+        );
+        let format_at = args
+            .iter()
+            .position(|a| a == "--audio-format")
+            .expect("--audio-format");
+        assert_eq!(args[format_at + 1], "mp3");
+    }
+
+    #[test]
+    fn subtitles_a_clip_and_a_container_all_reach_the_argv_in_order() {
+        let args = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                selector: Selector::MaxHeight(720),
+                subtitles: Subtitles::Languages(vec!["ar".into(), "en".into()]),
+                clip: Some(Clip {
+                    from: "00:01:30".into(),
+                    to: "00:02:00".into(),
+                }),
+                container: Some("mp4".into()),
+            },
+            &out_dir(),
+        );
+        let positions: Vec<usize> = [
+            "-f",
+            "--newline",
+            "--no-playlist",
+            "--download-sections",
+            "--write-subs",
+            "--sub-langs",
+            "--merge-output-format",
+            "-o",
+        ]
+        .iter()
+        .map(|flag| {
+            args.iter()
+                .position(|a| a == flag)
+                .unwrap_or_else(|| panic!("{flag} is missing from {args:?}"))
+        })
+        .collect();
+        let mut sorted = positions.clone();
+        sorted.sort_unstable();
+        assert_eq!(
+            positions, sorted,
+            "the flags are emitted in the documented order"
+        );
+        let sections = positions[3];
+        assert_eq!(
+            args[sections + 1],
+            "*00:01:30-00:02:00",
+            "a clip range travels in --download-sections' own shape"
+        );
+        let langs = positions[5];
+        assert_eq!(
+            args[langs + 1],
+            "ar,en",
+            "the languages named, in the order asked"
+        );
+        let merge = positions[6];
+        assert_eq!(args[merge + 1], "mp4");
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("https://v.test/1"),
+            "the URL is the last argument, as yt-dlp requires"
+        );
+    }
+
+    #[test]
+    fn an_empty_language_list_asks_for_no_subtitles_at_all() {
+        let args = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                subtitles: Subtitles::Languages(Vec::new()),
+                ..Default::default()
+            },
+            &out_dir(),
+        );
+        assert!(
+            !args.iter().any(|a| a == "--write-subs"),
+            "an empty list is not a request for every language: {args:?}"
+        );
+    }
+
+    /// The flags are only real if they reach the child. A fake yt-dlp records the argv it was
+    /// given, so this checks the spawn path, not the builder.
+    #[cfg(unix)]
+    #[test]
+    fn the_request_reaches_the_child_argv_and_the_destination_comes_back() {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("afraim72-ytdlp-spawn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let recorded = dir.join("argv.txt");
+        let produced = dir.join("clip.mp4");
+        let script = dir.join("fake-yt-dlp.sh");
+        let body = format!(
+            "#!/bin/sh\n: > '{}'\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{}'; done\nprintf '%s\\n' '[download] Destination: {}'\n: > '{}'\nexit 0\n",
+            recorded.display(),
+            recorded.display(),
+            produced.display(),
+            produced.display()
+        );
+        // the tmp-then-rename shape: a script that is executed while its write handle is still
+        // open is ETXTBSY on a machine with other threads forking
+        let staging = dir.join("fake-yt-dlp.sh.tmp");
+        {
+            let mut file = std::fs::File::create(&staging).expect("write the fake");
+            file.write_all(body.as_bytes()).expect("write the body");
+            file.sync_all().expect("flush");
+        }
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755))
+            .expect("make it executable");
+        std::fs::rename(&staging, &script).expect("publish the fake");
+
+        let options = DownloadOptions {
+            selector: Selector::MaxHeight(480),
+            subtitles: Subtitles::All,
+            clip: Some(Clip {
+                from: "00:00:10".into(),
+                to: "00:00:20".into(),
+            }),
+            container: Some("mkv".into()),
+        };
+        let ytdlp = YtDlp {
+            binary: script.to_string_lossy().into_owned(),
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let noop = |_: &str| {};
+        let path = ytdlp
+            .download_with("https://v.test/1", &options, &dir, &noop, &cancel)
+            .expect("the fake yt-dlp runs");
+        assert_eq!(
+            path, produced,
+            "the destination line is what names the file"
+        );
+        let seen = std::fs::read_to_string(&recorded).expect("the fake recorded its argv");
+        let expected = download_args("https://v.test/1", &options, &dir);
+        assert_eq!(
+            seen.lines().map(str::to_string).collect::<Vec<String>>(),
+            expected,
+            "the child was given exactly the argv the builder produced"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn probe_json_parses_formats_and_nulls_are_tolerated() {
