@@ -6,7 +6,7 @@ name: windows-desktop
 
 on:
   push:
-    branches: [feat/desktop-ui, main]
+    branches: [main, r10, "feat/**", "i18n-*"]
   pull_request:
   workflow_dispatch:
 

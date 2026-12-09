@@ -6,7 +6,7 @@ name: linux-ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, r10, "feat/**", "i18n-*"]
   pull_request:
   workflow_dispatch:
 
