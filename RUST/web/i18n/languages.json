@@ -36,10 +36,10 @@
     "native": "中文（简体）",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
+    "status": "complete",
     "coverage": 0,
     "floor": 0,
-    "claim": 82
+    "claim": 100
   },
   {
     "code": "hi",
