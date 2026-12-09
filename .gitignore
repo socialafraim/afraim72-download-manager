@@ -34,3 +34,5 @@ feedback.log
 !archive/13-RUST-LIVE-EXPERIMENT/GATE-R8.log
 !archive/13-RUST-LIVE-EXPERIMENT/GATE-R9.log
 !archive/13-RUST-LIVE-EXPERIMENT/GATE-ROUND32.log
+__pycache__/
+*.pyc
