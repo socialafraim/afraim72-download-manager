@@ -324,16 +324,10 @@
     ]
   },
   "set.menu-help-gap": {
-    "en": "These screens are not in this version.",
-    "sites": [
-      "native-ui"
-    ]
+    "en": "These screens are not in this version."
   },
   "set.menu-update-gap": {
-    "en": "Only this app checks for updates; component updates are not in this version.",
-    "sites": [
-      "native-ui"
-    ]
+    "en": "Only this app checks for updates; component updates are not in this version."
   },
   "set.motw": {
     "en": "Not in this version.",
