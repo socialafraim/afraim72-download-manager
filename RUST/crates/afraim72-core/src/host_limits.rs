@@ -237,14 +237,16 @@ pub fn backoff_secs(base: u64, strikes: u32) -> u64 {
     s.min(3600)
 }
 
-/// R5-TR-C-F (D10 — Retry-After): the ONLY parser of a Retry-After hint carried
-/// in a failure text. TRUTH, stated not pretended: the pump throws the response
-/// headers away today (segment_pump.rs:92-95 formats only the status — probe P3
-/// measured `Retry-After recoverable: false`), so nothing produces this text in
-/// the feed YET. The parser and the hinted `observe` are wired so the day the
-/// pump text carries it, the server's own seconds are honored — integer seconds
-/// only (an HTTP-date form teaches nothing: no invented clock math), capped at
-/// the absolute 3600s hour — instead of the learned doubling schedule.
+/// R5-TR-C-F (D10 — Retry-After): the ONLY parser of a Retry-After hint carried in a
+/// failure text, and the pump now puts the hint there (`segment_pump.rs` formats
+/// `(retry-after: <value>)` into the failure text), so this path is live rather than
+/// aspirational. The server's own seconds are honoured instead of the learned doubling
+/// schedule, with two limits that are stated rather than hidden:
+/// - integer seconds only: an HTTP-date form teaches nothing (no invented clock math), so a
+///   server stating a future date gets the schedule and we may retry sooner than it asked;
+/// - a hint of 0 teaches nothing either: honouring it would make the penalty zero seconds
+///   and let any response cancel the ladder this limiter exists to enforce.
+/// Everything is capped at the absolute 3600s hour.
 pub fn retry_after_secs(err: &str) -> Option<u64> {
     let lower = err.to_ascii_lowercase();
     let idx = lower.find("retry-after")?;
@@ -254,7 +256,9 @@ pub fn retry_after_secs(err: &str) -> Option<u64> {
     if digits.is_empty() {
         return None;
     }
-    digits.parse().ok()
+    // A hint of 0 is not a wait: honouring it would zero the penalty and cancel the
+    // ladder, so it teaches nothing and the learned schedule applies.
+    digits.parse().ok().filter(|secs| *secs > 0)
 }
 
 /// Host → learned penalty. In-memory session state (never persisted, stated not
@@ -374,8 +378,9 @@ impl LearningLimiter {
 }
 
 /// R5-TR-C (item 11): the ONLY parser of the pump's failure format. The producer is
-/// `segment_pump.rs` line "segment {i} got HTTP {status}" — if that format ever
-/// changes, learning silently dies, so the contract is pinned by tests here.
+/// `segment_pump.rs` line "segment {i} got HTTP {status}" with an optional
+/// " (retry-after: <value>)" suffix — if that format ever changes, learning silently
+/// dies, so the contract is pinned by tests here.
 /// Returns the numeric status when the text carries one; anything else → None.
 pub fn status_from_pump_error(err: &str) -> Option<u16> {
     let marker = "got HTTP ";

@@ -99,7 +99,18 @@ pub fn pump_segment(task: SegmentTask) -> Result<i64, String> {
         .map_err(|e| format!("segment {} request failed: {e}", task.index))?;
     let status = resp.status().as_u16();
     if !(200..300).contains(&status) && status != 206 {
-        return Err(format!("segment {} got HTTP {status}", task.index));
+        // R5-TR-C-F (D10 — Retry-After): the server's own hint has to survive into the
+        // failure text, because that text is the only thing the engine sees
+        // (`host_limits::retry_after_secs` reads it there) and the limiter honours it.
+        // Before this the pump formatted the status alone, so the hint path was dead code
+        // that read as implemented.
+        let hint = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| format!(" (retry-after: {v})"))
+            .unwrap_or_default();
+        return Err(format!("segment {} got HTTP {status}{hint}", task.index));
     }
 
     let mut file = std::fs::OpenOptions::new()

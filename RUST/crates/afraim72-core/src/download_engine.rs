@@ -7182,6 +7182,7 @@ mod tests {
     fn concurrency_fixture(
         body_len: usize,
         sleep_ms: u64,
+        hold_until: u64,
     ) -> (u16, Arc<AtomicU64>, Arc<AtomicU64>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -7234,6 +7235,22 @@ mod tests {
                     // sequential starts from landing their segment GETs a full sleep
                     // apart, which made the uncapped-host high-water mark flaky (the
                     // two worker GETs could miss each other by milliseconds).
+                    if is_pump_get && hold_until > 1 {
+                        // Deterministic overlap: the first pump GET is not answered until
+                        // `hold_until` of them are open together, so the high-water mark
+                        // becomes a property of the fixture instead of a race with how fast
+                        // the runner starts the second item. If the gate really held, only
+                        // one GET ever arrives, the deadline passes, and the test fails
+                        // honestly with a high-water mark of 1. A longer sleep is not a fix:
+                        // it only moves the window the start latency has to beat.
+                        let deadline = std::time::Instant::now()
+                            + std::time::Duration::from_millis(3000);
+                        while i3.load(Ordering::SeqCst) < hold_until
+                            && std::time::Instant::now() < deadline
+                        {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                        }
+                    }
                     if is_pump_get {
                         std::thread::sleep(Duration::from_millis(sleep_ms));
                     }
@@ -7256,7 +7273,7 @@ mod tests {
 
     #[test]
     fn two_items_on_a_capped_host_never_exceed_the_pump_cap_concurrently() {
-        let (port, _in_flight, max_seen) = concurrency_fixture(2048, 120);
+        let (port, _in_flight, max_seen) = concurrency_fixture(2048, 120, 1);
         let d = temp_dir("gate-capped");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
         // host row cap 1 + settings default 4 → pump_cap_for = min(1,4) = 1
@@ -7302,7 +7319,7 @@ mod tests {
 
     #[test]
     fn an_uncapped_host_spawns_freely() {
-        let (port, _in_flight, _max_seen) = concurrency_fixture(2048, 120);
+        let (port, _in_flight, _max_seen) = concurrency_fixture(2048, 120, 2);
         let d = temp_dir("gate-free");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
         e.settings.max_concurrent_per_host = 0; // no settings cap, no row → 0 = unlimited
