@@ -9,8 +9,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "ar",
@@ -22,8 +22,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "fr",
@@ -35,8 +35,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "zh",
@@ -48,8 +48,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "hi",
@@ -61,8 +61,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "de",
@@ -74,8 +74,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "it",
@@ -87,8 +87,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "ru",
@@ -100,8 +100,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "es",
@@ -113,8 +113,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "pt-BR",
@@ -125,9 +125,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "pt-PT",
@@ -138,9 +138,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "pt",
@@ -151,9 +151,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "gl",
@@ -164,9 +164,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "uk",
@@ -177,9 +177,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "sk",
@@ -190,9 +190,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "sr",
@@ -203,9 +203,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "az-Latn",
@@ -216,9 +216,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "sr-Latn",
@@ -229,9 +229,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "nb",
@@ -242,9 +242,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "lv",
@@ -255,9 +255,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ja",
@@ -268,9 +268,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "el",
@@ -281,9 +281,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "eu",
@@ -294,9 +294,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "sl",
@@ -307,9 +307,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "fi",
@@ -320,9 +320,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "en-AU",
@@ -333,9 +333,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ro",
@@ -346,9 +346,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "zh-HK",
@@ -359,9 +359,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "bg",
@@ -372,9 +372,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "lt",
@@ -385,9 +385,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "et",
@@ -398,9 +398,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "id",
@@ -411,9 +411,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ka",
@@ -424,9 +424,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ne",
@@ -437,9 +437,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "th",
@@ -450,9 +450,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "hi-IN",
@@ -463,9 +463,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ms",
@@ -476,9 +476,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "da",
@@ -489,9 +489,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "fa",
@@ -502,9 +502,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "hy",
@@ -515,9 +515,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ltg",
@@ -528,9 +528,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "eo",
@@ -541,9 +541,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "oc",
@@ -554,9 +554,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "sq",
@@ -567,9 +567,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "kk",
@@ -580,9 +580,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "bn",
@@ -593,9 +593,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "mn",
@@ -606,9 +606,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "uz-Latn",
@@ -619,9 +619,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "is",
@@ -632,9 +632,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ta",
@@ -645,9 +645,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "te",
@@ -658,9 +658,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "gu",
@@ -671,9 +671,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "mk",
@@ -684,9 +684,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ur",
@@ -697,9 +697,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "nko",
@@ -710,9 +710,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "af",
@@ -723,9 +723,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "si",
@@ -736,9 +736,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "yi",
@@ -749,9 +749,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "my",
@@ -762,9 +762,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "rm",
@@ -775,9 +775,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "jv",
@@ -788,9 +788,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ug",
@@ -801,9 +801,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "nl",
@@ -815,8 +815,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "be",
@@ -827,9 +827,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "bs",
@@ -840,9 +840,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ca",
@@ -853,9 +853,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "cs",
@@ -867,8 +867,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "he",
@@ -879,9 +879,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "hr",
@@ -892,9 +892,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "hu",
@@ -905,9 +905,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "zh-TW",
@@ -918,9 +918,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "ko",
@@ -931,9 +931,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "vi",
@@ -944,9 +944,9 @@
     "status": "not-offered",
     "offered": false,
     "claim": 0,
-    "coverage": 0.2,
-    "translated": 3,
-    "language_keys": 1207
+    "coverage": 0.3,
+    "translated": 4,
+    "language_keys": 1222
   },
   {
     "code": "sv",
@@ -958,8 +958,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "pl",
@@ -971,8 +971,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   },
   {
     "code": "tr",
@@ -984,7 +984,7 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1207,
-    "language_keys": 1207
+    "translated": 1222,
+    "language_keys": 1222
   }
 ]

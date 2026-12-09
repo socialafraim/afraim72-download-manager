@@ -8552,7 +8552,7 @@
     ]
   },
   "t.opt-in-only-afraim72-never-throttles-silently-di": {
-    "en": "Opt-in only — AFRAIM72 never throttles silently. Disabling restores full line speed.",
+    "en": "Opt-in only — AFRAIM72 never throttles silently. Clearing this cap returns the item to the global limit, or to full line speed when none is set.",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -13965,6 +13965,102 @@
   },
   "vi.url_hint": {
     "en": "https://video-site.example/watch?v=…",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "dlg.scheduler-sub": {
+    "en": "The engine's alt-speed windows — applied when you press Apply.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "fc.partial": {
+    "en": "Your partial download ({size}) may not match the new file.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "nd.sentence": {
+    "en": "{name} needs {need} but {folder} has only {free} free.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "pd.detail_none": {
+    "en": "Connection map and speed graph appear once the engine reports per-connection progress.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "pd.done_note": {
+    "en": "Not available per download: the engine keeps virus scan and the web mark as global settings that the RPC cannot write, checks a hash only when the item has one, and has no open-when-done or run-command setting.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "pd.no": {
+    "en": "No",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "pd.none": {
+    "en": "No download is open.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "pd.unavailable": {
+    "en": "Not available yet: the engine has no per-download setting for this.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "pd.yes": {
+    "en": "Yes",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "td.files_empty": {
+    "en": "No file rows yet — they appear when the engine reports them.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "td.foot_note": {
+    "en": "Per-file priorities live in the Add-torrent content picker.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "td.peers_note": {
+    "en": "Peer rows appear when the engine reports them.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "td.subtitle": {
+    "en": "Torrent details · BitTorrent engine — the open job’s real values",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "td.torrent_note": {
+    "en": "Static source data only: the trackers of the .torrent and the tr= of the magnet, as the source carries them.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "td.trackers_note": {
+    "en": "Tracker data comes from the file or the link, exactly as the source carries it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "unit.kbps": {
+    "en": "kbps",
     "sites": [
       "native-ui"
     ]

@@ -1,13 +1,21 @@
 diff --git a/RUST/crates/afraim72-core/src/i18n/mod.rs b/RUST/crates/afraim72-core/src/i18n/mod.rs
-index d016f19..0251165 100644
+index d016f19..a49b19d 100644
 --- a/RUST/crates/afraim72-core/src/i18n/mod.rs
 +++ b/RUST/crates/afraim72-core/src/i18n/mod.rs
-@@ -401,6 +401,81 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
+@@ -401,6 +401,96 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
      "torrents.seed.stopped",
      "unit.mbps",
      "unit.parts",
-+    // The video-info and video-grabber screens: same rule as above, the page never paints
-+    // them, so the list and the catalog own them.
++    // The download-details and torrent-details screens, last of the interface pass.
++    "dlg.scheduler-sub",
++    "fc.partial",
++    "nd.sentence",
++    "pd.detail_none",
++    "pd.done_note",
++    "pd.no",
++    "pd.none",
++    "pd.unavailable",
++    "pd.yes",
 +    "set.backoff",
 +    "set.backoff-sub",
 +    "set.col-coverage",
@@ -61,6 +69,13 @@ index d016f19..0251165 100644
 +    "set.use",
 +    "set.virus-cmd-hint",
 +    "set.ytdlp-path",
++    "td.files_empty",
++    "td.foot_note",
++    "td.peers_note",
++    "td.subtitle",
++    "td.torrent_note",
++    "td.trackers_note",
++    "unit.kbps",
 +    "vg.analyze_first",
 +    "vg.downloads_empty",
 +    "vg.empty_hint",

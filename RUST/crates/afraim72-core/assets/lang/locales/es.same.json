@@ -20,5 +20,6 @@
   "t.tracker": "Tracker is the Spanish word",
   "t.trackers": "Tracker is the Spanish word",
   "torrent.add.dht": "DHT is the protocol's name, written the same in Spanish",
-  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language"
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language",
+  "pd.no": "no is the ordinary word for no in this language"
 }

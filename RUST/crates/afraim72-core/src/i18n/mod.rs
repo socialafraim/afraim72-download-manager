@@ -483,6 +483,23 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "set.use",
     "set.virus-cmd-hint",
     "set.ytdlp-path",
+    // The download-details and torrent-details screens, last of the interface pass.
+    "dlg.scheduler-sub",
+    "fc.partial",
+    "nd.sentence",
+    "pd.detail_none",
+    "pd.done_note",
+    "pd.no",
+    "pd.none",
+    "pd.unavailable",
+    "pd.yes",
+    "td.files_empty",
+    "td.foot_note",
+    "td.peers_note",
+    "td.subtitle",
+    "td.torrent_note",
+    "td.trackers_note",
+    "unit.kbps",
 ];
 
 impl Catalog {

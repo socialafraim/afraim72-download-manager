@@ -151,5 +151,21 @@
   "vi.trim_hint",
   "vi.trim_to_hint",
   "vi.unavailable",
-  "vi.url_hint"
+  "vi.url_hint",
+  "dlg.scheduler-sub",
+  "fc.partial",
+  "nd.sentence",
+  "pd.detail_none",
+  "pd.done_note",
+  "pd.no",
+  "pd.none",
+  "pd.unavailable",
+  "pd.yes",
+  "td.files_empty",
+  "td.foot_note",
+  "td.peers_note",
+  "td.subtitle",
+  "td.torrent_note",
+  "td.trackers_note",
+  "unit.kbps"
 ]
