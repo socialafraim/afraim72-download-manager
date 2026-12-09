@@ -859,6 +859,40 @@ pub fn action_for(state: &str) -> Option<Act> {
     }
 }
 
+/// The card's one control carries the action it performs, so a paused item never shows a
+/// pause mark on the button that resumes it: bars for a running item, the transport's play
+/// triangle for a paused one, an arrow for a finished one, and a dash where the engine
+/// offers no action at all.
+fn act_icon(action: Option<Act>) -> Element<'static, Msg> {
+    let bar = || -> Element<'static, Msg> {
+        Element::from(
+            Container::new(text(" "))
+                .width(Length::Fixed(3.0))
+                .height(Length::Fixed(11.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(TXT3.into()),
+                    border: iced::border::rounded(1),
+                    ..Default::default()
+                }),
+        )
+    };
+    match action {
+        Some(Act::Pause) => row_of(vec![bar(), bar()], 3.0),
+        Some(Act::Resume) => txt_c("\u{25B6}", 10.0, TXT3),
+        Some(Act::Open) => txt_c("\u{2197}", 12.0, TXT3),
+        None => Element::from(
+            Container::new(text(" "))
+                .width(Length::Fixed(9.0))
+                .height(Length::Fixed(2.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(TXT3.into()),
+                    border: iced::border::rounded(1),
+                    ..Default::default()
+                }),
+        ),
+    }
+}
+
 /// Engine enum name -> `state.<name>`, `state.unknown` as the fallback, never a blank cell.
 pub fn state_label(tr: impl Fn(&str) -> String, state: &str) -> String {
     let key = format!("state.{}", state.to_ascii_lowercase());
@@ -1892,20 +1926,14 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             }),
     );
     let action = action_for(&item.state);
-    let mut control = button(Element::from(
-        Container::new(txt_c("Ⅱ", 12.0, TXT3))
-            .width(Length::Fixed(30.0))
-            .height(Length::Fixed(30.0))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center),
-    ))
-    .padding(0)
-    .style(|_t: &Theme, _s| button::Style {
-        background: Some(CHIP_BG.into()),
-        text_color: TXT3,
-        border: iced::border::rounded(99),
-        ..Default::default()
-    });
+    let mut control = button(act_icon(action))
+        .padding(0)
+        .style(|_t: &Theme, _s| button::Style {
+            background: Some(CHIP_BG.into()),
+            text_color: TXT3,
+            border: iced::border::rounded(99),
+            ..Default::default()
+        });
     control = match action {
         Some(Act::Pause) => control.on_press(Msg::TogglePause(item.id.clone(), true)),
         Some(Act::Resume) => control.on_press(Msg::TogglePause(item.id.clone(), false)),
@@ -2004,20 +2032,14 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
             }),
     );
     let action = action_for(&item.state);
-    let mut control = button(Element::from(
-        Container::new(txt_c("\u{2161}", 11.0, TXT3))
-            .width(Length::Fixed(26.0))
-            .height(Length::Fixed(26.0))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center),
-    ))
-    .padding(0)
-    .style(|_t: &Theme, _s| button::Style {
-        background: Some(CHIP_BG.into()),
-        text_color: TXT3,
-        border: iced::border::rounded(99),
-        ..Default::default()
-    });
+    let mut control = button(act_icon(action))
+        .padding(0)
+        .style(|_t: &Theme, _s| button::Style {
+            background: Some(CHIP_BG.into()),
+            text_color: TXT3,
+            border: iced::border::rounded(99),
+            ..Default::default()
+        });
     control = match action {
         Some(Act::Pause) => control.on_press(Msg::TogglePause(item.id.clone(), true)),
         Some(Act::Resume) => control.on_press(Msg::TogglePause(item.id.clone(), false)),
