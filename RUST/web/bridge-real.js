@@ -1141,7 +1141,7 @@ function a72Row(label){
   }
   return null;
 }
-function a72SetSaved(state, ar, en){
+function a72SetSaved(state, text){
   var n = q("#setSaved"); if (!n) return;
   var colour = state === "saved" ? "var(--goodInk,#0F7B4F)" : state === "failed" ? "var(--badInk,#A82A2A)" : "var(--txt3)";
   var dot = n.querySelector(".dot");
@@ -1149,30 +1149,30 @@ function a72SetSaved(state, ar, en){
   dot.style.background = colour;
   var keep = dot.outerHTML;
   n.innerHTML = keep;
-  n.appendChild(document.createTextNode(isAr() ? ar : en));
+  n.appendChild(document.createTextNode(text));
   n.dataset.state = state;
 }
-function a72EngineWrite(patch, ar, en){
-  a72SetSaved("saving", "…جاري الحفظ في المحرك", "Saving to the engine…");
+function a72EngineWrite(patch, label){
+  a72SetSaved("saving", T("t.saving-to-the-engine"));
   return rpc("settingsWrite", { patch: patch }).then(function(s){
     lastSettings = s;
     paintSettings(s);
-    a72SetSaved("saved", "✓ حُفظت في المحرك " + a72Clock() + " — " + ar, "✓ Saved to the engine at " + a72Clock() + " — " + en);
+    a72SetSaved("saved", T("t.saved-to-the-engine-at", [a72Clock(), label]));
     return s;
   }).catch(function(e){
     var m = e && e.message ? e.message : String(e);
-    a72SetSaved("failed", "⚠ رفض المحرك الحفظ — " + m, "⚠ The engine refused the write — " + m);
+    a72SetSaved("failed", T("t.the-engine-refused-the-write", [m]));
     throw e;
   });
 }
-function a72ShellWrite(patch, ar, en){
+function a72ShellWrite(patch, label){
   var set = window.a72ShellSet, cfg = window.a72ShellConfig;
   if (!set || !cfg){
     var no = T("t.the-desktop-layer-is-not-loaded-in-this-window");
-    a72SetSaved("failed", "⚠ " + no, "⚠ " + no);
+    a72SetSaved("failed", "⚠ " + no);
     return Promise.reject(new Error(no));
   }
-  a72SetSaved("saving", "…جاري الحفظ في تطبيق سطح المكتب", "Saving in the desktop app…");
+  a72SetSaved("saving", T("t.saving-in-the-desktop-app"));
   var call = (patch && patch.autostart !== undefined) ? window.a72Autostart(patch.autostart) : set(patch);
   return Promise.resolve(call).then(function(res){
     if (res && res.ok === false) throw new Error(res.error || "the desktop shell refused the change");
@@ -1180,11 +1180,11 @@ function a72ShellWrite(patch, ar, en){
   }).then(function(c){
     a72ShellCfg = c;
     paintSettingsControls(lastSettings, c);
-    a72SetSaved("saved", "✓ حُفظت في تطبيق سطح المكتب " + a72Clock() + " — " + ar, "✓ Saved in the desktop app at " + a72Clock() + " — " + en);
+    a72SetSaved("saved", T("t.saved-in-the-desktop-app-at", [a72Clock(), label]));
     return c;
   }).catch(function(e){
     var m = e && e.message ? e.message : String(e);
-    a72SetSaved("failed", "⚠ " + m, "⚠ " + m);
+    a72SetSaved("failed", "⚠ " + m);
     throw e;
   });
 }
@@ -1321,27 +1321,25 @@ document.addEventListener("click", function(ev){
     var mbps = slider ? +slider.value : 25;
     var bps = on ? Math.round(mbps * 1024 * 1024) : 0;
     a72EngineWrite({ speed_limit_enabled: on, speed_limit_bps: bps },
-      (on ? "حدّ السرعة مفعّل عند " : "حدّ السرعة موقوف ") + mbps + " MB/s",
-      (on ? "speed limit on at " : "speed limit off ") + mbps + " MB/s").then(done, done);
+      T(on ? "t.speed-limit-on-at" : "t.speed-limit-off", [mbps])).then(done, done);
     return;
   }
   if (kind === "clip"){
     var con = !(lastSettings && lastSettings.clipboard_monitor);
     a72EngineWrite({ clipboard_monitor: con },
-      con ? "مراقبة الحافظة مفعّلة" : "مراقبة الحافظة موقوفة",
-      con ? "clipboard monitor on" : "clipboard monitor off").then(done, done);
+      T(con ? "t.clipboard-monitor-on" : "t.clipboard-monitor-off")).then(done, done);
     return;
   }
   if (kind === "engine"){
     var v = !!(lastSettings && lastSettings[key]);
     var patch = {}; patch[key] = !v;
-    a72EngineWrite(patch, key + " = " + String(!v), key + " = " + String(!v)).then(done, done);
+    a72EngineWrite(patch, key + " = " + String(!v)).then(done, done);
     return;
   }
   /* shell rows */
   var onS = !(a72ShellCfg && a72ShellCfg[key]);
   var p2 = {}; p2[key] = onS;
-  a72ShellWrite(p2, key + " = " + String(onS), key + " = " + String(onS)).then(done, done);
+  a72ShellWrite(p2, key + " = " + String(onS)).then(done, done);
 }, true);
 
 /* sliders and text fields write through the same path on change */
@@ -1349,20 +1347,20 @@ document.addEventListener("change", function(ev){
   var t = ev.target; if (!t || !t.closest) return;
   if (t.id === "maxConn"){
     var v = Math.round(+t.value);
-    a72EngineWrite({ max_segments: v }, "عدد الاتصالات لكل تنزيل = " + v, "max connections per download = " + v).catch(function(){});
+    a72EngineWrite({ max_segments: v }, T("t.max-connections-per-download", [v])).catch(function(){});
     return;
   }
   if (t.id === "limSlider"){
     var mbps = Math.round(+t.value);
     var bps = Math.round(mbps * 1024 * 1024);
-    a72EngineWrite({ speed_limit_enabled: true, speed_limit_bps: bps }, "حدّ السرعة = " + mbps + " MB/s", "speed limit = " + mbps + " MB/s").catch(function(){});
+    a72EngineWrite({ speed_limit_enabled: true, speed_limit_bps: bps }, T("t.speed-limit-equals", [mbps])).catch(function(){});
     return;
   }
   var row = t.closest(".srow");
   var label = row ? ((q(".info b", row) || {}).textContent || "").trim() : "";
   if (A72_ENGINE_TEXT_ROWS[label] && t.tagName === "INPUT"){
     var patch = {}; patch[A72_ENGINE_TEXT_ROWS[label]] = t.value;
-    a72EngineWrite(patch, A72_ENGINE_TEXT_ROWS[label] + " حُفظ", A72_ENGINE_TEXT_ROWS[label] + " saved").catch(function(){});
+    a72EngineWrite(patch, T("t.saved-suffix", [A72_ENGINE_TEXT_ROWS[label]])).catch(function(){});
   }
 }, true);
 
@@ -1611,7 +1609,7 @@ function onClickCapture(e){
     var tt0 = performance.now();
     rpc("state").then(function(d){
       var ms = Math.round(performance.now()-tt0);
-      toastOk("Engine answered in "+ms+" ms — "+(Array.isArray(d.items)?d.items.length:0)+" item(s) · v"+(d.version||"?"));
+      toastOk(T("t.engine-answered-in", [ms, (Array.isArray(d.items)?d.items.length:0), (d.version||"?")]));
       latencyMs = performance.now()-tt0; ingestState(d);
     }).catch(function(err){ toastErr("Engine check failed — "+err.message); });
     return;

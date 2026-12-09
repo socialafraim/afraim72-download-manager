@@ -2539,6 +2539,16 @@
       }
     ]
   },
+  "t.clipboard-monitor-off": {
+    "en": "clipboard monitor off",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.clipboard-monitor-off-copied-links-are-ignored-u": {
     "en": "Clipboard monitor OFF — copied links are ignored until you re-arm it",
     "sites": [
@@ -2546,6 +2556,16 @@
         "file": "RUST/web/index.html",
         "line": 3718,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.clipboard-monitor-on": {
+    "en": "clipboard monitor on",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -4379,6 +4399,16 @@
         "file": "RUST/web/bridge-real.js",
         "line": 1104,
         "kind": "textContent"
+      }
+    ]
+  },
+  "t.engine-answered-in": {
+    "en": "Engine answered in {0} ms — {1} item(s) · v{2}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -6539,6 +6569,16 @@
         "file": "RUST/web/bridge-real.js",
         "line": 1305,
         "kind": "textContent"
+      }
+    ]
+  },
+  "t.max-connections-per-download": {
+    "en": "max connections per download = {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -9913,6 +9953,36 @@
       }
     ]
   },
+  "t.saved-in-the-desktop-app-at": {
+    "en": "✓ Saved in the desktop app at {0} — {1}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.saved-suffix": {
+    "en": "{0} saved",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.saved-to-the-engine-at": {
+    "en": "✓ Saved to the engine at {0} — {1}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.saved-to-video-queue-download-later": {
     "en": "Saved to Video queue — Download later ✓",
     "sites": [
@@ -9925,6 +9995,26 @@
         "file": "RUST/web/index.html",
         "line": 3919,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.saving-in-the-desktop-app": {
+    "en": "Saving in the desktop app…",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.saving-to-the-engine": {
+    "en": "Saving to the engine…",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -10741,6 +10831,26 @@
       }
     ]
   },
+  "t.speed-limit-equals": {
+    "en": "speed limit = {0} MB/s",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.speed-limit-off": {
+    "en": "speed limit off {0} MB/s",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.speed-limit-off-downloads-run-uncapped": {
     "en": "Speed limit OFF — downloads run uncapped",
     "sites": [
@@ -10748,6 +10858,16 @@
         "file": "RUST/web/index.html",
         "line": 3714,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.speed-limit-on-at": {
+    "en": "speed limit on at {0} MB/s",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11486,6 +11606,16 @@
   },
   "t.the-engine-refused-the-torrent": {
     "en": "The engine refused the torrent — ",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.the-engine-refused-the-write": {
+    "en": "⚠ The engine refused the write — {0}",
     "sites": [
       {
         "file": "RUST/web/bridge-real.js",
