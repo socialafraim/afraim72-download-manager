@@ -480,9 +480,9 @@ pub struct TorrentManager {
     /// The DHT serving node this manager owns: `Some` while it is running. A capability
     /// the product never starts is not done — the node is spawned on the first job run and
     /// by `start_dht_node`, and stopped by `stop_dht_node` or the manager's drop.
-    dht_node: Mutex<Option<crate::torrent_dht::DhtServer>>,
+    dht_node: Arc<Mutex<Option<crate::torrent_dht::DhtServer>>>,
     /// Whether that node is allowed to start (`AFRAIM72_TORRENT_DHT_SERVE` sets the default).
-    dht_serve: Mutex<bool>,
+    dht_serve: Arc<Mutex<bool>>,
 }
 
 impl TorrentManager {
@@ -494,8 +494,8 @@ impl TorrentManager {
             events: Arc::new(Mutex::new(None)),
             jobs: Mutex::new(HashMap::new()),
             crypto: Mutex::new(crate::torrent_wire::PeerCrypto::from_env()),
-            dht_node: Mutex::new(None),
-            dht_serve: Mutex::new(crate::torrent_dht::serving_enabled_from_env()),
+            dht_node: Arc::new(Mutex::new(None)),
+            dht_serve: Arc::new(Mutex::new(crate::torrent_dht::serving_enabled_from_env())),
         }
     }
 
@@ -512,25 +512,7 @@ impl TorrentManager {
     /// Starts the DHT serving node if it is allowed and not already running, and returns its
     /// UDP endpoint. Idempotent: a second call returns the same endpoint.
     pub fn start_dht_node(&self) -> Result<std::net::SocketAddr, String> {
-        let mut slot = lock_ok(&self.dht_node);
-        if let Some(node) = slot.as_ref() {
-            if node.is_running() {
-                return Ok(node.addr());
-            }
-        }
-        if !self.dht_serving() {
-            return Err(
-                "the DHT serving node is turned off (AFRAIM72_TORRENT_DHT_SERVE=0 or set_dht_serving(false))"
-                    .to_string(),
-            );
-        }
-        let client = crate::torrent_dht::DhtClient::new(crate::torrent_dht::serving_node(
-            "0.0.0.0:0",
-        )?);
-        let server = crate::torrent_dht::spawn_node(client, 250)?;
-        let addr = server.addr();
-        *slot = Some(server);
-        Ok(addr)
+        start_serving_node(&self.dht_node, &self.dht_serve)
     }
 
     /// Starts the node only when serving is enabled; used on the job path, where a disabled
@@ -1221,11 +1203,13 @@ impl TorrentManager {
         };
         let run_job = job.clone();
         let crypto = self.crypto_policy();
+        let dht: DhtServe = (
+            Arc::clone(&self.dht_node),
+            Arc::clone(&self.dht_serve),
+        );
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
-            .spawn(move || job_thread(run_job, cancel, gen, crypto));
-        // the DHT serving node starts with the first job run when serving is enabled
-        self.ensure_dht_node();
+            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht));
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -1368,11 +1352,41 @@ fn announce_round(
 }
 
 /// Worker entry: magnet jobs fetch metadata first, then every job downloads.
+/// Starts the DHT serving node if it is enabled and not running. Shared by the manager's
+/// explicit start and the DHT-use path, so a job that never asks the DHT never pays for a node.
+fn start_serving_node(
+    slot: &Mutex<Option<crate::torrent_dht::DhtServer>>,
+    enabled: &Mutex<bool>,
+) -> Result<std::net::SocketAddr, String> {
+    let mut slot = lock_ok(slot);
+    if let Some(node) = slot.as_ref() {
+        if node.is_running() {
+            return Ok(node.addr());
+        }
+    }
+    if !*lock_ok(enabled) {
+        return Err(
+            "the DHT serving node is turned off (AFRAIM72_TORRENT_DHT_SERVE=0 or set_dht_serving(false))"
+                .to_string(),
+        );
+    }
+    let client =
+        crate::torrent_dht::DhtClient::new(crate::torrent_dht::serving_node("0.0.0.0:0")?);
+    let server = crate::torrent_dht::spawn_node(client, 250)?;
+    let addr = server.addr();
+    *slot = Some(server);
+    Ok(addr)
+}
+
+/// The DHT serving-node handles a job carries, so the node starts on first DHT use.
+type DhtServe = (Arc<Mutex<Option<crate::torrent_dht::DhtServer>>>, Arc<Mutex<bool>>);
+
 fn job_thread(
     job: Arc<Mutex<JobInner>>,
     cancel: Arc<AtomicBool>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
+    dht: DhtServe,
 ) {
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
@@ -1385,13 +1399,13 @@ fn job_thread(
             }
             return;
         }
-        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto) {
-            download_phase(&job, meta, &cancel, gen, "", crypto)
+        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &dht) {
+            download_phase(&job, meta, &cancel, gen, "", crypto, &dht)
         }
     } else {
         let meta = { lock_ok(&job).meta.clone() };
         if let Some(meta) = meta {
-            download_phase(&job, meta, &cancel, gen, "started", crypto)
+            download_phase(&job, meta, &cancel, gen, "started", crypto, &dht)
         }
     }
 }
@@ -1404,6 +1418,7 @@ fn fetch_metadata_loop(
     cancel: &Arc<AtomicBool>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
+    dht: &DhtServe,
 ) -> Option<TorrentMeta> {
     let mut started_sent = false;
     loop {
@@ -1422,7 +1437,7 @@ fn fetch_metadata_loop(
         started_sent = true;
         let mut peers = peers;
         if peers.is_empty() {
-            peers = dht_peers(job, gen, &infohash);
+            peers = dht_peers(job, gen, &infohash, dht);
         }
         {
             let mut g = lock_ok(job);
@@ -1507,7 +1522,15 @@ fn fetch_metadata_loop(
 /// K=8/alpha=3/honest caps) — the old bounded probe missed swarms whose peers only
 /// surface after several converging rounds. Errors are recorded honestly only where
 /// no tracker already explained the situation.
-fn dht_peers(job: &Arc<Mutex<JobInner>>, gen: u64, infohash: &str) -> Vec<SocketAddr> {
+fn dht_peers(
+    job: &Arc<Mutex<JobInner>>,
+    gen: u64,
+    infohash: &str,
+    dht: &DhtServe,
+) -> Vec<SocketAddr> {
+    // the DHT-use path is where the serving node starts: a job that never asks the DHT
+    // never pays for a node, and the node is up before the first lookup goes out
+    let _ = start_serving_node(&dht.0, &dht.1);
     let mut client = match crate::torrent_dht::DhtClient::from_hints(&[], 4000) {
         Ok(c) => c,
         Err(e) => {
@@ -1551,6 +1574,7 @@ fn download_phase(
     gen: u64,
     first_announce_event: &str,
     crypto: crate::torrent_wire::PeerCrypto,
+    dht: &DhtServe,
 ) {
     {
         let mut g = lock_ok(job);
@@ -1650,7 +1674,7 @@ fn download_phase(
         // 300 s before this existed: its swarm lives behind udp:// trackers + DHT).
         if peers.is_empty() {
             let infohash = { lock_ok(job).infohash.clone() };
-            peers = dht_peers(job, gen, &infohash);
+            peers = dht_peers(job, gen, &infohash, dht);
             {
                 let mut g = lock_ok(job);
                 if g.generation == gen {
@@ -3896,15 +3920,36 @@ mod tests {
     }
 
     #[test]
-    fn a_job_run_starts_the_dht_serving_node() {
+    fn a_job_that_never_touches_the_dht_starts_no_serving_node() {
         let fx = build_fixture("fixture.bin", &[]);
         let dir = temp_test_dir("dhtjob");
         let mgr = TorrentManager::new(4);
         assert!(!mgr.dht_node_running(), "nothing is running before a job");
         let _id = mgr.add_from_bytes(&fx.doc, dir.to_str().expect("dir")).expect("job added");
         assert!(
+            !mgr.dht_node_running(),
+            "a job with a tracker never asks the DHT, so it must not pay for a serving node"
+        );
+    }
+
+    #[test]
+    fn the_dht_path_starts_the_serving_node() {
+        let dir = temp_test_dir("dhtpath");
+        let mgr = TorrentManager::new(4);
+        // a magnet with no tracker: the only peer source is the DHT, which is the path that
+        // must start the serving node. No router answers here, so the lookup itself fails
+        // honestly — the node must still be up.
+        let uri = format!("magnet:?xt=urn:btih:{}", "ab".repeat(20));
+        let _id = mgr
+            .add_from_magnet(&uri, dir.to_str().expect("dir"))
+            .expect("magnet accepted");
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while std::time::Instant::now() < deadline && !mgr.dht_node_running() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
             mgr.dht_node_running(),
-            "the job path starts the serving node — the product, not a test, starts it"
+            "the DHT-use path starts the serving node"
         );
         mgr.stop_dht_node();
     }
