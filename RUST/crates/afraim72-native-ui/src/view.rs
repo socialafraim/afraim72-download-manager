@@ -6582,7 +6582,22 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 wide(col_of(
                     vec![
                         bold(app.tr("t.statistics"), 15.0, TXT),
-                        txt_c(app.tr("t.engine-counters-this-session-and-the-run-log"), 11.0, TXT3),
+                        // The shipped markup's line carries the all-time clause as well; the
+                        // catalogue key holds the shorter RUST/web wording until the corrected
+                        // line lands in every language, so the English sentence is the fallback.
+                        txt_c(
+                            {
+                                let k = "t.engine-counters-all-time-totals-this-session-and-the-run-log";
+                                let v = app.tr(k);
+                                if v == k {
+                                    "Engine counters — all-time totals, this session and the run log".to_string()
+                                } else {
+                                    v
+                                }
+                            },
+                            11.0,
+                            TXT3,
+                        ),
                     ],
                     2.0,
                 )),
