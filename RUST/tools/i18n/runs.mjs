@@ -7,10 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const cat = JSON.parse(fs.readFileSync(path.join(I18N, 'catalog.json'), 'utf8'));
-const en = JSON.parse(fs.readFileSync(path.join(I18N, 'locales/en.json'), 'utf8'));
+import { WEB, META, CATALOG, LOCALES } from './paths.mjs';
+const cat = JSON.parse(fs.readFileSync(CATALOG, 'utf8'));
+const en = JSON.parse(fs.readFileSync(path.join(LOCALES, 'en.json'), 'utf8'));
 
 // Tag -> style name. A class adds its own name, so class="num" becomes the style "num".
 const TAG_STYLE = { b: 'bold', strong: 'bold', i: 'italic', em: 'italic', small: 'small', code: 'mono', kbd: 'mono', br: 'break', a: 'link', u: 'underline' };
@@ -91,8 +90,8 @@ for (const key of Object.keys(cat).sort()) {
   if (flags.some((f) => f.startsWith('tag:'))) summary.with_unknown_tag++;
 }
 
-const dest = path.join(I18N, 'runs.json');
-fs.writeFileSync(dest, JSON.stringify({ source: 'catalog.json', keys: summary.keys, summary, runs: out }, null, 1) + '\n');
+const dest = path.join(META, 'runs.json');
+fs.writeFileSync(dest, JSON.stringify({ source: 'catalog.build.json', keys: summary.keys, summary, runs: out }, null, 1) + '\n');
 console.log(JSON.stringify(summary, null, 1));
 console.log('written', dest, fs.statSync(dest).size, 'bytes');
 for (const k of ['t.complete-17', 't.installed-2', 't.msg-8b8795', 't.cancel']) {

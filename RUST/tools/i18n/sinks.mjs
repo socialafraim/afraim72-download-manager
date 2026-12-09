@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 
+import { WEB } from './paths.mjs';
+
 const files = ['index.html', 'wiring.js', 'bridge-real.js', 'desktop.js'];
 const SINK = [
   [/\.textContent\s*=\s*/g, 'textContent'],

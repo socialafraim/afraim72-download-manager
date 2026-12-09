@@ -10,9 +10,7 @@ import { isDNT } from './dnt.mjs';
 import { scanLocale, allowProblems } from './embedded.mjs';
 import { staleKeys, hash } from './source.mjs';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const LOCALES = path.join(I18N, 'locales');
+import { WEB, I18N, META, LOCALES } from './paths.mjs';
 const args = process.argv.slice(2);
 const update = args.includes('--update');
 const asJson = args.includes('--json');
@@ -69,7 +67,7 @@ for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but mis
 for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);
 
 // ---- the allow-list audit: every excuse carries a narrow category, and a sentence is not one
-const allowDoc = JSON.parse(fs.readFileSync(path.join(I18N, 'allow-english.json'), 'utf8'));
+const allowDoc = JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8'));
 for (const p of allowProblems(allowDoc)) errors.push(p);
 
 // ---- per-language coverage

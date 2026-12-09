@@ -14,9 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const LOCALES = path.join(I18N, 'locales');
+import { WEB, I18N, LOCALES } from './paths.mjs';
 const args = process.argv.slice(2);
 const seed = args.includes('--seed');
 const only = (args.find((a) => a.startsWith('--lang=')) || '').split('=')[1];

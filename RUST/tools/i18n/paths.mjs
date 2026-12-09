@@ -32,6 +32,13 @@ if (!process.env.A72_WEB && !ROOT) {
 
 export const REPO = ROOT || path.resolve(process.env.A72_WEB, '..', '..');
 export const WEB = process.env.A72_WEB ? path.resolve(process.env.A72_WEB) : path.join(ROOT, 'RUST', 'web');
-export const I18N = path.join(WEB, 'i18n');
-export const LOCALES = path.join(I18N, 'locales');
+// The loader reads <data dir>/lang and nothing else, so the strings live in the tree at exactly that
+// shape: languages.json, locales/<code>.json with their sidecars beside them, and catalog.build.json,
+// a build artefact the loader ignores by name (not a locale, and not the bundle-shaped catalog.json
+// it would try to absorb). Build metadata that never ships stays in RUST/web/i18n.
+export const LANG = path.join(REPO, 'RUST', 'crates', 'afraim72-core', 'assets', 'lang');
+export const I18N = LANG;
+export const LOCALES = path.join(LANG, 'locales');
+export const CATALOG = path.join(LANG, 'catalog.build.json');
+export const META = path.join(WEB, 'i18n');
 export default WEB;

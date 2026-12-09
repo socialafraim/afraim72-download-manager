@@ -7,13 +7,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { slug } from './keys.mjs';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
+import { WEB, I18N, META } from './paths.mjs';
 const enPath = path.join(I18N, 'locales', 'en.json');
 const arPath = path.join(I18N, 'locales', 'ar.json');
 const en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
 const ar = fs.existsSync(arPath) ? JSON.parse(fs.readFileSync(arPath, 'utf8')) : {};
-const fixes = JSON.parse(fs.readFileSync(path.join(I18N, 'source-fixes.json'), 'utf8'));
+const fixes = JSON.parse(fs.readFileSync(path.join(META, 'source-fixes.json'), 'utf8'));
 
 const used = new Set();
 for (const f of ['index.html', 'wiring.js', 'bridge-real.js', 'desktop.js']) {

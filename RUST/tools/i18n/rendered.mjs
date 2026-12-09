@@ -9,8 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
+import { WEB, I18N, META, LOCALES, LANG } from './paths.mjs';
 const CHROME = process.env.CHROME || 'google-chrome';
 const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--lang=')) || '').slice(7).split(',').filter(Boolean);
@@ -122,7 +121,7 @@ function serve(html) {
     if (url === '/__harness.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); return; }
     const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
     if (rel.includes('..')) { res.writeHead(404); res.end('no'); return; }
-    const file = path.join(WEB, rel);
+    const file = rel.startsWith('lang/') ? path.join(LANG, rel.slice(5)) : path.join(WEB, rel);
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -157,7 +156,7 @@ async function run(lang) {
   try { return JSON.parse(raw); } catch (e) { return { error: 'unparsable: ' + raw.slice(0, 120) }; }
 }
 
-const allow = JSON.parse(fs.readFileSync(path.join(I18N, 'allow-english.json'), 'utf8')).strings;
+const allow = JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8')).strings;
 const allowText = new Set(Object.values(allow).map((v) => v.en));
 const isData = (t) => !/\p{L}/u.test(t) || allowText.has(t);
 

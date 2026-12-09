@@ -15,7 +15,7 @@
 
   var RTL = ['ar', 'he', 'fa', 'ur', 'ug', 'nko', 'yi'];
   var STORE = 'a72-lang';
-  var BASE = 'i18n/';
+  var BASE = 'lang/';
 
   var state = {
     lang: 'en',

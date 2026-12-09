@@ -10,9 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const TMP = path.join(I18N, 'translate');
+import { WEB, I18N, LOCALES, META } from './paths.mjs';
+const TMP = path.join(META, 'translate');
 const en = JSON.parse(fs.readFileSync(path.join(I18N, 'locales', 'en.json'), 'utf8'));
 const keys = Object.keys(en).filter((k) => !isDNT(k, en[k]));
 const mode = process.argv[2] || 'split';

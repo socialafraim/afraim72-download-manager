@@ -6,12 +6,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { WEB } from './paths.mjs';
-const extraPath = path.join(WEB, 'i18n', 'dnt.json');
+import { WEB, META } from './paths.mjs';
+const extraPath = path.join(META, 'dnt.json');
 let extra = [];
 try { extra = JSON.parse(fs.readFileSync(extraPath, 'utf8')); } catch (e) { extra = []; }
 try {
-  const allow = JSON.parse(fs.readFileSync(path.join(WEB, 'i18n', 'allow-english.json'), 'utf8'));
+  const allow = JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8'));
   for (const k of Object.keys(allow.strings || {})) extra.push(k);
 } catch (e) { /* no allow-list yet */ }
 const EXTRA = new Set(extra);

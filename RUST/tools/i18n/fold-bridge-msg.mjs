@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 
-import { WEB } from './paths.mjs';
+import { WEB, LOCALES } from './paths.mjs';
 const file = WEB + '/bridge-real.js';
 let src = fs.readFileSync(file, 'utf8');
 
@@ -69,7 +69,7 @@ if (src.includes('EMPTY_AR') || src.includes('EMPTY_EN')) throw new Error('EMPTY
 fs.writeFileSync(file, src);
 
 const add = (code, values) => {
-  const p = `${WEB}/i18n/locales/${code}.json`;
+  const p = path.join(LOCALES, code + '.json');
   const loc = JSON.parse(fs.readFileSync(p, 'utf8'));
   let n = 0;
   for (const [k, v] of Object.entries(values)) if (v) { loc[k] = v; n++; }

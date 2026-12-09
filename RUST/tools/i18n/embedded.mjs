@@ -18,16 +18,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const LOCALES = path.join(I18N, 'locales');
+import { WEB, I18N, META, LOCALES } from './paths.mjs';
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
 const RUN = Number((args[args.indexOf('--run') + 1]) || 0) || 3;
 
 const en = JSON.parse(fs.readFileSync(path.join(LOCALES, 'en.json'), 'utf8'));
 const languages = JSON.parse(fs.readFileSync(path.join(I18N, 'languages.json'), 'utf8'));
-const allow = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(I18N, 'allow-english.json'), 'utf8')).strings));
+const allow = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8')).strings));
 
 const TECH = /:\/\/|\\\\|--|\{\d+\}|\.(exe|bat|zip|rar|7z|mp4|mkv|webm|mov|mp3|flac|m4a|pdf|docx|epub|xml|rss|json|js|css|html)\b|\b[A-Z]:\\|@[a-z0-9.-]+\.[a-z]{2,}|^[0-9a-f]{16,}$|^\S+$/i;
 // Only prose words count. A word written with a capital inside it, a digit, or glued to

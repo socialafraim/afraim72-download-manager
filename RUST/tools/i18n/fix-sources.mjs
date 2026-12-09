@@ -7,9 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { slug } from './keys.mjs';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const fixes = JSON.parse(fs.readFileSync(path.join(I18N, 'source-fixes.json'), 'utf8'));
+import { WEB, I18N, META } from './paths.mjs';
+const fixes = JSON.parse(fs.readFileSync(path.join(META, 'source-fixes.json'), 'utf8'));
 const enPath = path.join(I18N, 'locales', 'en.json');
 const en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
 

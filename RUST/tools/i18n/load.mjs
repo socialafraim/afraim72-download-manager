@@ -11,13 +11,13 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { buildTree, walk, textOf } from './html.mjs';
 
-import { WEB } from './paths.mjs';
+import { WEB, LANG } from './paths.mjs';
 const CHROME = process.env.CHROME || 'google-chrome';
 const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
 const jobs = Number((args.find((a) => a.startsWith('--jobs=')) || '--jobs=6').slice(7)) || 6;
 
-const languages = JSON.parse(fs.readFileSync(path.join(WEB, 'i18n/languages.json'), 'utf8'));
+const languages = JSON.parse(fs.readFileSync(path.join(LANG, 'languages.json'), 'utf8'));
 const targets = only.length ? languages.filter((l) => only.includes(l.code)) : languages;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -27,7 +27,7 @@ function serve() {
     const url = decodeURIComponent((req.url || '/').split('?')[0]);
     const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
     if (rel.includes('..')) { res.writeHead(404); res.end('no'); return; }
-    const file = path.join(WEB, rel);
+    const file = rel.startsWith('lang/') ? path.join(LANG, rel.slice(5)) : path.join(WEB, rel);
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('not found'); return; }
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });

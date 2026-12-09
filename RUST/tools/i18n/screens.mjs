@@ -8,8 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
+import { WEB, I18N, LOCALES, LANG } from './paths.mjs';
 const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
 const rd = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const en = rd(path.join(I18N, 'locales/en.json'));

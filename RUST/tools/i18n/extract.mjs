@@ -9,9 +9,7 @@ import { collectSites, sitesToEdits, applyEdits } from './rewrite-html.mjs';
 import { assignKeys } from './keys.mjs';
 import { extractJsSites } from './rewrite-js.mjs';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const LOCALES = path.join(I18N, 'locales');
+import { WEB, LOCALES, CATALOG } from './paths.mjs';
 const INDEX = path.join(WEB, 'index.html');
 const JS_FILES = ['i18n.js', 'wiring.js', 'bridge-real.js', 'desktop.js'];
 
@@ -117,5 +115,5 @@ for (const s of jsSites) {
 }
 const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
 fs.writeFileSync(path.join(LOCALES, 'en.json'), JSON.stringify(sorted(en), null, 2) + '\n');
-fs.writeFileSync(path.join(I18N, 'catalog.json'), JSON.stringify(sorted(catalog), null, 2) + '\n');
+fs.writeFileSync(CATALOG, JSON.stringify(sorted(catalog), null, 2) + '\n');
 console.log(`i18n: ${Object.keys(en).length} keys from ${sites.length} markup sites and ${jsSites.length} js sites`);

@@ -12,9 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { WEB } from './paths.mjs';
-const I18N = path.join(WEB, 'i18n');
-const LOCALES = path.join(I18N, 'locales');
+import { WEB, I18N, LOCALES } from './paths.mjs';
 const TRANS = path.join(I18N, 'translate');
 const code = process.argv[2];
 if (!code) {

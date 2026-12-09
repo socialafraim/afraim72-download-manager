@@ -8,7 +8,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 
-import { WEB } from './paths.mjs';
+import { WEB, LANG } from './paths.mjs';
 const CHROME = process.env.CHROME || 'google-chrome';
 const lang = process.argv[2] || 'en';
 const out = process.argv[3] || path.join(os.tmpdir(), 'shot.png');
