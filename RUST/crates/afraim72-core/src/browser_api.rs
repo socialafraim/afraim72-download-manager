@@ -1195,7 +1195,9 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         | "torrentResume"
         | "torrentRecheck"
         | "torrentRemove"
-        | "torrentSetSequential" => {
+        | "torrentSetSequential"
+        | "torrentSetSeedRule"
+        | "torrentStopSeed" => {
             torrent_rpc(method, &params, &ctx.engine, &ctx.torrents).map_err(|e| (-32000, e))
         }
         // R2-03: the engine+settings surface, shared verbatim with the WebUI mirror
@@ -2173,6 +2175,22 @@ pub fn torrent_rpc(
         // R7-4 (D13, owner order 9): per-item sequential download — settable live, the
         // state shows in torrentDetails (the receipt order itself is pinned ascending
         // by a loopback test in torrent_manager).
+        // the per-item seed rule (seed_policy) and the guide's Stop seeding button: both
+        // route straight to the manager, which owns normalization and the refusals
+        "torrentSetSeedRule" => {
+            let id = get("id");
+            let ratio = params.get("ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
+            let minutes = params.get("minutes").and_then(|x| x.as_i64()).unwrap_or(0) as i32;
+            let (seed_ratio, seed_minutes) = torrents.set_seed_rule(&id, ratio, minutes)?;
+            Ok(
+                serde_json::json!({ "id": id, "seedRatio": seed_ratio, "seedMinutes": seed_minutes }),
+            )
+        }
+        "torrentStopSeed" => {
+            let id = get("id");
+            torrents.stop_seed(&id)?;
+            Ok(serde_json::json!({ "ok": true, "id": id }))
+        }
         "torrentSetSequential" => {
             let id = get("id");
             let sequential = params

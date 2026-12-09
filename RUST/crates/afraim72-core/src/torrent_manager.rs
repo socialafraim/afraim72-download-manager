@@ -1401,6 +1401,39 @@ impl TorrentManager {
         Ok(port)
     }
 
+    /// Ends the seeding session for one item and leaves it Completed: the guide's
+    /// "Stop seeding" button. It is not `pause` — the payload stays complete and the item
+    /// does not become a paused download.
+    pub fn stop_seed(&self, id: &str) -> Result<(), String> {
+        let job = {
+            let jobs = lock_ok(&self.jobs);
+            jobs.get(id)
+                .cloned()
+                .ok_or_else(|| format!("no torrent job {id}"))?
+        };
+        let (state, evs) = {
+            let mut g = lock_ok(&job);
+            if g.state != ST_SEEDING {
+                return Err(format!(
+                    "torrent job {id} is not seeding (state: {})",
+                    g.state
+                ));
+            }
+            g.seed_cancel.store(true, Ordering::SeqCst);
+            g.seed_started = None;
+            g.state = ST_COMPLETED.to_string();
+            g.last_activity = Some(now_rfc3339());
+            (g.state.clone(), g.events.clone())
+        };
+        if let Some(ev) = evs {
+            ev.publish(AppEvent::ItemStateChanged {
+                id: id.to_string(),
+                state,
+            });
+        }
+        Ok(())
+    }
+
     /// Sets the seed rule for one item (0 on either half means "no rule from that half") and
     /// reports what is now in force. The rule is consulted by the seeding loop itself, so a
     /// change applies to a session already running — no restart, and nothing is claimed that
@@ -3512,6 +3545,29 @@ mod tests {
             state, "Seeding",
             "a met seed ratio must end the session, not leave the badge saying Seeding"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The guide's Stop seeding button: it ends the session and leaves the item Completed.
+    /// Pausing is a different thing and is refused here, so the button cannot silently turn
+    /// a complete item back into a paused download.
+    #[test]
+    fn stop_seed_ends_the_session_and_leaves_the_item_complete() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("stop-seed");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let err = mgr.stop_seed(&id).expect_err("not seeding yet");
+        assert!(err.contains("is not seeding"), "{err}");
+        mgr.seed(&id)
+            .expect("seeding accepted with a verified file");
+        mgr.stop_seed(&id).expect("stop seeding accepted");
+        let s = mgr.details(&id).expect("job listed");
+        assert_eq!(s.state, "Completed", "the item stays complete, not paused");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
