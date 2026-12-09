@@ -279,11 +279,12 @@ body.shot #stage{padding:0}
 .qbtn svg{width:12px;height:12px}
 
 /* by category */
-.catrow{display:grid;grid-template-columns:74px 1fr 30px;gap:10px;align-items:center;padding:7px 0}
-.catrow .cl{font-size:11.5px;color:var(--txt2)}
+#catBars,#stCats{display:grid;grid-template-columns:minmax(74px,max-content) 1fr 30px;column-gap:10px;row-gap:14px;align-items:center}
+.catrow{display:contents}
+.catrow .cl{font-size:11.5px;color:var(--txt2);white-space:nowrap;min-width:0}
 .catrow .ct{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
 .catrow .ct i{display:block;height:100%;border-radius:99px;background:var(--acc);width:0;transition:width .8s var(--ease)}
-.catrow .cv{font-size:11.5px;color:var(--txt2);text-align:right;font-weight:600}
+.catrow .cv{font-size:11.5px;color:var(--txt2);text-align:end;font-weight:600}
 
 /* ---------- Bottom floating bar ---------- */
 .bottombar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:linear-gradient(150deg,#0D2549,var(--navy) 60%,var(--navy2));border-radius:14px;padding:8px;box-shadow:var(--shadow-navy);z-index:40;animation:bar-in .5s var(--ease) both}
@@ -336,7 +337,7 @@ body.shot #stage{padding:0}
   direction:ltr; unicode-bidi:isolate;
 }
 [dir="rtl"] .diskrow,[dir="rtl"] .minirow,[dir="rtl"] .hrow{direction:rtl}
-[dir="rtl"] .catrow .cl{unicode-bidi:plaintext;min-width:104px}
+[dir="rtl"] .catrow .cl{unicode-bidi:plaintext}
 #limBadge:empty{display:none}
 .ct-row .inf{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [dir="rtl"] .minirow .micro,[dir="rtl"] .minirow b,[dir="rtl"] .minirow .chip,
@@ -1146,7 +1147,7 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
 .statsdlg .minirow{font-size:11px}
 .statsdlg .minirow .bar{height:7px}
 .statsdlg .st-duo>.panel,.statsdlg .st-duo>.canvas-card{overflow:hidden}
-.statsdlg .catrow{padding:3px 0}
+.statsdlg #stCats{row-gap:6px}
 .statsdlg .statcard{padding:8px 12px}
 .statsdlg .sess{padding:7px 10px}
 .statsdlg #statsGraph{height:44px}
@@ -3159,7 +3160,7 @@ function renderQueueRows(){
 function renderCatBars(){
   const wrap = $("#catBars"); if(!wrap) return;
   if(!CATS.length){
-    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext">No categories from the engine yet</span></div>';
+    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext;grid-column:1/-1">No categories from the engine yet</span></div>';
     return;
   }
   const max = Math.max(1, ...CATS.map(c=>c.n));
@@ -4293,7 +4294,7 @@ function renderStCats(){
   const wrap=$("#stCats"); if(!wrap) return;
   if(wrap.querySelector(".catrow")) return;
   const sum=$("#stCatsSum"); if(sum) sum.textContent = "\u2014";
-  wrap.innerHTML = '<div class="micro" dir="auto" style="padding:8px 0;line-height:1.5;unicode-bidi:plaintext">No categories from the engine yet</div>';
+  wrap.innerHTML = '<div class="micro" dir="auto" style="grid-column:1/-1;padding:8px 0;line-height:1.5;unicode-bidi:plaintext">No categories from the engine yet</div>';
 }
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;
