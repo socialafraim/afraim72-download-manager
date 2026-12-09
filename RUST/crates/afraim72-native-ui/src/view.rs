@@ -7458,12 +7458,7 @@ fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
                 f(2, 120.0),
                 act("btn.save", Msg::CatSave, ACC_SOFT, TXT2),
                 act("t.cancel", Msg::CatCancel, CHIP_BG, TXT2),
-                act(
-                    "t.delete",
-                    Msg::CatDeleteAsk(i),
-                    CHIP_BG,
-                    c(0xB3, 0x2C, 0x2C),
-                ),
+                act("t.delete", Msg::CatDeleteAsk(i), CHIP_BG, c(0xB3, 0x2C, 0x2C)),
             ],
         ),
         6.0,
@@ -8206,22 +8201,18 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     if app.cat_edit == Some(i) {
                         cat_editor(app, i)
                     } else {
-                        row_of(
-                            order(
-                                app.rtl(),
-                                vec![Element::from(
-                                    button(txt_c(app.tr("t.edit"), 11.0, TXT2))
-                                        .padding([5, 10])
-                                        .on_press(Msg::CatEditOpen(i))
-                                        .style(|_t: &Theme, _s| button::Style {
-                                            background: Some(CHIP_BG.into()),
-                                            border: iced::border::rounded(9),
-                                            ..Default::default()
-                                        }),
-                                )],
-                            ),
-                            6.0,
-                        )
+                    row_of(order(app.rtl(), vec![
+                    Element::from(
+                        button(txt_c(app.tr("t.edit"), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::CatEditOpen(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
+                    ]), 6.0)
                     },
                     None,
                     i + 1 == n,
