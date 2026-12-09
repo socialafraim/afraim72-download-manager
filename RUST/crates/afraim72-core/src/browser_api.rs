@@ -3164,7 +3164,9 @@ pub(crate) fn apply_settings_patch(
         };
         let scan_after = auto_virus_scan.unwrap_or(e.settings.auto_virus_scan);
         if scan_after && cmd_after.as_deref().map(str::trim).unwrap_or("").is_empty() {
-            return Err("auto_virus_scan cannot be on without a virus_cmd (nothing was written)".into());
+            return Err(
+                "auto_virus_scan cannot be on without a virus_cmd (nothing was written)".into(),
+            );
         }
     }
     // ── apply to the live engine settings, then persist ──
@@ -4062,10 +4064,16 @@ mod tests {
             assert!(!e.settings.mark_web_files);
             assert!(e.settings.auto_virus_scan && e.settings.auto_extract_archives);
             assert!(!e.settings.ytdlp_enabled && e.settings.clipboard_monitor);
-            assert_eq!(e.settings.ytdlp_path.as_deref(), Some("C:\\tools\\yt-dlp.exe"));
+            assert_eq!(
+                e.settings.ytdlp_path.as_deref(),
+                Some("C:\\tools\\yt-dlp.exe")
+            );
             // and it reached settings.json, not just memory
             let saved = std::fs::read_to_string(e.data_dir.join("settings.json")).unwrap();
-            assert!(saved.contains("\"max_segments\": 16") || saved.contains("\"max_segments\":16"), "{saved}");
+            assert!(
+                saved.contains("\"max_segments\": 16") || saved.contains("\"max_segments\":16"),
+                "{saved}"
+            );
         }
         // null and "" clear the optional path/command (what a backup writes for None)
         let v = call(
@@ -4076,7 +4084,10 @@ mod tests {
             &events,
         );
         assert!(v["result"].is_object(), "{v}");
-        assert!(v["result"]["virus_cmd"].is_null() && v["result"]["ytdlp_path"].is_null(), "{v}");
+        assert!(
+            v["result"]["virus_cmd"].is_null() && v["result"]["ytdlp_path"].is_null(),
+            "{v}"
+        );
     }
 
     #[test]
@@ -4084,16 +4095,46 @@ mod tests {
         let (_d, engine, torrents, events) = rig("nine-refuse");
         let before = engine.lock().unwrap().settings.max_segments;
         for (patch, needle) in [
-            (serde_json::json!({ "max_segments": 0 }), "max_segments must be 1..=32"),
-            (serde_json::json!({ "max_segments": 33 }), "max_segments must be 1..=32"),
-            (serde_json::json!({ "max_segments": "8" }), "max_segments must be an integer"),
-            (serde_json::json!({ "max_concurrent_per_host": 65 }), "max_concurrent_per_host must be 0..=64"),
-            (serde_json::json!({ "mark_web_files": "yes" }), "mark_web_files must be a boolean"),
-            (serde_json::json!({ "virus_cmd": 5 }), "virus_cmd must be a string"),
-            (serde_json::json!({ "auto_virus_scan": true }), "auto_virus_scan cannot be on without a virus_cmd"),
-            (serde_json::json!({ "no_such_setting": 1 }), "unknown settings keys: no_such_setting"),
+            (
+                serde_json::json!({ "max_segments": 0 }),
+                "max_segments must be 1..=32",
+            ),
+            (
+                serde_json::json!({ "max_segments": 33 }),
+                "max_segments must be 1..=32",
+            ),
+            (
+                serde_json::json!({ "max_segments": "8" }),
+                "max_segments must be an integer",
+            ),
+            (
+                serde_json::json!({ "max_concurrent_per_host": 65 }),
+                "max_concurrent_per_host must be 0..=64",
+            ),
+            (
+                serde_json::json!({ "mark_web_files": "yes" }),
+                "mark_web_files must be a boolean",
+            ),
+            (
+                serde_json::json!({ "virus_cmd": 5 }),
+                "virus_cmd must be a string",
+            ),
+            (
+                serde_json::json!({ "auto_virus_scan": true }),
+                "auto_virus_scan cannot be on without a virus_cmd",
+            ),
+            (
+                serde_json::json!({ "no_such_setting": 1 }),
+                "unknown settings keys: no_such_setting",
+            ),
         ] {
-            let v = call("settingsWrite", serde_json::json!({ "patch": patch }), &engine, &torrents, &events);
+            let v = call(
+                "settingsWrite",
+                serde_json::json!({ "patch": patch }),
+                &engine,
+                &torrents,
+                &events,
+            );
             let msg = v["error"]["message"].as_str().unwrap_or("").to_string();
             assert!(msg.contains(needle), "wanted {needle:?}, got {v}");
         }
@@ -4108,7 +4149,10 @@ mod tests {
         assert!(v["error"].is_object(), "{v}");
         let e = engine.lock().unwrap();
         assert_eq!(e.settings.max_segments, before);
-        assert_ne!(e.settings.max_concurrent_per_host, 9, "nothing is written on a refusal");
+        assert_ne!(
+            e.settings.max_concurrent_per_host, 9,
+            "nothing is written on a refusal"
+        );
     }
 
     #[test]

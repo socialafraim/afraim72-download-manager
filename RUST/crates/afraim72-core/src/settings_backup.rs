@@ -211,7 +211,11 @@ mod tests {
             "ytdlp_path",
             "clipboard_monitor",
         ] {
-            assert!(env.settings.get(k).is_some(), "{k} is in the backup: {}", env.settings);
+            assert!(
+                env.settings.get(k).is_some(),
+                "{k} is in the backup: {}",
+                env.settings
+            );
         }
         assert_eq!(
             env.settings.as_object().unwrap().len(),
