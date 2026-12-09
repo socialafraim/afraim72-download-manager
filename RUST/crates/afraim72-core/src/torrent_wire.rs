@@ -928,6 +928,9 @@ pub fn download_pieces_with_crypto(
 /// `download_pieces_with_crypto` under an explicit transport policy: a peer whose PEX entry
 /// advertised uTP (BEP 29) is opened over uTP first and falls back to TCP when that attempt
 /// fails; a peer that did not advertise it is never tried over uTP, whatever the policy says.
+#[allow(clippy::too_many_arguments)] // the dial seam: crypto, transport and the PEX sink are
+                                     // three independent policies a caller sets separately, and this is the public entry point the
+                                     // manager calls with all three; grouping them would change the public seam for a lint only.
 pub fn download_pieces_with_transport(
     meta: &TorrentMeta,
     hints: &[PeerHint],
@@ -945,6 +948,7 @@ pub fn download_pieces_with_transport(
 
 /// The one download loop: same pieces, same per-piece SHA-1 verification and the same honest
 /// all-peers-failed error, whatever transport each peer is reached over.
+#[allow(clippy::too_many_arguments)] // same eight-argument dial seam as the public wrapper above
 fn download_pieces_hinted(
     meta: &TorrentMeta,
     peers: &[PeerHint],

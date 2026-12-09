@@ -1859,7 +1859,6 @@ fn piece_size(index: usize, piece_len: usize, total: usize) -> usize {
 /// `length` torrent keeps its exact original route (only a `files` list — even a
 /// one-entry one, R5-TR-A-F challenge C3 — reaches this function).
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
 fn download_pieces_multi(
     meta: &TorrentMeta,
     peers: &[torrent_wire::PeerHint],
