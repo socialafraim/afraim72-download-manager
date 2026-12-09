@@ -247,6 +247,7 @@ pub enum QueueFilter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
     AddUrl,
+    AddTorrent,
 }
 
 #[derive(Debug, Clone)]
@@ -270,6 +271,8 @@ pub enum Msg {
     NoteChanged(String),
     PathChanged(String),
     ToggleRemember(bool),
+    MagnetChanged(String),
+    OpenTorrentDialog,
     Filter(QueueFilter),
 }
 
@@ -292,6 +295,7 @@ pub struct App {
     note: String,
     path: String,
     remember: bool,
+    magnet: String,
 }
 
 static BOOT: Mutex<Option<(Box<dyn Source>, Catalog, String, String)>> = Mutex::new(None);
@@ -618,6 +622,7 @@ impl canvas::Program<Msg> for Glyph {
         let h = bounds.height;
         let p = |x: f32, y: f32| iced::Point::new(w * x, h * y);
         match self.kind {
+            // bolt
             0 => {
                 let pts = [p(0.58, 0.02), p(0.20, 0.56), p(0.46, 0.56), p(0.40, 0.98), p(0.80, 0.42), p(0.54, 0.42)];
                 frame.fill(
@@ -631,6 +636,7 @@ impl canvas::Program<Msg> for Glyph {
                     TXT3,
                 );
             }
+            // pen
             1 => {
                 let pts = [p(0.70, 0.06), p(0.94, 0.30), p(0.34, 0.90), p(0.08, 0.94), p(0.14, 0.66)];
                 frame.fill(
@@ -644,9 +650,19 @@ impl canvas::Program<Msg> for Glyph {
                     TXT3,
                 );
             }
-            _ => {
+            // moon: a disc with the card's own colour laid over it
+            2 => {
                 frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), TXT3);
                 frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), CARD);
+            }
+            // magnet: a solid horseshoe with pale tips, so it reads as a magnet
+            _ => {
+                let tile_bg = c(0xE8, 0xF0, 0xFD);
+                frame.fill(&canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.66)), ACC);
+                frame.fill(&canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.66)), ACC);
+                frame.fill(&canvas::Path::rectangle(p(0.14, 0.48), iced::Size::new(w * 0.72, h * 0.28)), ACC);
+                frame.fill(&canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.18)), tile_bg);
+                frame.fill(&canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.18)), tile_bg);
             }
         }
         vec![frame.into_geometry()]
@@ -1613,11 +1629,14 @@ impl App {
             note: String::new(),
             path: String::new(),
             remember: true,
+            magnet: String::new(),
         };
         app.refresh();
         // A screenshot harness needs the dialog on screen without a click.
-        if std::env::var("AFRAIM72_DIALOG").is_ok() {
-            app.dialog = Some(Dialog::AddUrl);
+        match std::env::var("AFRAIM72_DIALOG").unwrap_or_default().as_str() {
+            "1" => app.dialog = Some(Dialog::AddUrl),
+            "2" => app.dialog = Some(Dialog::AddTorrent),
+            _ => {}
         }
         (app, Task::none())
     }
@@ -1645,6 +1664,8 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::CloseDialog => app.dialog = None,
+        Msg::MagnetChanged(v) => app.magnet = v,
+        Msg::OpenTorrentDialog => app.dialog = Some(Dialog::AddTorrent),
         Msg::UrlChanged(v) => app.url = v,
         Msg::SaveAsChanged(v) => app.save_as = v,
         Msg::NoteChanged(v) => app.note = v,
@@ -1767,7 +1788,10 @@ fn dim_layer() -> Element<'static, Msg> {
 
 fn dialog_layer(app: &App) -> Element<'static, Msg> {
     Element::from(
-        Container::new(add_url_dialog(app))
+        Container::new(match app.dialog {
+            Some(Dialog::AddTorrent) => add_torrent_dialog(app),
+            _ => add_url_dialog(app),
+        })
             .width(Length::Fill)
             .height(Length::Fill)
             .center_x(Length::Fill)
@@ -1934,6 +1958,140 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
             border: iced::border::rounded(R_MD).width(1.0).color(LINE),
             ..Default::default()
         }),
+    )
+}
+
+/// The Add torrent / magnet card: one field, the file picker beside it, two buttons.
+/// Compact on purpose; the reference draws no status card or file panel before a
+/// torrent is loaded, so neither is drawn here.
+fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
+    let mark = Element::from(
+        canvas::Canvas::new(Glyph { kind: 3 })
+            .width(Length::Fixed(18.0))
+            .height(Length::Fixed(18.0)),
+    );
+    let tile = Element::from(
+        Container::new(mark)
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(34.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE8, 0xF0, 0xFD).into()),
+                border: iced::border::rounded(R_MD),
+                ..Default::default()
+            }),
+    );
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                col_of(
+                    vec![
+                        bold(app.tr("t.add-torrent-magnet-2"), 14.0, TXT),
+                        txt_c(app.tr("torrent.add.engine_line"), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("\u{2715}", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let hint = app.tr("torrent.add.magnet_hint");
+    let area = Element::from(
+        Container::new(
+            text_input(&hint, &app.magnet)
+                .on_input(Msg::MagnetChanged)
+                .padding(10)
+                .size(11.5)
+                .width(Length::Fill)
+                .style(|_t: &Theme, status| {
+                    let focused = matches!(status, text_input::Status::Focused { .. });
+                    text_input::Style {
+                        background: CARD.into(),
+                        border: iced::border::rounded(R_SM)
+                            .width(1.0)
+                            .color(if focused { ACC } else { LINE }),
+                        icon: TXT3,
+                        placeholder: TXT3,
+                        value: TXT,
+                        selection: c(0xBF, 0xD4, 0xF7),
+                    }
+                }),
+        )
+        .height(Length::Fixed(46.0))
+        .width(Length::Fill),
+    );
+
+    let choose = Element::from(
+        button(txt_c(app.tr("torrent.add.choose_files"), 11.5, TXT2))
+            .padding([7, 12])
+            .on_press(Msg::CloseDialog)
+            .style(|_t: &Theme, _s| button::Style {
+                background: Some(CHIP_BG.into()),
+                text_color: TXT2,
+                border: iced::border::rounded(R_SM),
+                ..Default::default()
+            }),
+    );
+    let micro = txt_c(app.tr("torrent.add.real_manager").to_uppercase(), 9.5, TXT3);
+
+    let body = col_of(
+        vec![
+            txt_c(app.tr("torrent.add.path_label"), 11.5, TXT2),
+            area,
+            row_of(order(app.rtl(), vec![choose, micro]), 12.0),
+        ],
+        9.0,
+    );
+
+    let rule = || {
+        Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(1.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(LINE.into()),
+                    ..Default::default()
+                }),
+        )
+    };
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                filler(),
+                btn("+  ".to_string() + &app.tr("t.add"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, rule(), body, rule(), footer], 14.0))
+            .width(Length::Fixed(660.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
     )
 }
 
