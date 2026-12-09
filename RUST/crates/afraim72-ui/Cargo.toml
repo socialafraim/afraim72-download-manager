@@ -15,8 +15,9 @@ path = "src/main.rs"
 # shipped name is `afraim72.exe`: it is what the installer's {app}\afraim72.exe and the
 # portable zip expect.
 
-[dependencies]
-serde_json.workspace = true
+# Every module in this crate is `#[cfg(windows)]`, so on Linux the crate is a stub and
+# holds no dependencies at all. Declaring them here made cargo report them as unused on
+# the Linux gate; they belong under the target that uses them.
 
 # The GUI stack is Windows-only on purpose: the Linux gate (and any headless
 # build) never pulls tao/wry/rfd, so the crate still compiles there as the honest
@@ -27,6 +28,7 @@ serde_json.workspace = true
 # which is `#[cfg(windows)]`, so on Linux the crate had an unused dependency and cargo
 # said so. Declared where it is used, like afraim72-webui below.
 afraim72-core = { path = "../afraim72-core" }
+serde_json.workspace = true
 # The embedded server is reached only from `desktop.rs`, which is `#[cfg(windows)]`:
 # on any other target this crate has no use for it, and cargo says so ("unused
 # dependency"). Declaring it where it is used keeps the Linux build honest instead
