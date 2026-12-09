@@ -195,6 +195,13 @@ impl view::Source for Fixture {
     }
 
     fn rpc(&self, method: &str, _params: serde_json::Value) -> Result<serde_json::Value, String> {
+        // Layout fixture only: two windows so the scheduler editor has something to draw.
+        if method == "schedulerGet" {
+            return Ok(serde_json::json!({ "scheduler": { "windows": [
+                { "start_hm": "01:00", "end_hm": "06:00", "days": [0, 1, 2, 3, 4], "speed_limit_kbps": 512 },
+                { "start_hm": "23:00", "end_hm": "07:30", "days": [5, 6], "speed_limit_kbps": 2048 }
+            ]}}));
+        }
         Err(format!(
             "{method}: the demo build has no engine (this is the layout proof, not the engine proof)"
         ))

@@ -287,6 +287,7 @@ pub enum Dialog {
     Changed,
     Progress,
     Settings,
+    Scheduler,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -362,6 +363,11 @@ pub enum Msg {
     RssUrl(String),
     RssAdd,
     RssRefresh,
+    SchedField(usize, u8, String),
+    SchedDay(usize, u8),
+    SchedAdd,
+    SchedDel(usize),
+    SchedApply,
 }
 
 pub struct App {
@@ -406,6 +412,9 @@ pub struct App {
     rss_url: String,
     rss_feeds: Vec<(String, String, bool)>,
     rss_note: String,
+    /// The engine's scheduler windows: (start "HH:MM", end "HH:MM", days, kbps).
+    sched: Vec<(String, String, Vec<u8>, i32)>,
+    sched_note: String,
 }
 
 /// What the binary hands the view before the window opens: the engine adapter, the
@@ -2252,6 +2261,8 @@ impl App {
             rss_url: String::new(),
             rss_feeds: Vec::new(),
             rss_note: String::new(),
+            sched: Vec::new(),
+            sched_note: String::new(),
         };
         if app.scene {
             // The harness scene: the reference dialog's own sample values, so the pair can
@@ -2285,6 +2296,10 @@ impl App {
             "3" => app.dialog = Some(Dialog::Content),
             "5" => app.dialog = Some(Dialog::VideoInfo),
             "6" => app.dialog = Some(Dialog::Grabber),
+            "11" => {
+                app.dialog = Some(Dialog::Scheduler);
+                sched_load(&mut app);
+            }
             "9" => {
                 app.pd_item = app.items.first().map(|i| i.id.clone());
                 app.dialog = Some(Dialog::Progress);
@@ -2655,7 +2670,65 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
             app.refresh();
         }
-        Msg::Scheduler => app.screen = Screen::Settings,
+        Msg::Scheduler => {
+            app.dialog = Some(Dialog::Scheduler);
+            sched_load(app);
+        }
+        Msg::SchedField(i, k, v) => {
+            if let Some(w) = app.sched.get_mut(i) {
+                match k {
+                    0 => w.0 = v,
+                    1 => w.1 = v,
+                    _ => w.3 = v.trim().parse().unwrap_or(0),
+                }
+            }
+        }
+        Msg::SchedDay(i, d) => {
+            if let Some(w) = app.sched.get_mut(i) {
+                if let Some(pos) = w.2.iter().position(|x| *x == d) {
+                    w.2.remove(pos);
+                } else {
+                    w.2.push(d);
+                    w.2.sort_unstable();
+                }
+            }
+        }
+        Msg::SchedAdd => app.sched.push((
+            "00:00".to_string(),
+            "06:00".to_string(),
+            vec![0, 1, 2, 3, 4, 5, 6],
+            0,
+        )),
+        Msg::SchedDel(i) => {
+            if i < app.sched.len() {
+                app.sched.remove(i);
+            }
+        }
+        Msg::SchedApply => {
+            let windows: Vec<serde_json::Value> = app
+                .sched
+                .iter()
+                .map(|(a, b, d, k)| {
+                    serde_json::json!({
+                        "start_hm": a.trim(),
+                        "end_hm": b.trim(),
+                        "days": d,
+                        "speed_limit_kbps": k,
+                    })
+                })
+                .collect();
+            let cfg = serde_json::json!({ "windows": windows });
+            match app
+                .src
+                .rpc("schedulerSet", serde_json::json!({ "config": cfg }))
+            {
+                Ok(_) => {
+                    app.sched_note = String::new();
+                    sched_load(app);
+                }
+                Err(e) => app.sched_note = e,
+            }
+        }
     }
     Task::none()
 }
@@ -2784,6 +2857,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::NoSpace) => no_space_dialog(app),
             Some(Dialog::Progress) => progress_dialog(app),
             Some(Dialog::Settings) => settings_dialog(app),
+            Some(Dialog::Scheduler) => scheduler_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -6944,6 +7018,231 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
         }
         _ => col_of(vec![set_head(app, h2, sub)], 14.0),
     }
+}
+
+fn sched_load(app: &mut App) {
+    match app.src.rpc("schedulerGet", serde_json::json!({})) {
+        Ok(v) => {
+            let list = v
+                .get("scheduler")
+                .and_then(|s| s.get("windows"))
+                .and_then(|w| w.as_array())
+                .cloned()
+                .unwrap_or_default();
+            app.sched = list
+                .iter()
+                .map(|w| {
+                    let text =
+                        |k: &str| w.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    let days = w
+                        .get("days")
+                        .and_then(|d| d.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_u64())
+                                .map(|x| x as u8)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let kbps = w
+                        .get("speed_limit_kbps")
+                        .and_then(|x| x.as_i64())
+                        .unwrap_or(0) as i32;
+                    (text("start_hm"), text("end_hm"), days, kbps)
+                })
+                .collect();
+            app.sched_note = String::new();
+        }
+        Err(e) => {
+            app.sched.clear();
+            app.sched_note = e;
+        }
+    }
+}
+
+fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    if app.sched.is_empty() {
+        rows.push(Element::from(
+            Container::new(txt_c(app.tr("set.sched-empty"), 11.5, TXT3))
+                .padding([10, 0])
+                .width(Length::Fill),
+        ));
+    }
+    for (i, (start, end, days, kbps)) in app.sched.iter().enumerate() {
+        let fld = move |k: u8, v: String| -> Element<'static, Msg> {
+            Element::from(
+                text_input("", &v)
+                    .on_input(move |s| Msg::SchedField(i, k, s))
+                    .padding([5, 8])
+                    .size(11.0)
+                    .width(Length::Fixed(84.0)),
+            )
+        };
+        let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+        for d in 0..7u8 {
+            let on = days.contains(&d);
+            chips.push(Element::from(
+                button(txt_c(
+                    app.tr(&format!("day.{d}")),
+                    10.5,
+                    if on { ACC } else { TXT3 },
+                ))
+                .padding([4, 7])
+                .on_press(Msg::SchedDay(i, d))
+                .style(move |_t: &Theme, _s| button::Style {
+                    background: Some(if on { ACC_SOFT } else { CHIP_BG }.into()),
+                    border: iced::border::rounded(8),
+                    ..Default::default()
+                }),
+            ));
+        }
+        let del = Element::from(
+            button(txt_c("x", 12.0, TXT3))
+                .padding([4, 7])
+                .on_press(Msg::SchedDel(i))
+                .style(|_t: &Theme, _s| button::Style {
+                    background: None,
+                    text_color: TXT3,
+                    ..Default::default()
+                }),
+        );
+        rows.push(set_row(
+            app,
+            "set.sched-window",
+            "",
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("set.sched-start"), 10.5, TXT3),
+                        fld(0, start.clone()),
+                        txt_c(app.tr("set.sched-stop"), 10.5, TXT3),
+                        fld(1, end.clone()),
+                        del,
+                    ],
+                ),
+                6.0,
+            ),
+            None,
+            false,
+        ));
+        rows.push(set_row(
+            app,
+            "set.sched-days",
+            "",
+            row_of(order(app.rtl(), chips), 5.0),
+            None,
+            false,
+        ));
+        rows.push(set_row(
+            app,
+            "set.sched-limit",
+            "",
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![fld(2, kbps.to_string()), txt_c("kbps", 10.5, TXT3)],
+                ),
+                6.0,
+            ),
+            None,
+            i + 1 == app.sched.len(),
+        ));
+    }
+    if !app.sched_note.is_empty() {
+        rows.push(Element::from(
+            Container::new(txt_c(
+                format!("{} — {}", app.tr("set.sched-unreach"), app.sched_note),
+                11.5,
+                TXT3,
+            ))
+            .padding([10, 0])
+            .width(Length::Fill),
+        ));
+    }
+    let unbacked = set_panel(vec![
+        set_row(
+            app,
+            "set.sched-rail",
+            "",
+            btn_off(app.tr("set.sched-new")),
+            Some("set.sched-rail-gap"),
+            false,
+        ),
+        set_row(
+            app,
+            "set.sched-repeat",
+            "",
+            btn_off(app.tr("set.sched-apply")),
+            Some("set.sched-repeat-gap"),
+            false,
+        ),
+        set_row(
+            app,
+            "set.sched-quota",
+            "",
+            set_box("—".into(), false, true, 70.0),
+            Some("set.sched-quota-gap"),
+            true,
+        ),
+    ]);
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                bold(app.tr("dlg.scheduler"), 15.0, TXT),
+                filler(),
+                Element::from(
+                    button(txt_c("x", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let body = Element::from(
+        scrollable(
+            Container::new(col_of(
+                vec![
+                    txt_c(app.tr("dlg.scheduler-sub"), 11.5, TXT3),
+                    set_panel(rows),
+                    unbacked,
+                ],
+                14.0,
+            ))
+            .width(Length::Fill),
+        )
+        .height(Length::Fixed(430.0)),
+    );
+    let foot = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(txt_c(app.tr("set.sched-note"), 10.5, TXT3)),
+                btn(app.tr("set.sched-add"), false, Msg::SchedAdd),
+                btn(app.tr("set.sched-apply"), true, Msg::SchedApply),
+                btn(app.tr("t.close"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![head, body, foot], 12.0))
+            .width(Length::Fixed(760.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(Color::WHITE.into()),
+                border: iced::border::rounded(16),
+                ..Default::default()
+            }),
+    )
 }
 
 fn settings_dialog(app: &App) -> Element<'static, Msg> {
