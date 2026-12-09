@@ -51,72 +51,6 @@ jobs:
       - name: cargo build --release
         run: cargo build --release --workspace
 
-      # The single-instance guard on Windows is a named mutex (instance_guard in
-      # crates/afraim72-webui/src/main.rs). A unit test of that module would only prove
-      # the code path runs, not that the OS refuses a second process, and the hole this
-      # closes was exactly a green test beside a second server that started anyway. So
-      # this starts the built binary twice and watches what Windows does: the second
-      # must exit 1 with the guard's message, and after the first is killed a third
-      # start must serve again (the kernel dropped the name).
-      - name: single instance is a named mutex (behavioural)
-        shell: pwsh
-        working-directory: .
-        run: |
-          $exe = "RUST\target\release\afraim72-webui.exe"
-          if (-not (Test-Path $exe)) { throw "afraim72-webui.exe was not built - the guard test has nothing to run" }
-          $data = Join-Path $env:RUNNER_TEMP "si-data"
-          New-Item -ItemType Directory -Force -Path $data | Out-Null
-          $env:AFRAIM72_DATA_DIR = $data
-          $env:AFRAIM72_WEB_DIR = (Resolve-Path "RUST\web").Path
-          $log = $env:RUNNER_TEMP
-
-          function Start-Serve([int]$port, [string]$tag) {
-            Start-Process -FilePath $exe -ArgumentList "serve","--port","$port","--hidden" `
-              -RedirectStandardOutput "$log\$tag.out" -RedirectStandardError "$log\$tag.err" `
-              -PassThru -WindowStyle Hidden
-          }
-          function Wait-Serving($proc, [string]$tag) {
-            for ($i = 0; $i -lt 80; $i++) {
-              Start-Sleep -Milliseconds 500
-              if ((Test-Path "$log\$tag.out") -and (Select-String -Path "$log\$tag.out" -Pattern "serve.pid written" -Quiet)) { return $true }
-              if ($proc.HasExited) { return $false }
-            }
-            return $false
-          }
-          function Show-Log([string]$tag) {
-            foreach ($f in @("$log\$tag.out", "$log\$tag.err")) {
-              if (Test-Path $f) { Write-Host "--- $f"; Get-Content $f | Write-Host }
-            }
-          }
-
-          # 1. the first instance takes the mutex and serves
-          $a = Start-Serve 8080 "si-a"
-          if (-not (Wait-Serving $a "si-a")) { Show-Log "si-a"; throw "the first instance never reported 'serve.pid written' - cannot test the guard" }
-          Write-Host "first instance serving (pid $($a.Id), port 8080)"
-
-          # 2. a second instance on a DIFFERENT port must be refused by the mutex, not the bind
-          $b = Start-Serve 8081 "si-b"
-          if (-not $b.WaitForExit(60000)) { $b.Kill(); Show-Log "si-b"; throw "the second instance did not exit: the mutex guard did not refuse it" }
-          $bCode = $b.ExitCode
-          $bErr = if (Test-Path "$log\si-b.err") { Get-Content "$log\si-b.err" -Raw } else { "" }
-          Write-Host "second instance exit code: $bCode"
-          Write-Host "second instance stderr: $bErr"
-          if ($bErr -match "bind failed") { throw "the second instance was refused by the port, not by the mutex - the test proved nothing" }
-          if ($bCode -ne 1) { throw "the second instance exited $bCode, expected 1 (the code main uses for a refused serve)" }
-          if ($bErr -notmatch "instance already serving") { throw "the second instance exited 1 without the guard's refusal message: $bErr" }
-
-          # 3. kill the first: the kernel drops the name, so a third start must serve
-          $a.Kill(); $a.WaitForExit()
-          $c = Start-Serve 8082 "si-c"
-          if (-not (Wait-Serving $c "si-c")) { Show-Log "si-c"; throw "the third start did not serve after the first was killed - the mutex name was not released" }
-          if ($c.HasExited) { Show-Log "si-c"; throw "the third instance reported serving and then exited" }
-          Write-Host "third instance serving (pid $($c.Id), port 8082) after the first was killed"
-          $c.Kill(); $c.WaitForExit()
-
-          # 4. the pidfile from the killed first instance is still there and must not refuse
-          if (-not (Test-Path "$data\serve.pid")) { throw "expected the first instance to have left serve.pid behind for step 3 to survive; it did not, so step 3 proved less than claimed" }
-          Write-Host "single instance: second refused by the mutex, third served after the kill"
-
       # The installer expects bin\afraim72.exe. Since v2.18.1 the crate declares one bin
       # name, so a missing afraim72.exe is a build problem worth failing on, not a name to
       # fall back from.
@@ -180,3 +114,90 @@ jobs:
             RUST/installer/bin/**
             RUST/installer/Output/**
           if-no-files-found: warn
+
+  # The single-instance guard is the one behaviour that must never be skipped by a
+  # failing test step: when it lived inside the job above, a red cargo test meant the
+  # build-and-run check never executed and the log looked like a pass. It is its own
+  # job so the mutex is either proven or visibly absent.
+  single-instance:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST
+
+      - name: build the serve host
+        run: cargo build --release -p afraim72-webui
+
+      # Windows single instance is a named mutex (instance_guard in
+      # crates/afraim72-webui/src/main.rs). A unit test of that module would prove the
+      # code path runs, not that the OS refuses a second process, and the hole this
+      # closes was exactly a green test beside a second server that started anyway.
+      - name: single instance is a named mutex (behavioural)
+        shell: pwsh
+        working-directory: .
+        run: |
+          $exe = "RUST\target\release\afraim72-webui.exe"
+          if (-not (Test-Path $exe)) { throw "afraim72-webui.exe was not built - the guard test has nothing to run" }
+          $data = Join-Path $env:RUNNER_TEMP "si-data"
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          $env:AFRAIM72_DATA_DIR = $data
+          $env:AFRAIM72_WEB_DIR = (Resolve-Path "RUST\web").Path
+          $log = $env:RUNNER_TEMP
+
+          function Start-Serve([int]$port, [string]$tag) {
+            Start-Process -FilePath $exe -ArgumentList "serve","--port","$port","--hidden" `
+              -RedirectStandardOutput "$log\$tag.out" -RedirectStandardError "$log\$tag.err" `
+              -PassThru -WindowStyle Hidden
+          }
+          function Wait-Serving($proc, [string]$tag) {
+            for ($i = 0; $i -lt 80; $i++) {
+              Start-Sleep -Milliseconds 500
+              if ((Test-Path "$log\$tag.out") -and (Select-String -Path "$log\$tag.out" -Pattern "serve.pid written" -Quiet)) { return $true }
+              if ($proc.HasExited) { return $false }
+            }
+            return $false
+          }
+          function Show-Log([string]$tag) {
+            foreach ($f in @("$log\$tag.out", "$log\$tag.err")) {
+              if (Test-Path $f) { Write-Host "--- $f"; Get-Content $f | Write-Host }
+            }
+          }
+
+          # 1. the first instance takes the mutex and serves
+          $a = Start-Serve 8080 "si-a"
+          if (-not (Wait-Serving $a "si-a")) { Show-Log "si-a"; throw "the first instance never reported 'serve.pid written' - cannot test the guard" }
+          Write-Host "first instance serving (pid $($a.Id), port 8080)"
+
+          # 2. a second instance on a DIFFERENT port must be refused by the mutex, not the bind
+          $b = Start-Serve 8081 "si-b"
+          if (-not $b.WaitForExit(60000)) { $b.Kill(); Show-Log "si-b"; throw "the second instance did not exit: the mutex guard did not refuse it" }
+          $bCode = $b.ExitCode
+          $bErr = if (Test-Path "$log\si-b.err") { Get-Content "$log\si-b.err" -Raw } else { "" }
+          Write-Host "second instance exit code: $bCode"
+          Write-Host "second instance stderr: $bErr"
+          if ($bErr -match "bind failed") { throw "the second instance was refused by the port, not by the mutex - the test proved nothing" }
+          if ($bCode -ne 1) { throw "the second instance exited $bCode, expected 1 (the code main uses for a refused serve)" }
+          if ($bErr -notmatch "instance already serving") { throw "the second instance exited 1 without the guard's refusal message: $bErr" }
+
+          # 3. kill the first: the kernel drops the name, so a third start must serve
+          $a.Kill(); $a.WaitForExit()
+          $c = Start-Serve 8082 "si-c"
+          if (-not (Wait-Serving $c "si-c")) { Show-Log "si-c"; throw "the third start did not serve after the first was killed - the mutex name was not released" }
+          if ($c.HasExited) { Show-Log "si-c"; throw "the third instance reported serving and then exited" }
+          Write-Host "third instance serving (pid $($c.Id), port 8082) after the first was killed"
+          $c.Kill(); $c.WaitForExit()
+
+          # 4. the pidfile from the killed first instance is still there and must not refuse
+          if (-not (Test-Path "$data\serve.pid")) { throw "expected the first instance to have left serve.pid behind for step 3 to survive; it did not, so step 3 proved less than claimed" }
+          Write-Host "single instance: second refused by the mutex, third served after the kill"
+

@@ -376,7 +376,14 @@ fn serve_launch(plan: &ServePlan) -> i32 {
                 ),
                 None => String::new(),
             };
-            eprintln!("serve: spawned but the webui surface did not answer on port {} within the confirm window: {e}{extra}", plan.port);
+            // Not "the surface is down": the child may have been refused before it
+            // ever bound. On Windows the single-instance mutex refuses a second serve
+            // and the child exits 1, which from here looks exactly like a slow start,
+            // so the message names that possibility instead of implying a dead server.
+            eprintln!(
+                "serve: the spawned webui did not answer on port {} within the confirm window: {e}{extra} — if another instance is already serving, its single-instance guard refused this child (it exits 1 with \"instance already serving\")",
+                plan.port
+            );
             EXIT_IO
         }
     }
@@ -407,6 +414,19 @@ fn confirm_webui_surface(port: u16) -> Result<(), String> {
 /// pid in the data dir's serve.pid means an instance is already serving. The
 /// message names the pidfile, the pid, and its recorded port. A dead/foreign pid
 /// is left to the child to replace (documented stale recovery).
+/// Windows has no /proc: the pidfile cannot answer "is that pid ours" there, and the
+/// old body answered "not alive" for every pid, so this early refusal never fired on
+/// Windows — the same lie pid_alive told one layer down, fixed in afraim72-webui by the
+/// per-user named mutex. On Windows the refusal comes from the child: it takes the
+/// mutex before it binds and exits 1 with "instance already serving" when a first
+/// instance holds it, and the caller reports that exit.
+#[cfg(not(target_os = "linux"))]
+fn precheck_serve_pidfile(_data_dir: &std::path::Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// Linux: /proc is the liveness fact, and the pidfile is the declarative refusal.
+#[cfg(target_os = "linux")]
 fn precheck_serve_pidfile(data_dir: &std::path::Path) -> Result<(), String> {
     let path = data_dir.join("serve.pid");
     let Ok(bytes) = std::fs::read(&path) else {
