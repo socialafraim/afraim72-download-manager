@@ -1068,6 +1068,33 @@ pub struct DhtServer {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
+/// A node that only serves: binds `bind`, generates a random id, and bootstraps nothing.
+///
+/// The serving node has to start on a machine whose router hints may all be unreachable — a
+/// serving-only node never needs an answer from anyone — so it cannot go through
+/// [`DhtNode::bootstrap`], which fails honestly when no router replies.
+pub fn serving_node(bind: &str) -> Result<DhtNode, String> {
+    let sock = UdpSocket::bind(bind)
+        .map_err(|error| format!("DHT serving node cannot bind {bind}: {error}"))?;
+    sock.set_read_timeout(Some(Duration::from_millis(1000)))
+        .map_err(|error| format!("DHT serving node cannot set its socket timeout: {error}"))?;
+    Ok(DhtNode {
+        sock,
+        id: rand::random::<[u8; 20]>(),
+        router: Vec::new(),
+    })
+}
+
+/// Whether the engine should start its DHT serving node, from `AFRAIM72_TORRENT_DHT_SERVE`.
+/// Unset means on; `0`, `off`, `false` or `no` turn it off. An unrecognised value is treated
+/// as on, so a typo never silently disables serving.
+pub fn serving_enabled_from_env() -> bool {
+    match std::env::var("AFRAIM72_TORRENT_DHT_SERVE") {
+        Ok(v) => !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
+        Err(_) => true,
+    }
+}
+
 /// Starts `client` as a background node. `idle_timeout_ms` is how long each `serve_once` waits
 /// for a datagram, which is also the worst-case latency of [`DhtServer::stop`].
 pub fn spawn_node(mut client: DhtClient, idle_timeout_ms: u64) -> Result<DhtServer, String> {

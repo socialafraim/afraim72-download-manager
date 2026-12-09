@@ -477,6 +477,12 @@ pub struct TorrentManager {
     /// peer sessions under. `off` unless the user (or `AFRAIM72_TORRENT_ENCRYPTION`) says
     /// otherwise.
     crypto: Mutex<crate::torrent_wire::PeerCrypto>,
+    /// The DHT serving node this manager owns: `Some` while it is running. A capability
+    /// the product never starts is not done — the node is spawned on the first job run and
+    /// by `start_dht_node`, and stopped by `stop_dht_node` or the manager's drop.
+    dht_node: Mutex<Option<crate::torrent_dht::DhtServer>>,
+    /// Whether that node is allowed to start (`AFRAIM72_TORRENT_DHT_SERVE` sets the default).
+    dht_serve: Mutex<bool>,
 }
 
 impl TorrentManager {
@@ -488,6 +494,75 @@ impl TorrentManager {
             events: Arc::new(Mutex::new(None)),
             jobs: Mutex::new(HashMap::new()),
             crypto: Mutex::new(crate::torrent_wire::PeerCrypto::from_env()),
+            dht_node: Mutex::new(None),
+            dht_serve: Mutex::new(crate::torrent_dht::serving_enabled_from_env()),
+        }
+    }
+
+    /// Turns the DHT serving node on or off. Off refuses to start one; an already running
+    /// node is left alone until `stop_dht_node` is called.
+    pub fn set_dht_serving(&self, on: bool) {
+        *lock_ok(&self.dht_serve) = on;
+    }
+
+    pub fn dht_serving(&self) -> bool {
+        *lock_ok(&self.dht_serve)
+    }
+
+    /// Starts the DHT serving node if it is allowed and not already running, and returns its
+    /// UDP endpoint. Idempotent: a second call returns the same endpoint.
+    pub fn start_dht_node(&self) -> Result<std::net::SocketAddr, String> {
+        let mut slot = lock_ok(&self.dht_node);
+        if let Some(node) = slot.as_ref() {
+            if node.is_running() {
+                return Ok(node.addr());
+            }
+        }
+        if !self.dht_serving() {
+            return Err(
+                "the DHT serving node is turned off (AFRAIM72_TORRENT_DHT_SERVE=0 or set_dht_serving(false))"
+                    .to_string(),
+            );
+        }
+        let client = crate::torrent_dht::DhtClient::new(crate::torrent_dht::serving_node(
+            "0.0.0.0:0",
+        )?);
+        let server = crate::torrent_dht::spawn_node(client, 250)?;
+        let addr = server.addr();
+        *slot = Some(server);
+        Ok(addr)
+    }
+
+    /// Starts the node only when serving is enabled; used on the job path, where a disabled
+    /// or failing node must never fail the job.
+    pub fn ensure_dht_node(&self) {
+        if self.dht_serving() && !self.dht_node_running() {
+            let _ = self.start_dht_node();
+        }
+    }
+
+    pub fn dht_node_running(&self) -> bool {
+        lock_ok(&self.dht_node)
+            .as_ref()
+            .map(crate::torrent_dht::DhtServer::is_running)
+            .unwrap_or(false)
+    }
+
+    pub fn dht_node_addr(&self) -> Option<std::net::SocketAddr> {
+        lock_ok(&self.dht_node).as_ref().map(|n| n.addr())
+    }
+
+    /// How many queries the serving node has answered since it started (a measured count).
+    pub fn dht_served_queries(&self) -> u64 {
+        lock_ok(&self.dht_node)
+            .as_ref()
+            .map(crate::torrent_dht::DhtServer::served_queries)
+            .unwrap_or(0)
+    }
+
+    pub fn stop_dht_node(&self) {
+        if let Some(mut node) = lock_ok(&self.dht_node).take() {
+            node.stop();
         }
     }
 
@@ -1149,6 +1224,8 @@ impl TorrentManager {
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
             .spawn(move || job_thread(run_job, cancel, gen, crypto));
+        // the DHT serving node starts with the first job run when serving is enabled
+        self.ensure_dht_node();
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -3721,5 +3798,76 @@ mod tests {
             "map empty after removals through recovered locks"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── the DHT serving node is started by the product, not only by tests ─────
+
+    /// A foreign client is a plain UDP socket speaking raw KRPC: if the node answers that,
+    /// it answers anything.
+    fn raw_krpc_ping(addr: std::net::SocketAddr) -> String {
+        let mut query = b"d1:ad2:id20:".to_vec();
+        query.extend_from_slice(&[7u8; 20]);
+        query.extend_from_slice(b"e1:q4:ping1:t2:aa1:y1:qe");
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").expect("client socket");
+        sock.set_read_timeout(Some(Duration::from_millis(3000)))
+            .expect("timeout");
+        sock.connect(addr).expect("connect to the node");
+        sock.send(&query).expect("send ping");
+        let mut buf = [0u8; 2048];
+        let n = sock.recv(&mut buf).expect("the node answered the ping");
+        String::from_utf8_lossy(&buf[..n]).to_string()
+    }
+
+    #[test]
+    fn the_dht_serving_node_starts_and_answers_a_foreign_ping() {
+        let mgr = TorrentManager::new(4);
+        mgr.set_dht_serving(true);
+        let addr = mgr.start_dht_node().expect("the serving node starts");
+        assert_ne!(addr.port(), 0, "a real bound UDP port, not a placeholder");
+        assert!(mgr.dht_node_running(), "the node thread is running");
+        assert_eq!(mgr.dht_node_addr(), Some(addr), "one node, one endpoint");
+
+        let reply = raw_krpc_ping(addr);
+        assert!(reply.contains("1:y1:r"), "the node answered a query: {reply}");
+        assert!(reply.contains("1:t2:aa"), "the transaction id is echoed: {reply}");
+        assert!(
+            mgr.dht_served_queries() >= 1,
+            "the served counter is measured, not assumed"
+        );
+
+        // idempotent: a second start hands back the same endpoint, not a second node
+        assert_eq!(mgr.start_dht_node().expect("second start"), addr);
+
+        mgr.stop_dht_node();
+        assert!(!mgr.dht_node_running(), "stop really stops the node");
+    }
+
+    #[test]
+    fn the_dht_serving_node_can_be_turned_off() {
+        let mgr = TorrentManager::new(4);
+        mgr.set_dht_serving(false);
+        let error = mgr.start_dht_node().expect_err("a turned-off node does not start");
+        assert!(error.contains("turned off"), "{error}");
+        assert!(!mgr.dht_node_running());
+        mgr.ensure_dht_node(); // the job path must never force one on
+        assert!(!mgr.dht_node_running(), "ensure honours the setting");
+
+        mgr.set_dht_serving(true);
+        assert!(mgr.start_dht_node().is_ok(), "turning it back on starts it");
+        mgr.stop_dht_node();
+    }
+
+    #[test]
+    fn a_job_run_starts_the_dht_serving_node() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("dhtjob");
+        let mgr = TorrentManager::new(4);
+        assert!(!mgr.dht_node_running(), "nothing is running before a job");
+        let _id = mgr.add_from_bytes(&fx.doc, dir.to_str().expect("dir")).expect("job added");
+        assert!(
+            mgr.dht_node_running(),
+            "the job path starts the serving node — the product, not a test, starts it"
+        );
+        mgr.stop_dht_node();
     }
 }
