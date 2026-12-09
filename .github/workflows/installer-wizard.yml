@@ -139,9 +139,27 @@ jobs:
             Write-Host "saved $path ($((Get-Item $path).Length) bytes)"
           }
           Shot "RUST\installer\Output\wizard-1-welcome.png"
+          # The license page defaults to "I do not accept", so a bare {ENTER} refuses the
+          # license instead of advancing: that is why the second capture came back
+          # byte-identical to the first and the step still reported success. Move the
+          # selection onto the accept radio first, then press the default button.
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
+          Start-Sleep -Milliseconds 400
+          [System.Windows.Forms.SendKeys]::SendWait("{DOWN}")
+          Start-Sleep -Milliseconds 400
           [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
           Start-Sleep -Seconds 3
           Shot "RUST\installer\Output\wizard-2-middle.png"
+          # A second page only counts if it is a second page. Two identical captures used to
+          # be uploaded as "welcome" and "middle" while the step went green, which is the
+          # same false-success class as an empty screenshot.
+          $h1 = (Get-FileHash "RUST\installer\Output\wizard-1-welcome.png" -Algorithm SHA256).Hash
+          $h2 = (Get-FileHash "RUST\installer\Output\wizard-2-middle.png" -Algorithm SHA256).Hash
+          Write-Host "wizard-1 sha256 $h1"
+          Write-Host "wizard-2 sha256 $h2"
+          if ($h1 -eq $h2) {
+            throw "the wizard did not advance: the second capture is byte-identical to the first, so only ONE page was captured and no second page may be claimed"
+          }
           Get-Process | Where-Object { $_.ProcessName -like "AFRAIM72-Setup*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v4
