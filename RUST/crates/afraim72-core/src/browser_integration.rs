@@ -530,7 +530,15 @@ pub fn serve_extension_package_from(package_dir: &Path, browser: &str) -> Result
         if rel == manifest_rel {
             continue; // manifest written below at its canonical position
         }
-        let arc = format!("{name}/{}", rel.display());
+        // ZIP entry names are '/'-separated by spec, whatever the host's separator is.
+        // rel.display() gave "chrome\icons\icon16.png" when this ran on Windows, and a
+        // reader that treats the backslash literally sees one flat file name, not a path.
+        let rel_slash = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let arc = format!("{name}/{rel_slash}");
         zip.start_file(arc, options)
             .map_err(|e| format!("zip start_file failed: {e}"))?;
         let bytes =
