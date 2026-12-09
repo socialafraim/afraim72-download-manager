@@ -1319,6 +1319,7 @@
   "set.no-categories": "Nog geen categorieën. De lijst van de engine tekent deze rijen.",
   "set.not-a-number": "Dat is geen geheel getal.",
   "set.notify-gap": "De engine heeft hier nog geen instelling voor.",
+  "set.delete-this-category-and-its-folder-mapping": "Deze categorie verwijderen? De mapkoppeling gaat mee.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Time-out en buffer zijn geen instellingen van de engine.",
   "set.packs": "taalpakketten — de interface volgt het gekozen pakket",
   "set.path-hint": "Laat leeg om de kopie te gebruiken die met de engine meekomt.",

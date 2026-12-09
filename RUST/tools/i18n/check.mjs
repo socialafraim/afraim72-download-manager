@@ -195,6 +195,25 @@ for (const l of languages) {
     }
   }
 }
+// ---- the build artifact agrees with the source it was built from
+// catalog.build.json is generated, but it is also filled by hand when a page and the catalog land in
+// different branches, and a hand edit can carry a string en.json no longer has. The loader ships
+// whatever the artifact says, so a disagreement is a stale string on a screen: an error for any key
+// in both files, and a named warning for a key en.json has and the artifact does not yet, because
+// regenerating the artifact is the builder's step and not something this tree can do.
+let artifactDrift = 0;
+const artifactMissing = [];
+for (const k of enKeys) {
+  const row = catalogBuild[k];
+  if (row === undefined) { artifactMissing.push(k); continue; }
+  const built = typeof row === 'string' ? row : row && typeof row.en === 'string' ? row.en : null;
+  if (built !== null && built !== en[k]) {
+    artifactDrift++;
+    errors.push(`catalog.build.json disagrees with en.json for ${k}; the loader would ship the artifact's string, not the catalog's`);
+  }
+}
+if (artifactMissing.length) warnings.push(`catalog.build.json has no entry for ${artifactMissing.length} catalog key(s), so the artifact is older than the catalog (the builder regenerates it): ${artifactMissing.join(' ')}`);
+
 // Data keys (numbers and units the engine prints) are not language, so they are counted apart.
 const paintedKeys = enKeys.filter((k) => used.has(k) && !dntKeys.has(k));
 const nativeKeys = enKeys.filter((k) => !used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
@@ -354,11 +373,12 @@ if (update) {
 }
 
 if (asJson) {
-  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, mixed_digits: mixedDigitValues, non_latin_digits: nonLatinDigitValues, report, errors, warnings }, null, 2));
+  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, mixed_digits: mixedDigitValues, artifact_drift: artifactDrift, artifact_missing: artifactMissing.length, non_latin_digits: nonLatinDigitValues, report, errors, warnings }, null, 2));
 } else {
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`${enKeys.length} keys in the English source (${dntKeys.size} are data, not language)\n`);
   console.log(`${taggedNative} native key value(s) carry markup (must be 0), against ${taggedCatalogue} catalogue value(s) that do and are painted by the page as HTML\n`);
+  console.log(`${artifactDrift} value(s) where catalog.build.json and en.json disagree (must be 0)\n`);
   console.log(`${mixedDigitValues} value(s) mix digit sets (must be 0), against ${nonLatinDigitValues} value(s) whose every number is in a non-Latin set\n`);
   console.log(`${paintedKeys.length} keys painted by the page, ${nativeKeys.length + bothKeys.length} declared native (${declared ? declared.file : 'none'} plus the catalog\'s native-shell), ${neitherKeys.length} neither (must be 0)\n`);
   console.log(pad('lang', 8) + pad('name', 24) + pad('translated', 12) + pad('coverage', 10) + pad('claim', 8) + pad('target', 8) + 'status');

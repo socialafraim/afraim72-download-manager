@@ -1399,5 +1399,6 @@
   "t.counters-from-the-engine-empty-until-it-answers": "f0808ed3b7a245a9",
   "t.every-number-comes-from-the-engine": "50bbb8ba37859050",
   "t.engine-counters-all-time-totals-this-session-and-the-run-log": "96a412db283ae27e",
-  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "68ebcaf412879b54"
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "68ebcaf412879b54",
+  "set.delete-this-category-and-its-folder-mapping": "01c8e5f1b2528557"
 }

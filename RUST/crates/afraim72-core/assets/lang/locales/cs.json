@@ -1319,6 +1319,7 @@
   "set.no-categories": "Zatím žádné kategorie. Tyto řádky kreslí seznam enginu.",
   "set.not-a-number": "To není celé číslo.",
   "set.notify-gap": "Engine pro to zatím nemá nastavení.",
+  "set.delete-this-category-and-its-folder-mapping": "Smazat tuto kategorii? Mapování složky zmizí s ní.",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Časový limit a vyrovnávací paměť nejsou nastavení enginu.",
   "set.packs": "jazykové balíčky — rozhraní následuje zvolený",
   "set.path-hint": "Ponechte prázdné, chcete-li použít kopii dodávanou s enginem.",

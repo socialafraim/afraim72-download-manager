@@ -1319,6 +1319,7 @@
   "set.no-categories": "还没有分类。这些行由引擎的列表绘制。",
   "set.not-a-number": "这不是整数。",
   "set.notify-gap": "引擎目前还没有针对此项的设置。",
+  "set.delete-this-category-and-its-folder-mapping": "删除此分类？它的文件夹映射也会一并删除。",
   "set.timeout-and-buffer-are-not-settings-the-engine-carries": "超时和缓冲区不是引擎所具备的设置。",
   "set.packs": "语言包 — 界面跟随所选语言包",
   "set.path-hint": "留空则使用引擎自带的副本。",
