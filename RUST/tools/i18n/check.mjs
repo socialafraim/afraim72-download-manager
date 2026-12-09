@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
-import { scanLocale } from './embedded.mjs';
+import { scanLocale, allowProblems } from './embedded.mjs';
 
 const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
 const I18N = path.join(WEB, 'i18n');
@@ -66,6 +66,10 @@ for (const code of nameMap.keys()) {
 }
 for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
 for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);
+
+// ---- the allow-list audit: every excuse carries a narrow category, and a sentence is not one
+const allowDoc = JSON.parse(fs.readFileSync(path.join(I18N, 'allow-english.json'), 'utf8'));
+for (const p of allowProblems(allowDoc)) errors.push(p);
 
 // ---- per-language coverage
 const report = [];

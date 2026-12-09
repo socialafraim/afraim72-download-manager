@@ -69,6 +69,25 @@ export function scanLocale(code, loc, opts = {}) {
   return rows;
 }
 
+
+// ---- the allow-list is where an excuse can hide a sentence, so it gets its own audit.
+// Every entry names a narrow category, and a value that reads as prose cannot be any of them.
+export const ALLOW_CATEGORIES = ['brand', 'key', 'unit', 'ext', 'scheme', 'code'];
+const URLISH = /\S*:\/\/\S*|\S*\\\S*|[\w.-]+\.(exe|bat|zip|rar|7z|mp4|mkv|webm|mov|mp3|flac|m4a|pdf|docx|epub|xml|rss|json)\b|\b[A-Z]:\\\S*|\{[0-9]+\}|\b[0-9a-f]{16,}\b/g;
+export function allowProblems(doc) {
+  const out = [];
+  for (const [k, v] of Object.entries(doc.strings || {})) {
+    const en = String(v.en || '');
+    if (!v.category) { out.push(`${k}: allow-listed with no category`); continue; }
+    if (!ALLOW_CATEGORIES.includes(v.category)) out.push(`${k}: category "${v.category}" is not one of ${ALLOW_CATEGORIES.join(', ')}`);
+    const stripped = en.replace(URLISH, ' ').replace(/<[^>]*>/g, ' ');
+    const ws = (stripped.match(/(^|[\s(\[])([a-z][a-z']{2,})(?=[\s.,;:!?)\]]|$)/g) || []);
+    const endsStop = /\.\s*$/.test(stripped.trim());
+    if (ws.length >= 4 || (ws.length >= 3 && endsStop)) out.push(`${k}: allow-listed value reads as a sentence (${ws.length} words): ${en.slice(0, 70)}`);
+  }
+  return out;
+}
+
 function main() {
   const all = [];
   const per = [];
