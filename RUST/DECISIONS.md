@@ -138,3 +138,19 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   must stay green), and the emitted files replace `installer/bin/web/` (and the portable
   payload copy). The crate is the source of truth; the shipped directories are outputs, and
   hand-editing an output would break the pinning tests.
+
+## Correction record
+
+- **R10-e — The two PATH-independent absence tests are hardening, not a bug fix.**
+  `tools_install::tests::detect_reports_absence_with_a_named_reason` and
+  `browser_api::tests::yt_dlp_status_measures_the_environment_honestly` were rewritten in
+  `a94c04ae` so they no longer depend on the host's PATH. The rewrite was made on a report of
+  three red base tests that did not come from this repository's CI: every failed linux-ci and
+  windows-desktop run on record was read, and neither test fails in any of them (the only test
+  failure on r10 at `15721924` was
+  `repo_hygiene::the_installer_entry_point_is_not_a_stub_binary`, fixed in `0a546a42`; the one
+  rerun, `48298741917`, failed its first attempt on the network-dependent webseed fixture
+  `torrent_manager::live_fixtures::a_web_seeded_torrent_completes_with_no_peers_and_no_tracker`).
+  The rewrite stands on its own ground, because a test that reads the host's PATH fails for
+  reasons unrelated to the code. This entry exists so nobody later reads those two commits as
+  the fix for a defect that never existed.
