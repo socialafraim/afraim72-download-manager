@@ -573,6 +573,11 @@ fn fmt_size(b: u64) -> String {
 }
 
 fn fmt_speed(bps: u64) -> String {
+    // A rate nobody reported is not "0 KB/s": it is silence. An item that is really
+    // transferring and reads zero is worse than one that says nothing at all.
+    if bps == 0 {
+        return String::new();
+    }
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
     if bps >= MB {
