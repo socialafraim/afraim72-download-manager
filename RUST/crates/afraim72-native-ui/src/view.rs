@@ -5489,13 +5489,17 @@ impl canvas::Program<Msg> for NavIcon {
         let col = self.color;
         let r = w.min(h) * 0.28;
         match self.kind {
-            // gear: a ring with four teeth
+            // gear: a hub with eight teeth, the reference's sprocket
             0 => {
-                stroke(&mut f, canvas::Path::circle(mid, r), col, 1.5);
-                for (dx, dy) in [(0.0f32, -1.0f32), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
-                    let a = iced::Point::new(mid.x + dx * w * 0.46, mid.y + dy * h * 0.46);
-                    let b = iced::Point::new(mid.x + dx * r, mid.y + dy * r);
-                    stroke(&mut f, canvas::Path::line(a, b), col, 1.6);
+                let ri = r * 1.05;
+                let ro = r * 1.55;
+                stroke(&mut f, canvas::Path::circle(mid, ri), col, 1.5);
+                for i in 0..8 {
+                    let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                    let (s, c) = a.sin_cos();
+                    let p1 = iced::Point::new(mid.x + c * ri * 0.82, mid.y + s * ri * 0.82);
+                    let p2 = iced::Point::new(mid.x + c * ro, mid.y + s * ro);
+                    stroke(&mut f, canvas::Path::line(p1, p2), col, 1.6);
                 }
             }
             // zap
@@ -5713,15 +5717,20 @@ fn set_tgl(on: bool, live: bool, msg: Msg) -> Element<'static, Msg> {
     }
 }
 
-fn set_box(value: String, live: bool, mono: bool) -> Element<'static, Msg> {
+fn set_box(value: String, live: bool, mono: bool, w: f32) -> Element<'static, Msg> {
     let fg = if live { TXT } else { TXT3 };
     let body = if mono {
         txt_c(value, 11.0, fg)
     } else {
-        txt_c(value, 11.5, fg)
+        // A select, so it carries the reference's chevron at the trailing edge.
+        row_of(
+            vec![wide(txt_c(value, 11.5, fg)), txt_c("\u{25be}", 9.0, TXT3)],
+            6.0,
+        )
     };
     Element::from(
         Container::new(body)
+            .width(Length::Fixed(w))
             .padding([6, 10])
             .style(move |_t: &Theme| container::Style {
                 background: Some(if live { CARD } else { CHIP_BG }.into()),
@@ -5858,14 +5867,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         "t.show-balloons",
                         "t.download-finished-queue-events-errors",
                         pill(true, false),
-                        Some("set.no-backing"),
+                        Some("set.notify-gap"),
                         false,
                     ),
                     set_row(
                         app,
                         "t.event-sounds",
                         "t.custom-sounds-per-event",
-                        set_box(app.tr("t.default"), false, false),
+                        set_box(app.tr("t.default"), false, false, 130.0),
                         Some("set.no-backing"),
                         false,
                     ),
@@ -5885,7 +5894,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.auto-capture-extensions",
                         "t.comma-separated",
-                        set_box("—".into(), false, true),
+                        set_box("—".into(), false, true, 230.0),
                         Some("set.no-backing"),
                         true,
                     ),

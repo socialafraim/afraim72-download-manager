@@ -75,5 +75,6 @@
  "t.opt-in-only-afraim72-never-throttles-silently-di": "Opt-in only — AFRAIM72 never throttles silently. Clearing this cap returns the item to the global limit, or to full line speed when none is set.",
  "set.no-backing": "No setting in the engine backs this row.",
  "set.foot": "Every change is written to the engine as you make it.",
- "set.language-sub": "8 packs · live switch without restart · full RTL for Arabic"
+ "set.language-sub": "8 packs · live switch without restart · full RTL for Arabic",
+ "set.notify-gap": "The engine has no notify-on-complete setting. The old shell had one, so this row is an open gap, not a dead control."
 }
