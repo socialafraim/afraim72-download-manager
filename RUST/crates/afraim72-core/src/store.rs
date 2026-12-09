@@ -340,7 +340,6 @@ impl Store {
     }
 
     fn write_atomic(&self) -> Result<(), String> {
-        let tmp = self.path.with_extension("json.tmp");
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -350,13 +349,13 @@ impl Store {
         // R4 marker fallback only when no key could be established, documented above).
         let body = serde_json::to_vec_pretty(&protect_items(&self.items, self.keys.as_ref()))
             .map_err(|e| e.to_string())?;
-        {
-            let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-            f.write_all(&body).map_err(|e| e.to_string())?;
-            f.sync_all().map_err(|e| e.to_string())?;
-        }
-        fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
-        Ok(())
+        // F4: one durable writer for the whole tree. The old body here was tmp + sync_all +
+        // rename, which is atomic for readers but not durable: without a flush of the
+        // directory entry a power cut can leave the renamed file with zero length, which is
+        // exactly the corrupt-downloads.json class the owner reported. `durable::write_atomic`
+        // also names the temp file per process (a fixed `json.tmp` let two writers share one)
+        // and passes every path through the extended-length form on Windows.
+        crate::durable::write_atomic(&self.path, &body)
     }
 }
 
@@ -843,6 +842,43 @@ mod tests {
         assert_eq!(st2.proxy.password, "PROXY-SECRET-b72");
         assert_eq!(st2.site_logins[0].password_storage, "sitepw");
         fs::remove_dir_all(d2).ok();
+    }
+
+    #[test]
+    fn a_save_goes_through_the_durable_writer_and_leaves_no_temp_file() {
+        // F4: the save path is one durable writer (tmp in the same directory, data flushed
+        // before the rename, directory flushed after it, per-process temp name). What a
+        // reader can check without pulling the power is that the file is complete, parses
+        // back, and that no temp file survives beside it.
+        let d = temp_dir("durable-save");
+        let mut s = Store::new(&d);
+        s.items = vec![DownloadItem {
+            url: "https://h.test/d.bin".into(),
+            file_name: "d.bin".into(),
+            user: "alice".into(),
+            ..Default::default()
+        }];
+        s.save().unwrap();
+        let raw = fs::read(d.join("downloads.json")).unwrap();
+        assert!(raw.len() > 2, "the file must not be empty");
+        let parsed: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        assert!(
+            parsed.is_array(),
+            "downloads.json stays the documented array"
+        );
+        let leftovers: Vec<String> = fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".tmp"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "no temp file may survive: {leftovers:?}"
+        );
+        let s2 = Store::new(&d);
+        assert_eq!(s2.items().len(), 1);
+        fs::remove_dir_all(d).ok();
     }
 
     /// R5-TR-B (owner-mandated test): a legacy R4 store (escaped `a72plain:b64:`,

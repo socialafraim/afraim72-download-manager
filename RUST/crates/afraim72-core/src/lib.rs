@@ -16,6 +16,7 @@ pub mod digest;
 pub mod disk_guard;
 pub mod download_engine;
 pub mod download_names;
+pub mod durable;
 pub mod ef2_import;
 pub mod engine_post_steps;
 pub mod engine_probe;
