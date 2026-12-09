@@ -189,8 +189,11 @@
       })
       .then(function (paths) {
         if (!paths || !paths.length) return null;
-        rpcCall("torrentAdd", { path: paths[0] });
-        return paths[0];
+        /* the engine reads the file at this path; a rejection must reach the caller so the
+           screen can show why, instead of the click looking like it did nothing */
+        return Promise.resolve(rpcCall("torrentAdd", { path: paths[0] })).then(function () {
+          return paths[0];
+        });
       });
   };
 

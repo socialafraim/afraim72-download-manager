@@ -830,12 +830,28 @@ fn sanitized_items(items: Vec<crate::models::DownloadItem>) -> serde_json::Value
         items
             .into_iter()
             .map(|item| {
+                // A finished item may only be called verified when it actually carries a
+                // hash to verify against, so the row states the fact instead of the screen
+                // guessing it from the word "completed".
+                let hash_present = !item.expected_hash.is_empty();
+                let hash_algo = match item.expected_hash.len() {
+                    0 => serde_json::Value::Null,
+                    64 => serde_json::json!("sha256"),
+                    40 => serde_json::json!("sha1"),
+                    32 => serde_json::json!("md5"),
+                    _ => serde_json::json!("unknown"),
+                };
                 let mut v = serde_json::to_value(&item)
                     .unwrap_or_else(|_| serde_json::json!({ "id": item.id.to_string() }));
                 if let Some(obj) = v.as_object_mut() {
                     obj.remove("password_storage");
                     obj.remove("cookies");
                     obj.remove("user");
+                    obj.insert(
+                        "expectedHashPresent".into(),
+                        serde_json::json!(hash_present),
+                    );
+                    obj.insert("expectedHashAlgo".into(), hash_algo);
                 }
                 v
             })
@@ -2007,7 +2023,8 @@ fn json_err(code: i32, msg: &str) -> String {
 /// dispatch mirror (R2-01b). Every reply comes straight from the live `TorrentManager`
 /// — honest numbers or the manager's explicit error text, nothing invented.
 ///
-/// - `torrentAdd` {uri: magnet:…} or {base64: raw .torrent bytes}: registers a real job
+/// - `torrentAdd` {uri: magnet:…} or {base64: raw .torrent bytes} or {path: a .torrent file
+///   the desktop picker chose}: registers a real job
 ///   in the manager (folder = the engine's downloads dir) and mirrors a
 ///   `DownloadItem { is_torrent: true, auto_start: false }` into the engine store so
 ///   `list`/`state` show it. The mirror for a `base64` add carries the canonical
@@ -2033,8 +2050,15 @@ pub fn torrent_rpc(
         "torrentAdd" => {
             let uri = get("uri");
             let b64 = get("base64");
-            if !uri.is_empty() && !b64.trim().is_empty() {
-                return Err("torrentAdd takes either 'uri' or 'base64', not both".into());
+            // The desktop shell's file picker hands the UI a path, and the UI has no way to
+            // read the bytes itself, so the engine reads the file it was pointed at.
+            let path = get("path");
+            let given = [&uri, &b64, &path]
+                .iter()
+                .filter(|v| !v.trim().is_empty())
+                .count();
+            if given > 1 {
+                return Err("torrentAdd takes one of 'uri', 'base64' or 'path', not more".into());
             }
             let folder = {
                 let e = engine.lock().unwrap();
@@ -2046,7 +2070,12 @@ pub fn torrent_rpc(
                 );
             }
             let is_magnet = uri.starts_with("magnet:");
-            let id = if !b64.trim().is_empty() {
+            let id = if !path.trim().is_empty() {
+                let bytes = std::fs::read(path.trim()).map_err(|e| {
+                    format!("could not read the .torrent file '{}': {e}", path.trim())
+                })?;
+                torrents.add_from_bytes(&bytes, &folder)?
+            } else if !b64.trim().is_empty() {
                 use base64::Engine as _;
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(b64.trim())
@@ -2055,7 +2084,7 @@ pub fn torrent_rpc(
             } else if is_magnet {
                 torrents.add_from_magnet(&uri, &folder)?
             } else {
-                return Err("torrentAdd needs a magnet: URI in 'uri' or raw base64 .torrent bytes in 'base64'".into());
+                return Err("torrentAdd needs a magnet: URI in 'uri', raw base64 .torrent bytes in 'base64', or a .torrent file path in 'path'".into());
             };
             let d = torrents
                 .details(&id)
@@ -3781,7 +3810,7 @@ mod tests {
         );
         assert!(r.contains("-32000"), "explicit error: {r}");
         assert!(
-            r.contains("magnet: URI in 'uri' or raw base64"),
+            r.contains("needs a magnet: URI in 'uri'"),
             "names what it needs: {r}"
         );
         // both params at once: refused, not guessed
@@ -3789,7 +3818,10 @@ mod tests {
             "torrentAdd",
             serde_json::json!({ "uri": "magnet:?xt=urn:btih:0", "base64": "eA==" }),
         );
-        assert!(r.contains("either 'uri' or 'base64', not both"), "{r}");
+        assert!(
+            r.contains("one of 'uri', 'base64' or 'path', not more"),
+            "{r}"
+        );
         // base64 that is not a torrent: the parser's real error passes through
         use base64::Engine as _;
         let b64 = base64::engine::general_purpose::STANDARD.encode(b"d3:bar4:bazee");
@@ -3812,6 +3844,41 @@ mod tests {
         // empty list is an honest empty array, not a fake item
         let r = call("torrentList", serde_json::json!({}));
         assert!(r.contains("\"result\":[]"), "{r}");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn torrent_add_reads_the_torrent_file_the_desktop_picker_handed_over() {
+        use crate::torrent_manager::live_fixtures::build_fixture;
+        let (d, engine, torrents, events) = rig("torrent-path");
+        let ctx = ctx_of(&engine, &torrents, &events);
+        let call = |params: serde_json::Value| -> String {
+            let body = serde_json::json!({ "id": 11, "method": "torrentAdd", "params": params })
+                .to_string();
+            dispatch_rpc(&body, &ctx)
+        };
+        // the shell's picker returns a path; the UI cannot read the bytes, so the engine does
+        let fx = build_fixture("picked.bin", &[]);
+        let tf = d.join("picked.torrent");
+        std::fs::write(&tf, &fx.doc).unwrap();
+        let r = call(serde_json::json!({ "path": tf.to_string_lossy() }));
+        let v: serde_json::Value = serde_json::from_str(&r).expect("valid json reply");
+        assert_eq!(v["result"]["name"], "picked.bin", "{r}");
+        assert_eq!(v["result"]["infohash"], fx.meta.infohash, "{r}");
+        assert!(
+            engine
+                .lock()
+                .unwrap()
+                .list()
+                .into_iter()
+                .any(|i| i.is_torrent && i.infohash == fx.meta.infohash),
+            "the picked file lands in the engine list like any other add"
+        );
+        // a path that is not there fails loudly and names the file
+        let missing = d.join("nothing-here.torrent");
+        let r = call(serde_json::json!({ "path": missing.to_string_lossy() }));
+        assert!(r.contains("could not read the .torrent file"), "{r}");
+        assert!(r.contains("nothing-here.torrent"), "{r}");
         std::fs::remove_dir_all(d).ok();
     }
 

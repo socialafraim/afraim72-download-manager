@@ -1642,36 +1642,20 @@ table.tk tr:hover td{background:#F4F7FC}
       <div class="dialog" id="dlg-torrent" style="width:660px">
         <div class="dlg-head">
           <div class="bigic info"><svg class="icon"><use href="#i-magnet"/></svg></div>
-          <div class="t"><b>Add torrent / magnet</b><span>BitTorrent engine · AFRAIM72 BT engine · DHT</span></div>
+          <div class="t"><b>Add torrent / magnet</b><span>BitTorrent engine · a magnet link or a .torrent file</span></div>
           <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
         </div>
         <div class="dlg-body">
           <div class="field">
-            <label>Magnet or .torrent path</label>
-            <textarea id="magnetInput" rows="2" class="mono" style="font-size:11.5px" spellcheck="false">magnet:?xt=urn:btih:9f2c8e41a7d3b6c05e19f8a2d4c7b1e3f6a9d2c4&dn=ubuntu-24.04.3-desktop-amd64.iso</textarea>
+            <label>Magnet link or .torrent file</label>
+            <textarea id="magnetInput" rows="2" class="mono" style="font-size:11.5px" spellcheck="false" placeholder="magnet:?xt=urn:btih:…   —   or choose a .torrent file below"></textarea>
           </div>
           <div class="frow" style="align-items:center">
-            <button class="btn gho" id="btnMagCheck"><svg class="icon"><use href="#i-refresh"/></svg>Check now</button>
-            <span class="micro" style="letter-spacing:.05em">Instant metadata lookup · verified locally (tracker + seeder simulator)</span>
-            <button class="btn gho" id="btnTorDetails" data-open="torrentdetails" style="display:none">Torrent details…</button>
-          </div>
-          <div class="status-card" id="torMeta" style="display:none">
-            <div class="ic"><svg class="icon"><use href="#i-package"/></svg></div>
-            <div style="flex:1"><b>ubuntu-24.04.3-desktop-amd64.iso</b><span>5.80 GB · 14 files · 38 seeders · 12 peers · trackers 4/6</span></div>
-            <span class="chip static">DHT — <span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span></span>
-          </div>
-          <div class="panel" id="torFiles" style="display:none;gap:8px">
-            <div class="ph"><b style="font-size:12.5px">Files</b><span id="selInfo" class="num">Selected 2 of 14 · 5.30 GB</span></div>
-            <label class="check"><input type="checkbox" checked data-sz="5.10"><b>ubuntu-24.04.3-desktop-amd64.iso</b><span style="margin-left:auto" class="num">5.10 GB</span></label>
-            <label class="check"><input type="checkbox" checked data-sz="0.20"><b>SHA256SUMS</b><span style="margin-left:auto" class="num">2.1 KB</span></label>
-            <label class="check"><input type="checkbox" data-sz="0.12"><b>boot-modules.tar</b><span style="margin-left:auto" class="num">124 MB</span></label>
-            <label class="check"><input type="checkbox" data-sz="0.09"><b>docs/install-guide.pdf</b><span style="margin-left:auto" class="num">92 MB</span></label>
-            <label class="check"><input type="checkbox" data-sz="0.08"><b>docs/release-notes.txt</b><span style="margin-left:auto" class="num">84 KB</span></label>
+            <button class="btn gho" id="btnTorPick"><svg class="icon"><use href="#i-package"/></svg>Choose .torrent file…</button>
+            <span class="micro">The engine reads the file; a magnet is passed as written</span>
           </div>
         </div>
         <div class="dlg-foot">
-          <button class="btn gho" data-toast="DHT bootstrap: 347 nodes · port 6881 UDP open">DHT · 347 nodes</button>
-          <button class="btn gho" data-open="torrentfiles">Choose files…</button>
           <div class="spacer"></div>
           <button class="btn pri" data-act="torrent-add"><svg class="icon"><use href="#i-plus"/></svg>Add</button>
           <button class="btn gho" data-close>Cancel</button>
@@ -4100,16 +4084,7 @@ document.addEventListener("click", e=>{
   /* qitem */
   const qi = t.closest(".qitem");
   if(qi){ $$(".qitem").forEach(q=>q.classList.remove("on")); qi.classList.add("on"); return; }
-  /* magnet check */
-  if(t.closest("#btnMagCheck")){
-    const mi=$("#magnetInput");
-    if(mi && !mi.value.trim()){ toast("Paste a magnet or .torrent path first","e"); return; }
-    const b=t.closest("#btnMagCheck"); b.innerHTML=`<span class="scan" style="width:13px;height:13px;border:2px solid var(--accSoft2);border-top-color:var(--accText);border-radius:50%;display:inline-block;animation:spin .8s linear infinite"></span>Checking…`;
-    setTimeout(()=>{ /* v2.18.4: this seeder simulator used to announce "14 files · 5.8 GB" out of nothing; with no engine reading it stays silent */
-      if(!(document.getElementById("app")||{classList:{contains:()=>false}}).classList.contains("a72-live")) return;
-      b.innerHTML=`${ic("refresh")}Check now`; $("#torMeta").style.display="flex"; $("#torFiles").style.display="flex"; const tdb=$("#btnTorDetails"); if(tdb) tdb.style.display="inline-flex"; logEvent("bt","Metadata found — 14 files · 5.8 GB (seeder simulator, kit sample)"); toast("Metadata found (seeder simulator — kit sample data) — 14 files · 5.8 GB","g"); },1300);
-    return;
-  }
+  /* the magnet "Check now" seeder simulator is gone: the Add dialog only reports what the engine accepted */
   /* analyze */
   if(t.closest("#btnAnalyze")){
     const card=$("#analyzeStatus");

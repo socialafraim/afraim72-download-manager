@@ -169,8 +169,9 @@ function deSeed() {
     if (!d) return;
     Array.prototype.forEach.call(d.querySelectorAll(".num, .pct, .v"), function (n) { n.textContent = "—"; });
     /* v2.18.4: Statistics and Scheduler have no selected item, so "No item selected"
-       was simply wrong in their header. They get their own titles back. */
-    if (id === "dlg-stats" || id === "dlg-scheduler") return;
+       was simply wrong in their header. They get their own titles back. Add-torrent is an
+       input dialog: its header names the dialog, never a selection. */
+    if (id === "dlg-stats" || id === "dlg-scheduler" || id === "dlg-torrent") return;
     var b = d.querySelector(".dlg-head .t b");
     var sp = d.querySelector(".dlg-head .t span");
     if (b) b.textContent = isAr() ? "لا يوجد عنصر محدد" : "No item selected";
@@ -191,7 +192,7 @@ var MSG = {
   settings:     { ar:"تعذّر قراءة الإعدادات من المحرك", en:"Could not read the settings from the engine" },
   feedback:     { ar:"إرسال الملاحظات يحتاج خدمة خلفية — غير متاحة في هذه الجلسة", en:"Sending feedback needs a backend service — not available in this session." },
   native:       { ar:"هذه الوظيفة تحتاج تطبيق سطح المكتب (حوارات النظام الأصلية) — غير متاحة في هذه الجلسة", en:"This needs the desktop app (native OS dialogs) — not available in this session." },
-  packs:        { ar:"تثبيت حزم اللغات يحتاج تطبيق سطح المكتب — اللغات الثمانية المدمجة تعمل الآن بشكل حي", en:"Language-pack install needs the desktop app — the 8 built-in languages already switch live." },
+  packs:        { ar:"تثبيت حزم اللغات يحتاج تطبيق سطح المكتب. اللغات المدمجة تغيّر اتجاه الواجهة وتخطيطها فقط — نصوص الواجهة نفسها إنجليزية حتى الآن", en:"Language-pack install needs the desktop app. The built-in languages change the interface direction and layout only — the interface text itself is still English." },
   "engine-write":{ ar:"المحرك لا يوفر RPC لهذه الوظيفة بعد — لن تُزيَّف النتيجة", en:"The engine has no RPC for this yet — the result will not be faked." },
   bridge:       { ar:"جسر المتصفح يحتاج التطبيق الأصلي — هذه الجلسة تعمل عبر RPC فقط؛ صفحة العرض لا تحمل رابطًا حقيقيًا", en:"The browser bridge needs the native app — this session works via engine RPC only; the demo page carries no real link." },
   generic:      { ar:"لا يوجد RPC للمحرك لهذه الوظيفة — لن تُزيَّف النتيجة", en:"No engine RPC exists for this — the result will not be faked." },
@@ -336,7 +337,8 @@ function adapt(raw){
     conns: +raw.in_flight || activeConns, status: status, added: fmtAdded(raw.created_at),
     err: String(raw.error||""), url: url, folder: String(raw.folder||""), queue: String(raw.queue||"Main"),
     engineState: stRaw || status, isTorrent: !!raw.is_torrent, parts: parts, base: speed,
-    resumable: probeCache[String(raw.id)] === true
+    resumable: probeCache[String(raw.id)] === true,
+    hashPresent: !!raw.expectedHashPresent
   };
 }
 
@@ -547,7 +549,8 @@ function paintProgressNow(){
   set("#pdConns", function(el){ el.textContent = it.conns+" of 64"; });
   set("#pdLineBar", function(el){ el.style.width = (pct*100).toFixed(1)+"%"; });
   set("#pdStatus", function(el){
-    var map = { downloading:"Receiving data…", paused:"Paused — resume to continue", complete:"Completed — verified ✓",
+    var map = { downloading:"Receiving data…", paused:"Paused — resume to continue",
+                complete: it.hashPresent ? "Completed — verified ✓" : "Completed — the engine held no hash to verify against",
                 queued:"Waiting in queue…", failed:"Connection failed — see the engine error", missing:"Files deleted from disk" };
     var want = (map[it.status]||it.status) + (it.engineState && it.engineState.toLowerCase()!==it.status ? " · engine: "+it.engineState : "");
     if (el.dataset.cur!==want){
@@ -870,10 +873,41 @@ function opAll(method, filterFn, verb, extra){
     refresh();
   });
 }
+function torrentAddFromDialog(dlg){
+  var box = q("#magnetInput");
+  var v = box ? String(box.value||"").trim() : "";
+  if (!v){
+    toastErr(isAr()? "الصق رابط magnet أو اختر ملف .torrent أولًا" : "Paste a magnet link or choose a .torrent file first");
+    if (box) box.focus();
+    return;
+  }
+  var params = /^magnet:\?/i.test(v) ? { uri: v } : { path: v };
+  rpc("torrentAdd", params).then(function(r){
+    var nm = (r && r.name) || v.slice(0,42);
+    toastOk((isAr()?"أُضيف التورنت إلى المحرك: ":"Torrent added to the engine: ")+nm);
+    if (box) box.value = "";
+    if (window.closeAllDialogs) window.closeAllDialogs();
+    refresh();
+  }).catch(function(e){
+    /* the dialog stays open and the engine's own reason is shown, never a silent no-op */
+    toastErr((isAr()?"رفض المحرك التورنت — ":"The engine refused the torrent — ")+(e && e.message ? e.message : e));
+  });
+}
+
 function addFlow(autoStart){
   var uEl = q("#addurlUrl");
   var url = (uEl && uEl.value || "").trim();
   if (!url){ toastErr(isAr()?"ألصق رابطًا أولًا — لا يوجد شيء لإضافته":"Paste a link first — there is nothing to add"); if (uEl) uEl.focus(); return; }
+  /* a magnet is a torrent, not an HTTP download: the engine's add() refuses it unless
+     is_torrent is set, so it goes to torrentAdd instead of failing with a bare error */
+  if (/^magnet:\?/i.test(url)){
+    rpc("torrentAdd", { uri: url }).then(function(r){
+      toastOk((isAr()?"أُضيف التورنت: ":"Torrent added: ")+((r&&r.name)||url.slice(0,42)));
+      if (window.closeAllDialogs) window.closeAllDialogs();
+      refresh();
+    }).catch(function(e){ toastErr((isAr()?"رفض المحرك التورنت — ":"The engine refused the torrent — ")+(e && e.message ? e.message : e)); });
+    return;
+  }
   var p = { url: url, autoStart: !!autoStart };
   var cat = q("#fiCat"); if (cat && cat.value) p.category = cat.value;
   var sv = q("#fiSaveAs"); var v = sv && sv.value ? sv.value.trim().replace(/[\\/]+$/,"") : "";
@@ -1313,7 +1347,7 @@ var HANDLED_ACT = {
     Gset("delTarget = null");
     if (window.openRemoveDialog) window.openRemoveDialog(it);
   },
-  "torrent-add":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-torrent","torrent"); },
+  "torrent-add":     function(act){ torrentAddFromDialog(act.closest(".dialog")||q("#dlg-torrent")); },
   "torrentfiles-add":function(act){ honestBannerIn(act.closest(".dialog")||"dlg-torrentfiles","torrent"); },
   "video-start":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-video","ytdlp"); },
   "video-later":     function(act){ honestBannerIn(act.closest(".dialog")||"dlg-video","ytdlp"); },
@@ -1409,7 +1443,22 @@ function onClickCapture(e){
     }
   }
   /* honest-deferred kit controls */
-  if (t.closest("#btnMagCheck")){ e.stopPropagation(); e.preventDefault(); honestBannerIn(t.closest(".dialog")||"dlg-torrent","torrent"); return; }
+  /* .torrent picker: the desktop shell returns a path, the engine reads the file itself */
+  if (t.closest("#btnTorPick")){
+    e.stopPropagation(); e.preventDefault();
+    if (typeof window.a72PickTorrentFile !== "function"){
+      toastErr(isAr()? "اختيار ملف .torrent يحتاج تطبيق سطح المكتب — الصق رابط magnet بدلًا منه" : "Choosing a .torrent file needs the desktop app — paste a magnet link instead");
+      return;
+    }
+    window.a72PickTorrentFile().then(function(p){
+      if (!p) return;
+      toastOk((isAr()?"أُضيف ملف التورنت: ":"Torrent file added: ")+p);
+      refresh();
+    }).catch(function(err){
+      toastErr((isAr()?"فشل إضافة ملف التورنت — ":"Could not add the torrent file — ")+(err && err.message ? err.message : err));
+    });
+    return;
+  }
   if (t.closest("#btnAnalyze")){ e.stopPropagation(); e.preventDefault(); honestBannerIn(t.closest(".dialog")||"dlg-video","ytdlp"); return; }
   if (t.closest("#cctxA72")){ e.stopPropagation(); e.preventDefault(); honestBannerIn(t.closest(".dialog")||"dlg-browserctx","bridge"); return; }
   if (t.closest("#fpill")){
