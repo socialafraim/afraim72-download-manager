@@ -384,5 +384,24 @@ jobs:
         shell: pwsh
         working-directory: .
         run: |
-          Get-ChildItem "RUST\installer\*.isl" | Select-Object Name, Length
+          Get-ChildItem "RUST\installer" -Filter *.isl -Recurse | Select-Object FullName, Length
           Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern '^Name: ' | ForEach-Object { $_.Line }
+
+      # The Arabic wizard text is proven against the Default.isl that ships with the very
+      # Inno installation iscc just used, so the comparison cannot drift from a pinned
+      # snapshot and needs no extra artefact. A key set that does not match, a message left
+      # in English or a placeholder that moved fails here, by name.
+      - name: the Arabic .isl is proven against the compiler's own Default.isl
+        shell: pwsh
+        working-directory: .
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $c = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $c) { $iscc = Get-Item $c }
+          }
+          if (-not $iscc) { throw "ISCC.exe not found, so Default.isl cannot be located either" }
+          $env:INNO_SETUP_DIR = Split-Path $iscc.Source
+          Write-Host "INNO_SETUP_DIR=$env:INNO_SETUP_DIR"
+          python RUST\installer\lang\check-isl.py RUST\installer\lang\ar.isl ar
+          if ($LASTEXITCODE -ne 0) { throw "ar.isl does not match the compiler's Default.isl (exit $LASTEXITCODE)" }

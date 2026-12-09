@@ -1,7 +1,6 @@
-"""Prove an .isl against the pinned Default.isl: same key set, no English left, placeholders kept."""
-import json, re, sys, collections
+"""Prove an .isl against the compiler's own Default.isl: same key set, no English left, placeholders kept."""
+import os, re, sys, collections, glob
 
-PINNED = json.load(open('/downloads/inno-6.7.3-keys.json', encoding='utf-8'))
 TARGET = sys.argv[1] if len(sys.argv) > 1 else None
 LANG = sys.argv[2] if len(sys.argv) > 2 else None
 if not TARGET:
@@ -17,6 +16,44 @@ def parse(path):
         m = re.match(r'^([A-Za-z][A-Za-z0-9]*)=(.*)$', s)
         if m and sec: out.setdefault(sec, {})[m.group(1)] = m.group(2)
     return out
+
+def find_default_isl():
+    """The Default.isl that ships with the Inno installation iscc will use.
+
+    Comparing against the compiler that actually builds the package means the check cannot
+    drift from a pinned snapshot, and it needs no extra artefact in the repository. The
+    installation directory is looked for the way iscc itself is found: an explicit
+    INNO_SETUP_DIR first (the workflow sets it from the iscc it located), then the usual
+    Program Files locations, then a bounded search of the drive."""
+    candidates = []
+    env = os.environ.get('INNO_SETUP_DIR')
+    if env:
+        candidates.append(os.path.join(env, 'Default.isl'))
+    for base in (
+        os.environ.get('ProgramFiles(x86)'),
+        os.environ.get('ProgramFiles'),
+        r'C:\Program Files (x86)',
+        r'C:\Program Files',
+    ):
+        if base:
+            for version in ('Inno Setup 6', 'Inno Setup 5'):
+                candidates.append(os.path.join(base, version, 'Default.isl'))
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    found = sorted(glob.glob(r'C:\**\Default.isl', recursive=True))
+    return found[0] if found else None
+
+
+DEFAULT_ISL = find_default_isl()
+if not DEFAULT_ISL:
+    sys.exit(
+        'cannot locate Default.isl from the Inno Setup installation '
+        '(looked in INNO_SETUP_DIR, Program Files\\Inno Setup 6, then the drive); '
+        'the check proves the text against the compiler that builds, so it will not run without it'
+    )
+print('comparing against %s' % DEFAULT_ISL)
+PINNED = parse(DEFAULT_ISL)
 
 got = parse(TARGET)
 errors = []
