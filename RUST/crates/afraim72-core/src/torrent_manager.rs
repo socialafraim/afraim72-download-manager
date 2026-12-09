@@ -99,6 +99,14 @@ pub struct TorrentJobState {
     /// from a peer that never arrived.
     pub seed_refused: u64,
     pub seed_last_refusal: Option<String>,
+    /// How long this job has been seeding, in seconds, and the ratio it has reached
+    /// (uploaded / the torrent's own size). Real counters: a job that is not seeding
+    /// reports 0, and a torrent of no size has no ratio.
+    pub seed_seconds: i64,
+    pub seed_ratio: f64,
+    /// Why seeding stopped on its own (a ratio or time limit), `None` while it runs and
+    /// `None` when a person stopped it: the two are different facts.
+    pub seed_stop_reason: Option<String>,
 }
 
 struct JobInner {
@@ -136,6 +144,9 @@ struct JobInner {
     /// last one was refused.
     seed_refused: u64,
     seed_last_refusal: Option<String>,
+    /// When this seed started, and why it stopped on its own if it did.
+    seed_started: Option<Instant>,
+    seed_stop_reason: Option<String>,
     generation: u64,
     listen_port: Option<u16>,
     events: Option<Arc<AppEvents>>,
@@ -495,6 +506,9 @@ pub struct TorrentManager {
     dht_serve: Arc<Mutex<bool>>,
     /// The connection limits every seeding listener this manager starts enforces.
     seed_limits: Mutex<SeedLimits>,
+    /// When seeding stops on its own. Shared with the seed threads so a change reaches a
+    /// seed that is already running.
+    seeding_rules: Arc<Mutex<SeedingRules>>,
     /// The local-discovery socket this manager owns: `Some` while it is running (BEP 14).
     lsd: LsdServe,
 }
@@ -511,6 +525,7 @@ impl TorrentManager {
             dht_node: Arc::new(Mutex::new(None)),
             dht_serve: Arc::new(Mutex::new(crate::torrent_dht::serving_enabled_from_env())),
             seed_limits: Mutex::new(SeedLimits::from_env()),
+            seeding_rules: Arc::new(Mutex::new(SeedingRules::from_env())),
             lsd: Arc::new(Mutex::new(None)),
         }
     }
@@ -574,6 +589,16 @@ impl TorrentManager {
 
     pub fn seed_limits(&self) -> SeedLimits {
         *lock_ok(&self.seed_limits)
+    }
+
+    /// Sets when seeding stops on its own: a ratio limit, a time limit, or both.
+    pub fn set_seeding_rules(&self, rules: SeedingRules) {
+        *lock_ok(&self.seeding_rules) = rules;
+    }
+
+    /// The limits a running seed is obeying right now.
+    pub fn seeding_rules(&self) -> SeedingRules {
+        *lock_ok(&self.seeding_rules)
     }
 
     /// Turns the DHT serving node on or off. Off refuses to start one; an already running
@@ -696,6 +721,8 @@ impl TorrentManager {
             listen_port: None,
             seed_refused: 0,
             seed_last_refusal: None,
+            seed_started: None,
+            seed_stop_reason: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = inner.name.clone();
@@ -752,6 +779,8 @@ impl TorrentManager {
             listen_port: None,
             seed_refused: 0,
             seed_last_refusal: None,
+            seed_started: None,
+            seed_stop_reason: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = meta.name.clone();
@@ -1247,6 +1276,8 @@ impl TorrentManager {
             g.state = ST_SEEDING.to_string();
             g.error = None;
             g.last_activity = Some(now_rfc3339());
+            g.seed_started = Some(Instant::now());
+            g.seed_stop_reason = None;
         }
         // fresh announce as a seed: left = 0, real port, real uploaded counter
         announce_round(&job, "started", 0, port, 5000, gen);
@@ -1270,6 +1301,7 @@ impl TorrentManager {
         // says off
         let crypto = self.crypto_policy();
         let admission = SeedAdmission::new(self.seed_limits());
+        let rules = Arc::clone(&self.seeding_rules);
         std::thread::Builder::new()
             .name(format!("torrent-seed-{id}"))
             .spawn(move || {
@@ -1283,6 +1315,7 @@ impl TorrentManager {
                     gen,
                     crypto,
                     admission,
+                    rules,
                 )
             })
             .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
@@ -1352,6 +1385,20 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
         last_activity: g.last_activity.clone(),
         seed_refused: g.seed_refused,
         seed_last_refusal: g.seed_last_refusal.clone(),
+        seed_seconds: g
+            .seed_started
+            .map(|s| s.elapsed().as_secs() as i64)
+            .unwrap_or(0),
+        seed_ratio: {
+            let up = g.uploaded_bytes.load(Ordering::SeqCst) as f64;
+            let total = meta.as_ref().map(|m| m.total_size).unwrap_or(0) as f64;
+            if total > 0.0 {
+                up / total
+            } else {
+                0.0
+            }
+        },
+        seed_stop_reason: g.seed_stop_reason.clone(),
     }
 }
 
@@ -2478,6 +2525,56 @@ impl SeedLimits {
     }
 }
 
+/// When a seed stops on its own. Both limits are optional and both default to none: a
+/// client that was told nothing about limits seeds until it is paused or removed. The
+/// numbers come from the environment like the connection limits, and zero is never a
+/// limit here either - it would stop every seed the moment it started.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SeedingRules {
+    /// Stop once uploaded / torrent size reaches this. `None` = no ratio limit.
+    pub ratio: Option<f64>,
+    /// Stop once the seed has been up this many seconds. `None` = no time limit.
+    pub time_limit_secs: Option<u64>,
+}
+
+impl SeedingRules {
+    pub fn from_env() -> SeedingRules {
+        SeedingRules {
+            ratio: std::env::var("AFRAIM72_SEED_RATIO")
+                .ok()
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                .filter(|v| *v > 0.0),
+            time_limit_secs: std::env::var("AFRAIM72_SEED_TIME_LIMIT")
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .filter(|v| *v > 0),
+        }
+    }
+
+    /// Why this seed should stop now, if a limit has been reached. `uploaded` and `total`
+    /// are the real byte counters; a torrent with no size has no ratio, so only the time
+    /// limit can apply to it.
+    pub fn stop_reason(&self, uploaded: u64, total: i64, elapsed: Duration) -> Option<String> {
+        if let Some(limit) = self.ratio {
+            if total > 0 {
+                let ratio = uploaded as f64 / total as f64;
+                if ratio >= limit {
+                    return Some(format!("ratio limit reached: {ratio:.2} of {limit:.2}"));
+                }
+            }
+        }
+        if let Some(secs) = self.time_limit_secs {
+            if elapsed >= Duration::from_secs(secs) {
+                return Some(format!(
+                    "time limit reached: seeded {}s of {secs}s",
+                    elapsed.as_secs()
+                ));
+            }
+        }
+        None
+    }
+}
+
 fn positive_env(name: &str) -> Option<usize> {
     std::env::var(name)
         .ok()?
@@ -2611,6 +2708,7 @@ fn seed_thread(
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
     admission: Arc<SeedAdmission>,
+    rules: Arc<Mutex<SeedingRules>>,
 ) {
     let _ = listener.set_nonblocking(true);
     // the peer threads carry the listener's port in their name, which is how a run can be
@@ -2620,6 +2718,35 @@ fn seed_thread(
     loop {
         if cancel.load(Ordering::SeqCst) {
             return;
+        }
+        // Seeding limits are about how much we have served and how long we have been up,
+        // not about the listener, so they are checked every pass - and the rules are read
+        // fresh each time, so a change reaches a seed that is already running.
+        {
+            let started = { lock_ok(&job).seed_started };
+            if let Some(started) = started {
+                let rules_now = *lock_ok(&rules);
+                let up = uploaded.load(Ordering::SeqCst);
+                if let Some(reason) = rules_now.stop_reason(up, meta.total_size, started.elapsed())
+                {
+                    let mut g = lock_ok(&job);
+                    g.state = ST_COMPLETED.to_string();
+                    g.seed_stop_reason = Some(reason.clone());
+                    g.last_activity = Some(now_rfc3339());
+                    let evs = g.events.clone();
+                    let id = g.id.clone();
+                    drop(g);
+                    cancel.store(true, Ordering::SeqCst);
+                    eprintln!("[seed] stopped: {reason}");
+                    if let Some(e) = evs {
+                        e.publish(AppEvent::ItemStateChanged {
+                            id,
+                            state: ST_COMPLETED.to_string(),
+                        });
+                    }
+                    return;
+                }
+            }
         }
         let outcome = listener.accept();
         // only pause when there was nothing to accept: sleeping after every connection made
@@ -3771,6 +3898,138 @@ mod tests {
         assert_eq!(std::fs::read(&path).expect("leech file"), fx.payload);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    /// The limits are a pure rule, so they are pinned as one before any thread is
+    /// involved: the ratio is uploaded / the torrent's own size, and a torrent with no
+    /// size has no ratio at all.
+    #[test]
+    fn seeding_rules_stop_on_ratio_and_on_time() {
+        let secs = Duration::from_secs;
+        let ratio = SeedingRules {
+            ratio: Some(2.0),
+            time_limit_secs: None,
+        };
+        assert_eq!(ratio.stop_reason(0, 1000, secs(0)), None);
+        assert_eq!(ratio.stop_reason(1999, 1000, secs(0)), None);
+        let reason = ratio
+            .stop_reason(2000, 1000, secs(0))
+            .expect("ratio reached");
+        assert!(reason.contains("ratio limit"), "{reason}");
+        assert_eq!(
+            ratio.stop_reason(2000, 0, secs(0)),
+            None,
+            "a torrent with no size has no ratio"
+        );
+
+        let time = SeedingRules {
+            ratio: None,
+            time_limit_secs: Some(60),
+        };
+        assert_eq!(time.stop_reason(0, 1000, secs(59)), None);
+        let reason = time.stop_reason(0, 1000, secs(60)).expect("time reached");
+        assert!(reason.contains("time limit"), "{reason}");
+
+        assert_eq!(
+            SeedingRules::default().stop_reason(1 << 40, 1, secs(86_400)),
+            None,
+            "with no rules a seed runs until it is stopped"
+        );
+    }
+
+    /// A real leech takes the whole torrent from us, and the seed stops the moment the
+    /// ratio limit is crossed - the counter behind it is the bytes we actually served.
+    #[test]
+    fn seeding_stops_when_the_ratio_limit_is_reached() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-ratio");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        mgr.set_seeding_rules(SeedingRules {
+            ratio: Some(0.5),
+            time_limit_secs: None,
+        });
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr.seed(&id).expect("seeding accepted");
+        let leech_dir = temp_test_dir("seed-ratio-leech");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let noop = |_: u32| {};
+        crate::torrent_wire::download_pieces(
+            &fx.meta,
+            &[format!("127.0.0.1:{port}")],
+            &leech_dir,
+            &noop,
+            &cancel,
+        )
+        .expect("leech download from our seeder succeeds");
+        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Completed");
+        assert_eq!(stopped.state, "Completed", "the seed stopped itself");
+        let reason = stopped
+            .seed_stop_reason
+            .clone()
+            .expect("a reason for stopping on its own");
+        assert!(reason.contains("ratio limit"), "{reason}");
+        assert!(
+            stopped.seed_ratio >= 0.5,
+            "ratio {} must have crossed the limit",
+            stopped.seed_ratio
+        );
+        assert!(
+            stopped.seed_seconds >= 0,
+            "the seed clock is a real counter, not a negative"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    /// The time limit stops a seed that nobody is downloading from, and it says so.
+    #[test]
+    fn seeding_stops_at_the_time_limit() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-time");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        mgr.set_seeding_rules(SeedingRules {
+            ratio: None,
+            time_limit_secs: Some(1),
+        });
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        mgr.seed(&id).expect("seeding accepted");
+        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Completed");
+        assert_eq!(stopped.state, "Completed", "the seed stopped itself");
+        let reason = stopped
+            .seed_stop_reason
+            .clone()
+            .expect("a reason for stopping on its own");
+        assert!(reason.contains("time limit"), "{reason}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No limits means no stopping: the seed is still up, still serving, and says nothing
+    /// about a reason it does not have.
+    #[test]
+    fn seeding_with_no_limits_keeps_serving() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-open");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        mgr.seed(&id).expect("seeding accepted");
+        std::thread::sleep(Duration::from_millis(1500));
+        let s = mgr.details(&id).expect("job listed");
+        assert_eq!(s.state, "Seeding", "nothing was supposed to stop it");
+        assert_eq!(s.seed_stop_reason, None, "no invented reason");
+        assert!(s.seed_seconds >= 1, "the seed clock is running");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ─────────────────── multi-file swarm tests (R5-TR-A-E) ───────────────────
