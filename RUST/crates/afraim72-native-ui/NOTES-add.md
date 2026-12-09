@@ -30,3 +30,38 @@ LTR twin supplies the un-mirrored reading order and the exact strings.
   Category, Save As, Description, Connections & speed, Login, Cookies &
   referrer, the three footer buttons, the hint lines). Needs a key request to
   the i18n owner before the screen can be called Arabic.
+
+## Strings the dialog needs, taken from index.html lines 1318-1415
+Suggested keys, named in the catalog's existing dotted style. English exactly as
+the old app writes it.
+
+add.title            Download File Info
+add.subtitle         Probed link · destination · category · engine
+add.url              URL
+add.url_hint         Paste a link above — AFRAIM72 probes the server the moment you do.
+add.category         Category
+add.queue            Queue
+add.save_as          Save As
+add.remember_path    Remember this path for "{category}" category     ({category})
+add.description      Description
+add.connections      Connections & speed
+add.dynamic_split    Dynamic split — finished parts redivide their range automatically.
+add.no_limits        Unlimited — no silent limits
+add.global_limit     Global limit
+add.login            Login
+add.login_note       Stored encrypted with Windows DPAPI — never written to logs
+add.cookies          Cookies & referrer
+add.size_note        Size and type come from the real probe
+add.disk_note        Disk space is read live from the engine before the download starts
+btn.download_later   Download later
+btn.start_download   Start download
+btn.cancel           Cancel
+
+Queue names: Main download queue, Synchronization queue, Video queue,
+Nightly backups. Category names: Video, Programs, Music, Documents, Games,
+Compressed, Unspecified.
+
+Open question for the catalog owner: are the category and queue names data
+from the engine, or catalog strings? The dashboard's category panel already
+prints them and they are Latin in the Arabic render, so today they are data.
+If they are meant to be translated, they need keys and the panel changes too.
