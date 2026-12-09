@@ -3159,7 +3159,7 @@ function renderQueueRows(){
 function renderCatBars(){
   const wrap = $("#catBars"); if(!wrap) return;
   if(!CATS.length){
-    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext">No state counts from the engine yet</span></div>';
+    wrap.innerHTML = '<div class="catrow"><span class="cl" style="unicode-bidi:plaintext">No categories from the engine yet</span></div>';
     return;
   }
   const max = Math.max(1, ...CATS.map(c=>c.n));
@@ -4293,7 +4293,7 @@ function renderStCats(){
   const wrap=$("#stCats"); if(!wrap) return;
   if(wrap.querySelector(".catrow")) return;
   const sum=$("#stCatsSum"); if(sum) sum.textContent = "\u2014";
-  wrap.innerHTML = '<div class="micro" dir="auto" style="padding:8px 0;line-height:1.5;unicode-bidi:plaintext">No state counts from the engine yet</div>';
+  wrap.innerHTML = '<div class="micro" dir="auto" style="padding:8px 0;line-height:1.5;unicode-bidi:plaintext">No categories from the engine yet</div>';
 }
 function renderStCal(){
   const wrap=$("#stCal"); if(!wrap) return;

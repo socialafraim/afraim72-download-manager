@@ -70,7 +70,7 @@
       "margin:8px 0;padding:8px 10px;border-radius:8px;background:#EEF3FA;color:#3C4B66;" +
       "font-size:11.5px;line-height:1.5;direction:rtl;text-align:right";
     /* v2.18.4: an English note in an RTL box put its full stop at the start of the line
-       ("‎.No state counts from the engine yet"). Each note keeps its own direction. */
+       ("‎.No categories from the engine yet"). Each note keeps its own direction. */
     d.setAttribute("dir", "auto");
     d.style.unicodeBidi = "plaintext";
     d.textContent = text;

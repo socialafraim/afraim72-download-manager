@@ -59,7 +59,7 @@ var EMPTY_AR = {
 var EMPTY_EN = {
   active: "No active downloads from the engine yet.",
   queue: "No queue items from the engine yet.",
-  cats: "No state counts from the engine yet.",
+  cats: "No categories from the engine yet.",
   chart: "No speed measurements from the engine yet.",
   feeds: "No RSS feeds from the engine yet.",
   rules: "No RSS auto-rules from the engine yet.",
