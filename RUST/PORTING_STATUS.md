@@ -150,9 +150,11 @@ git installed and on PATH via `C:\Program Files\Git\cmd\git.exe`. Tag `python-fi
 - DHT end-to-end: one test walks a loopback DHT node → `find_peers` → `fetch_metadata` → piece
   download → published file in a single `run_item_now` call. A UI test compares every asset
   referenced by `index.html` with the kit file served through `a72://`, byte for byte.
-- Packaging measured (`tools/package.ps1`): release build 2m31s; `afraim72.exe` 6,339,584 B,
-  `afraim72-ui.exe` 7,372,288 B, `AFRAIM72-Rust-2.6.0.zip` 4,972,583 B; `SHA256SUMS.txt` verified
-  file by file (`sums_match=True`). This is a staged zip, not an installer.
+- Packaging measured in that round (`tools/package.ps1`): release build 2m31s; `afraim72.exe`
+  6,339,584 B, `AFRAIM72-Rust-2.6.0.zip` 4,972,583 B; `SHA256SUMS.txt` verified file by file
+  (`sums_match=True`). This is a staged zip, not an installer. The old `afraim72-ui.exe` figure is
+  dropped: the desktop shell has shipped as `afraim72.exe` since 2.18.1, and the build fails when
+  that binary is missing.
 Total: 409 Rust tests passing (405 core + 4 UI).
 
 ## Modules remaining (not started, smallest first)
