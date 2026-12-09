@@ -341,11 +341,19 @@ mod tests {
         (d, engine)
     }
 
+    /// Absence must be named, and this test must not depend on the machine it runs on.
+    ///
+    /// It used to pass `&None`, which sends `detect_tool` on to `path_lookup` - the real
+    /// PATH of whoever runs the tests. A CI runner has no yt-dlp and the test passed there;
+    /// a developer machine with yt-dlp installed returned available = true and the test
+    /// went red. The configured path below cannot exist on any machine, so the absence this
+    /// test asserts is the same absence everywhere.
     #[test]
     fn detect_reports_absence_with_a_named_reason() {
         let (d, engine) = rig("absent");
         let e = engine.lock().unwrap();
-        let st = detect_tool("yt-dlp", &None, &e.data_dir);
+        let configured = Some("/nonexistent-a72-tests/yt-dlp".to_string());
+        let st = detect_tool("yt-dlp", &configured, &e.data_dir);
         drop(e);
         assert!(!st.available);
         assert_eq!(st.source, "absent");

@@ -7328,10 +7328,18 @@ mod tests {
             &engine,
         )
         .unwrap();
+        // The absence half has to be hermetic: with ytdlp_path left at None, detection
+        // falls through to the machine's own PATH, so a host that happens to carry yt-dlp
+        // reports it available and this assertion fails through no fault of the code. A
+        // path that cannot exist makes "absent" true on every machine.
+        {
+            let mut e = engine.lock().unwrap();
+            e.settings.ytdlp_path = Some("/nonexistent-a72-tests/yt-dlp".to_string());
+        }
         let st = super::settings_rpc("ytDlpStatus", &serde_json::json!({}), &engine).unwrap();
         assert_eq!(
             st["ytDlp"]["available"], false,
-            "no yt-dlp in this rig: {st}"
+            "no yt-dlp at the configured path: {st}"
         );
         assert!(
             st["ytDlp"]["reason"]
