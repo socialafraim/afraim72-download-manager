@@ -5,13 +5,12 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
-# Both names, as on the desktop-ui branch: `afraim72.exe` is the name the installer's
-# header promises for the desktop surface, and `afraim72-ui.exe` is the name r10's crate
-# already built. One source file, two targets, so neither name breaks a launcher.
-[[bin]]
-name = "afraim72-ui"
-path = "src/main.rs"
-
+# One binary, and its name is the one the installer promises: `afraim72.exe`. The crate
+# also carried `afraim72-ui` as a second target on the same src/main.rs, which cargo
+# refuses outright ("file found to be present in multiple build targets"), so the second
+# name is gone rather than kept for symmetry. Nothing wanted it: windows-desktop.yml
+# stages afraim72-cli.exe and afraim72-webui.exe, and AFRAIM72-Setup.iss never mentions
+# afraim72-ui.exe.
 [[bin]]
 name = "afraim72"
 path = "src/main.rs"
