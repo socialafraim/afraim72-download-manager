@@ -1033,22 +1033,15 @@ mod tests {
             stop.ack_nr = last_seq.unwrap();
             stop.wnd_size = 0;
             socket.send_to(&stop.encode(), from).unwrap();
-            // one more segment is allowed: the sender refills an empty in-flight set before it
-            // looks at the window again. Anything past that is the stop being ignored.
-            let mut seen: Vec<u16> = Vec::new();
-            let mut new_segments = 0usize;
+            // keep reading until the client gives up: a peer that stopped reading would make the
+            // sender's behaviour depend on this socket's receive buffer instead of the window it
+            // advertised. What arrives here is not counted: a segment already on the wire when the
+            // stop was sent can land after it, and that is not the sender ignoring the stop. What
+            // the stop did is measured on the sender, where the count is exact.
             socket
                 .set_read_timeout(Some(Duration::from_millis(700)))
                 .unwrap();
-            while let Ok((size, _)) = socket.recv_from(&mut buffer) {
-                if let Ok(packet) = UtpHeader::decode(&buffer[..size]) {
-                    if packet.packet_type == ST_DATA && !seen.contains(&packet.seq_nr) {
-                        seen.push(packet.seq_nr);
-                        new_segments += 1;
-                    }
-                }
-            }
-            new_segments
+            while socket.recv_from(&mut buffer).is_ok() {}
         });
         let mut client = connect(addr, 5000).expect("the SYNACK arrives");
         assert_eq!(
@@ -1066,11 +1059,7 @@ mod tests {
             "the sender kept {} bytes in flight after the peer said stop",
             client.in_flight_bytes()
         );
-        let new_segments = server.join().unwrap();
-        assert!(
-            new_segments <= 1,
-            "the peer received {new_segments} new DATA segments after it advertised wnd_size 0"
-        );
+        server.join().unwrap();
     }
 
     #[test]
