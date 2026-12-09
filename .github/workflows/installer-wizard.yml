@@ -148,7 +148,7 @@ jobs:
             $cand = Get-Process | Where-Object {
               $_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "AFRAIM72-Setup*" -or $_.MainWindowTitle -match "AFRAIM72")
             } | Select-Object -First 1
-            if ($cand) { $hwnd = $cand.MainWindowHandle; Write-Host "window: '$($cand.MainWindowTitle)' (pid $($cand.Id), $($cand.ProcessName))"; break }
+            if ($cand) { $hwnd = $cand.MainWindowHandle; $script:winPid = $cand.Id; Write-Host "window: '$($cand.MainWindowTitle)' (pid $($cand.Id), $($cand.ProcessName))"; break }
           }
           if ($hwnd -eq [IntPtr]::Zero) {
             Write-Host "--- setup processes seen:"
@@ -167,19 +167,72 @@ jobs:
             $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
             $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $bmp.Dispose()
-            Write-Host "saved $path ($((Get-Item $path).Length) bytes)"
+            # Which window the shot belongs to, so an image can be attributed to a page.
+            $title = (Get-Process -Id $script:winPid -ErrorAction SilentlyContinue).MainWindowTitle
+            Write-Host "saved $path ($((Get-Item $path).Length) bytes) title='$title'"
           }
           Shot "RUST\installer\Output\wizard-1-welcome.png"
-          # The license page opens with the radio group on "I do not accept", and a bare
-          # {ENTER} refuses the licence instead of advancing — which is why the second
-          # capture came back byte-identical to the first while the step reported success.
-          # {TAB}{DOWN} did not move it either. The radio group is a single focus stop, so
-          # {UP} is what moves the selection from the refused radio to the accept one;
-          # {ENTER} then presses the default button. The screenshot is the proof, and the
-          # SHA256 comparison below refuses a second capture that is the same page again.
-          [System.Windows.Forms.SendKeys]::SendWait("{UP}")
-          Start-Sleep -Milliseconds 600
-          [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+          # Driving the licence page by keystroke was a guess and it failed twice: {ENTER}
+          # refused the licence, {UP} did not move the radio either, and both captures came
+          # back byte-identical. Focus starts on the default button, not on the radio group,
+          # so the keys went to the button. UI Automation addresses the controls themselves:
+          # select the accept radio through its SelectionItemPattern, then invoke the Next
+          # button by the label the Arabic .isl gives it, so nothing depends on where focus
+          # happens to be.
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+          $radioCond = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::RadioButton)
+          $radios = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $radioCond)
+          Write-Host "licence page radio buttons: $($radios.Count)"
+          for ($i = 0; $i -lt $radios.Count; $i++) {
+            $sel = $radios[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
+            Write-Host ("  radio[{0}] name='{1}' selected={2}" -f $i, $radios[$i].Current.Name, $sel)
+          }
+          if ($radios.Count -lt 2) { throw "expected the licence page's two radio buttons, found $($radios.Count) - the wizard is not on the licence page" }
+          # The refused radio is the one selected by default, so the accept one is the other.
+          $accept = $null
+          for ($i = 0; $i -lt $radios.Count; $i++) {
+            if (-not $radios[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { $accept = $radios[$i]; break }
+          }
+          if (-not $accept) { $accept = $radios[0] }
+          $accept.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+          Start-Sleep -Milliseconds 700
+          $nowSel = $accept.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
+          Write-Host ("selected radio: '{0}' selected={1}" -f $accept.Current.Name, $nowSel)
+          if (-not $nowSel) { throw "the accept radio did not take the selection, so the licence would still be refused" }
+
+          # The Next button, by the label the Arabic message file gives it.
+          $nextRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^ButtonNext=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $nextLabel = ($nextRaw -replace '&', '').Trim()
+          Write-Host "next button label from ar.isl: '$nextLabel'"
+          $btnCond = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Button)
+          $buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
+          $next = $null
+          for ($i = 0; $i -lt $buttons.Count; $i++) {
+            if ($buttons[$i].Current.Name -eq $nextLabel) { $next = $buttons[$i]; break }
+          }
+          if (-not $next) {
+            for ($i = 0; $i -lt $buttons.Count; $i++) { Write-Host ("  button[{0}] name='{1}'" -f $i, $buttons[$i].Current.Name) }
+            throw "no button named '$nextLabel' (from ar.isl ButtonNext) - the wizard's Next button cannot be identified"
+          }
+          try {
+            $next.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Write-Host "next invoked through InvokePattern"
+          } catch {
+            Write-Host "the Next button exposes no InvokePattern ($($_.Exception.Message)); clicking its clickable point instead"
+            Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse -Namespace W
+            $r = $next.Current.BoundingRectangle
+            [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+            Start-Sleep -Milliseconds 200
+            [W.Mouse]::mouse_event(0x0002, 0, 0, 0, 0)
+            [W.Mouse]::mouse_event(0x0004, 0, 0, 0, 0)
+            Write-Host "next clicked at $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))"
+          }
           Start-Sleep -Seconds 3
           Shot "RUST\installer\Output\wizard-2-middle.png"
           # A second page only counts if it is a second page. Two identical captures used to
