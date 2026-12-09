@@ -2990,26 +2990,37 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 23] = [
     "look",
 ];
 
-/// A replace of `categories` or `queues` rewrites every entry, so a field this engine
-/// does not know would be dropped without a word. Refuse it by name instead.
-fn refuse_unknown_fields(
-    entry: &serde_json::Value,
-    what: &str,
-    known: &[&str],
-) -> Result<(), String> {
-    if let Some(o) = entry.as_object() {
-        let extra: Vec<&str> = o
-            .keys()
-            .map(String::as_str)
-            .filter(|k| !known.contains(k))
-            .collect();
-        if !extra.is_empty() {
-            return Err(format!(
-                "unknown {what} fields: {} (known: {})",
-                extra.join(", "),
-                known.join(", ")
-            ));
-        }
+/// A replace of `categories` or `queues` rewrites every entry as a whole object, so an
+/// entry that is missing a field or carries one this engine does not know would lose it
+/// without a word: serde would fill the gap with a default and the reply would claim a
+/// state nobody asked for. Refuse the entry by name instead. `id` is the one exception:
+/// an entry the user adds has no id yet, and the engine assigns it.
+fn check_entry_shape(entry: &serde_json::Value, what: &str, known: &[&str]) -> Result<(), String> {
+    let Some(o) = entry.as_object() else {
+        return Err(format!("a {what} entry must be an object"));
+    };
+    let extra: Vec<&str> = o
+        .keys()
+        .map(String::as_str)
+        .filter(|k| !known.contains(k))
+        .collect();
+    if !extra.is_empty() {
+        return Err(format!(
+            "unknown {what} fields: {} (known: {})",
+            extra.join(", "),
+            known.join(", ")
+        ));
+    }
+    let missing: Vec<&str> = known
+        .iter()
+        .copied()
+        .filter(|k| *k != "id" && !o.contains_key(*k))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{what} entry is missing fields: {} (a replace carries every field except id)",
+            missing.join(", ")
+        ));
     }
     Ok(())
 }
@@ -3091,7 +3102,7 @@ pub(crate) fn apply_settings_patch(
             })?;
         let mut parsed = Vec::new();
         for c in arr {
-            refuse_unknown_fields(
+            check_entry_shape(
                 c,
                 "category",
                 &[
@@ -3123,7 +3134,7 @@ pub(crate) fn apply_settings_patch(
             .ok_or_else(|| "queues must be an array of {name, max_concurrent, speed_limit_kbps, on_finish, enabled} objects".to_string())?;
         let mut parsed = Vec::new();
         for q in arr {
-            refuse_unknown_fields(
+            check_entry_shape(
                 q,
                 "queue",
                 &[
@@ -4274,6 +4285,14 @@ mod tests {
                 serde_json::json!({ "queues": [ { "name": "Main", "priority": 1 } ] }),
                 "unknown queue fields: priority",
             ),
+            (
+                serde_json::json!({ "queues": [ { "name": "Main", "max_concurrent": 2 } ] }),
+                "queue entry is missing fields: speed_limit_kbps, on_finish, enabled",
+            ),
+            (
+                serde_json::json!({ "categories": [ { "name": "A", "folder": "A" } ] }),
+                "category entry is missing fields: extensions, site_pattern, parent",
+            ),
         ] {
             let v = call(
                 "settingsWrite",
@@ -4443,7 +4462,12 @@ mod tests {
                 "speed_limit_bps": 262144,
                 "language": "ar",
                 "saved_sites": ["example.com"],
-                "queues": [ { "name": "Main" }, { "name": "Slow", "max_concurrent": 1 } ],
+                "queues": [
+                    { "name": "Main", "max_concurrent": 0, "speed_limit_kbps": 0,
+                      "on_finish": "Nothing", "enabled": true },
+                    { "name": "Slow", "max_concurrent": 1, "speed_limit_kbps": 0,
+                      "on_finish": "Nothing", "enabled": true },
+                ],
             } }),
             &engine,
             &torrents,
@@ -4488,7 +4512,9 @@ mod tests {
         );
         let v = call(
             "settingsWrite",
-            serde_json::json!({ "patch": { "categories": [ { "name": "" } ] } }),
+            serde_json::json!({ "patch": { "categories": [ {
+                "name": "", "folder": "", "extensions": [], "site_pattern": "", "parent": ""
+            } ] } }),
             &engine,
             &torrents,
             &events,
