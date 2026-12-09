@@ -180,17 +180,51 @@ pub fn pidfile_path(data_dir: &Path) -> PathBuf {
     data_dir.join(SERVE_PIDFILE)
 }
 
-/// Is `pid` a live process? Linux: /proc/<pid> exists. Elsewhere: false — the
-/// honest liveness contract ("check /proc/<pid> or honest error", brief §41).
+/// Is `pid` a live process? Linux: /proc/<pid> exists. This is a Linux-only fact:
+/// Windows has no /proc, and answering `false` there made every pidfile look stale, so
+/// the single-instance guard let a second server start. Windows uses a named mutex
+/// (`instance_guard`) instead, which the OS releases when the process dies.
+#[cfg(target_os = "linux")]
 fn pid_alive(pid: u32) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        Path::new(&format!("/proc/{pid}")).exists()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = pid;
-        false
+    Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Windows single instance: one named mutex per user. CreateMutexW returns a handle and
+/// sets ERROR_ALREADY_EXISTS when another process already holds the name; the kernel
+/// drops the name when that process exits, so there is nothing to detect as stale.
+#[cfg(target_os = "windows")]
+mod instance_guard {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+
+    static HELD: OnceLock<isize> = OnceLock::new();
+
+    /// Takes the per-user name for the life of the process, or names the holder.
+    pub fn hold() -> Result<(), String> {
+        if HELD.get().is_some() {
+            return Ok(()); // this process already holds it
+        }
+        let name = crate::tray::wide_vec(&format!(
+            "Local\\afraim72-serve-{}",
+            std::env::var("USERNAME").unwrap_or_else(|_| "user".into())
+        ));
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+        if handle.is_null() {
+            return Err(format!(
+                "single-instance guard unavailable: CreateMutexW failed (error {})",
+                unsafe { GetLastError() }
+            ));
+        }
+        if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+            unsafe { CloseHandle(handle) };
+            return Err(
+                "instance already serving — another afraim72 serve holds this user's mutex"
+                    .to_string(),
+            );
+        }
+        let _ = HELD.set(handle as isize);
+        Ok(())
     }
 }
 
@@ -243,7 +277,13 @@ pub fn write_pidfile(
     tray: bool,
 ) -> Result<ServePidOutcome, String> {
     let path = pidfile_path(data_dir);
+    #[allow(unused_mut)]
     let mut stale_replaced = None;
+    // Windows: the mutex is the guard. A pidfile there is informational, and reading it
+    // for liveness is what used to let a second server start.
+    #[cfg(target_os = "windows")]
+    instance_guard::hold()?;
+    #[cfg(target_os = "linux")]
     if let Some(existing) = read_pidfile(data_dir) {
         let alive = pid_alive(existing.pid);
         let owner = pid_owns_afraim72(existing.pid);
@@ -1385,6 +1425,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn a_live_second_serve_is_refused_by_the_pidfile_probe() {
         let data = tmp("live");
         // the TEST process itself is the stand-in live serve: alive, and its
@@ -1402,6 +1443,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn a_stale_pidfile_is_replaced() {
         let data = tmp("stale");
         // (a) dead pid — a child that already exited
