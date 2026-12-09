@@ -2917,7 +2917,7 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// R7-8: the whitelist lives at module level so the settings backup module can name
 /// the same list — an export that picked keys from anywhere else would be a second,
 /// drifting definition of "what a settings write may touch".
-pub(crate) const SETTINGS_WHITELIST: [&str; 10] = [
+pub(crate) const SETTINGS_WHITELIST: [&str; 19] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -2928,6 +2928,17 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 10] = [
     "saved_sites",
     "language",
     "start_with_windows",
+    // The old interface wrote these nine; they must stay writable (and so exported in
+    // a settings backup, which picks its keys from this same list).
+    "max_segments",
+    "max_concurrent_per_host",
+    "mark_web_files",
+    "auto_virus_scan",
+    "virus_cmd",
+    "auto_extract_archives",
+    "ytdlp_enabled",
+    "ytdlp_path",
+    "clipboard_monitor",
 ];
 
 pub(crate) fn apply_settings_patch(
@@ -3072,6 +3083,92 @@ pub(crate) fn apply_settings_patch(
         }
         saved_sites = Some(parsed);
     }
+    let mut max_segments: Option<i32> = None;
+    if obj.contains_key("max_segments") {
+        let v = obj
+            .get("max_segments")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "max_segments must be an integer".to_string())?;
+        if !(1..=32).contains(&v) {
+            return Err(format!("max_segments must be 1..=32, got {v}"));
+        }
+        max_segments = Some(v as i32);
+    }
+    let mut max_concurrent_per_host: Option<i32> = None;
+    if obj.contains_key("max_concurrent_per_host") {
+        let v = obj
+            .get("max_concurrent_per_host")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "max_concurrent_per_host must be an integer".to_string())?;
+        if !(0..=64).contains(&v) {
+            return Err(format!(
+                "max_concurrent_per_host must be 0..=64 (0 = no cap), got {v}"
+            ));
+        }
+        max_concurrent_per_host = Some(v as i32);
+    }
+    let bool_key = |k: &str| -> Result<Option<bool>, String> {
+        if !obj.contains_key(k) {
+            return Ok(None);
+        }
+        obj.get(k)
+            .and_then(|v| v.as_bool())
+            .map(Some)
+            .ok_or_else(|| format!("{k} must be a boolean"))
+    };
+    let mark_web_files = bool_key("mark_web_files")?;
+    let auto_virus_scan = bool_key("auto_virus_scan")?;
+    let auto_extract_archives = bool_key("auto_extract_archives")?;
+    let ytdlp_enabled = bool_key("ytdlp_enabled")?;
+    let clipboard_monitor = bool_key("clipboard_monitor")?;
+    // an empty string CLEARS the optional path/command (honest "not set", not a fake path)
+    // null, "" and a missing key all mean "not set": a settings export writes the
+    // Option as null, and restoring that backup must not be refused as a type error
+    let mut virus_cmd: Option<Option<String>> = None;
+    if obj.contains_key("virus_cmd") {
+        match obj.get("virus_cmd") {
+            Some(serde_json::Value::Null) => virus_cmd = Some(None),
+            Some(v) => {
+                let t = v
+                    .as_str()
+                    .ok_or_else(|| "virus_cmd must be a string".to_string())?
+                    .trim()
+                    .to_string();
+                virus_cmd = Some(if t.is_empty() { None } else { Some(t) });
+            }
+            None => virus_cmd = Some(None),
+        }
+    }
+    let mut ytdlp_path: Option<Option<String>> = None;
+    if obj.contains_key("ytdlp_path") {
+        match obj.get("ytdlp_path") {
+            Some(serde_json::Value::Null) => ytdlp_path = Some(None),
+            Some(v) => {
+                let t = v
+                    .as_str()
+                    .ok_or_else(|| "ytdlp_path must be a string".to_string())?
+                    .trim()
+                    .to_string();
+                ytdlp_path = Some(if t.is_empty() { None } else { Some(t) });
+            }
+            None => ytdlp_path = Some(None),
+        }
+    }
+    // A scan switch without a command is the false "scanning on" state the settings
+    // loader normalizes off; refuse it by name here instead of saving it and reporting it on.
+    {
+        let e = engine.lock().unwrap();
+        let cmd_after = match &virus_cmd {
+            Some(v) => v.clone(),
+            None => e.settings.virus_cmd.clone(),
+        };
+        let scan_after = auto_virus_scan.unwrap_or(e.settings.auto_virus_scan);
+        if scan_after && cmd_after.as_deref().map(str::trim).unwrap_or("").is_empty() {
+            return Err(
+                "auto_virus_scan cannot be on without a virus_cmd (nothing was written)".into(),
+            );
+        }
+    }
     // ── apply to the live engine settings, then persist ──
     let mut e = engine.lock().unwrap();
     if let Some(v) = language {
@@ -3128,6 +3225,33 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = saved_sites {
         e.settings.saved_sites = v;
+    }
+    if let Some(v) = max_segments {
+        e.settings.max_segments = v;
+    }
+    if let Some(v) = max_concurrent_per_host {
+        e.settings.max_concurrent_per_host = v;
+    }
+    if let Some(v) = mark_web_files {
+        e.settings.mark_web_files = v;
+    }
+    if let Some(v) = auto_virus_scan {
+        e.settings.auto_virus_scan = v;
+    }
+    if let Some(v) = virus_cmd {
+        e.settings.virus_cmd = v;
+    }
+    if let Some(v) = auto_extract_archives {
+        e.settings.auto_extract_archives = v;
+    }
+    if let Some(v) = ytdlp_enabled {
+        e.settings.ytdlp_enabled = v;
+    }
+    if let Some(v) = ytdlp_path {
+        e.settings.ytdlp_path = v;
+    }
+    if let Some(v) = clipboard_monitor {
+        e.settings.clipboard_monitor = v;
     }
     e.settings.start_with_windows = start_with_windows.unwrap_or(e.settings.start_with_windows);
     // R8 cross-check fix (minor #5): the settings PERSIST FIRST — applying the
@@ -3906,6 +4030,129 @@ mod tests {
         let body = serde_json::json!({ "id": 1, "method": method, "params": params }).to_string();
         let reply = dispatch_rpc(&body, &ctx_of(engine, torrents, events));
         serde_json::from_str(&reply).unwrap_or_else(|_| serde_json::json!({ "raw": reply }))
+    }
+
+    #[test]
+    fn the_nine_old_ui_settings_round_trip_through_settings_write() {
+        let (_d, engine, torrents, events) = rig("nine-keys");
+        let patch = serde_json::json!({
+            "max_segments": 16,
+            "max_concurrent_per_host": 7,
+            "mark_web_files": false,
+            "auto_virus_scan": true,
+            "virus_cmd": "\"scan.exe\" \"{file}\"",
+            "auto_extract_archives": true,
+            "ytdlp_enabled": false,
+            "ytdlp_path": "C:\\tools\\yt-dlp.exe",
+            "clipboard_monitor": true,
+        });
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": patch.clone() }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["result"].is_object(), "{v}");
+        for (k, want) in patch.as_object().unwrap() {
+            assert_eq!(&v["result"][k], want, "{k} in the reply: {v}");
+        }
+        {
+            let e = engine.lock().unwrap();
+            assert_eq!(e.settings.max_segments, 16);
+            assert_eq!(e.settings.max_concurrent_per_host, 7);
+            assert!(!e.settings.mark_web_files);
+            assert!(e.settings.auto_virus_scan && e.settings.auto_extract_archives);
+            assert!(!e.settings.ytdlp_enabled && e.settings.clipboard_monitor);
+            assert_eq!(
+                e.settings.ytdlp_path.as_deref(),
+                Some("C:\\tools\\yt-dlp.exe")
+            );
+            // and it reached settings.json, not just memory
+            let saved = std::fs::read_to_string(e.data_dir.join("settings.json")).unwrap();
+            assert!(
+                saved.contains("\"max_segments\": 16") || saved.contains("\"max_segments\":16"),
+                "{saved}"
+            );
+        }
+        // null and "" clear the optional path/command (what a backup writes for None)
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "auto_virus_scan": false, "virus_cmd": null, "ytdlp_path": "" } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["result"].is_object(), "{v}");
+        assert!(
+            v["result"]["virus_cmd"].is_null() && v["result"]["ytdlp_path"].is_null(),
+            "{v}"
+        );
+    }
+
+    #[test]
+    fn the_nine_settings_refuse_bad_values_by_name_and_write_nothing() {
+        let (_d, engine, torrents, events) = rig("nine-refuse");
+        let before = engine.lock().unwrap().settings.max_segments;
+        for (patch, needle) in [
+            (
+                serde_json::json!({ "max_segments": 0 }),
+                "max_segments must be 1..=32",
+            ),
+            (
+                serde_json::json!({ "max_segments": 33 }),
+                "max_segments must be 1..=32",
+            ),
+            (
+                serde_json::json!({ "max_segments": "8" }),
+                "max_segments must be an integer",
+            ),
+            (
+                serde_json::json!({ "max_concurrent_per_host": 65 }),
+                "max_concurrent_per_host must be 0..=64",
+            ),
+            (
+                serde_json::json!({ "mark_web_files": "yes" }),
+                "mark_web_files must be a boolean",
+            ),
+            (
+                serde_json::json!({ "virus_cmd": 5 }),
+                "virus_cmd must be a string",
+            ),
+            (
+                serde_json::json!({ "auto_virus_scan": true }),
+                "auto_virus_scan cannot be on without a virus_cmd",
+            ),
+            (
+                serde_json::json!({ "no_such_setting": 1 }),
+                "unknown settings keys: no_such_setting",
+            ),
+        ] {
+            let v = call(
+                "settingsWrite",
+                serde_json::json!({ "patch": patch }),
+                &engine,
+                &torrents,
+                &events,
+            );
+            let msg = v["error"]["message"].as_str().unwrap_or("").to_string();
+            assert!(msg.contains(needle), "wanted {needle:?}, got {v}");
+        }
+        // one bad key beside a good one: the good one is not applied either
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "max_concurrent_per_host": 9, "max_segments": 99 } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["error"].is_object(), "{v}");
+        let e = engine.lock().unwrap();
+        assert_eq!(e.settings.max_segments, before);
+        assert_ne!(
+            e.settings.max_concurrent_per_host, 9,
+            "nothing is written on a refusal"
+        );
     }
 
     #[test]
