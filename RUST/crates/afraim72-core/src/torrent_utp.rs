@@ -270,9 +270,12 @@ struct SentSegment {
 pub struct UtpConnection {
     sock: UdpSocket,
     peer: SocketAddr,
-    /// The connection id this side writes with.
+    /// The connection id this side writes with, in every packet except the initiator's SYN.
     send_id: u16,
-    /// The connection id the peer writes with.
+    /// The connection id the peer writes with, and the id the initiator's SYN must carry:
+    /// BEP 29 makes the two ids neighbours (`recv_id == send_id - 1` for the initiator,
+    /// `recv_id == send_id + 1` for the acceptor), which is what libtorrent's
+    /// `utp_socket_manager::new_utp_socket` derives from the SYN's id.
     recv_id: u16,
     seq_nr: u16,
     ack_nr: u16,
@@ -351,6 +354,17 @@ impl UtpConnection {
     }
 
     fn send_packet(&self, header: &UtpHeader, payload: &[u8]) -> Result<(), String> {
+        if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+            eprintln!(
+                "[utp-out] type={} id={} seq={} ack={} wnd={} payload={}",
+                header.packet_type,
+                header.connection_id,
+                header.seq_nr,
+                header.ack_nr,
+                header.wnd_size,
+                payload.len()
+            );
+        }
         let mut datagram = header.encode().to_vec();
         datagram.extend_from_slice(payload);
         self.sock
@@ -394,6 +408,18 @@ impl UtpConnection {
                         continue; // a datagram from another peer is not this session's
                     }
                     let header = UtpHeader::decode(&buffer[..size])?;
+                    if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                        eprintln!(
+                            "[utp-in] type={} id={} (want {}) seq={} ack={} wnd={} len={}",
+                            header.packet_type,
+                            header.connection_id,
+                            self.recv_id,
+                            header.seq_nr,
+                            header.ack_nr,
+                            header.wnd_size,
+                            size - HEADER_BYTES
+                        );
+                    }
                     if header.connection_id != self.recv_id {
                         continue; // another session's packet
                     }
@@ -652,11 +678,15 @@ pub fn connect_on(
     peer: SocketAddr,
     timeout_ms: u64,
 ) -> Result<UtpConnection, String> {
+    // BEP 29: the initiator names the id it expects the SYNACK on in the SYN, and writes
+    // every later packet with the next id up. The two ids are always neighbours.
+    let recv_id: u16 = rand::random();
+    let send_id: u16 = recv_id.wrapping_add(1);
     let mut connection = UtpConnection {
         sock,
         peer,
-        send_id: rand::random(),
-        recv_id: 0,
+        send_id,
+        recv_id,
         seq_nr: 1,
         ack_nr: 0,
         ledbat: Ledbat::new(),
@@ -677,7 +707,10 @@ pub fn connect_on(
             ));
         }
         attempts += 1;
-        let mut syn = UtpHeader::new(ST_SYN, connection.send_id);
+        // BEP 29 (and libtorrent's reading of it): the SYN is the one packet that carries the
+        // id the sender expects to *receive* the SYNACK on, and the acceptor's socket is then
+        // created with that id, so the id we write with from here on is the next one up.
+        let mut syn = UtpHeader::new(ST_SYN, connection.recv_id);
         syn.timestamp_micros = connection.timestamp_micros();
         syn.seq_nr = connection.seq_nr;
         syn.wnd_size = connection.receive_window();
@@ -694,13 +727,22 @@ pub fn connect_on(
         let Some((header, _)) = read_synack(&mut connection, wait)? else {
             continue;
         };
+        // the acceptor answers on the id we named in the SYN; our outbound keeps `send_id`
         connection.recv_id = header.connection_id;
         // the SYNACK carries the acceptor's receive window, so honour it from the first byte
         // instead of waiting for the next STATE to learn it
         connection.peer_wnd = Some(header.wnd_size);
+        // the SYN consumed one sequence number of ours (our first data segment is 2), but
+        // the peer's SYNACK is a ST_STATE and a ST_STATE consumes none: its own numbering
+        // starts at the SYNACK's seq, so the furthest thing we can claim to have received
+        // from it is one below that. Acking the SYNACK's own seq made every packet we sent
+        // look like a duplicate ACK and libtorrent dropped the lot.
         connection.seq_nr = connection.seq_nr.wrapping_add(1);
-        connection.ack_nr = header.seq_nr;
-        connection.send_state()?;
+        connection.ack_nr = header.seq_nr.wrapping_sub(1);
+        // BEP 29: the ST_STATE that answers the SYN completes the handshake. Sending another
+        // ST_STATE here burned a sequence number the peer never expected, so our first data
+        // segment looked like a gap and was dropped (libtorrent: "never acknowledged segment").
+        // The ACK of the SYNACK rides on the first data packet instead.
         return Ok(connection);
     }
 }
@@ -724,11 +766,22 @@ fn read_synack(
         }
         match connection.sock.recv_from(&mut buffer) {
             Ok((size, from)) => {
+                if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                    let kind = if size > 0 { buffer[0] >> 4 } else { 0 };
+                    let ver = if size > 0 { buffer[0] & 0x0F } else { 0 };
+                    eprintln!(
+                        "[utp-in] {size} bytes from {from} (want {}) type={kind} version={ver}",
+                        connection.peer
+                    );
+                }
                 if from != connection.peer {
                     continue;
                 }
                 let header = UtpHeader::decode(&buffer[..size])?;
-                if header.packet_type == ST_SYN {
+                // BEP 29: the acceptor answers a ST_SYN with a ST_STATE packet — that IS the
+                // SYNACK. This used to look for ST_SYN, and our own accept() used to send
+                // ST_SYN, so both ends agreed with each other and with nobody else.
+                if header.packet_type == ST_STATE {
                     let payload = buffer[HEADER_BYTES..size].to_vec();
                     return Ok(Some((header, payload)));
                 }
@@ -762,9 +815,11 @@ pub fn accept(sock: UdpSocket, timeout_ms: u64) -> Result<(UtpConnection, Socket
             continue;
         }
         let started = Instant::now();
-        let mut connection = UtpConnection {
-            send_id: rand::random(),
-            recv_id: header.connection_id,
+        // BEP 29: the acceptor takes the SYN's id as its own write id and expects the peer's
+        // next packet on the next id up — the mirror image of what the initiator set up.
+        let connection = UtpConnection {
+            send_id: header.connection_id,
+            recv_id: header.connection_id.wrapping_add(1),
             seq_nr: 1,
             ack_nr: header.seq_nr,
             ledbat: Ledbat::new(),
@@ -778,13 +833,15 @@ pub fn accept(sock: UdpSocket, timeout_ms: u64) -> Result<(UtpConnection, Socket
             sock,
             peer: from,
         };
-        let mut synack = UtpHeader::new(ST_SYN, connection.send_id);
+        // BEP 29: the answer to a SYN is a ST_STATE packet, not another SYN
+        let mut synack = UtpHeader::new(ST_STATE, connection.send_id);
         synack.timestamp_micros = 0;
         synack.seq_nr = connection.seq_nr;
         synack.ack_nr = header.seq_nr;
         synack.wnd_size = connection.receive_window();
         connection.send_packet(&synack, &[])?;
-        connection.seq_nr = connection.seq_nr.wrapping_add(1);
+        // a ST_STATE consumes no sequence number: our first data segment carries the
+        // SYNACK's seq, which is what the peer's initiator expects next
         return Ok((connection, from));
     }
 }
@@ -827,6 +884,18 @@ impl io::Write for UtpConnection {
 mod tests {
     use super::*;
     use std::net::UdpSocket;
+
+    /// A SYNACK as a real acceptor sends one: a ST_STATE carrying the id the SYN named, with
+    /// the peer's later packets on the id above it. Every hand-rolled peer in this module used
+    /// to answer with a ST_SYN on an id of its own choosing, which is a shape no other
+    /// implementation sends — our client agreed with it and with nobody else.
+    fn synack_for(syn: &UtpHeader, seq_nr: u16, wnd_size: u32) -> UtpHeader {
+        let mut synack = UtpHeader::new(ST_STATE, syn.connection_id);
+        synack.seq_nr = seq_nr;
+        synack.ack_nr = syn.seq_nr;
+        synack.wnd_size = wnd_size;
+        synack
+    }
 
     #[test]
     fn a_header_round_trips_byte_for_byte() {
@@ -1003,10 +1072,7 @@ mod tests {
             let (size, from) = socket.recv_from(&mut buffer).unwrap();
             let syn = UtpHeader::decode(&buffer[..size]).unwrap();
             assert_eq!(syn.packet_type, ST_SYN);
-            let mut synack = UtpHeader::new(ST_SYN, 0x6161);
-            synack.seq_nr = 13;
-            synack.ack_nr = syn.seq_nr;
-            synack.wnd_size = 65535;
+            let synack = synack_for(&syn, 13, 65535);
             socket.send_to(&synack.encode(), from).unwrap();
             // take the first two segments, which is the burst the starting congestion window
             // allows, and acknowledge both in one STATE that closes the window. Acknowledging
@@ -1027,7 +1093,7 @@ mod tests {
                 last = Some((packet.seq_nr, from));
             }
             let (last_seq, from) = last.expect("two DATA segments arrive");
-            let mut stop = UtpHeader::new(ST_STATE, 0x6161);
+            let mut stop = UtpHeader::new(ST_STATE, syn.connection_id);
             stop.ack_nr = last_seq;
             stop.wnd_size = 0;
             socket.send_to(&stop.encode(), from).unwrap();
@@ -1114,10 +1180,7 @@ mod tests {
                 syn.wnd_size, MAX_PENDING_BYTES as u32,
                 "the SYN must advertise receive_window(), not a placeholder zero"
             );
-            let mut synack = UtpHeader::new(ST_SYN, 0x4242);
-            synack.seq_nr = 7;
-            synack.ack_nr = syn.seq_nr;
-            synack.wnd_size = 65535;
+            let synack = synack_for(&syn, 7, 65535);
             socket.send_to(&synack.encode(), from).unwrap();
             // the client's own STATE ack for the SYNACK arrives first; skip it
             let mut dropped = UtpHeader::new(ST_STATE, 0);
@@ -1135,7 +1198,7 @@ mod tests {
             let again = UtpHeader::decode(&buffer[..size]).unwrap();
             assert_eq!(again.packet_type, ST_DATA);
             assert_eq!(again.seq_nr, dropped.seq_nr, "the same segment came again");
-            let mut ack = UtpHeader::new(ST_STATE, 0x4242);
+            let mut ack = UtpHeader::new(ST_STATE, syn.connection_id);
             ack.ack_nr = again.seq_nr;
             ack.wnd_size = 65535;
             socket.send_to(&ack.encode(), from).unwrap();
@@ -1201,10 +1264,7 @@ mod tests {
             let mut buffer = vec![0u8; 2048];
             let (size, from) = socket.recv_from(&mut buffer).unwrap();
             let syn = UtpHeader::decode(&buffer[..size]).unwrap();
-            let mut synack = UtpHeader::new(ST_SYN, 0x7777);
-            synack.seq_nr = 9;
-            synack.ack_nr = syn.seq_nr;
-            synack.wnd_size = 65535;
+            let synack = synack_for(&syn, 9, 65535);
             socket.send_to(&synack.encode(), from).unwrap();
             // the client's STATE for the SYNACK, then its FIN
             let mut fin = UtpHeader::new(ST_STATE, 0);
@@ -1212,13 +1272,116 @@ mod tests {
                 let (size, _) = socket.recv_from(&mut buffer).unwrap();
                 fin = UtpHeader::decode(&buffer[..size]).unwrap();
             }
-            let mut ack = UtpHeader::new(ST_STATE, 0x7777);
+            let mut ack = UtpHeader::new(ST_STATE, syn.connection_id);
             ack.ack_nr = fin.seq_nr;
             ack.wnd_size = 65535;
             socket.send_to(&ack.encode(), from).unwrap();
         });
         let client = connect(addr, 5000).expect("the SYNACK arrives");
         client.close(3000).expect("the FIN is acknowledged");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn the_syn_names_the_id_the_synack_arrives_on_and_data_uses_the_next_one() {
+        // BEP 29's oddest rule, and the one that kept libtorrent from acknowledging a single
+        // byte of ours: the initiator's SYN carries the id it expects the SYNACK on, and every
+        // later packet carries the id one above it. The acceptor derives both from the SYN.
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = socket.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut buffer = vec![0u8; 2048];
+            let (size, from) = socket.recv_from(&mut buffer).unwrap();
+            let syn = UtpHeader::decode(&buffer[..size]).unwrap();
+            assert_eq!(syn.packet_type, ST_SYN);
+            let synack = synack_for(&syn, 0x1111, 65535);
+            socket.send_to(&synack.encode(), from).unwrap();
+            let (size, _) = socket.recv_from(&mut buffer).unwrap();
+            let data = UtpHeader::decode(&buffer[..size]).unwrap();
+            assert_eq!(data.packet_type, ST_DATA);
+            assert_eq!(
+                data.connection_id,
+                syn.connection_id.wrapping_add(1),
+                "the initiator writes with the id above the one its SYN named"
+            );
+            assert_eq!(
+                data.ack_nr,
+                synack.seq_nr.wrapping_sub(1),
+                "a ST_STATE consumes no sequence number, so the SYNACK's own seq is not acked"
+            );
+            let mut ack = UtpHeader::new(ST_STATE, syn.connection_id);
+            ack.ack_nr = data.seq_nr;
+            ack.wnd_size = 65535;
+            socket.send_to(&ack.encode(), from).unwrap();
+            (syn.connection_id, data.connection_id)
+        });
+        let mut client = connect(addr, 5000).expect("the SYNACK arrives");
+        client.send(b"the ids line up", 5000).expect("the data is acked");
+        let (syn_id, data_id) = server.join().unwrap();
+        assert_eq!(data_id, syn_id.wrapping_add(1));
+    }
+
+    #[test]
+    fn the_acceptor_answers_on_the_syns_id_and_reuses_the_synacks_seq_for_data() {
+        let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut session, _peer) = accept(listener, 5000).expect("the SYN is accepted");
+            session
+                .send(b"the first thing this side says", 5000)
+                .expect("the peer acknowledges it");
+        });
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut buffer = vec![0u8; 2048];
+        let id: u16 = 0x5151;
+        let mut syn = UtpHeader::new(ST_SYN, id);
+        syn.seq_nr = 1;
+        syn.wnd_size = MAX_PENDING_BYTES as u32;
+        client.send_to(&syn.encode(), addr).unwrap();
+        let (size, _from) = client.recv_from(&mut buffer).unwrap();
+        let synack = UtpHeader::decode(&buffer[..size]).unwrap();
+        assert_eq!(
+            synack.packet_type, ST_STATE,
+            "BEP 29 answers a SYN with a ST_STATE, not another SYN"
+        );
+        assert_eq!(
+            synack.connection_id, id,
+            "the acceptor writes on the id the SYN named"
+        );
+        assert_eq!(synack.ack_nr, syn.seq_nr);
+        let mut data = UtpHeader::new(ST_DATA, id.wrapping_add(1));
+        data.seq_nr = 2;
+        data.ack_nr = synack.seq_nr.wrapping_sub(1);
+        data.wnd_size = MAX_PENDING_BYTES as u32;
+        let mut datagram = data.encode().to_vec();
+        datagram.extend_from_slice(b"hello");
+        client.send_to(&datagram, addr).unwrap();
+        loop {
+            let (size, _) = client.recv_from(&mut buffer).unwrap();
+            let packet = UtpHeader::decode(&buffer[..size]).unwrap();
+            if packet.packet_type != ST_DATA {
+                continue;
+            }
+            assert_eq!(
+                packet.connection_id, id,
+                "the acceptor keeps writing on its own id"
+            );
+            assert_eq!(
+                packet.seq_nr, synack.seq_nr,
+                "a ST_STATE consumes no sequence number, so the first data reuses its seq"
+            );
+            let mut ack = UtpHeader::new(ST_STATE, id.wrapping_add(1));
+            ack.ack_nr = packet.seq_nr;
+            ack.wnd_size = MAX_PENDING_BYTES as u32;
+            client.send_to(&ack.encode(), addr).unwrap();
+            break;
+        }
         server.join().unwrap();
     }
 }

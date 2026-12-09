@@ -572,8 +572,13 @@ pub fn connect_peer(
                         }
                     }
                 }
-                Err(_utp_error) => {
-                    // fall through to TCP: the flag says the peer CAN speak uTP, not that it must
+                Err(utp_error) => {
+                    // fall through to TCP: the flag says the peer CAN speak uTP, not that it
+                    // must. The reason is logged, because a silent fallback hides a broken
+                    // uTP path behind a working TCP one.
+                    if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                        eprintln!("[dial] utp {peer} failed: {utp_error}; falling back to tcp");
+                    }
                 }
             }
         }

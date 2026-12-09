@@ -154,3 +154,17 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   The rewrite stands on its own ground, because a test that reads the host's PATH fails for
   reasons unrelated to the code. This entry exists so nobody later reads those two commits as
   the fix for a defect that never existed.
+
+## Torrent engine port (r10 + BEP work)
+
+- **uTP is done when libtorrent says it is uTP, not when our own stream says so.**
+  The counterpart proof for BEP 29 is `libtorrent_answers_us_over_utp_and_the_stream_says_so`:
+  our engine dials a libtorrent 2.1.3 seeder with `PeerTransport::PreferUtp`, and the test
+  reads two things from libtorrent's own log — `successfully listening on [uTP] …` and
+  `incoming connection from 127.0.0.1:PORT (uTP)` — plus libtorrent's acknowledgement of our
+  BitTorrent handshake over that socket. Our `is_utp()` flag is not evidence; a stream that
+  says uTP while the peer answers over TCP is exactly the bug this test exists to catch.
+  Status: green since the BEP 29 handshake was corrected (the SYN names the id the SYNACK
+  arrives on and data uses the id above it; a `ST_STATE` consumes no sequence number, so the
+  SYNACK's own seq is never acknowledged). A red run of this test blocks the port from being
+  called complete — it is not ignored and not skipped.
