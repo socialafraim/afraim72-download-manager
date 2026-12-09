@@ -1008,29 +1008,27 @@ mod tests {
             synack.ack_nr = syn.seq_nr;
             synack.wnd_size = 65535;
             socket.send_to(&synack.encode(), from).unwrap();
-            // wait for the first DATA, then for the burst to go quiet, so the acknowledgement
-            // below covers every segment the sender has in flight
-            let mut last_seq = None;
-            while last_seq.is_none() {
-                let (size, _) = socket.recv_from(&mut buffer).unwrap();
-                if let Ok(packet) = UtpHeader::decode(&buffer[..size]) {
-                    if packet.packet_type == ST_DATA {
-                        last_seq = Some(packet.seq_nr);
-                    }
+            // take the first two segments, which is the burst the starting congestion window
+            // allows, and acknowledge both in one STATE that closes the window. Acknowledging
+            // earlier would leave the sender mid-burst; waiting longer would let its first
+            // retransmission timeout fire, halve the congestion window and hide the difference
+            // this test exists to measure.
+            let mut received = 0usize;
+            let mut last = None;
+            while received < 2 {
+                let (size, from) = socket.recv_from(&mut buffer).unwrap();
+                let Ok(packet) = UtpHeader::decode(&buffer[..size]) else {
+                    continue;
+                };
+                if packet.packet_type != ST_DATA {
+                    continue;
                 }
+                received += 1;
+                last = Some((packet.seq_nr, from));
             }
-            socket
-                .set_read_timeout(Some(Duration::from_millis(200)))
-                .unwrap();
-            while let Ok((size, _)) = socket.recv_from(&mut buffer) {
-                if let Ok(packet) = UtpHeader::decode(&buffer[..size]) {
-                    if packet.packet_type == ST_DATA {
-                        last_seq = Some(packet.seq_nr);
-                    }
-                }
-            }
+            let (last_seq, from) = last.expect("two DATA segments arrive");
             let mut stop = UtpHeader::new(ST_STATE, 0x6161);
-            stop.ack_nr = last_seq.unwrap();
+            stop.ack_nr = last_seq;
             stop.wnd_size = 0;
             socket.send_to(&stop.encode(), from).unwrap();
             // keep reading until the client gives up: a peer that stopped reading would make the
@@ -1047,7 +1045,7 @@ mod tests {
         assert_eq!(
             client.peer_wnd,
             Some(65535),
-            "the SYNACK window must be adopted before any STATE arrives"
+            "the SYNACK window must be adopted before the stop arrives"
         );
         let payload = vec![0u8; UTP_MSS * 8];
         let error = client
