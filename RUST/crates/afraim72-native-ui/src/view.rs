@@ -362,7 +362,7 @@ pub enum Msg {
     CatSave,
     CatCancel,
     SetLanguage(String),
-    QueueFinish(usize),
+    QueueFinishAll,
     TextChanged(String),
     RssUrl(String),
     RssAdd,
@@ -2572,22 +2572,26 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.cat_edit = Some(n);
             app.cat_buf = [String::new(), app.src.settings().folder, String::new()];
         }
-        Msg::QueueFinish(i) => {
+        Msg::QueueFinishAll => {
             if let Some(mut arr) = settings_array(app, "queues") {
-                if let Some(q) = arr.get_mut(i) {
-                    let now = q
-                        .get("on_finish")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("Nothing");
-                    let next = match now {
-                        "Nothing" => "ExitApp",
-                        "ExitApp" => "ShutdownPc",
-                        "ShutdownPc" => "Hibernate",
-                        _ => "Nothing",
-                    };
+                // The reference puts this control in one place for the whole page, and the
+                // page is the defaults for all queues, so the value is written to every queue
+                // rather than to one row's copy of it.
+                let now = arr
+                    .first()
+                    .and_then(|q| q.get("on_finish"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Nothing");
+                let next = match now {
+                    "Nothing" => "ExitApp",
+                    "ExitApp" => "ShutdownPc",
+                    "ShutdownPc" => "Hibernate",
+                    _ => "Nothing",
+                };
+                for q in arr.iter_mut() {
                     q["on_finish"] = serde_json::json!(next);
-                    write_patch(app, serde_json::json!({ "queues": arr }));
                 }
+                write_patch(app, serde_json::json!({ "queues": arr }));
             }
         }
         Msg::Edit(key, v) => {
@@ -8175,25 +8179,25 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             let n = sv.queues.len();
             for (i, (name, conc, fin)) in sv.queues.iter().enumerate() {
                 let count = app.items.iter().filter(|it| &it.queue == name).count();
+                let running = app
+                    .items
+                    .iter()
+                    .any(|it| &it.queue == name && it.state == "downloading");
                 rows.push(set_row(
                     app,
                     name,
                     &ltr_run(&format!("{count} · {conc} · {fin}")),
-                    Element::from(
-                        button(txt_c(ltr_run(fin), 11.0, TXT2))
-                            .padding([5, 10])
-                            .on_press(Msg::QueueFinish(i))
-                            .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
-                                border: iced::border::rounded(9),
-                                ..Default::default()
-                            }),
-                    ),
-                    if i + 1 == n {
-                        Some("set.queue-finish")
+                    // Running is derived from the engine's own items in this queue; Idle is
+                    // the absence of one. Scheduled and Paused have no field in the settings
+                    // reply, so they are not painted at all.
+                    if running {
+                        chip(app.tr("t.running"), Some(GOOD))
                     } else {
-                        None
+                        chip(app.tr("t.idle"), None)
                     },
+                    // The finish action now lives in the one control below, so the per-queue
+                    // note that used to explain the row button is gone with it.
+                    None,
                     i + 1 == n,
                 ));
             }
@@ -8228,13 +8232,36 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             app,
                             "t.when-queue-completes",
                             "t.default-action",
-                            set_box(
-                                sv.queues.first().map(|q| q.2.clone()).unwrap_or_default(),
-                                true,
-                                false,
-                                150.0,
+                            Element::from(
+                                button(row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            txt_c(
+                                                sv.queues
+                                                    .first()
+                                                    .map(|q| q.2.clone())
+                                                    .unwrap_or_default(),
+                                                11.5,
+                                                TXT,
+                                            ),
+                                            filler(),
+                                            txt_c("\u{2304}", 9.0, TXT3),
+                                        ],
+                                    ),
+                                    6.0,
+                                ))
+                                .padding([5, 10])
+                                .on_press(Msg::QueueFinishAll)
+                                .style(|_t: &Theme, _s| button::Style {
+                                    background: Some(CARD.into()),
+                                    border: iced::border::rounded(9).width(1.0).color(LINE),
+                                    ..Default::default()
+                                }),
                             ),
-                            Some("set.queue-finish"),
+                            // This control now writes on_finish for every queue, so the
+                            // per-queue sentence that explained the row button would be false.
+                            None,
                             true,
                         ),
                     ]),
