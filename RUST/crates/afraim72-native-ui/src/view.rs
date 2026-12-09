@@ -632,18 +632,30 @@ fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> 
 /// so the figure is spread across the tracks in order - the same total in the same shape.
 fn parts_bar(parts: u32, progress: f32) -> Element<'static, Msg> {
     let n = parts.max(1);
-    let done = progress.clamp(0.0, 1.0) * n as f32;
+    // A one-part download IS the whole item, so the item's own progress is that part's
+    // fraction and the track is filled from it. With more than one part the source seam
+    // carries no fraction per part, and the reference draws those tracks empty rather than
+    // spreading one figure across them, so they stay empty here too.
+    if n == 1 {
+        return Element::from(
+            progress_bar(0.0..=1.0, progress.clamp(0.0, 1.0))
+                .girth(8.0)
+                .style(|_t: &Theme| progress_bar::Style {
+                    background: TRACK.into(),
+                    bar: ACC.into(),
+                    border: iced::border::rounded(99),
+                }),
+        );
+    }
     let mut cells: Vec<Element<'static, Msg>> = Vec::new();
-    for i in 0..n {
-        let share = (done - i as f32).clamp(0.0, 1.0);
-        let fill = if share <= 0.0 { TRACK } else { ACC };
+    for _ in 0..n {
         cells.push(part(
             Element::from(
                 Container::new(text(" "))
                     .width(Length::Fill)
                     .height(Length::Fixed(8.0))
-                    .style(move |_t: &Theme| container::Style {
-                        background: Some(fill.into()),
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(TRACK.into()),
                         border: iced::border::rounded(99),
                         ..Default::default()
                     }),
@@ -1956,7 +1968,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             head,
             mid,
             row_of(order(app.rtl(), chips), 6.0),
-            pbar(item.progress),
+            parts_bar(item.parts, item.progress),
         ],
         14.0,
     ))
