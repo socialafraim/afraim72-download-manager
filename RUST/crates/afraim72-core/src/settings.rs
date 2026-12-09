@@ -484,10 +484,8 @@ fn downloads_from_home(
     windows: bool,
 ) -> Option<std::path::PathBuf> {
     let home = std::path::PathBuf::from(home?);
-    if windows {
-        if home.to_string_lossy().starts_with('/') || !home.is_absolute() {
-            return None;
-        }
+    if windows && (home.to_string_lossy().starts_with('/') || !home.is_absolute()) {
+        return None;
     }
     let p = home.join("Downloads");
     if p.exists() {
