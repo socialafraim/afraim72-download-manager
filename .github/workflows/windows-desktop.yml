@@ -204,3 +204,111 @@ jobs:
           if (-not (Test-Path "$data\serve.pid")) { throw "expected the first instance to have left serve.pid behind for step 3 to survive; it did not, so step 3 proved less than claimed" }
           Write-Host "single instance: second refused by the mutex, third served after the kill"
 
+  # The installer used to be the last step of the test job, so every red test hid it:
+  # six r10 runs in a row reported `build installer` skipped and uploaded no artifact,
+  # which is why the setup exe in the owner's package has never been reproduced by CI.
+  # This job builds the same binaries, stages them and runs iscc, so the question "does
+  # AFRAIM72-Setup.iss compile on the runner, and which languages does the wizard
+  # declare" gets an answer that does not depend on the test suite being green.
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST
+
+      - name: Read version from Cargo.toml
+        id: ver
+        shell: pwsh
+        working-directory: .
+        run: |
+          $m = Select-String -Path RUST\Cargo.toml -Pattern '^version\s*=\s*"(.+?)"' | Select-Object -First 1
+          $v = $m.Matches.Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "version=$v"
+
+      - name: cargo build --release (the binaries the installer stages)
+        run: cargo build --release --workspace
+
+      - name: stage installer\bin
+        shell: pwsh
+        working-directory: .
+        run: |
+          $rel = "RUST\target\release"
+          $bin = "RUST\installer\bin"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          if (-not (Test-Path "$rel\afraim72.exe")) {
+            throw "afraim72.exe (desktop shell) was not built - the installer's main binary is missing"
+          }
+          Copy-Item "$rel\afraim72.exe"     "$bin\afraim72.exe"     -Force
+          Copy-Item "$rel\afraim72-cli.exe"   "$bin\afraim72-cli.exe"   -Force
+          Copy-Item "$rel\afraim72-webui.exe" "$bin\afraim72-webui.exe" -Force
+          # The web kit on r10 is the asset crate's payload directory, not RUST\web
+          # (that path came from the other lineage; the copied workflow kept it and the
+          # first r10 run that reached this step died on it). installer\bin is build
+          # output and gitignored, so it is copied here instead of assumed to exist.
+          Copy-Item "RUST\crates\afraim72-web-assets\files\web" "$bin\web" -Recurse -Force
+          # The 2.6.0 browser extension ships inside the app: the engine looks for
+          # <exe dir>\extension\2.6.0 when the user asks it to copy the extension.
+          Copy-Item "RUST\installer\extension\2.6.0" "$bin\extension\2.6.0" -Recurse -Force
+          Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
+          # What r10's web kit actually carries (app.js, not desktop.js/wiring.js).
+          foreach ($f in @("index.html", "bridge-real.js", "app.js")) {
+            if (-not (Test-Path "$bin\web\$f")) { throw "web kit file missing: $bin\web\$f" }
+          }
+          foreach ($f in @("$bin\extension\2.6.0\chrome\manifest.json", "$bin\extension\2.6.0\firefox\manifest.json", "$bin\README-first.txt")) {
+            if (-not (Test-Path $f)) { throw "installer input missing: $f" }
+          }
+          Get-ChildItem $bin | Select-Object Name, Length
+
+      # The installer is a shipped artifact of this workflow, so a missing compiler is a
+      # hard failure (v2.18.1): the previous `exit 0` made a green run that shipped no
+      # setup.exe and said nothing about it.
+      - name: build installer
+        shell: pwsh
+        working-directory: .
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+              if (Test-Path $c) { $iscc = Get-Item $c }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+              if (Test-Path $c) { $iscc = Get-Item $c }
+            }
+          }
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) not found - the installer is a required artifact of this workflow, not an optional step" }
+          & $iscc.Source "/DAppVersion=${{ steps.ver.outputs.version }}" "RUST\installer\AFRAIM72-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
+          if (-not (Get-ChildItem "RUST\installer\Output\*.exe")) { throw "the installer step produced no setup exe" }
+          Get-ChildItem "RUST\installer\Output"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afraim72-win64
+          path: |
+            RUST/installer/bin/**
+            RUST/installer/Output/**
+          if-no-files-found: warn
+
+      # The wizard's own language list, read from the built exe: the [Languages] section
+      # names .isl files, and a missing one is a compile error rather than a silent
+      # fallback, so this prints what the exe actually carries.
+      - name: report the installer's languages
+        shell: pwsh
+        working-directory: .
+        run: |
+          Get-ChildItem "RUST\installer\*.isl" | Select-Object Name, Length
+          Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern '^Name: ' | ForEach-Object { $_.Line }
