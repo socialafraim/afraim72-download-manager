@@ -2589,8 +2589,12 @@ pub(crate) mod live_fixtures {
                 return Ok(());
             }
             match body[0] {
-                20 if body.len() > 1 && body[1] == b'd' && !ext_replied => {
-                    // the client sends its extension handshake as a bare bencoded dict
+                20 if body.len() > 1
+                    && (body[1] == 0 || body[1] == b'd')
+                    && !ext_replied =>
+                {
+                    // the client sends its extension handshake as [20][0][dict] (BEP 10); the
+                    // bare-dict shape `[20][dict]` is accepted too, for older clients
                     ext_replied = true;
                     let dict = crate::torrent_meta::encode(&BValue::Dict(vec![
                         (
@@ -2599,7 +2603,7 @@ pub(crate) mod live_fixtures {
                         ),
                         (b"metadata_size".to_vec(), BValue::Int(info.len() as i64)),
                     ]));
-                    let mut msg = vec![1u8];
+                    let mut msg = vec![0u8]; // BEP 10: the extended handshake id is 0
                     msg.extend_from_slice(&dict);
                     s.write_all(&crate::torrent_wire::message_bytes(20, &msg))?;
                 }

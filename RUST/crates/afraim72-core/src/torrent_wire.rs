@@ -23,10 +23,21 @@ pub const BLOCK_SIZE: u32 = 16 * 1024;
 /// memory DoS; only the ut_pex window had the cap).
 pub const MAX_MESSAGE_BYTES: usize = 1_048_576;
 
+/// The extension id WE declare for ut_metadata in our handshake (BEP 9/BEP 10). Our requests
+/// carry the id the peer declared; a peer's answers to us arrive under this one.
+pub const OUR_UT_METADATA_ID: u8 = 3;
+
+/// Cap on a peer's declared `metadata_size` (BEP 9): the info dictionary of a real torrent is
+/// far below this, and a peer that declares more is refused before we request those bytes.
+pub const MAX_METADATA_BYTES: usize = 8 * 1024 * 1024;
+
 /// The wire message id all extended messages travel under (BEP 9/10).
 pub const EXTENDED_ID: u8 = 20;
 /// The extended-message id of the handshake itself.
-pub const EXT_HANDSHAKE_ID: u8 = 1;
+/// BEP 10: the extended handshake is extension id 0, and its frame is `[20][0][dict]`.
+/// The tree used 1 and sent `[20][dict]` with no id byte, which a standards-only peer reads
+/// as an id of `'{'` and discards — the handshake never landed.
+pub const EXT_HANDSHAKE_ID: u8 = 0;
 /// The local id **we** declare for ut_pex in our handshake (BEP 11): our outgoing ut_pex
 /// messages carry it. The peer's outgoing ut_pex carries the id *their* handshake declared —
 /// the receive window reads that id from their handshake reply.
@@ -87,7 +98,9 @@ pub fn extension_handshake(metadata_size: Option<u32>) -> Vec<u8> {
         }
     }
     let body = crate::torrent_meta::encode(&body);
-    message_bytes(EXTENDED_ID, &body)
+    let mut payload = vec![EXT_HANDSHAKE_ID];
+    payload.extend_from_slice(&body);
+    message_bytes(EXTENDED_ID, &payload)
 }
 
 /// Builds a full ut_pex extended message: [id 20][our ut_pex ext id][bencoded delta].
@@ -191,14 +204,19 @@ pub fn read_ut_pex_window(stream: &mut TcpStream, timeout_ms: u64) -> UtpexWindo
 
 /// ut_metadata data request for a metadata piece.
 pub fn ut_metadata_request(piece: u32) -> Vec<u8> {
+    ut_metadata_request_with(OUR_UT_METADATA_ID, piece)
+}
+
+/// The same request under an explicit extension id: BEP 9 says a request carries the id the
+/// PEER declared for ut_metadata in its handshake, not the id we happen to use.
+pub fn ut_metadata_request_with(ext_id: u8, piece: u32) -> Vec<u8> {
     let body = crate::torrent_meta::encode(&BValue::Dict(vec![
         (b"msg_type".to_vec(), BValue::Int(0)),
         (b"piece".to_vec(), BValue::Int(piece as i64)),
     ]));
-    // extended message id 3 (as declared in our handshake) + bencoded dict
-    let mut payload = vec![3u8];
+    let mut payload = vec![ext_id];
     payload.extend_from_slice(&body);
-    message_bytes(20, &payload)
+    message_bytes(EXTENDED_ID, &payload)
 }
 
 pub fn read_exact_stream<S: Read>(stream: &mut S, n: usize) -> Result<Vec<u8>, String> {
@@ -624,16 +642,17 @@ pub fn fetch_metadata_from_peer_with_crypto(
 /// The BEP 9 exchange itself, over any established stream: plaintext, or the MSE stream
 /// wrapped around one.
 fn fetch_metadata_over<S: Read + Write>(
-    stream: &mut S,
+    mut stream: &mut S,
     peer: &str,
     timeout_ms: u64,
 ) -> Result<Vec<u8>, String> {
     write_all_stream(stream, &interested_message())?;
-    write_all_stream(stream, &extension_handshake(None))?;
+    write_all_stream(&mut stream, &extension_handshake(None))?;
     // read messages until we receive the metadata answer pieces
     let mut collected: Vec<Vec<u8>> = Vec::new();
     let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
     let mut metadata_size: Option<usize> = None;
+    let mut peer_ut_metadata_id: Option<u8> = None;
     while std::time::Instant::now() < deadline {
         let mut len_buf = [0u8; 4];
         if stream.read_exact(&mut len_buf).is_err() {
@@ -652,43 +671,66 @@ fn fetch_metadata_over<S: Read + Write>(
                  (1 MiB) sanity cap; the connection is closed rather than allocating the lie"
             ));
         }
-        let body = read_exact_stream(stream, len)?;
-        if body[0] != 20 {
+        let body = read_exact_stream(&mut stream, len)?;
+        // a one-byte message is legal on the wire (just an id) but carries no extension id
+        if body.len() < 2 || body[0] != 20 {
             continue; // not an extended message (bitfield/have/unchoke ...)
         }
         // extended message: [ext_id][bencoded dict][data?]
         let ext_id = body[1];
-        if ext_id != 1 && ext_id != 0 && ext_id != 3 {
-            // not the ut_metadata id we asked for nor the handshake reply id 1
-            // (peers may pick their own ut_metadata id in the handshake dict — accept 1..=255)
-        }
-        if ext_id == 1 {
+        if ext_id == EXT_HANDSHAKE_ID {
             // handshake reply: parse dict for m.ut_metadata and metadata_size
             if let Ok(v) = crate::torrent_meta::parse(&body[2..]) {
                 let ut_id = v
                     .dict_get("m")
                     .and_then(|m| m.dict_get("ut_metadata"))
                     .and_then(|x| x.as_int());
-                if let Some(_id) = ut_id {
-                    metadata_size = v
-                        .dict_get("metadata_size")
-                        .and_then(|x| x.as_int())
-                        .map(|x| x as usize);
+                if let Some(id) = ut_id {
+                    // the peer's own ut_metadata id: their data answers carry it, ours is 3
+                    peer_ut_metadata_id = Some(id as u8);
+                }
+                if let Some(size) = v.dict_get("metadata_size").and_then(|x| x.as_int()) {
+                    if size <= 0 || size as usize > MAX_METADATA_BYTES {
+                        return Err(format!(
+                            "{peer} declared a metadata size of {size} bytes, outside the \
+                             1..={MAX_METADATA_BYTES}-byte range an info dictionary can have; \
+                             the fetch is refused rather than requesting that many bytes"
+                        ));
+                    }
+                    metadata_size = Some(size as usize);
                 }
             }
             if let Some(size) = metadata_size {
+                // BEP 9: a request carries the id the PEER declared for ut_metadata in its
+                // handshake; its answers come back under the id WE declared.
+                let request_id = peer_ut_metadata_id.unwrap_or(OUR_UT_METADATA_ID);
                 let pieces = size.div_ceil(BLOCK_SIZE as usize);
                 for p in 0..pieces {
-                    write_all_stream(stream, &ut_metadata_request(p as u32))?;
+                    write_all_stream(&mut stream, &ut_metadata_request_with(request_id, p as u32))?;
                 }
             }
             continue;
         }
+        // any other extended id that carries a ut_metadata dict is an answer: peers that
+        // mirror our request id instead of using ours are tolerated, a refusal (msg_type 2)
+        // is still an honest error below.
         // data answer: dict + data
         if let Some((dict_end, dict)) = parse_dict_prefix(&body[2..]) {
             if dict.dict_get("msg_type").and_then(|x| x.as_int()) == Some(1) {
-                let piece_index =
-                    dict.dict_get("piece").and_then(|x| x.as_int()).unwrap_or(0) as usize;
+                let piece_index = dict.dict_get("piece").and_then(|x| x.as_int()).unwrap_or(0);
+                // the peer picks this number: never resize to it before checking it against
+                // the metadata size that same peer declared
+                let max_pieces = metadata_size
+                    .map(|size| size.div_ceil(BLOCK_SIZE as usize).max(1))
+                    .unwrap_or_else(|| MAX_METADATA_BYTES.div_ceil(BLOCK_SIZE as usize));
+                if piece_index < 0 || piece_index as usize >= max_pieces {
+                    return Err(format!(
+                        "{peer} sent metadata piece {piece_index}, outside the {max_pieces} \
+                         piece(s) its declared metadata has; the fetch is refused rather than \
+                         allocating for it"
+                    ));
+                }
+                let piece_index = piece_index as usize;
                 let data = &body[2 + dict_end..];
                 if collected.len() <= piece_index {
                     collected.resize(piece_index + 1, Vec::new());
@@ -1211,7 +1253,12 @@ mod tests {
     #[test]
     fn extension_handshake_now_declares_ut_pex() {
         let bytes = extension_handshake(Some(512));
-        let root = crate::torrent_meta::parse(&bytes[5..]).expect("the handshake body is bencode");
+        // BEP 10: [len][20][handshake id 0][bencoded dict] — the id byte is what a
+        // standards-only peer reads, and its absence was the defect
+        assert_eq!(bytes[4], EXTENDED_ID);
+        assert_eq!(bytes[5], EXT_HANDSHAKE_ID);
+        assert_eq!(EXT_HANDSHAKE_ID, 0, "BEP 10 fixes the handshake id at 0");
+        let root = crate::torrent_meta::parse(&bytes[6..]).expect("the handshake body is bencode");
         let m = root.dict_get("m").expect("the m-dictionary is present");
         assert_eq!(m.dict_get("ut_metadata").and_then(BValue::as_int), Some(3));
         assert_eq!(
@@ -1765,5 +1812,142 @@ mod mse_tests {
         .expect("the encrypted peer serves the metadata");
         assert_eq!(got, info);
         server.join().unwrap();
+    }
+
+struct Script {
+        input: Vec<u8>,
+        at: usize,
+        written: Vec<u8>,
+    }
+
+impl Script {
+        fn new(input: Vec<u8>) -> Self {
+            Self {
+                input,
+                at: 0,
+                written: Vec::new(),
+            }
+        }
+    }
+
+impl std::io::Read for Script {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let left = self.input.len() - self.at;
+            if left == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "the scripted peer ran out",
+                ));
+            }
+            let n = left.min(buf.len());
+            buf[..n].copy_from_slice(&self.input[self.at..self.at + n]);
+            self.at += n;
+            Ok(n)
+        }
+    }
+
+impl std::io::Write for Script {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.written.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+fn framed(body: &[u8]) -> Vec<u8> {
+        let mut out = (body.len() as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(body);
+        out
+    }
+
+fn written_ext_ids(written: &[u8]) -> Vec<u8> {
+        let mut ids = Vec::new();
+        let mut at = 0usize;
+        while at + 4 <= written.len() {
+            let len = u32::from_be_bytes([
+                written[at],
+                written[at + 1],
+                written[at + 2],
+                written[at + 3],
+            ]) as usize;
+            at += 4;
+            if len == 0 || at + len > written.len() {
+                break;
+            }
+            let body = &written[at..at + len];
+            if body.len() >= 2 && body[0] == EXTENDED_ID {
+                ids.push(body[1]);
+            }
+            at += len;
+        }
+        ids
+    }
+
+    #[test]
+    fn a_one_byte_message_does_not_panic_the_metadata_fetch() {
+        // [len=1][20] is a legal frame that carries no extension id; indexing body[1] on it
+        // panicked the whole fetch thread
+        let mut input = framed(&[20u8]);
+        input.extend_from_slice(&framed(&[20u8, 0u8]));
+        let mut script = Script::new(input);
+        let error = fetch_metadata_over(&mut script, "peer", 800)
+            .expect_err("no metadata arrived, so the fetch must fail rather than panic");
+        assert!(error.contains("did not deliver"), "{error}");
+    }
+
+    #[test]
+    fn a_metadata_piece_index_outside_the_declared_size_is_refused() {
+        // a handshake declaring a one-piece metadata, then an answer claiming piece 10000:
+        // the old code resized its vector to the number the peer chose
+        let handshake = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (
+                b"m".to_vec(),
+                BValue::Dict(vec![(b"ut_metadata".to_vec(), BValue::Int(1))]),
+            ),
+            (b"metadata_size".to_vec(), BValue::Int(16384)),
+        ]));
+        let mut frame = vec![20u8, 0u8];
+        frame.extend_from_slice(&handshake);
+        let mut input = framed(&frame);
+        let answer = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (b"msg_type".to_vec(), BValue::Int(1)),
+            (b"piece".to_vec(), BValue::Int(10_000)),
+        ]));
+        let mut frame = vec![20u8, 1u8];
+        frame.extend_from_slice(&answer);
+        frame.extend_from_slice(&[0xEEu8; 32]);
+        input.extend_from_slice(&framed(&frame));
+
+        let mut script = Script::new(input);
+        let error = fetch_metadata_over(&mut script, "peer", 800)
+            .expect_err("a piece outside the declared size is a protocol violation");
+        assert!(error.contains("outside the"), "{error}");
+        // the peer declared ut_metadata id 1, so every request sent to it must carry 1:
+        // a regression to the hardcoded 3 leaves the peer unable to match our requests
+        let ids = written_ext_ids(&script.written);
+        assert!(
+            ids.contains(&1),
+            "the client never wrote a request under the peer's declared id 1: {ids:?}"
+        );
+        assert!(
+            !ids.contains(&OUR_UT_METADATA_ID),
+            "the client wrote a request under its own id {OUR_UT_METADATA_ID}: {ids:?}"
+        );
+    }
+
+    #[test]
+    fn a_declared_metadata_size_above_the_cap_is_refused() {
+        let handshake = crate::torrent_meta::encode(&BValue::Dict(vec![(
+            b"metadata_size".to_vec(),
+            BValue::Int(64 * 1024 * 1024),
+        )]));
+        let mut frame = vec![20u8, 0u8];
+        frame.extend_from_slice(&handshake);
+        let mut script = Script::new(framed(&frame));
+        let error = fetch_metadata_over(&mut script, "peer", 800)
+            .expect_err("a 64 MiB metadata claim is refused");
+        assert!(error.contains("metadata size"), "{error}");
     }
 }
