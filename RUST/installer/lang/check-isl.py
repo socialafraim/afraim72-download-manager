@@ -30,6 +30,7 @@ for k, en in PINNED.get('Messages', {}).items():
     v = got.get('Messages', {}).get(k)
     if v is None: continue
     if not en.strip(): continue  # a message that is empty in the source has nothing to translate
+    if not re.search(r'[A-Za-z\u0600-\u06FF]', en): continue  # pure placeholders/punctuation
     if v.strip() == en.strip(): errors.append('still English: Messages.%s' % k)
     if ph(v) != ph(en): errors.append('placeholder mismatch: Messages.%s %s vs %s' % (k, dict(ph(v)), dict(ph(en))))
 print('%s: %d messages, %d errors' % (LANG or TARGET, len(got.get('Messages', {})), len(errors)))

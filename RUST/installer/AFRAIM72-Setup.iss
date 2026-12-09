@@ -80,6 +80,10 @@ Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+; Arabic ships its own message file because Inno has no official .isl for it. The text is
+; translated; the wizard's layout direction is NOT claimed to be right-to-left, because 6.7.3's
+; [LangOptions] exposes no such switch. The built wizard decides that, and the screenshot decides it.
+Name: "arabic"; MessagesFile: "lang\ar.isl"
 
 [CustomMessages]
 ; The installer's own strings, in one table instead of inline literals, so a translator edits one
