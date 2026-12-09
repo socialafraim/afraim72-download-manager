@@ -1375,6 +1375,17 @@ fn truth_law_the_kit_invents_no_version_no_url_and_no_cause() {
         "the taskbar title still calls the product a UI prototype"
     );
 
+    // T5 — the heading inside the page says the product's name too; the title alone was
+    // the taskbar, this is the one a user reads on the screen.
+    assert!(
+        index.contains("<h1>AFRAIM72 Download Manager</h1>"),
+        "the page heading must name the product"
+    );
+    assert!(
+        !index.contains("<h1>AFRAIM72 · UI Prototype</h1>"),
+        "the page heading still calls the product a UI prototype"
+    );
+
     // T2 — the export carries the engine's version, and an empty string when there is none.
     assert!(
         bridge.contains("version:version"),

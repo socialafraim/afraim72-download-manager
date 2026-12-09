@@ -3248,17 +3248,28 @@ impl DownloadEngine {
                 // answer inside the 400ms orbital loop) and Resume (its record-level
                 // re-use has no answer to a name collision) the destination falls back
                 // to the next free numbered variant with an honest note naming it;
-                // Allow keeps its explicit overwrite semantics. A plain assembly (no
-                // pending rename) is NOT re-decided here: that name was already
-                // governed by the policy at add() time and re-download/retry of the
-                // item refreshes its OWN file.
+                // Allow keeps its explicit overwrite semantics.
+                //
+                // 7.21 (the last guard): the same harm arrives WITHOUT a rename — the
+                // name was free at add() time and someone saved a file with it while
+                // our bytes were in flight. So the destination is checked on every
+                // assembly, not only when a rename is queued. The one file that may be
+                // replaced is one whose bytes are provably the ones this item is about
+                // to write (the item carries a hash and the file on disk matches it):
+                // that is this item's own earlier output, and a retry refreshes it.
+                // Anything else — including a file we cannot prove is ours — keeps its
+                // bytes and the assembled output lands on the next free numbered name.
                 let policy = self.settings.duplicate_policy;
                 let mut collision_note: Option<String> = None;
-                let final_name = if !pending.is_empty()
-                    && policy != crate::models::DuplicatePolicy::Allow
-                    && std::path::Path::new(&item.folder)
-                        .join(&final_name)
-                        .exists()
+                let dest = std::path::Path::new(&item.folder).join(&final_name);
+                let is_own_output = !expected_hash.trim().is_empty()
+                    && matches!(
+                        crate::integrity::verify_file(&dest, &expected_hash),
+                        Ok(true)
+                    );
+                let final_name = if policy != crate::models::DuplicatePolicy::Allow
+                    && dest.exists()
+                    && !is_own_output
                 {
                     let numbered = crate::engine_pure::next_free_name(
                         std::path::Path::new(&item.folder),
@@ -3269,7 +3280,7 @@ impl DownloadEngine {
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or(final_name.clone());
                     collision_note = Some(format!(
-                        "duplicate policy {}: {final_name:?} already exists on disk — the assembled file is {numbered:?} (the pre-existing file was never touched)",
+                        "duplicate policy {}: {final_name:?} already exists on disk and is not this item's own output — the assembled file is {numbered:?} (the pre-existing file was never touched)",
                         policy.as_str()
                     ));
                     numbered
@@ -3447,13 +3458,18 @@ impl DownloadEngine {
                         };
                         item.state = DownloadState::Completed;
                         item.finished_at = Some(chrono::Utc::now());
-                        if !pending.is_empty() {
-                            // R5-TR-C-F (D7): the record carries the COLLISION-RESOLVED
-                            // final name — when the numbered fallback engaged at the
-                            // assemble seam above, the record becomes "late (1).bin",
-                            // never the raw pending name that would point the record
-                            // at the user's untouched file.
+                        // R5-TR-C-F (D7): the record carries the COLLISION-RESOLVED
+                        // final name — when the numbered fallback engaged at the
+                        // assemble seam above, the record becomes "late (1).bin",
+                        // never the raw name that would point the record at the
+                        // user's untouched file. 7.21: the fallback now also engages
+                        // without a queued rename, so this is no longer tied to one —
+                        // a record that kept the base name after the bytes landed
+                        // elsewhere would name a file it does not own.
+                        if item.file_name != final_name {
                             item.file_name = final_name;
+                        }
+                        if !pending.is_empty() {
                             item.pending_name.clear();
                         }
                         notices.push(format!("completed {} ({} bytes)", item.file_name, bytes));
@@ -8134,6 +8150,119 @@ mod tests {
                 .iter()
                 .any(|n| n.contains("duplicate policy ask") && n.contains("late (1).bin")),
             "the note names the fallback: {notices:?}"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    // ── 7.21: a file that appears during the download is never overwritten ────
+
+    /// The harm the guide names: the name was free when the user added the download,
+    /// and a file with that name is on disk by the time the bytes are assembled. The
+    /// old guard only looked when a rename was queued, so this case renamed straight
+    /// over the other file. The default policy (Resume) is the one to prove, because
+    /// it has no answer to a name collision.
+    #[test]
+    fn a_file_that_appears_during_the_download_is_never_overwritten() {
+        let d = temp_dir("late-file");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let dl = d.join("dl");
+        std::fs::create_dir_all(&dl).unwrap();
+        e.settings.downloads_dir = d.to_string_lossy().into_owned();
+        assert_eq!(
+            e.settings.duplicate_policy,
+            DuplicatePolicy::Resume,
+            "this test proves the default policy's behaviour"
+        );
+        let id = e
+            .add(NewDownload {
+                url: "https://x.test/a/report.bin".into(),
+                file_name: "report.bin".into(),
+                folder: dl.to_string_lossy().into_owned(),
+                auto_start: false,
+                ..Default::default()
+            })
+            .unwrap();
+        {
+            let item = e.store.find_mut(id).unwrap();
+            item.state = DownloadState::Downloading;
+            item.total_size = 8;
+            item.seg = vec![SegmentState::new(0, 0, 7)];
+            item.seg[0].received = 8;
+            item.seg[0].done = true;
+        }
+        e.persist_store().unwrap();
+        std::fs::write(dl.join("report.bin.a72s0"), b"AFRAIM72").unwrap();
+        // the file that appeared while the download was running
+        std::fs::write(dl.join("report.bin"), b"user-file-keep-me").unwrap();
+
+        let notices = e.tick();
+        let item = e.store.find(id).unwrap();
+        assert_eq!(item.state, DownloadState::Completed, "{notices:?}");
+        assert_eq!(
+            item.file_name, "report (1).bin",
+            "the assembled file took a numbered name instead of replacing a file it cannot prove is its own"
+        );
+        assert_eq!(
+            std::fs::read(dl.join("report.bin")).unwrap(),
+            b"user-file-keep-me",
+            "the file that appeared during the download was overwritten"
+        );
+        assert_eq!(
+            std::fs::read(dl.join("report (1).bin")).unwrap(),
+            b"AFRAIM72"
+        );
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("duplicate policy resume") && n.contains("report (1).bin")),
+            "the note names the policy and the real name: {notices:?}"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// The other side of the same guard: a file whose bytes are provably the ones this
+    /// item is about to write is its OWN earlier output, so a retry refreshes it in
+    /// place instead of producing `name (1)` on every re-download.
+    #[test]
+    fn a_retry_over_its_own_output_keeps_the_name() {
+        let d = temp_dir("own-output");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let dl = d.join("dl");
+        std::fs::create_dir_all(&dl).unwrap();
+        e.settings.downloads_dir = d.to_string_lossy().into_owned();
+        let id = e
+            .add(NewDownload {
+                url: "https://x.test/a/same.bin".into(),
+                file_name: "same.bin".into(),
+                folder: dl.to_string_lossy().into_owned(),
+                expected_hash: crate::integrity::sha256_hex(b"AFRAIM72"),
+                auto_start: false,
+                ..Default::default()
+            })
+            .unwrap();
+        {
+            let item = e.store.find_mut(id).unwrap();
+            item.state = DownloadState::Downloading;
+            item.total_size = 8;
+            item.seg = vec![SegmentState::new(0, 0, 7)];
+            item.seg[0].received = 8;
+            item.seg[0].done = true;
+        }
+        e.persist_store().unwrap();
+        std::fs::write(dl.join("same.bin.a72s0"), b"AFRAIM72").unwrap();
+        // this item's own earlier output: same bytes the item carries the hash of
+        std::fs::write(dl.join("same.bin"), b"AFRAIM72").unwrap();
+
+        let notices = e.tick();
+        let item = e.store.find(id).unwrap();
+        assert_eq!(item.state, DownloadState::Completed, "{notices:?}");
+        assert_eq!(
+            item.file_name, "same.bin",
+            "a retry over provably identical bytes must not number itself"
+        );
+        assert!(
+            !dl.join("same (1).bin").exists(),
+            "no numbered sibling was made"
         );
         std::fs::remove_dir_all(d).ok();
     }
