@@ -720,6 +720,26 @@
   "t.yt-dlp-2026-10-30": {
    "en": "yt-dlp 2026.10.30",
    "why": "a value with a number in it that the engine reports"
+  },
+  "rendered:instapay": {
+   "en": "InstaPay:",
+   "why": "a payment brand name: the user has to read it exactly"
+  },
+  "rendered:ipn-handle": {
+   "en": "· ipn.eg/S/afraim70",
+   "why": "a payment handle the user copies to send money"
+  },
+  "rendered:http-404-rpc": {
+   "en": "— (HTTP 404 from /rpc)",
+   "why": "a protocol detail from the engine, shown verbatim"
+  },
+  "rendered:tv-embedded": {
+   "en": "tv_embedded —",
+   "why": "a yt-dlp format id, not language"
+  },
+  "rendered:cli-example": {
+   "en": "Afraim72.exe --headless -o D:\\Videos -q best \"\"",
+   "why": "a command example the user copies and runs"
   }
  }
 }
