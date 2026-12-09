@@ -1683,20 +1683,14 @@ fn dht_peers(job: &Arc<Mutex<JobInner>>, gen: u64, infohash: &str) -> Vec<Socket
     let mut client = match crate::torrent_dht::DhtClient::from_hints(&[], 4000) {
         Ok(c) => c,
         Err(e) => {
-            let mut g = lock_ok(job);
-            if g.generation == gen && g.error.is_none() {
-                g.error = Some(format!("DHT peer discovery failed: {e}"));
-            }
+            dht_note(job, gen, format!("DHT peer discovery failed: {e}"));
             return Vec::new();
         }
     };
     let lookup = match client.lookup_peers_iterative(infohash, 8000) {
         Ok(l) => l,
         Err(e) => {
-            let mut g = lock_ok(job);
-            if g.generation == gen && g.error.is_none() {
-                g.error = Some(format!("DHT peer discovery found no peers: {e}"));
-            }
+            dht_note(job, gen, format!("DHT peer discovery found no peers: {e}"));
             return Vec::new();
         }
     };
@@ -1704,14 +1698,33 @@ fn dht_peers(job: &Arc<Mutex<JobInner>>, gen: u64, infohash: &str) -> Vec<Socket
     let queries = lookup.queries_sent;
     let peers = lookup.peers;
     if peers.is_empty() {
-        let mut g = lock_ok(job);
-        if g.generation == gen && g.error.is_none() {
-            g.error = Some(format!(
+        dht_note(
+            job,
+            gen,
+            format!(
                 "DHT converging lookup visited {visited} nodes in {queries} queries and found no peers"
-            ));
-        }
+            ),
+        );
     }
     peers
+}
+
+/// A DHT outcome that leaves the job running is a note for the run log, never a job
+/// error. Every caller of `dht_peers` keeps going after an empty result (the next
+/// round, or the BEP 19 web-seed path), so writing `JobInner::error` here reported a
+/// healthy job as failed — in the UI, and in the interop harness, which stops on any
+/// error string and so aborted the web-seed proof before the HTTP fill could run.
+fn dht_note(job: &Arc<Mutex<JobInner>>, gen: u64, text: String) {
+    let events = {
+        let g = lock_ok(job);
+        if g.generation != gen {
+            return;
+        }
+        g.events.clone()
+    };
+    if let Some(ev) = events {
+        ev.publish(AppEvent::Message { text });
+    }
 }
 
 /// Announce → `download_pieces` loop. Piece progress comes from the verified-piece
@@ -2460,6 +2473,23 @@ fn serve_seed_connection(
         };
     reply[25] |= 0x10; // extension-protocol bit (BEP 10)
     if stream.write_all(&reply).is_err() {
+        return;
+    }
+    // BEP 3 bitfield: a real client only requests from a peer whose availability it
+    // knows. `seed()` verified every piece on disk before this thread started, so the
+    // field is all ones with the spare trailing bits of the last byte left zero.
+    let pieces = meta.pieces.len();
+    let mut field = vec![0xFFu8; pieces.div_ceil(8)];
+    if pieces % 8 != 0 {
+        let spare = (1u8 << (8 - pieces % 8)) - 1;
+        if let Some(last) = field.last_mut() {
+            *last &= !spare;
+        }
+    }
+    if stream
+        .write_all(&torrent_wire::message_bytes(5, &field))
+        .is_err()
+    {
         return;
     }
     if stream
@@ -3295,6 +3325,66 @@ mod tests {
         assert_eq!(std::fs::read(&path).expect("leech file"), fx.payload);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    /// A real client only requests from a peer whose availability it knows. The seeder
+    /// therefore has to announce its bitfield before the unchoke: without it libtorrent
+    /// sat at "1 peer, 0 bytes" for the whole interop timeout.
+    #[test]
+    fn seed_announces_its_bitfield_before_the_unchoke() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-bitfield");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr.seed(&id).expect("seeding accepted");
+        let mut stream =
+            std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect to our seeder");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("read timeout");
+        let hs = crate::torrent_wire::handshake_bytes(&fx.meta.infohash, b"-AF72-BITFIELDTEST01")
+            .expect("handshake bytes");
+        stream.write_all(&hs).expect("send handshake");
+        let mut reply = [0u8; 68];
+        stream.read_exact(&mut reply).expect("handshake reply");
+        let mut frame = || -> Vec<u8> {
+            let mut lb = [0u8; 4];
+            stream.read_exact(&mut lb).expect("frame length");
+            let len = u32::from_be_bytes(lb) as usize;
+            assert!(len >= 1, "a keep-alive arrived where the bitfield belongs");
+            let mut body = vec![0u8; len];
+            stream.read_exact(&mut body).expect("frame body");
+            body
+        };
+        let first = frame();
+        assert_eq!(
+            first[0], 5,
+            "the first frame after the handshake must be the bitfield, got id {}",
+            first[0]
+        );
+        let pieces = fx.meta.pieces.len();
+        assert_eq!(first.len() - 1, pieces.div_ceil(8), "bitfield byte count");
+        for piece in 0..pieces {
+            assert!(
+                first[1 + piece / 8] & (1 << (7 - (piece % 8))) != 0,
+                "piece {piece} is missing from the bitfield"
+            );
+        }
+        if pieces % 8 != 0 {
+            let spare = (1u8 << (8 - pieces % 8)) - 1;
+            assert_eq!(
+                first[first.len() - 1] & spare,
+                0,
+                "the spare trailing bits must be zero"
+            );
+        }
+        let second = frame();
+        assert_eq!(second[0], 1, "the unchoke follows the bitfield");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ─────────────────── multi-file swarm tests (R5-TR-A-E) ───────────────────
