@@ -71,5 +71,6 @@
  "pd.none": "No download is open.",
  "pd.unavailable": "Not available yet: the engine has no per-download setting for this.",
  "pd.detail_none": "Connection map and speed graph appear once the engine reports per-connection progress.",
- "pd.done_note": "Not available per download: the engine keeps virus scan and the web mark as global settings that the RPC cannot write, checks a hash only when the item has one, and has no open-when-done or run-command setting."
+ "pd.done_note": "Not available per download: the engine keeps virus scan and the web mark as global settings that the RPC cannot write, checks a hash only when the item has one, and has no open-when-done or run-command setting.",
+ "t.opt-in-only-afraim72-never-throttles-silently-di": "Opt-in only — AFRAIM72 never throttles silently. Clearing this cap returns the item to the global limit, or to full line speed when none is set."
 }

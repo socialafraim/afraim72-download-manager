@@ -708,6 +708,124 @@ struct Glyph {
     kind: u8,
 }
 
+// ---------------------------------------------------------------------------
+// The speed-limit slider. iced's own slider always fills from the left, so the
+// RTL page gets one that fills from the right and puts the minimum there.
+// ---------------------------------------------------------------------------
+
+struct LimitSlider {
+    value: u32,
+    rtl: bool,
+}
+
+impl LimitSlider {
+    const MIN: u32 = 1;
+    const MAX: u32 = 64;
+    /// Half the thumb, so the thumb never hangs over the edge of its track.
+    const PAD: f32 = 9.0;
+
+    fn value_at(&self, x: f32, w: f32) -> u32 {
+        let (x0, x1) = (Self::PAD, w - Self::PAD);
+        if x1 <= x0 {
+            return self.value;
+        }
+        let f = if self.rtl {
+            (x1 - x) / (x1 - x0)
+        } else {
+            (x - x0) / (x1 - x0)
+        };
+        let f = f.clamp(0.0, 1.0);
+        Self::MIN + (f * (Self::MAX - Self::MIN) as f32).round() as u32
+    }
+}
+
+impl canvas::Program<Msg> for LimitSlider {
+    /// Whether a press is being dragged, so a move keeps updating the value.
+    type State = bool;
+
+    fn update(
+        &self,
+        dragging: &mut bool,
+        event: &canvas::Event,
+        bounds: iced::Rectangle,
+        cursor: iced::mouse::Cursor,
+    ) -> Option<canvas::Action<Msg>> {
+        use iced::mouse;
+        match event {
+            canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let at = cursor.position_over(bounds)?;
+                *dragging = true;
+                let v = self.value_at(at.x, bounds.width);
+                Some(canvas::Action::publish(Msg::PdLimitSlide(v)).and_capture())
+            }
+            canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) if *dragging => {
+                let at = cursor.position()?;
+                let v = self.value_at(at.x, bounds.width);
+                Some(canvas::Action::publish(Msg::PdLimitSlide(v)).and_capture())
+            }
+            canvas::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                if *dragging =>
+            {
+                *dragging = false;
+                Some(canvas::Action::publish(Msg::PdLimitApply).and_capture())
+            }
+            _ => None,
+        }
+    }
+
+    fn draw(
+        &self,
+        _dragging: &bool,
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let y = bounds.height / 2.0;
+        let (x0, x1) = (Self::PAD, w - Self::PAD);
+        let f = (self.value.saturating_sub(Self::MIN)) as f32 / (Self::MAX - Self::MIN) as f32;
+        let tx = if self.rtl {
+            x1 - f * (x1 - x0)
+        } else {
+            x0 + f * (x1 - x0)
+        };
+        let track = |a: f32, b: f32| {
+            canvas::Path::rectangle(
+                iced::Point::new(a, y - 3.0),
+                iced::Size::new((b - a).max(0.0), 6.0),
+            )
+        };
+        frame.fill(&track(x0, x1), TRACK);
+        if self.rtl {
+            frame.fill(&track(tx, x1), ACC);
+        } else {
+            frame.fill(&track(x0, tx), ACC);
+        }
+        let thumb = canvas::Path::circle(iced::Point::new(tx, y), 8.5);
+        frame.fill(&thumb, CARD);
+        frame.stroke(
+            &thumb,
+            canvas::Stroke::default().with_color(ACC).with_width(2.0),
+        );
+        vec![frame.into_geometry()]
+    }
+
+    fn mouse_interaction(
+        &self,
+        _dragging: &bool,
+        bounds: iced::Rectangle,
+        cursor: iced::mouse::Cursor,
+    ) -> iced::mouse::Interaction {
+        if cursor.is_over(bounds) {
+            iced::mouse::Interaction::Pointer
+        } else {
+            iced::mouse::Interaction::default()
+        }
+    }
+}
+
 impl canvas::Program<Msg> for Glyph {
     type State = ();
 
@@ -4729,9 +4847,12 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                             app.rtl(),
                             vec![
                                 Element::from(
-                                    iced::widget::slider(1u32..=64, shown, Msg::PdLimitSlide)
-                                        .on_release(Msg::PdLimitApply)
-                                        .width(Length::Fill),
+                                    canvas::Canvas::new(LimitSlider {
+                                        value: shown,
+                                        rtl: app.rtl(),
+                                    })
+                                    .width(Length::Fill)
+                                    .height(Length::Fixed(22.0)),
                                 ),
                                 bold(ltr_run(&format!("{shown} MB/s")), 12.0, TXT),
                             ],
