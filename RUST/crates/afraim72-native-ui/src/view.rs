@@ -5853,7 +5853,7 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
     let name = active
         .map(|i| i.name.clone())
         .unwrap_or_else(|| "—".to_string());
-    let progress = active.map(|i| i.progress as f32).unwrap_or(0.0);
+    let progress = active.map(|i| i.progress).unwrap_or(0.0);
     // The same figure the hero shows, from the same rule: MB/s to one decimal, 0.0 when
     // nothing is transferring. A dash would be a second way of saying the same thing.
     let bps = active.map(|i| i.speed_bps).unwrap_or(0);
@@ -5884,21 +5884,7 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                fixed(
-                    Element::from(
-                        Container::new(txt_c("A", 11.0, Color::WHITE))
-                            .width(Length::Fixed(18.0))
-                            .height(Length::Fixed(18.0))
-                            .align_x(Alignment::Center)
-                            .align_y(Alignment::Center)
-                            .style(|_t: &Theme| container::Style {
-                                background: Some(ACC.into()),
-                                border: iced::border::rounded(6),
-                                ..Default::default()
-                            }),
-                    ),
-                    18.0,
-                ),
+                fixed(brand_mark_sized(18.0, 11.0), 18.0),
                 gap(8.0),
                 wide(Element::from(
                     Container::new(bold(name, 11.5, TXT))
