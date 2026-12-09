@@ -737,6 +737,7 @@ function realProbe(){
   if (!url){ if (window.resetProbe) window.resetProbe(); return; }
   p.className="probe";
   p.innerHTML = '<span class="scan"></span><span>Probing <b style="font-family:var(--mono);font-size:10px">'+esc(url.slice(0,42))+'…</b></span>';
+  paintProbeAsidePending();
   rpc("probe", { url:url }).then(function(r){
     var eng = r && r.latency_ms!=null ? r.latency_ms+" ms" : "—";
     var len = r && r.length!=null ? fmtSize(+r.length) : (isAr()?"الحجم غير معلوم":"size unknown");
@@ -769,7 +770,9 @@ function paintProbeAside(r){
     if (b) b.textContent = r.length!=null ? fmtSize(+r.length) : (isAr()?"الحجم غير معلوم":"size unknown");
     if (sp) sp.textContent = (r.content_type||"—").split(";")[0];
     if (vc){
-      var chips = ['<span class="vchip">Accept-Ranges '+(r.accept_ranges?"✓":"✗")+'</span>'];
+      /* a missing field is "—", not a ✗ that claims the server refused ranges */
+      var arMark = r.accept_ranges===true ? "✓" : (r.accept_ranges===false ? "✗" : "—");
+      var chips = ['<span class="vchip">Accept-Ranges '+arMark+'</span>'];
       if (r.content_disposition) chips.push('<span class="vchip">'+esc(String(r.content_disposition).slice(0,34))+'</span>');
       try { chips.push('<span class="vchip">'+esc(new URL(r.final_url||"").host)+'</span>'); } catch(e){}
       vc.innerHTML = chips.join("");
@@ -809,7 +812,11 @@ window.openDialog = function(name){
   try {
     if (name==="progress") paintProgressNow();
     if (name==="settings"){ setTimeout(paintSettings, 350); honestSettingsNote(); }
-    if (name==="addurl") honestDiskNote();
+    if (name==="addurl"){
+      honestDiskNote();
+      var u0 = q("#addurlUrl");
+      if (!u0 || !String(u0.value||"").trim()) paintProbeAsideIdle();
+    }
     if (name==="about") paintAboutEngine();
   } catch(e){}
   return r;
@@ -1219,8 +1226,28 @@ document.addEventListener("change", function(ev){
 }, true);
 
 function honestDiskNote(){
-  var n = q("#dlg-addurl .note.ok"); if (!n) return;
-  n.textContent = (isAr()?"⚠ ":"⚠ ") + (isAr()?"التحقق من مساحة القرص يجري داخل المحرك قبل بدء التحميل":"Disk space is verified by the engine before the download starts.");
+  /* v2.18.4: the footer used to read "Disk space: 412 GB free — enough for 19.79 MB",
+     a number no engine call ever produced. There is no free-space RPC yet, so the line
+     says what actually happens (the engine checks before it starts) and carries no value. */
+  var n = q("#dlg-addurl .dlg-foot .note"); if (!n) return;
+  n.className = "note";
+  n.textContent = "⚠ " + (isAr()?"التحقق من مساحة القرص يجري داخل المحرك قبل بدء التحميل":"Disk space is verified by the engine before the download starts.");
+}
+/* the aside before any probe: no size, no type, no chip that implies a measurement */
+function paintProbeAsideIdle(){
+  var tile = q("#dlg-addurl .fi-file"); if (!tile) return;
+  var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
+  if (b) b.textContent = "—";
+  if (sp) sp.textContent = "—";
+  if (vc) vc.innerHTML = '<span class="vchip">' + (isAr() ? "لم يُفحص بعد" : "Not probed yet") + "</span>";
+}
+/* the aside starts with no measurements — the kit's staged 19.79 MB / ETag chips are gone */
+function paintProbeAsidePending(){
+  var tile = q("#dlg-addurl .fi-file"); if (!tile) return;
+  var b = q("b.num", tile), sp = q("span", tile), vc = q(".vchips", tile);
+  if (b) b.textContent = "—";
+  if (sp) sp.textContent = isAr() ? "جارٍ الفحص" : "probing…";
+  if (vc) vc.innerHTML = '<span class="vchip">' + (isAr() ? "لا قياسات بعد" : "no measurements yet") + "</span>";
 }
 function paintAboutEngine(){
   var d = q("#dlg-about"); if (!d) return;
