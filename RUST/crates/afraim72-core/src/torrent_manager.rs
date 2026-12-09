@@ -3965,6 +3965,57 @@ mod tests {
         assert!(!mgr.dht_node_running(), "stop really stops the node");
     }
 
+    // ── the DHT node answering a client that is not ours ──────────────────────
+
+    #[test]
+    fn libtorrent_puts_our_dht_node_in_its_routing_table() {
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let mgr = TorrentManager::new(4);
+        mgr.set_dht_serving(true);
+        let addr = mgr.start_dht_node().expect("the serving node starts");
+        let log = harness_log("dht-answers-a-foreign-query");
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("dht_answers_a_foreign_query.py"))
+            .arg(addr.port().to_string())
+            .arg(&log)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let mut reported: Option<u32> = None;
+        let mut reply_lines: Vec<String> = Vec::new();
+        for line in std::io::BufReader::new(stdout).lines() {
+            let Ok(line) = line else { continue };
+            if let Some(rest) = line.strip_prefix("DHT_NODES ") {
+                reported = rest.trim().parse::<u32>().ok();
+            }
+            if line.starts_with("PKT <== [127.0.0.1:") && line.contains("'y': 'r'") {
+                reply_lines.push(line.clone());
+            }
+            println!("{line}");
+        }
+        let _ = child.wait();
+        let nodes = reported.expect("libtorrent reports how many DHT nodes it holds");
+        assert!(
+            nodes >= 1,
+            "libtorrent never put our node in its routing table: it only does that after the \
+             node answered a query, so it got no valid reply from us; its own log is at {}",
+            log.display()
+        );
+        assert!(
+            !reply_lines.is_empty(),
+            "libtorrent must log the reply it received from us, not only count the node; log \
+             at {}",
+            log.display()
+        );
+        // supporting, never the proof: our own count of what we answered
+        assert!(mgr.dht_served_queries() >= 1, "our node answered something");
+        mgr.stop_dht_node();
+    }
+
     #[test]
     fn the_dht_serving_node_can_be_turned_off() {
         let mgr = TorrentManager::new(4);
