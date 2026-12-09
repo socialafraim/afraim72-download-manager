@@ -1222,6 +1222,16 @@
       }
     ]
   },
+  "t.added-to-the-engine-queue": {
+    "en": "Added to the engine queue",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.added-to-the-queue-with-your-real-pasted-link": {
     "en": "{0} — added to the queue with your REAL pasted link",
     "sites": [
@@ -1365,6 +1375,16 @@
         "file": "RUST/web/index.html",
         "line": 2638,
         "kind": "text"
+      }
+    ]
+  },
+  "t.afraim72-settings": {
+    "en": "AFRAIM72 settings",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -1887,6 +1907,16 @@
       }
     ]
   },
+  "t.bridge-check-failed-honestly": {
+    "en": "Bridge check failed honestly — {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.bridge-connected-live": {
     "en": "Bridge connected · live",
     "sites": [
@@ -1945,6 +1975,16 @@
         "file": "RUST/web/index.html",
         "line": 3870,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.bridge-verified-live-answer": {
+    "en": "Bridge verified — live answer on 127.0.0.1:7272",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -2659,6 +2699,16 @@
       }
     ]
   },
+  "t.clipboard-write-was-blocked": {
+    "en": "Clipboard write was blocked by the browser",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.close": {
     "en": "Close",
     "sites": [
@@ -3063,6 +3113,16 @@
         "file": "RUST/web/index.html",
         "line": 1628,
         "kind": "wrap"
+      }
+    ]
+  },
+  "t.copied-the-real-engine-url-of": {
+    "en": "Copied the real engine URL of {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -4482,6 +4542,16 @@
       }
     ]
   },
+  "t.engine-check-failed": {
+    "en": "Engine check failed — {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.engine-counters-this-session-and-the-run-log": {
     "en": "Engine counters — this session and the run log",
     "sites": [
@@ -4509,6 +4579,16 @@
         "file": "RUST/web/bridge-real.js",
         "line": 753,
         "kind": "textContent"
+      }
+    ]
+  },
+  "t.engine-refused-dash": {
+    "en": "Engine refused — {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -4550,6 +4630,16 @@
         "file": "RUST/web/bridge-real.js",
         "line": 749,
         "kind": "textContent"
+      }
+    ]
+  },
+  "t.engine-rpc-verified-in": {
+    "en": "Engine RPC verified in {0} ms — settings read succeeded",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -6416,6 +6506,26 @@
       }
     ]
   },
+  "t.log-export-failed": {
+    "en": "Log export failed — {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.log-exported": {
+    "en": "Log exported — engine settings + current state (the engine has no event-log RPC yet)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.login": {
     "en": "Login",
     "sites": [
@@ -6559,6 +6669,16 @@
         "file": "RUST/web/index.html",
         "line": 2965,
         "kind": "text"
+      }
+    ]
+  },
+  "t.main-window-opened": {
+    "en": "Main window opened (real navigation)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -7593,6 +7713,16 @@
       }
     ]
   },
+  "t.no-recognizable-entries-in-the-file": {
+    "en": "no recognizable entries in the file",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.no-right-click-needed": {
     "en": "no right-click needed",
     "sites": [
@@ -8383,6 +8513,16 @@
       }
     ]
   },
+  "t.page-links-measured-by-the-engine": {
+    "en": "Page links measured by the engine: {0}/{1} — sizes are real values now",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.pair-a-browser": "Pair a browser",
   "t.pair-a-browser-2": "Pair a browser",
   "t.pair-a-browser-3": "Pair a browser",
@@ -8851,6 +8991,16 @@
       }
     ]
   },
+  "t.probelinks-failed": {
+    "en": "probeLinks failed — {0} (static sizes replaced with an honest dash)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.probing": {
     "en": "<span class=\"scan\"></span><span>Probing <b style=\"font-family:var(--mono);font-size:10px\">{0}…</b></span>",
     "sites": [
@@ -9188,6 +9338,16 @@
         "file": "RUST/web/index.html",
         "line": 2458,
         "kind": "text"
+      }
+    ]
+  },
+  "t.re-probe-failed": {
+    "en": "Re-probe failed — {0}",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -9755,6 +9915,26 @@
         "file": "RUST/web/index.html",
         "line": 4077,
         "kind": "toast"
+      }
+    ]
+  },
+  "t.rss-check-engine-answered": {
+    "en": "RSS check — engine answered on 127.0.0.1:7272 ({0}s)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.rss-check-engine-unreachable": {
+    "en": "RSS check — engine unreachable ({0}s)",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -10385,6 +10565,16 @@
       }
     ]
   },
+  "t.sent-to-the-engine-probing": {
+    "en": "Sent to the engine — probing the real link now",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.session-counters-reset": {
     "en": "Session counters reset",
     "sites": [
@@ -10402,6 +10592,16 @@
         "file": "RUST/web/index.html",
         "line": 2261,
         "kind": "text"
+      }
+    ]
+  },
+  "t.session-started-counters-at-zero": {
+    "en": "Session started — counters at zero",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
       }
     ]
   },
@@ -11654,6 +11854,16 @@
       }
     ]
   },
+  "t.the-desktop-shell-refused-the-change": {
+    "en": "the desktop shell refused the change",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
+  },
   "t.the-engine-got-no-answer-for-this-url-value-not": {
     "en": "the engine got no answer for this URL — value not invented",
     "sites": [
@@ -12342,6 +12552,16 @@
       }
     ],
     "frag": true
+  },
+  "t.unreadable-file": {
+    "en": "unreadable file",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 0,
+        "kind": "js"
+      }
+    ]
   },
   "t.unspecified": {
     "en": "Unspecified",

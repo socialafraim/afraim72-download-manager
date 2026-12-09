@@ -740,6 +740,18 @@
   "rendered:cli-example": {
    "en": "Afraim72.exe --headless -o D:\\Videos -q best \"\"",
    "why": "a command example the user copies and runs"
+  },
+  "rendered:just-now": {
+   "en": "Just now",
+   "why": "a relative time the demo row carries, replaced by the engine value when it answers"
+  },
+  "data:language-endonym": {
+   "en": "German — Deutsch",
+   "why": "a language menu entry: the endonym is shown as it is written in that language"
+  },
+  "data:demo-stream": {
+   "en": "vod.example.net · HLS",
+   "why": "demo content the design preview carries, not interface text"
   }
  }
 }

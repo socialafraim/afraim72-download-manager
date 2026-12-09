@@ -770,10 +770,10 @@ function probePageLinks(){
         row.title = T("t.the-engine-got-no-answer-for-this-url-value-not");
       }
     });
-    toastOk("Page links measured by the engine: "+Object.keys(map).length+"/"+urls.length+" — sizes are real values now");
+    toastOk(T("t.page-links-measured-by-the-engine", [Object.keys(map).length, urls.length]));
   }).catch(function(err){
     qa(".linkrow .num").forEach(function(num){ num.textContent = T("t.unmeasured"); });
-    toastErr("probeLinks failed — "+err.message+" (static sizes replaced with an honest dash)");
+    toastErr(T("t.probelinks-failed", [err.message]));
   });
 }
 
@@ -1175,7 +1175,7 @@ function a72ShellWrite(patch, label){
   a72SetSaved("saving", T("t.saving-in-the-desktop-app"));
   var call = (patch && patch.autostart !== undefined) ? window.a72Autostart(patch.autostart) : set(patch);
   return Promise.resolve(call).then(function(res){
-    if (res && res.ok === false) throw new Error(res.error || "the desktop shell refused the change");
+    if (res && res.ok === false) throw new Error(res.error || T("t.the-desktop-shell-refused-the-change"));
     return cfg();
   }).then(function(c){
     a72ShellCfg = c;
@@ -1431,8 +1431,8 @@ function exportLog(){
     var blob = new Blob([JSON.stringify({ app:"AFRAIM72", exported:new Date().toISOString(), settings:rs[0], state:rs[1] }, null, 2)],{type:"application/json"});
     var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="afraim72-log.json";
     document.body.appendChild(a); a.click(); a.remove();
-    toastOk("Log exported — engine settings + current state (the engine has no event-log RPC yet)");
-  }).catch(function(e){ toastErr("Log export failed — "+e.message); });
+    toastOk(T("t.log-exported"));
+  }).catch(function(e){ toastErr(T("t.log-export-failed", [e.message])); });
 }
 
 /* ================= capture-phase click routing ================= */
@@ -1481,14 +1481,14 @@ function handleToastBtn(text, btn){
   switch (text){
     case "Link address copied":
       if (it && it.url && navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(it.url).then(function(){ toastOk("Copied the real engine URL of "+it.name); }, function(){ toastErr("Clipboard write was blocked by the browser"); });
+        navigator.clipboard.writeText(it.url).then(function(){ toastOk(T("t.copied-the-real-engine-url-of", [it.name])); }, function(){ toastErr(T("t.clipboard-write-was-blocked")); });
       } else toastErr(T("t.there-is-no-real-url-to-copy"));
       return;
     case "Download address refreshed — ETag re-verified":
       if (it && it.url){
         rpc("probe",{ url: it.url }).then(function(r){
           toastOk("Re-probed "+it.name+" — HTTP "+r.status+" · "+(r.length!=null?fmtSize(+r.length):"size ?")+" · "+r.latency_ms+" ms"+(r.accept_ranges?" · resumable":" · no ranges"));
-        }).catch(function(e){ toastErr("Re-probe failed — "+e.message); });
+        }).catch(function(e){ toastErr(T("t.re-probe-failed", [e.message])); });
       } else toastErr(T("t.no-item-selected"));
       return;
     case "Sent to queue — position 2": {
@@ -1496,15 +1496,15 @@ function handleToastBtn(text, btn){
       var cp = q("[data-copy]", pop);
       if (cp && /^https?:/i.test(cp.dataset.copy||"")){
         rpc("add",{ url: cp.dataset.copy, autoStart:false }).then(function(res){
-          toastOk("Added to the engine queue"+((res&&res.id)?(" · id "+res.id):"")); refresh();
-        }).catch(function(e){ toastErr("Engine refused — "+e.message); });
+          toastOk(T("t.added-to-the-engine-queue")+((res&&res.id)?(" · id "+res.id):"")); refresh();
+        }).catch(function(e){ toastErr(T("t.engine-refused-dash", [e.message])); });
       } else honestToast("generic");
       return;
     }
     case "Opening AFRAIM72 main window…":
       if (window.closeAllDialogs) window.closeAllDialogs();
       if (window.gotoShot) window.gotoShot("dashboard");
-      toastOk("Main window opened (real navigation)");
+      toastOk(T("t.main-window-opened"));
       return;
     case "Log attached (settings + last 50 events)":
       exportLog(); return;
@@ -1580,7 +1580,7 @@ function onClickCapture(e){
       if (window.openDialog) window.openDialog("addurl");
       var u = q("#addurlUrl"); if (u) u.value = cp.dataset.copy;
       realProbe();
-      toastOk("Sent to the engine — probing the real link now");
+      toastOk(T("t.sent-to-the-engine-probing"));
     } else honestToast("generic");
     return;
   }
@@ -1595,11 +1595,11 @@ function onClickCapture(e){
     rpc("settings").then(function(s){
       var ms = Math.round(performance.now()-t0);
       if (st){ st.className="st ok"; st.innerHTML=T("t.engine-rpc-answered-ms", [ms]); }
-      toastOk("Engine RPC verified in "+ms+" ms — settings read succeeded");
+      toastOk(T("t.engine-rpc-verified-in", [ms]));
       paintSettings(s);
     }).catch(function(err){
       if (st){ st.className="st err"; st.innerHTML=T("t.engine-unreachable", [esc(err.message)]); }
-      toastErr("Bridge check failed honestly — "+err.message);
+      toastErr(T("t.bridge-check-failed-honestly", [err.message]));
     });
     return;
   }
@@ -1611,7 +1611,7 @@ function onClickCapture(e){
       var ms = Math.round(performance.now()-tt0);
       toastOk(T("t.engine-answered-in", [ms, (Array.isArray(d.items)?d.items.length:0), (d.version||"?")]));
       latencyMs = performance.now()-tt0; ingestState(d);
-    }).catch(function(err){ toastErr("Engine check failed — "+err.message); });
+    }).catch(function(err){ toastErr(T("t.engine-check-failed", [err.message])); });
     return;
   }
   /* Sim toggle — permanently honest */

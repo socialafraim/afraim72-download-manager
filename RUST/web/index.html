@@ -3773,7 +3773,7 @@ function importList(file){
           if(/^https?:\/\//i.test(u)) rows.push({name:((lines[i+2]||"").replace(/^Filename:\s*/i,"").trim())||u.split("/").pop()||"imported-file", url:u});
         }
       }
-      if(!rows.length) throw new Error("no recognizable entries in the file");
+      if(!rows.length) throw new Error(T("t.no-recognizable-entries-in-the-file"));
       rows.forEach((r,ix)=>{
         const id=Math.max(...items.map(i=>i.id))+1+ix;
         const nm=r.name||"imported-file";
@@ -3784,7 +3784,7 @@ function importList(file){
       });
       filter="queued"; syncFilterChips(); renderDashboard();
       toast(T("t.imported-downloads-from-they-are-in-the-queue-no", [rows.length, file.name]),"g");
-    }catch(err){ toast(T("t.import-failed-real-error-nothing-faked", [(err.message||"unreadable file")])); }
+    }catch(err){ toast(T("t.import-failed-real-error-nothing-faked", [(err.message||T("t.unreadable-file"))])); }
   };
   rd.readAsText(file);
 }
@@ -3861,7 +3861,7 @@ document.addEventListener("click", e=>{
     fetch("http://127.0.0.1:7272/ping",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
       const ms = ((performance.now()-t0)/1000).toFixed(1);
       if(real){ st.className = "st ok";
-        st.innerHTML = T("t.connected-live-bridge-answered-on-7272"); logEvent("sys","Bridge verified — live answer on 127.0.0.1:7272");
+        st.innerHTML = T("t.connected-live-bridge-answered-on-7272"); logEvent("sys",T("t.bridge-verified-live-answer"));
         toast(T("t.bridge-is-live-answered-on-127-0-0-1-7272-in-s", [label, ms]),"g");
       } else { st.className = "st no";
         st.innerHTML = T("t.bridge-unreachable-no-answer-on-127-0-0-1-7272-2");
@@ -4072,8 +4072,8 @@ document.addEventListener("click", e=>{
     toast(T("t.checking-feeds-asking-the-local-engine-on-127-0"));
     fetch("http://127.0.0.1:7272/rss/check",{mode:"no-cors"}).then(()=>true).catch(()=>false).then(real=>{
       const ms=((performance.now()-t0)/1000).toFixed(1);
-      if(real){ toast(T("t.rss-check-done-engine-answered-on-127-0-0-1-7272", [ms]),"g"); logEvent("sys","RSS check — engine answered on 127.0.0.1:7272 ("+ms+"s)"); }
-      else { toast(T("t.rss-engine-unreachable-no-answer-on-127-0-0-1-72", [ms]),"e"); logEvent("sys","RSS check — engine unreachable ("+ms+"s)"); }
+      if(real){ toast(T("t.rss-check-done-engine-answered-on-127-0-0-1-7272", [ms]),"g"); logEvent("sys",T("t.rss-check-engine-answered",[ms])); }
+      else { toast(T("t.rss-engine-unreachable-no-answer-on-127-0-0-1-72", [ms]),"e"); logEvent("sys",T("t.rss-check-engine-unreachable",[ms])); }
     });
     return;
   }
@@ -4332,7 +4332,7 @@ window.addEventListener("hashchange", routeFromHash);
 {const _hb=document.querySelector("#btnHideDetails"); if(_hb) _hb.innerHTML=hideDetailsLabel(true);}
 flipArrows();
 renderDashboard(); renderCatBars(); buildConnMap(); syncFilterChips(); routeFromHash(); restorePrefs(); verifyBridge();
-logEvent("sys","Session started — counters at zero");
+logEvent("sys",T("t.session-started-counters-at-zero"));
 if(new URLSearchParams(location.search).get("shot")==="1") document.body.classList.add("shot");
 /* v2.18.4: the throughput curve starts empty — it used to be pre-filled with 46 invented
    samples, which drew a graph of a download that never happened. */

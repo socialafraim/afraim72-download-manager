@@ -51,6 +51,13 @@ screens.push({ id: 'main', keys: new Set([...keysIn(html)].filter((k) => !inMark
 
 // strings built by renderers
 const jsKeys = new Set();
+{
+  // the inline script in index.html carries keys too; leaving it out is what made keys
+  // look unattributed when they were used all along
+  const text = html.slice(html.indexOf('<script>', html.indexOf('<body')));
+  for (const m of text.matchAll(/\bT\(\s*"([^"]+)"/g)) jsKeys.add(m[1]);
+  for (const m of text.matchAll(/"t\.[a-z0-9-]+"/g)) jsKeys.add(m[0].slice(1, -1));
+}
 for (const f of ['wiring.js', 'bridge-real.js', 'desktop.js']) {
   const text = fs.readFileSync(path.join(WEB, f), 'utf8');
   for (const m of text.matchAll(/\bT\(\s*"([^"]+)"/g)) jsKeys.add(m[1]);
@@ -81,6 +88,13 @@ const rk = rendererKeys.filter(keep);
 const renderer = { screen: 'renderer strings (no screen in markup)', strings: rk.length, notInCatalog: rk.filter((k) => en[k] === undefined).length, coverage: {} };
 for (const c of langs) renderer.coverage[c] = rk.filter((k) => done(c, k)).length;
 
+if (process.argv.includes('--orphans')) {
+  const attributed = new Set([...inScreens, ...jsKeys]);
+  const orphans = Object.keys(en).filter((k) => !isDNT(k, en[k]) && !attributed.has(k));
+  console.log('translatable ' + Object.keys(en).filter((k) => !isDNT(k, en[k])).length + ', unattributed ' + orphans.length);
+  for (const k of orphans) console.log(k + ' | ' + String(en[k]).slice(0, 100));
+  process.exit(0);
+}
 const json = process.argv.includes('--json');
 if (json) { console.log(JSON.stringify({ rows, renderer }, null, 2)); process.exit(0); }
 const show = ['ar', 'fr'];

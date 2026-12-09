@@ -212,7 +212,7 @@
     if (!shell) return toast(T("t.msg-ef8e87"), "warn");
     return shell
       .saveFile({
-        filters: [{ name: "AFRAIM72 settings", exts: [".json"] }],
+        filters: [{ name: T("t.afraim72-settings"), exts: [".json"] }],
         defaultName: "afraim72-settings.json"
       })
       .then(function (p) {
@@ -226,7 +226,7 @@
   window.a72RestoreSettings = function () {
     if (!shell) return toast(T("t.msg-79a15a"), "warn");
     return shell
-      .openFiles({ filters: [{ name: "AFRAIM72 settings", exts: [".json"] }], multiple: false })
+      .openFiles({ filters: [{ name: T("t.afraim72-settings"), exts: [".json"] }], multiple: false })
       .then(function (paths) {
         if (!paths || !paths.length) return null;
         rpcCall("settingsRestore", { path: paths[0] });
