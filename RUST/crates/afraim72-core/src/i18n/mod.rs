@@ -531,6 +531,7 @@ fn the_real_asset_is_complete_when_it_is_present() {
 /// The committed fixture asset. `AFRAIM72_FIXTURE_DIR` exists only so a harness that compiles
 /// this file by path (the sandbox cannot link this crate) can point at the same bytes; in a
 /// normal build the manifest dir is the crate's own.
+#[cfg(test)]
 fn fixture_dir() -> std::path::PathBuf {
     if let Ok(dir) = std::env::var("AFRAIM72_FIXTURE_DIR") {
         return std::path::PathBuf::from(dir);
