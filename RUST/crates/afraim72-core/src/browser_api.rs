@@ -1037,26 +1037,66 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
                 );
                 return json_err(-32602, "bad id");
             };
-            let mut e = engine.lock().unwrap();
-            let r = match method {
-                "pause" => e.pause(id),
-                "resume" => e.resume(id),
-                "retry" => e.retry(id),
-                "remove" => e.remove(id, with_files),
-                _ => {
-                    let found = e.list().into_iter().find(|i| i.id == id);
-                    let r = match found {
-                        Some(item) => {
-                            let path = item.full_path();
-                            if method == "openFile" {
-                                crate::engine_post_steps::open_file(&path)
-                            } else {
-                                crate::engine_post_steps::open_in_explorer(&path)
+            // A torrent job rides the state list as a mirror row (is_torrent + infohash), and
+            // the engine store can neither pause a swarm nor re-hash data on disk. An item
+            // action on that row therefore goes to the torrent manager by infohash, instead
+            // of touching a store row and reporting success for work nothing did.
+            let torrent_id = if matches!(method, "pause" | "resume" | "retry" | "remove") {
+                let found = engine
+                    .lock()
+                    .unwrap()
+                    .list()
+                    .into_iter()
+                    .find(|i| i.id == id);
+                match found {
+                    Some(item) if item.is_torrent && !item.infohash.is_empty() => ctx
+                        .torrents
+                        .list()
+                        .into_iter()
+                        .find(|j| j.infohash.eq_ignore_ascii_case(&item.infohash))
+                        .map(|j| j.id),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let r = if let Some(tid) = torrent_id {
+                let rr = match method {
+                    "pause" => ctx.torrents.pause(&tid),
+                    "resume" => ctx.torrents.resume(&tid),
+                    // "retry" on a torrent is a re-check: what is on disk is re-hashed and
+                    // the job re-plans from what is actually there.
+                    "retry" => ctx.torrents.recheck(&tid).map(|_| ()),
+                    "remove" => ctx.torrents.remove(&tid),
+                    _ => Err(format!("{method} is not an action on a torrent job")),
+                };
+                if rr.is_ok() && method == "remove" {
+                    // the store mirror is the row the screen drew; it goes with the job
+                    let _ = engine.lock().unwrap().remove(id, with_files);
+                }
+                rr
+            } else {
+                let mut e = engine.lock().unwrap();
+                match method {
+                    "pause" => e.pause(id),
+                    "resume" => e.resume(id),
+                    "retry" => e.retry(id),
+                    "remove" => e.remove(id, with_files),
+                    _ => {
+                        let found = e.list().into_iter().find(|i| i.id == id);
+                        let r = match found {
+                            Some(item) => {
+                                let path = item.full_path();
+                                if method == "openFile" {
+                                    crate::engine_post_steps::open_file(&path)
+                                } else {
+                                    crate::engine_post_steps::open_in_explorer(&path)
+                                }
                             }
-                        }
-                        None => Err(format!("unknown item {id}")),
-                    };
-                    r
+                            None => Err(format!("unknown item {id}")),
+                        };
+                        r
+                    }
                 }
             };
             r.map(|_| serde_json::json!({ "ok": true }))
@@ -3879,6 +3919,97 @@ mod tests {
         let r = call(serde_json::json!({ "path": missing.to_string_lossy() }));
         assert!(r.contains("could not read the .torrent file"), "{r}");
         assert!(r.contains("nothing-here.torrent"), "{r}");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn item_actions_on_a_torrent_mirror_row_reach_the_torrent_manager() {
+        use crate::torrent_manager::live_fixtures::build_fixture;
+        use base64::Engine as _;
+        let (d, engine, torrents, events) = rig("torrent-item-action");
+        let fx = build_fixture("acted.bin", &[]);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&fx.doc);
+        let added = call(
+            "torrentAdd",
+            serde_json::json!({ "base64": b64 }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        let tid = added["result"]["id"]
+            .as_str()
+            .expect("torrent job id")
+            .to_string();
+        // the row the dashboard draws is the engine mirror, and its id is NOT the job id —
+        // which is exactly why an item action on it has to be routed by infohash
+        let mirror = engine
+            .lock()
+            .unwrap()
+            .list()
+            .into_iter()
+            .find(|i| i.is_torrent && i.infohash == fx.meta.infohash)
+            .expect("mirror row")
+            .id
+            .to_string();
+        assert_ne!(mirror, tid, "the screen's row is the mirror, not the job");
+
+        // pause through the row the screen has: the job answers, not the store row
+        let before = call(
+            "torrentDetails",
+            serde_json::json!({ "id": tid }),
+            &engine,
+            &torrents,
+            &events,
+        )["result"]["state"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let r = call(
+            "pause",
+            serde_json::json!({ "id": mirror }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        if before == "Completed" || before == "Failed" {
+            // a terminal job cannot be paused; the manager's own refusal names the job,
+            // which the engine-store path could never produce
+            let msg = r["error"]["message"].as_str().unwrap_or("");
+            assert!(msg.contains(&tid), "pause must reach the manager: {r}");
+        } else {
+            assert_eq!(r["result"]["ok"], true, "{r}");
+            let after = call(
+                "torrentDetails",
+                serde_json::json!({ "id": tid }),
+                &engine,
+                &torrents,
+                &events,
+            );
+            assert_eq!(after["result"]["state"], "Paused", "{after}");
+        }
+
+        // remove through the same row: the job and its mirror row both go
+        let r = call(
+            "remove",
+            serde_json::json!({ "id": mirror }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(r["result"]["ok"], true, "{r}");
+        assert!(
+            torrents.details(&tid).is_none(),
+            "the torrent job is gone, not only its row"
+        );
+        assert!(
+            !engine
+                .lock()
+                .unwrap()
+                .list()
+                .into_iter()
+                .any(|i| i.is_torrent),
+            "the mirror row left with the job"
+        );
         std::fs::remove_dir_all(d).ok();
     }
 
