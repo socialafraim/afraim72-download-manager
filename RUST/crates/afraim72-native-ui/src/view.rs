@@ -8350,34 +8350,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             app,
                             "t.when-queue-completes",
                             "t.default-action",
-                            Element::from(
-                                button(row_of(
-                                    order(
-                                        app.rtl(),
-                                        vec![
-                                            txt_c(
-                                                sv.queues
-                                                    .first()
-                                                    .map(|q| q.2.clone())
-                                                    .unwrap_or_default(),
-                                                11.5,
-                                                TXT,
-                                            ),
-                                            filler(),
-                                            txt_c("\u{2304}", 9.0, TXT3),
-                                        ],
-                                    ),
-                                    6.0,
-                                ))
-                                .padding([5, 10])
-                                .on_press(Msg::QueueFinishAll)
-                                .style(|_t: &Theme, _s| {
-                                    button::Style {
-                                        background: Some(CARD.into()),
-                                        border: iced::border::rounded(9).width(1.0).color(LINE),
-                                        ..Default::default()
-                                    }
-                                }),
+                            set_box(
+                                sv.queues.first().map(|q| q.2.clone()).unwrap_or_default(),
+                                true,
+                                false,
+                                150.0,
                             ),
                             // This control now writes on_finish for every queue, so the
                             // per-queue sentence that explained the row button would be false.
