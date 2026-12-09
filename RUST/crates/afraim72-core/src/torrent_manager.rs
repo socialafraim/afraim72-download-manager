@@ -103,6 +103,12 @@ pub struct TorrentJobState {
     /// and never created on disk, otherwise 0..=2). Empty while a magnet job has no
     /// metadata yet — the picker must say so instead of inventing rows.
     pub files: Vec<TorrentFileState>,
+    /// The document's own private flag (BEP 27). A private torrent must be tracker-only:
+    /// DHT and PEX are disabled for it, and this field is how the interface can say so.
+    pub private: bool,
+    /// How many DHT lookups this job has actually run. A private torrent must show 0 —
+    /// the counter is the measurement behind that claim, not an assumption.
+    pub dht_lookups: u64,
 }
 
 /// One row of a job's file list as `torrentDetails` reports it
@@ -139,6 +145,8 @@ struct JobInner {
     /// R7-5 (BEP-11): PEX-discovered peers, shared live with the download threads
     /// (the wire pushes into this pool; the worker merges it into the next round).
     pex_peers: Arc<Mutex<Vec<torrent_wire::PeerHint>>>,
+    /// DHT lookups actually performed for this job (see [`TorrentJobState::dht_lookups`]).
+    dht_lookups: u64,
     state: String,
     error: Option<String>,
     pieces_done: usize,
@@ -663,6 +671,7 @@ impl TorrentManager {
             file_priorities: Arc::new(Mutex::new(Vec::new())), // no metadata yet: filled all-Normal when it arrives
             sequential: true, // R7-4: the first-party planner is index-ordered by construction
             pex_peers: Arc::new(Mutex::new(Vec::new())),
+            dht_lookups: 0,
             state: ST_FETCHING.to_string(),
             error: None,
             pieces_done: 0,
@@ -720,6 +729,7 @@ impl TorrentManager {
             file_priorities: Arc::new(Mutex::new(vec![2; meta.files.len()])), // default: every file Normal
             sequential: true,                                                 // R7-4
             pex_peers: Arc::new(Mutex::new(Vec::new())),
+            dht_lookups: 0,
             state: ST_DOWNLOADING.to_string(),
             error: None,
             pieces_done: 0,
@@ -1440,6 +1450,8 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
             pool
         },
         last_activity: g.last_activity.clone(),
+        private: meta.as_ref().map(|m| m.private).unwrap_or(false),
+        dht_lookups: g.dht_lookups,
         files: match meta.as_ref() {
             Some(m) => {
                 let prios = g
@@ -1714,7 +1726,22 @@ fn fetch_metadata_loop(
 /// K=8/alpha=3/honest caps) — the old bounded probe missed swarms whose peers only
 /// surface after several converging rounds. Errors are recorded honestly only where
 /// no tracker already explained the situation.
+/// BEP 27: a private torrent is tracker-only — no DHT discovery and no PEX gossip.
+/// One predicate owns that answer so the DHT fallback and the PEX pool cannot drift
+/// apart, and [`TorrentJobState::private`] reports the same fact to the interface.
+fn swarm_discovery_allowed(meta: &TorrentMeta) -> bool {
+    !meta.private
+}
+
 fn dht_peers(job: &Arc<Mutex<JobInner>>, gen: u64, infohash: &str) -> Vec<SocketAddr> {
+    /* the counter is bumped where the lookup really starts, so "a private torrent ran
+     * no DHT lookup" is a measurement of this code, not a comment about it */
+    {
+        let mut g = lock_ok(job);
+        if g.generation == gen {
+            g.dht_lookups = g.dht_lookups.saturating_add(1);
+        }
+    }
     let mut client = match crate::torrent_dht::DhtClient::from_hints(&[], 4000) {
         Ok(c) => c,
         Err(e) => {
@@ -1861,7 +1888,10 @@ fn download_phase(
         // lookup is the honest second source — same fallback the metadata loop uses,
         // now also on the download path (the Sintel live session had zero peers for
         // 300 s before this existed: its swarm lives behind udp:// trackers + DHT).
-        if peers.is_empty() {
+        // BEP 27: a private torrent is tracker-only. Its swarm terms forbid DHT
+        // discovery, so the fallback is skipped for that torrent and only that torrent —
+        // an empty tracker answer stays an honest idle round.
+        if peers.is_empty() && swarm_discovery_allowed(&meta) {
             let infohash = { lock_ok(job).infohash.clone() };
             peers = dht_peers(job, gen, &infohash);
             {
@@ -1981,6 +2011,14 @@ fn download_phase(
         // R7-5 (BEP-11): the shared PEX pool — the wire pushes discoveries here while
         // the worker reads them for the next round's merge and the details count.
         let pex_pool = { lock_ok(job).pex_peers.clone() };
+        // BEP 27: PEX is peer gossip, which a private torrent's terms forbid. The wire
+        // takes the pool as an Option, so a private job passes none and never exchanges
+        // ut_pex with anyone; its own pool stays empty.
+        let pex_sink = if swarm_discovery_allowed(&meta) {
+            Some(&pex_pool)
+        } else {
+            None
+        };
         // R8 (BEP 29): uTP is used only for peers whose PEX entry advertised it;
         // AFRAIM72_TORRENT_UTP=off forces every session onto TCP.
         let transport = torrent_wire::utp_transport_policy();
@@ -1993,7 +2031,7 @@ fn download_phase(
                 &priorities,
                 &on_piece_multi,
                 cancel,
-                Some(&pex_pool),
+                pex_sink,
                 crypto,
                 transport,
             )
@@ -2004,7 +2042,7 @@ fn download_phase(
                 &folder,
                 &on_piece,
                 cancel,
-                Some(&pex_pool),
+                pex_sink,
                 crypto,
                 transport,
             )
@@ -4191,6 +4229,34 @@ mod tests {
     /// rows: name, size, and the live priority. This pins that the details reply has them
     /// and that a priority set through `set_files_priority` shows in the very next read —
     /// before this the picker had no file data to draw and could only ever be hollow.
+    /// BEP 27: a private torrent's swarm terms forbid DHT discovery and PEX gossip, and
+    /// the flag was read from the document and used by nothing. The predicate is what both
+    /// call sites consult, and the job's own counter proves no lookup ran — the details
+    /// reply carries both so the interface can say it instead of implying it.
+    #[test]
+    fn a_private_torrent_is_tracker_only_and_reports_zero_dht_lookups() {
+        let fx = multi_fx();
+        let mut private_meta = fx.meta.clone();
+        private_meta.private = true;
+        assert!(
+            !swarm_discovery_allowed(&private_meta),
+            "a private torrent must not use DHT or PEX"
+        );
+        assert!(
+            swarm_discovery_allowed(&fx.meta),
+            "a public torrent keeps both"
+        );
+        let dir = temp_test_dir("private-torrent");
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(private_meta, dir.to_str().expect("dir"))
+            .expect("accepted");
+        let d = mgr.details(&id).expect("job alive");
+        assert!(d.private, "the details reply says the job is private");
+        assert_eq!(d.dht_lookups, 0, "no DHT lookup ran for a private torrent");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn details_carries_each_file_with_its_live_priority() {
         let fx = multi_fx();
