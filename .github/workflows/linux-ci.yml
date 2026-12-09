@@ -44,7 +44,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy (warnings are errors)
-        run: cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
+        run: set -o pipefail; cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
 
       - name: cargo test (this is where the cfg(not(windows)) tests run)
-        run: cargo test --workspace 2>&1 | tee /tmp/test.log
+        run: set -o pipefail; cargo test --workspace 2>&1 | tee /tmp/test.log

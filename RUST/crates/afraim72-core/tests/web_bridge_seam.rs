@@ -16,7 +16,7 @@ use std::process::Command;
 #[test]
 fn the_live_bridge_exposes_the_entry_point_the_screen_wiring_calls() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let web = manifest.join("..").join("web");
+    let web = manifest.join("..").join("..").join("web");
     let harness = manifest.join("tests").join("web_bridge_seam.js");
     assert!(
         web.join("bridge-real.js").exists(),
