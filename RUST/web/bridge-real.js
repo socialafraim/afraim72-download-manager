@@ -164,7 +164,9 @@ function deSeed() {
   /* Progress · Save as · Torrent details · Statistics · Scheduler: every staged number
    * and the staged file name go, so an empty screen reads as "no data yet" instead of
    * borrowing the design preview's numbers. Renderers paint over this. */
-  ["dlg-progress", "dlg-videoinfo", "dlg-torrent", "dlg-torrentdetails", "dlg-stats", "dlg-scheduler"].forEach(function (id) {
+  /* dlg-changed is on the list for the same reason: its ETags, dates and partial size are
+   * a documentation scene until the engine reports a real change. */
+  ["dlg-progress", "dlg-videoinfo", "dlg-torrent", "dlg-torrentdetails", "dlg-stats", "dlg-scheduler", "dlg-changed"].forEach(function (id) {
     var d = document.getElementById(id);
     if (!d) return;
     Array.prototype.forEach.call(d.querySelectorAll(".num, .pct, .v"), function (n) { n.textContent = "—"; });
