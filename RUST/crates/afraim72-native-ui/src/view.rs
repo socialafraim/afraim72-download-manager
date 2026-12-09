@@ -6672,8 +6672,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             col_of(
                 vec![
                     set_head(app, h2, &sub6),
-                    set_panel(rows),
                     txt_c(app.tr("set.coverage-gap"), 10.5, TXT3),
+                    set_panel(rows),
                 ],
                 14.0,
             )
