@@ -2,7 +2,7 @@
 // the locale file was applied (not just requested), visible text actually changed, and the
 // direction is right for the RTL set. A language that is listed but does not load fails.
 //
-//   node load.mjs [--only ar,fr] [--jobs 6] [--keep]
+//   node load.mjs [--only=ar,fr] [--jobs=6] [--shard=i/n]
 'use strict';
 
 import fs from 'node:fs';
@@ -18,7 +18,13 @@ const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',
 const jobs = Number((args.find((a) => a.startsWith('--jobs=')) || '--jobs=6').slice(7)) || 6;
 
 const languages = JSON.parse(fs.readFileSync(path.join(LANG, 'languages.json'), 'utf8'));
-const targets = only.length ? languages.filter((l) => only.includes(l.code)) : languages;
+const picked = only.length ? languages.filter((l) => only.includes(l.code)) : languages;
+// --shard=i/n runs every n-th language starting at i (1-based), so CI can split the 76 across jobs
+// and each shard stays well inside its timeout. The shards together are exactly the full list.
+const shardArg = (args.find((a) => a.startsWith('--shard=')) || '').slice(8);
+const [shardI, shardN] = shardArg ? shardArg.split('/').map(Number) : [1, 1];
+if (!(shardN >= 1 && shardI >= 1 && shardI <= shardN)) { console.error('bad --shard, want i/n with 1 <= i <= n'); process.exit(2); }
+const targets = picked.filter((_, i) => i % shardN === shardI - 1);
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
 

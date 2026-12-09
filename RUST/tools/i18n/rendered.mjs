@@ -121,6 +121,8 @@ function serve(html) {
     if (url === '/__harness.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); return; }
     const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
     if (rel.includes('..')) { res.writeHead(404); res.end('no'); return; }
+    // red-first case: A72_BREAK=<code> withholds that locale file, which is what a run that never applied it looks like
+    if (process.env.A72_BREAK && rel === 'lang/locales/' + process.env.A72_BREAK + '.json') { res.writeHead(404); res.end('withheld'); return; }
     const file = rel.startsWith('lang/') ? path.join(LANG, rel.slice(5)) : path.join(WEB, rel);
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
@@ -236,9 +238,22 @@ const blanks = rows.flatMap((r) => r.blankKeys);
 console.log('\nblank where a sentence belongs: ' + blanks.length);
 for (const b of blanks.slice(0, 40)) console.log('  ' + b);
 
-const failed = blanks.length > 0 || (strict && tot.left > 0);
+// An offered language must render at least what it claims. Offered languages claim their coverage
+// in languages.json; a language whose rendered translated count falls below that share of the
+// screen strings, or whose run produced no data, fails the gate whether or not a blank shows.
+const registry = JSON.parse(fs.readFileSync(path.join(I18N, 'languages.json'), 'utf8'));
+const shortfalls = [];
+for (const lang of targets) {
+  const rec = registry.find((l) => l.code === lang);
+  const claim = rec && rec.offered ? (rec.claim || 0) : 0;
+  if (!claim) continue;
+  const need = Math.ceil((tot.rendered * claim) / 100);
+  if ((results[lang] || {}).error || tot[lang] < need) shortfalls.push(`${lang}: renders ${tot[lang]}/${tot.rendered}, claims ${claim}% (needs ${need})${(results[lang] || {}).error ? ' [' + results[lang].error + ']' : ''}`);
+}
+if (shortfalls.length) { console.log('\nbelow claim:'); for (const x of shortfalls) console.log('  ' + x); }
+const failed = blanks.length > 0 || shortfalls.length > 0 || (strict && tot.left > 0);
 if (failed) {
-  console.log('\nFAIL: ' + (blanks.length ? blanks.length + ' blank(s) where the English screen has a sentence' : '') +
+  console.log('\nFAIL: ' + (shortfalls.length ? shortfalls.length + ' language(s) below their claim' + (blanks.length || (strict && tot.left) ? ', ' : '') : '') + (blanks.length ? blanks.length + ' blank(s) where the English screen has a sentence' : '') +
     (blanks.length && strict && tot.left ? ', ' : '') +
     (strict && tot.left ? tot.left + ' string(s) left in English' : ''));
 }
