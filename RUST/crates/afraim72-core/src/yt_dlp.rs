@@ -424,9 +424,254 @@ pub fn download_args(
     args
 }
 
+/// One row of a quality list: what a person chooses from, in the words a person reads.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct QualityChoice {
+    /// `1080p60`, `720p`, `audio only` — the row as it is shown.
+    pub label: String,
+    /// The selector to hand back as `Selector::Explicit` when this row is picked.
+    pub selector: String,
+    pub height: Option<u32>,
+    pub fps: Option<u32>,
+    /// The video codec, `"none"` for the audio-only row.
+    pub vcodec: String,
+    /// The audio codec, `"none"` when the extractor published no sound stream with the video.
+    pub acodec: String,
+    /// Real bytes when the extractor published a size. `None` is "unknown" and is never
+    /// reported as `0`, which would read as "empty".
+    pub filesize: Option<i64>,
+}
+
+/// The quality list for a probe result: one row per height (the best stream at that height),
+/// tallest first, plus a single audio-only row when the extractor offers a sound stream on its
+/// own. Formats with no height are not video qualities and get no row.
+pub fn quality_choices(info: &VideoInfo) -> Vec<QualityChoice> {
+    let mut rows: Vec<QualityChoice> = Vec::new();
+    for format in &info.formats {
+        let Some(height) = format.height else {
+            continue;
+        };
+        if format.vcodec == "none" || height == 0 {
+            continue;
+        }
+        let fps = format.fps.map(|f| f.round() as u32).filter(|f| *f > 0);
+        let row = QualityChoice {
+            label: match fps {
+                Some(fps) if fps >= 48 => format!("{height}p{fps}"),
+                _ => format!("{height}p"),
+            },
+            selector: format!("bv*[height<={height}]+ba/b[height<={height}]"),
+            height: Some(height),
+            fps,
+            vcodec: format.vcodec.clone(),
+            acodec: format.acodec.clone(),
+            filesize: format.filesize.filter(|size| *size > 0),
+        };
+        match rows.iter_mut().find(|r| r.height == row.height) {
+            // the best stream at a height wins: more frames first, then the higher bitrate
+            Some(existing) => {
+                let better = (row.fps.unwrap_or(0), format.tbr.unwrap_or(0.0))
+                    > (existing.fps.unwrap_or(0), 0.0);
+                if better {
+                    *existing = row;
+                }
+            }
+            None => rows.push(row),
+        }
+    }
+    rows.sort_by_key(|row| std::cmp::Reverse(row.height));
+    let audio = info
+        .formats
+        .iter()
+        .filter(|f| f.vcodec == "none" && f.acodec != "none")
+        .max_by(|a, b| {
+            a.tbr
+                .unwrap_or(0.0)
+                .partial_cmp(&b.tbr.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+    if let Some(audio) = audio {
+        rows.push(QualityChoice {
+            label: "audio only".to_string(),
+            selector: "ba/b".to_string(),
+            height: None,
+            fps: None,
+            vcodec: "none".to_string(),
+            acodec: audio.acodec.clone(),
+            filesize: audio.filesize.filter(|size| *size > 0),
+        });
+    }
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    // ── the quality list a person chooses from ──────────────────────────────
+
+    fn format(
+        id: &str,
+        height: Option<u32>,
+        fps: Option<f32>,
+        vcodec: &str,
+        acodec: &str,
+        filesize: Option<i64>,
+        tbr: Option<f64>,
+    ) -> VideoFormat {
+        VideoFormat {
+            id: id.to_string(),
+            ext: "mp4".to_string(),
+            height,
+            fps,
+            vcodec: vcodec.to_string(),
+            acodec: acodec.to_string(),
+            filesize,
+            tbr,
+        }
+    }
+
+    fn info_with(formats: Vec<VideoFormat>) -> VideoInfo {
+        VideoInfo {
+            title: "t".into(),
+            duration_secs: Some(60.0),
+            extractor: "test".into(),
+            webpage_url: "https://v.test/1".into(),
+            formats,
+        }
+    }
+
+    #[test]
+    fn the_quality_list_is_one_row_per_height_tallest_first_and_the_best_stream_wins() {
+        let info = info_with(vec![
+            format(
+                "137",
+                Some(1080),
+                Some(30.0),
+                "avc1",
+                "none",
+                Some(50_000_000),
+                Some(4000.0),
+            ),
+            format(
+                "299",
+                Some(1080),
+                Some(60.0),
+                "avc1",
+                "none",
+                Some(80_000_000),
+                Some(6000.0),
+            ),
+            format(
+                "136",
+                Some(720),
+                Some(30.0),
+                "avc1",
+                "none",
+                Some(20_000_000),
+                Some(2000.0),
+            ),
+            format(
+                "140",
+                None,
+                None,
+                "none",
+                "mp4a",
+                Some(1_000_000),
+                Some(128.0),
+            ),
+        ]);
+        let rows = quality_choices(&info);
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            vec!["1080p60", "720p", "audio only"],
+            "one row per height, tallest first, then sound only"
+        );
+        assert_eq!(
+            rows[0].filesize,
+            Some(80_000_000),
+            "the 60 fps stream at 1080 is the one offered, and its real size comes with it"
+        );
+        assert_eq!(rows[0].selector, "bv*[height<=1080]+ba/b[height<=1080]");
+        assert_eq!(
+            rows[2].selector, "ba/b",
+            "the audio row selects the best audio"
+        );
+        assert_eq!(rows[2].acodec, "mp4a");
+        assert_eq!(rows[2].vcodec, "none");
+    }
+
+    #[test]
+    fn an_unknown_size_is_unknown_and_never_zero() {
+        let info = info_with(vec![format(
+            "22",
+            Some(720),
+            Some(30.0),
+            "avc1",
+            "mp4a",
+            None,
+            Some(1000.0),
+        )]);
+        let rows = quality_choices(&info);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].filesize, None,
+            "a size the extractor did not publish is unknown, not an empty file"
+        );
+    }
+
+    #[test]
+    fn a_stream_with_no_height_gets_no_quality_row_and_no_audio_row_without_audio() {
+        let info = info_with(vec![
+            format(
+                "hls-1",
+                None,
+                None,
+                "avc1",
+                "mp4a",
+                Some(9_000_000),
+                Some(900.0),
+            ),
+            format(
+                "137",
+                Some(1080),
+                Some(30.0),
+                "avc1",
+                "mp4a",
+                Some(50_000_000),
+                Some(4000.0),
+            ),
+        ]);
+        let rows = quality_choices(&info);
+        assert_eq!(
+            rows.len(),
+            1,
+            "a stream with no height is not a quality a person can choose: {rows:?}"
+        );
+        assert_eq!(rows[0].label, "1080p");
+        assert_eq!(
+            rows[0].acodec, "mp4a",
+            "a muxed stream keeps its own audio codec, so the row can say what it carries"
+        );
+    }
+
+    #[test]
+    fn a_probe_with_only_a_sound_stream_lists_only_sound() {
+        let info = info_with(vec![format(
+            "251",
+            None,
+            None,
+            "none",
+            "opus",
+            Some(2_000_000),
+            Some(160.0),
+        )]);
+        let rows = quality_choices(&info);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].label, "audio only");
+        assert_eq!(rows[0].acodec, "opus");
+    }
+
     // ── the download request: exact flags, and that they reach the child ─────
 
     fn out_dir() -> std::path::PathBuf {
