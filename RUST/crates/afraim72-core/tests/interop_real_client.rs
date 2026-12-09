@@ -208,22 +208,27 @@ print("LIBTORRENT", lt.version, flush=True)
 ses = lt.session({
     "listen_interfaces": listen,
     "enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False,
-    "alert_mask": 0,
+    "enable_outgoing_utp": False, "enable_incoming_utp": False,
 })
 info = lt.torrent_info(torrent_path)
-handle = ses.add_torrent({"ti": info, "save_path": save_path, "seed_mode": True})
+# no seed_mode: libtorrent hashes the file that is already on disk and becomes a seed on
+# its own, which is what a real seeder does when it restarts on finished data
+handle = ses.add_torrent({"ti": info, "save_path": save_path})
 print("INFOHASH", str(info.info_hash()), flush=True)
-deadline = time.time() + 60
+deadline = time.time() + 90
 while time.time() < deadline:
-    if handle.status().is_seeding:
-        print("SEEDING", flush=True)
+    status = handle.status()
+    if status.is_seeding:
+        print("SEEDING", status.num_peers, flush=True)
         break
     time.sleep(0.2)
 else:
-    print("NOT_SEEDING", flush=True)
+    print("NOT_SEEDING", handle.status().state, flush=True)
     sys.exit(2)
 while True:
-    time.sleep(1)
+    for alert in ses.pop_alerts():
+        print("ALERT", alert.message(), flush=True)
+    time.sleep(0.5)
 "#
 }
 
@@ -238,16 +243,23 @@ print("LIBTORRENT", lt.version, flush=True)
 ses = lt.session({
     "listen_interfaces": "127.0.0.1:0",
     "enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False,
+    "enable_outgoing_utp": False, "enable_incoming_utp": False,
 })
 info = lt.torrent_info(torrent_path)
 handle = ses.add_torrent({"ti": info, "save_path": save_path})
 print("INFOHASH", str(info.info_hash()), flush=True)
 deadline = time.time() + 150
+last_report = 0.0
 while time.time() < deadline:
+    for alert in ses.pop_alerts():
+        print("ALERT", alert.message(), flush=True)
     status = handle.status()
     if status.progress >= 1.0:
         print("LEECHED", status.total_done, flush=True)
         sys.exit(0)
+    if time.time() - last_report > 5:
+        last_report = time.time()
+        print("STATUS", status.state, status.num_peers, status.total_done, flush=True)
     time.sleep(0.2)
 print("TIMEOUT", handle.status().state, flush=True)
 sys.exit(3)
