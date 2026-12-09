@@ -171,6 +171,28 @@ Anything that behaves differently or could not be ported, with reason.
     job itself is not run over FTPS in the gate (it would need an injection point in
     `run_ftp_job`); the scheme rule that selects secure mode is asserted separately.
 
+49. MSE/PE (`torrent_mse.rs`) is implemented as libtorrent implements it: DH over the 768-bit
+    MODP group, the obfuscated infohash, `crypto_provide`/`crypto_select`, RC4 in both
+    directions, random padding and the initial payload. The connection policy
+    (`torrent_wire::PeerCrypto`: off / prefer / require) is threaded through the peer session,
+    the magnet metadata loop and the multi-file download, but the default is **off** so every
+    existing plaintext path and fixture keeps its behaviour; `prefer` costs one extra connection
+    to a plaintext-only peer (the MSE attempt is spent before the fallback). It is not exposed
+    over the RPC surface yet — only `AFRAIM72_TORRENT_ENCRYPTION` and
+    `TorrentManager::set_crypto_policy`. Nothing here has been tried against a live encrypted
+    peer: the proofs are loopback handshakes and a recorded stream that shows the plaintext never
+    reaches the socket.
+
+50. uTP (`torrent_utp.rs`) is the BEP 29 transport with LEDBAT: the 20-byte header, SYN/SYNACK,
+    windowed DATA with `ST_STATE` acknowledgements, retransmission on a timeout, FIN and RESET,
+    and a congestion window that LEDBAT moves by the measured queueing delay. It is a working
+    transport, **not yet a peer transport in the download path**: `download_pieces` still opens
+    TCP only, because choosing uTP per peer needs the peer-flags plumbing (`added.f` bit 0x01
+    already arrives through PEX, but the session code does not yet carry it). Loopback-tested
+    only: a 5 KB transfer with no retransmissions, a deliberately dropped segment that is
+    retransmitted once and delivered, a silent peer that is a connect timeout, and a FIN the peer
+    acknowledges.
+
 ## Process-wide gaps (not per module)
 
 

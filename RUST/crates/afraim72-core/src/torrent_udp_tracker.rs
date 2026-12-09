@@ -988,7 +988,8 @@ mod tests {
                 } else if action == ACTION_SCRAPE {
                     reply.extend_from_slice(&ACTION_SCRAPE.to_be_bytes());
                     reply.extend_from_slice(&transaction.to_be_bytes());
-                    for hash in request[16..].chunks_exact(20) {
+                    let (hashes, _) = request[16..].as_chunks::<20>();
+                    for hash in hashes {
                         let seed = hash[0] as u32;
                         reply.extend_from_slice(&seed.to_be_bytes());
                         reply.extend_from_slice(&(seed + 1).to_be_bytes());
