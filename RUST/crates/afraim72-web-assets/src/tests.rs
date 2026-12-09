@@ -16,7 +16,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::parity::*;
-use crate::{app_js_bytes, bridge_js_bytes, emit_web, shipped_web_dir, verify_web, web_assets};
+use crate::{
+    app_js_bytes, bridge_js_bytes, emit_web, shipped_web_dir, verify_web, web_assets, APP_JS,
+    BRIDGE_REAL_JS, INDEX_HTML,
+};
 
 static TMP_SEQ: AtomicUsize = AtomicUsize::new(0);
 
@@ -1350,4 +1353,59 @@ fn cadence_constants_match_shipped_bytes() {
     assert_eq!(c::MINIMON_RING_VAL, 81.7);
     assert_eq!(c::PD_CONNS_MAX, 64);
     assert_eq!(c::CONN_ROW_STAGGER_MS, 45);
+}
+
+// ==================== 3. truth law (505cc4a, ported to r10) ====================
+
+/// Four places where the shipped kit said something nothing had measured. The fixes are
+/// text, so the pin is text: each assertion below fails on the pre-fix kit.
+#[test]
+fn truth_law_the_kit_invents_no_version_no_url_and_no_cause() {
+    let index = String::from_utf8_lossy(INDEX_HTML).into_owned();
+    let bridge = String::from_utf8_lossy(BRIDGE_REAL_JS).into_owned();
+    let app = String::from_utf8_lossy(APP_JS).into_owned();
+
+    // T1 — the window title is the product's name, not a prototype label.
+    assert!(
+        index.contains("<title>AFRAIM72 Download Manager</title>"),
+        "index.html:6 must carry the product title"
+    );
+    assert!(
+        !index.contains("<title>AFRAIM72 Download Manager — UI Prototype</title>"),
+        "the taskbar title still calls the product a UI prototype"
+    );
+
+    // T2 — the export carries the engine's version, and an empty string when there is none.
+    assert!(
+        bridge.contains("version:version"),
+        "bridge-real.js must write the engine's version into the export"
+    );
+    assert!(
+        !bridge.contains("version||\"1.0.0\""),
+        "the export still falls back to an invented 1.0.0"
+    );
+
+    // T3 — the kit's dead exportList (fake https://host/name urls) is gone from both copies.
+    for (name, src) in [("index.html", &index), ("app.js", &app)] {
+        assert!(
+            !src.contains("function exportList"),
+            "{name} still defines the kit exportList that fabricates https://host/name urls"
+        );
+        assert!(
+            !src.contains("\"https://\"+it.host+\"/\"+it.name"),
+            "{name} still builds a url from the host and name fields"
+        );
+    }
+
+    // T4 — the badge names the state; the engine does not report who removed the file.
+    for (name, src) in [("index.html", &index), ("app.js", &app), ("bridge-real.js", &bridge)] {
+        assert!(
+            src.contains("Missing — file not on disk"),
+            "{name} must name the state"
+        );
+        assert!(
+            !src.contains("Missing — files deleted"),
+            "{name} still asserts a cause the engine never reported"
+        );
+    }
 }

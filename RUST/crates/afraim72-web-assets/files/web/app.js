@@ -86,7 +86,10 @@ function statChip(it){
   if(it.status==="downloading") return `<span class="chip static s-acc qstat"><span class="dot pulse" style="width:6px;height:6px"></span>Downloading</span>`;
   if(it.status==="paused") return `<span class="chip static s-warn qstat">Paused ${Math.round(it.done/it.size*100)}%</span>`;
   if(it.status==="queued") return `<span class="chip static qstat">Queued</span>`;
-  if(it.status==="missing") return `<span class="chip static s-bad qstat">Missing — files deleted</span>`;
+  /* the engine says the file is not on disk; it does not say who removed it, so the badge
+     names the state and not a cause. The missing file names (up to six plus the real count)
+     are a separate item: the engine does not report them yet. */
+  if(it.status==="missing") return `<span class="chip static s-bad qstat">Missing — file not on disk</span>`;
   if(it.status==="failed") return `<span class="chip static s-bad qstat">${it.err||"Failed"}</span>`;
   return `<span class="chip static s-good qstat">Complete</span>`;
 }
@@ -650,20 +653,10 @@ function verifyBridge(){
     }, real?60:820);
   });
 }
-function exportList(kind){
-  const rows = items.map(it=>({name:it.name,url:"https://"+it.host+"/"+it.name,size:it.size,done:it.done,status:it.status,category:it.cat,added:it.added}));
-  let blob, fname;
-  if(kind==="ef2"){
-    const txt = rows.map(r=>r.url+"\r\nReferer: https://"+r.url.split("/")[2]+"/\r\nFilename: "+r.name+"\r\n").join("\r\n");
-    blob = new Blob([txt],{type:"text/plain"}); fname="afraim72-downloads.ef2";
-  } else {
-    blob = new Blob([JSON.stringify({app:"AFRAIM72",version:"1.0.0",exported:new Date().toISOString(),items:rows},null,2)],{type:"application/json"});
-    fname="afraim72-downloads.a72list";
-  }
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob); a.download=fname; document.body.appendChild(a); a.click(); a.remove();
-  toast("Exported "+rows.length+" downloads → "+fname+" — check your browser downloads","g");
-}
+/* the kit's exportList lived here and invented two things for rows it had no data for:
+   a "https://host/name" URL and the version string "1.0.0". bridge-real.js replaces it with
+   the real export (the item's own URL, the engine's version) as window.exportList, so the
+   dead copy is removed instead of being left for a load-order change to switch back on. */
 function importList(file){
   const rd=new FileReader();
   rd.onload=()=>{

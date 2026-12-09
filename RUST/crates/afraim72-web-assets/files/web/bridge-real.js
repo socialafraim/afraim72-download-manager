@@ -484,7 +484,9 @@ window.statChip = function(it){
   if (it.status==="downloading") return '<span class="chip static s-acc qstat"><span class="dot pulse" style="width:6px;height:6px"></span>Downloading</span>';
   if (it.status==="paused"){ var pct = it.size>0 ? Math.round(it.done/it.size*100)+"%" : ""; return '<span class="chip static s-warn qstat">Paused'+(pct?" "+pct:" — size unknown")+'</span>'; }
   if (it.status==="queued") return '<span class="chip static qstat">Queued</span>';
-  if (it.status==="missing") return '<span class="chip static s-bad qstat">Missing — files deleted</span>';
+  /* the engine says the file is not on disk; it does not say who removed it, so the badge
+     names the state and not a cause. */
+  if (it.status==="missing") return '<span class="chip static s-bad qstat">Missing — file not on disk</span>';
   if (it.status==="failed") return '<span class="chip static s-bad qstat">'+esc(it.err||"Failed")+'</span>';
   if (it.status==="complete") return '<span class="chip static s-good qstat">Complete</span>';
   return '<span class="chip static qstat">'+esc(String(it.engineState||it.status))+'</span>';
@@ -507,7 +509,7 @@ window.exportList = function(kind){
     }).join("\r\n");
     blob = new Blob([txt],{type:"text/plain"}); fname="afraim72-downloads.ef2";
   } else {
-    blob = new Blob([JSON.stringify({app:"AFRAIM72",version:(version||"1.0.0"),exported:new Date().toISOString(),items:rows},null,2)],{type:"application/json"});
+    blob = new Blob([JSON.stringify({app:"AFRAIM72",version:version,exported:new Date().toISOString(),items:rows},null,2)],{type:"application/json"});
     fname="afraim72-downloads.a72list";
   }
   var link=document.createElement("a");
