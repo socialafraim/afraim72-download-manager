@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
 import { scanLocale, allowProblems } from './embedded.mjs';
+import { staleKeys, hash } from './source.mjs';
 
 const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
 const I18N = path.join(WEB, 'i18n');
@@ -141,7 +142,16 @@ for (const l of languages) {
   if (fs.existsSync(wf)) allowWords = JSON.parse(fs.readFileSync(wf, 'utf8'));
   rec.stale = 0;
   if (l.code !== 'en' && l.offered !== false) {
-    const staleKeys = new Set();
+    // Source drift: the hash of the English this value was written against. A mismatch means the
+    // English moved and nobody retranslated, which is a miss even though the value differs from
+    // the current English and every naive count would call it translated.
+    const drifted = new Set(staleKeys(l.code, loc) || []);
+    for (const k of drifted) {
+      rec.drift = (rec.drift || 0) + 1;
+      errors.push(`${l.code}: ${k} is stale - the English moved and this value did not`);
+    }
+    translated -= drifted.size;
+    const staleKeysSet = new Set();
     for (const row of scanLocale(l.code, loc, { allowWords })) {
       rec.stale++;
       staleKeys.add(row.key);
@@ -150,7 +160,7 @@ for (const l of languages) {
     // A value carrying English prose is not a translation, so it does not count as one. The
     // coverage number has to go red in the same place the gate does; otherwise the count says
     // 100% while the build is failing.
-    translated -= staleKeys.size;
+    translated -= staleKeysSet.size;
   }
   rec.translated = translated;
   rec.coverage = Math.round((translated / translatable.length) * 1000) / 10;
