@@ -1,8 +1,8 @@
 //! afraim72-ui — the Windows shell around the iced interface.
 //!
 //! What this binary is: the shipped desktop program (`afraim72.exe`). It owns the
-//! single-instance guard, the tray icon, autostart, the clipboard watcher and the
-//! window lifetime — and it boots the engine once, in this process, handing the same
+//! single-instance guard, the tray icon, the clipboard watcher and the window
+//! lifetime — and it boots the engine once, in this process, handing the same
 //! handle to the iced interface that `afraim72-native-ui` builds.
 //!
 //! What it is NOT, since the switchover (owner decision Dec 9 2026, 08:55):
@@ -39,7 +39,7 @@ fn main() {
     #[cfg(not(windows))]
     {
         eprintln!(
-            "afraim72-ui desktop shell: Windows-only surface (tray, single instance, autostart,\n\
+            "afraim72-ui desktop shell: Windows-only surface (tray, single instance,\n\
              clipboard watcher). The window is the iced interface from afraim72-native-ui.\n\
              On this platform use afraim72-webui (browser UI) or afraim72-cli (headless)."
         );
@@ -47,8 +47,6 @@ fn main() {
     }
 }
 
-#[cfg(windows)]
-mod autostart;
 #[cfg(windows)]
 mod clipboard;
 #[cfg(windows)]

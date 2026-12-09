@@ -17,7 +17,10 @@ pub struct DesktopConfig {
     pub notify_on_complete: bool,
     /// The window's X hides to the tray instead of quitting.
     pub close_to_tray: bool,
-    /// Mirrors the HKCU Run entry (autostart.rs owns the real state).
+    /// The last value this file saw for the "Start with Windows" row. The real state is
+    /// the engine's `start_with_windows` and the HKCU Run entry it writes; the shell reads
+    /// neither, it only keeps the row's last value here so desktop.json stays shaped the
+    /// same as before.
     pub autostart: bool,
     pub path: PathBuf,
 }
@@ -34,7 +37,7 @@ impl DesktopConfig {
             clipboard_monitor: flag("clipboard_monitor", true),
             notify_on_complete: flag("notify_on_complete", true),
             close_to_tray: flag("close_to_tray", true),
-            autostart: crate::autostart::enabled(),
+            autostart: flag("autostart", false),
             path,
         }
     }

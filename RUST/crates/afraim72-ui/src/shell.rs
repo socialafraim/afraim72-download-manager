@@ -134,9 +134,11 @@ pub fn run() -> i32 {
     }
 }
 
-/// `--autostart` is what `autostart::set_enabled` writes into the HKCU Run value, and
-/// `--hidden` is the same request typed by hand. Either one means: come up in the tray
-/// with no window on screen. Without this the app would open a window at every login.
+/// `--autostart` is the switch a Run entry would pass, and `--hidden` is the same request
+/// typed by hand. Either one means: come up in the tray with no window on screen. The
+/// engine's autostart writer (`afraim72_core::autostart::apply`) currently writes the
+/// command line WITHOUT this switch, so today a login opens a window; that is shipped
+/// behaviour, not this function's bug.
 fn launched_hidden() -> bool {
     std::env::args().any(|a| a == "--autostart" || a == "--hidden")
 }
