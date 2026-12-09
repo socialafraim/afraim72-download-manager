@@ -127,8 +127,27 @@ impl HttpTransport {
 /// feature and errors explicitly when the build does not carry it.
 pub fn proxy_from_settings(s: &ProxySettings) -> Result<reqwest::Proxy, String> {
     let address = s.address()?;
-    reqwest::Proxy::all(address.clone())
-        .map_err(|e| format!("proxy {address} is not supported by this build: {e}"))
+    let proxy = reqwest::Proxy::all(address.clone())
+        .map_err(|e| format!("proxy {address} is not supported by this build: {e}"))?;
+    // RFC 1929 (SOCKS5) and RFC 7617 (HTTP proxy): the credentials typed in the settings
+    // were read by nothing, so every proxy that asks for a user and a password failed
+    // with a bare connect error. reqwest turns basic_auth into the SOCKS5 username/
+    // password sub-negotiation and into Proxy-Authorization for http/https.
+    match proxy_credentials(s) {
+        Some((user, password)) => Ok(proxy.basic_auth(&user, &password)),
+        None => Ok(proxy),
+    }
+}
+
+/// The credentials a proxy should receive, if any. One function owns the decision so the
+/// transport and its tests cannot disagree about when a user counts as "typed in".
+pub fn proxy_credentials(s: &ProxySettings) -> Option<(String, String)> {
+    let user = s.user.trim();
+    if user.is_empty() {
+        None
+    } else {
+        Some((user.to_string(), s.password.clone()))
+    }
 }
 
 /// When a 401 carries a `Digest` challenge, this is the parser the engine calls.
@@ -273,6 +292,39 @@ mod tests {
         assert!(t.has_proxy(), "an enabled valid proxy must be attached");
         // building a proxied client does not open a connection
         t.build().unwrap();
+    }
+
+    /// The guide promises SOCKS5 authentication (RFC 1929). The credentials used to be
+    /// read by nothing, so an authenticated proxy was handed a client with no credentials
+    /// at all and every request through it failed. This pins the decision the transport
+    /// now follows, and that a proxy without a user still carries none.
+    #[test]
+    fn proxy_credentials_are_used_when_typed_in_and_absent_otherwise() {
+        let mut s = AppSettings::default();
+        s.proxy = ProxySettings {
+            enabled: true,
+            host: "socks5://proxy.corp".into(),
+            port: 1080,
+            user: "  ahmed  ".into(),
+            password: "s3cret".into(),
+        };
+        assert_eq!(
+            proxy_credentials(&s.proxy),
+            Some(("ahmed".to_string(), "s3cret".to_string())),
+            "a typed-in user reaches the proxy, trimmed, with its password"
+        );
+        // and the client still builds with those credentials attached
+        let t = HttpTransport::with_settings(&s);
+        assert!(t.has_proxy());
+        t.build().unwrap();
+
+        s.proxy.user = "   ".into();
+        s.proxy.password = "ignored".into();
+        assert_eq!(
+            proxy_credentials(&s.proxy),
+            None,
+            "an empty user means no credentials, not an empty username"
+        );
     }
 
     #[test]
