@@ -203,39 +203,56 @@ Anything that behaves differently or could not be ported, with reason.
     job itself is not run over FTPS in the gate (it would need an injection point in
     `run_ftp_job`); the scheme rule that selects secure mode is asserted separately.
 
-49. MSE/PE (`torrent_mse.rs`) is implemented as libtorrent implements it: DH over the 768-bit
-    MODP group, the obfuscated infohash, `crypto_provide`/`crypto_select`, RC4 in both
-    directions, random padding and the initial payload. The connection policy
-    (`torrent_wire::PeerCrypto`: off / prefer / require) is threaded through the peer session,
-    the magnet metadata loop and the multi-file download, but the default is **off** so every
-    existing plaintext path and fixture keeps its behaviour; `prefer` costs one extra connection
-    to a plaintext-only peer (the MSE attempt is spent before the fallback). It is not exposed
-    over the RPC surface yet — only `AFRAIM72_TORRENT_ENCRYPTION` and
-    `TorrentManager::set_crypto_policy`. Nothing here has been tried against a live encrypted
-    peer: the proofs are loopback handshakes and a recorded stream that shows the plaintext never
-    reaches the socket.
+49. MSE/PE (`torrent_mse.rs`) now follows the specification byte for byte, which it did not
+    before: the DH group was RFC 2409 group 1 instead of the MSE prime (the two agree for 84
+    bytes and differ in the last 12, so every shared secret was wrong), the RC4-160 streams were
+    used from byte 0 instead of after the 1024-byte discard, the keys were a truncated
+    `SHA1("keyA" || S)` without the SKEY input, and neither side searched past the unknown
+    padding for the peer's verification constant or `SHA1("req1" || S)`. All four are fixed:
+    `DH_PRIME` is the specification's prime, `rc4_160` applies the discard, the keys are the full
+    `SHA1("keyA"/"keyB" || S || SKEY)` with the infohash as SKEY, and the initiator scans up to
+    616 bytes and the acceptor up to 628 bytes from the connection start for the VC and the req1
+    hash (each candidate offset starts a fresh keyB stream). The proof is a transcript generated
+    by a separate reference implementation written from the specification text: our initiator,
+    driven with the reference's private key and PadA, must reproduce its public key, its req1
+    hash and obfuscated infohash, decrypt its `VC`/`crypto_select`/PadD answer from behind its
+    PadB and read its payload; our acceptor, driven with the reference's bytes, must answer with
+    exactly the reference peer's public key, PadB, VC, select and PadD bytes. Both directions are
+    pinned, plus a long-PadA case and the 628-byte fail-fast limit. What is still unproven: no
+    live encrypted peer has ever been contacted, the loopback proofs are our own accept on the
+    other end, so they show self-consistency, and only the reference transcript shows
+    compatibility. The connection policy (`torrent_wire::PeerCrypto`: off / prefer / require) is
+    unchanged, defaults to **off**, and is still not exposed over the RPC surface (only
+    `AFRAIM72_TORRENT_ENCRYPTION` and `TorrentManager::set_crypto_policy`).
 
 50. uTP (`torrent_utp.rs`) is the BEP 29 transport with LEDBAT: the 20-byte header, SYN/SYNACK,
     windowed DATA with `ST_STATE` acknowledgements, retransmission on a timeout, FIN and RESET,
-    and a congestion window that LEDBAT moves by the measured queueing delay. It is a peer
-    transport in the download path: the PEX entry's `added.f` bit 0x01 is carried from the delta
-    into the per-job pool as `torrent_wire::PeerHint`, the session opens such a peer over uTP
-    first (`PeerTransport::PreferUtp`) and falls back to TCP when the uTP attempt fails, and
-    `AFRAIM72_TORRENT_UTP=off` forces every peer onto TCP. A peer that did not advertise the flag
-    is never tried over uTP. A session is full duplex at the application level (data that arrives
-    while `send` waits for acknowledgements is acknowledged and buffered for the reader, capped at
-    `MAX_PENDING_BYTES`), which is what lets a seeder send its bitfield while the leecher sends
-    `interested`. Still missing: no keep-alive, no selective acknowledgement, no path-MTU
-    discovery, and a session has no timer thread — retransmission happens inside `send`/`recv`, so
+    and a congestion window that LEDBAT moves by the measured queueing delay. The window field it
+    advertises is now the receive buffer (`MAX_PENDING_BYTES` minus what is already buffered) and
+    the sender stops at `min(cwnd, peer_wnd)`: before, the advertised `wnd_size` was the
+    congestion window, a statement about the path, not about the receiver, and the sender
+    ignored the peer's window entirely, so a peer with a slow reader was told to push as fast as
+    LEDBAT allowed and then dropped what it could not hold. Both are pinned by tests: a peer that
+    advertises one segment stalls the sender at one segment instead of two congestion windows,
+    and an idle reader advertises its whole buffer rather than its cwnd. It is a peer transport in
+    the download path: the PEX entry's `added.f` bit 0x01 is carried into the per-job pool as
+    `torrent_wire::PeerHint`, the session opens such a peer over uTP first
+    (`PeerTransport::PreferUtp`) and falls back to TCP when the attempt fails, and
+    `AFRAIM72_TORRENT_UTP=off` forces TCP. A peer that did not advertise the flag is never tried
+    over uTP. A session is full duplex at the application level (data that arrives while `send`
+    waits for acknowledgements is acknowledged and buffered for the reader, capped at
+    `MAX_PENDING_BYTES`). Still missing: no keep-alive, no selective acknowledgement, no path-MTU
+    discovery, and a session has no timer thread, retransmission happens inside `send`/`recv`, so
     a peer that goes silent only fails when the application next waits on the stream. Loopback and
     in-process only: no live uTP peer has ever been contacted, and the end-to-end proof is a
-    verified download from a UDP-only loopback seeder.
+    verified download from a UDP-only loopback seeder, which proves consistency with our own
+    accept, not compatibility with another implementation.
 
 51. Transport selection is per peer, and the flag it uses is only as good as the source that
     carried it: trackers and the DHT report a bare address, so their peers arrive as
     `PeerHint::tcp` and are always opened over TCP, even when they would accept uTP. Only a PEX
-    entry can raise a peer to uTP. There is no uTP listener either — the node opens uTP sessions
-    and never accepts an inbound one — so the flag is honoured in one direction only.
+    entry can raise a peer to uTP. There is no uTP listener either, the node opens uTP sessions
+    and never accepts an inbound one, so the flag is honoured in one direction only.
 
 52. Queue dispatch leaves items that need a later pipeline (an HLS playlist, a video page)
     **queued and skipped, not failed** — C# would have started them and failed them somewhere deep
@@ -246,6 +263,37 @@ Anything that behaves differently or could not be ported, with reason.
     This entry was recovered from the paste accident described at the top of this file: the text had
     been welded onto the end of item 4. It is restored as written; its three tests were not re-run
     against the 2415a47 tree for this revision.
+
+53. The DHT's `announce_peer` used to accept any token, so any host could fill the peer store
+    from a spoofed source address. It now requires the four-byte token this node issued to that
+    exact address (`token_for(local id, source address)`) and refuses with a named reason
+    otherwise; a test proves a bogus token and a missing token are both refused and store nothing,
+    and that the token from a real `get_peers` reply is accepted and served back. The token itself
+    is still the BEP 5 `SHA1(local id || address)` prefix with no secret and no rotation: a token
+    issued to an address stays valid for the life of the process, which is weaker than the
+    spec's rotating secret (it does not stop a host that once talked to us, only one that never
+    did).
+
+54. Two wire-reading paths could be driven past their bounds by the peer. A one-byte message
+    (a legal frame that carries only an id) indexed `body[1]` in the BEP 9 metadata fetch and
+    panicked the thread; it is now skipped like any other non-extended message. The piece index
+    in a `ut_metadata` answer is chosen by the peer, and the fetch used to `resize` its vector to
+    that number; it is now checked against the metadata size the same peer declared (and a
+    declared size above `MAX_METADATA_BYTES`, 8 MiB, is refused outright), so a peer cannot make
+    the fetch allocate on its word. Both have regression tests that feed the offending frames
+    through the real fetch loop.
+
+55. The download-list row a torrent shows is an engine item created at add time with no size and
+    no progress, and the HTTP engine never drives a torrent item, so the row used to sit at
+    "queued" with an unknown size for the whole transfer. `TorrentManager::attach_engine` now
+    gives the manager the store, and every state change and every verified piece copies the job's
+    measured size, received bytes, state and error into that row, keyed by infohash
+    (`DownloadEngine::sync_torrent_item`); `DownloadItem::received`/`percent` read the torrent's
+    own counter so the row reports real progress without pretending to have segments. Tests cover
+    a real loopback transfer reaching 100% in the row and an honest failure carrying its text.
+    What is not mirrored: per-file rows and segments (the details screen reads those from
+    `torrentList`/`torrentDetails`, not from this row), and the row is only as fresh as the last
+    push, a job whose worker dies without a state change leaves the last numbers it pushed.
 
 ## Process-wide gaps (not per module)
 
