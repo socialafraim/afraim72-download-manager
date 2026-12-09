@@ -21,6 +21,7 @@
 //! metadata when present and from the built-in RTL list otherwise, so a locale file can
 //! declare `"_dir": "rtl"` and the layout follows.
 
+pub mod style_map;
 pub mod text;
 
 use std::collections::BTreeMap;
