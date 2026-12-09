@@ -359,6 +359,8 @@ pub enum Msg {
     SetText(&'static str),
     SetNum(&'static str),
     Edit(&'static str, String),
+    /// index.html #btnSearch: opens and closes the header's search field.
+    SearchToggle,
     CatDelete(usize),
     CatDeleteAsk(usize),
     CatDeleteCancel,
@@ -467,6 +469,9 @@ pub struct App {
     /// The rates this app itself sampled, oldest first: the panel's graph plots these and
     /// nothing else, so the curve is measured instead of drawn to look right.
     spd_hist: Vec<u64>,
+    /// The header's search field (index.html #tbSearch): the button opens it, and what is
+    /// typed filters the download lists. The reference keeps the query in `searchQ`.
+    search_open: bool,
 }
 
 /// What the binary hands the view before the window opens: the engine adapter, the
@@ -740,10 +745,10 @@ fn fmt_size(b: u64) -> String {
 }
 
 fn fmt_speed(bps: u64) -> String {
-    // A rate nobody reported is not "0 KB/s": it is silence. An item that is really
-    // transferring and reads zero is worse than one that says nothing at all.
+    // The reference prints the rate it was given, and an idle item's rate is zero: the card
+    // reads "0 KB/s" there, so it reads "0 KB/s" here instead of going blank.
     if bps == 0 {
-        return String::new();
+        return "0 KB/s".to_string();
     }
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
@@ -1339,6 +1344,58 @@ fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
     )
 }
 
+/// The header's pills navigate; a dialog's own tab strip keeps the plain `tab_pill`. With the
+/// left column gone these are the only way to reach Queues and Settings, so they are buttons.
+fn tab_pill_link(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg> {
+    Element::from(
+        button(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
+            .padding([7, 18])
+            .on_press(msg)
+            .style(move |_t: &Theme, _s| button::Style {
+                background: Some(if on { CARD } else { PILLS_BG }.into()),
+                text_color: if on { TXT } else { TXT2 },
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+/// index.html #tbSearch: a magnifier button that opens the field, and the field itself, whose
+/// text filters the download lists the way the reference's `searchQ` does.
+fn search_box(app: &App) -> Element<'static, Msg> {
+    let query = app.edits.get("shell.search").cloned().unwrap_or_default();
+    let btn = Element::from(
+        button(nav_icon(12, TXT3))
+            .padding([7, 10])
+            .on_press(Msg::SearchToggle)
+            .style(|_t: &Theme, _s| button::Style {
+                background: Some(Color::TRANSPARENT.into()),
+                border: iced::border::rounded(8),
+                text_color: TXT3,
+                ..Default::default()
+            }),
+    );
+    if app.search_open {
+        row_of(
+            vec![
+                Element::from(
+                    Container::new(input(
+                        app,
+                        "t.search-downloads-ctrl-f",
+                        &query,
+                        |v| Msg::Edit("shell.search", v),
+                    ))
+                    .width(Length::Fixed(168.0)),
+                ),
+                btn,
+            ],
+            4.0,
+        )
+    } else {
+        btn
+    }
+}
+
 fn engine_pill(app: &App) -> Element<'static, Msg> {
     let online = app.src.engine_online();
     let dot = Element::from(
@@ -1370,11 +1427,23 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
 fn titlebar(app: &App) -> Element<'static, Msg> {
     let tabs = row_of(
         vec![
-            tab_pill(app.tr("nav.downloads"), app.screen == Screen::Downloads),
-            tab_pill(app.tr("t.queues"), app.screen == Screen::Torrents),
+            tab_pill_link(
+                app.tr("nav.downloads"),
+                app.screen == Screen::Downloads,
+                Msg::Screen(Screen::Downloads),
+            ),
+            tab_pill_link(
+                app.tr("t.queues"),
+                app.screen == Screen::Torrents,
+                Msg::Screen(Screen::Torrents),
+            ),
             tab_pill(app.tr("t.video-grabber"), false),
             tab_pill(app.tr("t.browser"), false),
-            tab_pill(app.tr("nav.settings"), app.screen == Screen::Settings),
+            tab_pill_link(
+                app.tr("nav.settings"),
+                app.screen == Screen::Settings,
+                Msg::Screen(Screen::Settings),
+            ),
         ],
         2.0,
     );
@@ -1406,6 +1475,8 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
                 filler(),
                 tabs,
                 filler(),
+                search_box(app),
+                gap(8.0),
                 engine_pill(app),
                 gap(10.0),
                 controls,
@@ -1418,78 +1489,6 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             .height(Length::Fixed(54.0))
             .padding([0, 14])
             .width(Length::Fill)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                ..Default::default()
-            }),
-    )
-}
-
-fn nav_row(label: impl Into<String>, on: bool, msg: Msg, kind: u8) -> Element<'static, Msg> {
-    let label = label.into();
-    // The reference puts the sprite's own glyph beside each nav label, not a blank tile.
-    let pip = nav_icon(kind, if on { ACC } else { TXT3 });
-    Element::from(
-        button(row_of(
-            vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })],
-            9.0,
-        ))
-        .width(Length::Fill)
-        .padding([8, 9])
-        .on_press(msg)
-        .style(move |_t: &Theme, _s| button::Style {
-            background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
-            text_color: if on { ACC } else { TXT2 },
-            border: iced::border::rounded(8),
-            ..Default::default()
-        }),
-    )
-}
-
-fn sidebar(app: &App) -> Element<'static, Msg> {
-    let mut col: Column<'static, Msg> = Column::new().spacing(2.0).width(Length::Fill);
-    col = col.push(wide(bold(BRAND, 12.5, ACC)));
-    col = col.push(Element::from(
-        Container::new(micro(app.tr("t.main")))
-            .padding([16, 6])
-            .width(Length::Fill),
-    ));
-    col = col.push(nav_row(
-        app.tr("nav.downloads"),
-        app.screen == Screen::Downloads,
-        Msg::Screen(Screen::Downloads),
-        2,
-    ));
-    col = col.push(nav_row(
-        app.tr("nav.torrents"),
-        app.screen == Screen::Torrents,
-        Msg::Screen(Screen::Torrents),
-        10,
-    ));
-    col = col.push(Element::from(
-        Container::new(micro(app.tr("badge.app")))
-            .padding([16, 6])
-            .width(Length::Fill),
-    ));
-    col = col.push(nav_row(
-        app.tr("nav.settings"),
-        app.screen == Screen::Settings,
-        Msg::Screen(Screen::Settings),
-        0,
-    ));
-    col = col.push(nav_row(
-        app.tr("nav.about"),
-        app.screen == Screen::About,
-        Msg::Screen(Screen::About),
-        11,
-    ));
-    col = col.push(filler());
-    col = col.push(wide(txt_c(format!("v{}", app.src.version()), 11.0, TXT3)));
-    Element::from(
-        Container::new(col)
-            .width(Length::Fixed(233.0))
-            .height(Length::Fill)
-            .padding([14, 10])
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 ..Default::default()
@@ -1827,7 +1826,10 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
 
     let mut chips: Vec<Element<'static, Msg>> = Vec::new();
     if item.resumable {
-        chips.push(chip(app.tr("t.resumable"), Some(ACC)));
+        // The card's chip is the lower-case word the reference's card template writes
+        // (`<span class="achip acc">resumable</span>`), which is `t.resumable-2`; `t.resumable`
+        // is the capitalised label other rows in the reference use.
+        chips.push(chip(app.tr("t.resumable-2"), Some(ACC)));
     }
     chips.push(chip(
         format!("{} {}", item.parts, app.tr("unit.parts")),
@@ -2110,23 +2112,38 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
         0.0,
     ));
 
-    if app.items.is_empty() {
+    let query = app
+        .edits
+        .get("shell.search")
+        .map(|q| q.trim().to_lowercase())
+        .unwrap_or_default();
+    let shown: Vec<&Item> = app
+        .items
+        .iter()
+        .filter(|i| {
+            query.is_empty()
+                || i.name.to_lowercase().contains(&query)
+                || i.host.to_lowercase().contains(&query)
+        })
+        .collect();
+
+    if shown.is_empty() {
         body = body.push(card(txt_c(app.tr("empty.downloads"), 12.0, TXT3)));
     } else if !app.layout_cards {
         // body.compact-layout: one column, and each card's middle row laid flat, so the rows
         // are tighter without dropping anything the card shows.
-        for item in &app.items {
+        for item in &shown {
             body = body.push(Element::from(
                 iced::widget::mouse_area(active_row(app, item))
                     .on_press(Msg::ShowItem(item.id.clone())),
             ));
         }
     } else {
-        for chunk in app.items.chunks(3) {
+        for chunk in shown.chunks(3) {
             let mut line: Vec<Element<'static, Msg>> = Vec::new();
             // The reference reverses the items inside a row in RTL but still
             // fills the row from the left, so the empty slot stays on the right.
-            let mut order_items: Vec<&Item> = chunk.iter().collect();
+            let mut order_items: Vec<&Item> = chunk.to_vec();
             if app.rtl() {
                 order_items.reverse();
             }
@@ -2458,6 +2475,7 @@ impl App {
             pick_err: String::new(),
             stats: None,
             spd_hist: Vec::new(),
+            search_open: false,
         };
         // The offline fixture reports no rate, so the panel's graph would only ever show its
         // baseline. AFRAIM72_MINI hands the harness the reference markup's own figures
@@ -2595,6 +2613,15 @@ impl App {
         if std::env::var("AFRAIM72_MENU").is_ok() {
             app.menu = true;
             app.langsub = std::env::var("AFRAIM72_LANGSUB").is_ok();
+        }
+        // The header's search field, open and holding a query, for the capture of that state.
+        if std::env::var("AFRAIM72_SEARCH").is_ok() {
+            app.search_open = true;
+            if let Ok(q) = std::env::var("AFRAIM72_SEARCH") {
+                if !q.is_empty() {
+                    app.edits.insert("shell.search", q);
+                }
+            }
         }
         (app, Task::none())
     }
@@ -2895,6 +2922,9 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         Msg::Edit(key, v) => {
             app.edits.insert(key, v);
+        }
+        Msg::SearchToggle => {
+            app.search_open = !app.search_open;
         }
         Msg::SetNum(key) => {
             let raw = app.edits.get(key).cloned().unwrap_or_default();
@@ -3211,7 +3241,7 @@ fn view(app: &App) -> Element<'_, Msg> {
     // body all take the space that is left, so the bar keeps its own row at the bottom
     // instead of floating over whatever the screen last drew.
     let content_row = Element::from(
-        Row::with_children(order(app.rtl(), vec![sidebar(app), column]))
+        Row::with_children(order(app.rtl(), vec![column]))
             .spacing(0.0)
             .align_y(Alignment::Start)
             .height(Length::Fill),
@@ -7779,6 +7809,26 @@ impl canvas::Program<Msg> for NavIcon {
                         3.0,
                     );
                 }
+            }
+            // search: the reference's #i-search, a lens at 11,11 with its handle to 21,21
+            12 => {
+                let cx = w * 0.46;
+                let cy = h * 0.46;
+                stroke(
+                    &mut f,
+                    canvas::Path::circle(iced::Point::new(cx, cy), w * 0.29),
+                    col,
+                    1.6,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(cx + w * 0.21, cy + h * 0.21));
+                        b.line_to(iced::Point::new(w * 0.92, h * 0.92));
+                    }),
+                    col,
+                    1.6,
+                );
             }
             // info: the reference's #i-info, a disc, a stem and a dot
             11 => {
