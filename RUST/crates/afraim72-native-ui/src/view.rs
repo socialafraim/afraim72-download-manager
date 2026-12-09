@@ -7872,6 +7872,39 @@ fn radio_row(on: bool, label: String) -> Element<'static, Msg> {
     row_of(vec![mark, txt_c(label, 12.0, TXT2)], 7.0)
 }
 
+/// A catalogue line that carries `<b …>…</b>` in the reference (a staging path, a ladder of
+/// numbers). The marked run is painted as an LTR isolate, so its digits keep the catalogue's
+/// own Latin form inside an Arabic sentence instead of taking the font's Arabic-Indic
+/// substitutes, and it wears the accent ink the reference gives it.
+fn rich_line(app: &App, key: &str, size: f32) -> Element<'static, Msg> {
+    let s = app.tr(key);
+    let mut parts: Vec<Element<'static, Msg>> = Vec::new();
+    let mut rest: &str = &s;
+    loop {
+        let Some(a) = rest.find("<b") else {
+            if !rest.is_empty() {
+                parts.push(txt_c(plain(rest), size, TXT3));
+            }
+            break;
+        };
+        let Some(gt) = rest[a..].find('>') else {
+            parts.push(txt_c(plain(rest), size, TXT3));
+            break;
+        };
+        if a > 0 {
+            parts.push(txt_c(plain(&rest[..a]), size, TXT3));
+        }
+        let tail = &rest[a + gt + 1..];
+        let Some(end) = tail.find("</b>") else {
+            parts.push(txt_c(plain(tail), size, TXT3));
+            break;
+        };
+        parts.push(txt_c(ltr_run(&plain(&tail[..end])), size, ACC_INK));
+        rest = &tail[end + 4..];
+    }
+    row_of(order(app.rtl(), parts), 4.0)
+}
+
 /// One labelled select of the three-column field row (index.html:2620-2624).
 fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
     Element::from(
@@ -8028,11 +8061,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         ),
                         12.0,
                     ),
-                    txt_c(
-                        plain(&app.tr("t.retry-backoff-ladder-1-2-4-8-16-30-s")),
-                        10.5,
-                        TXT3,
-                    ),
+                    rich_line(app, "t.retry-backoff-ladder-1-2-4-8-16-30-s", 10.5),
                 ]),
                 // The proxy panel at the reference's shape. Nothing in the settings RPC
                 // carries a proxy, so its controls are shown off with the reason under them,
@@ -8149,7 +8178,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     ),
                     // The staging line under the folder (index.html:2503): the path is the
                     // engine's own, so it is printed from the catalogue rather than typed.
-                    txt_c(plain(&app.tr("t.staging-source-of-truth-appdata-afraim72-staging")), 10.5, TXT3),
+                    rich_line(
+                        app,
+                        "t.staging-source-of-truth-appdata-afraim72-staging",
+                        10.5,
+                    ),
                 ]),
             ],
             14.0,
