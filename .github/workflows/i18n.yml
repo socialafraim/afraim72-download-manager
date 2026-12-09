@@ -8,7 +8,9 @@ name: i18n
 
 on:
   push:
-    branches: [main]
+    # i18n-v2 carries the catalog work. Without it here, a push to a catalog branch
+    # triggered nothing at all, which is why these three gates had never run in CI.
+    branches: [main, i18n-v2]
   pull_request:
   workflow_dispatch:
 
