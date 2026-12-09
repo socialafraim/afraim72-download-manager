@@ -35,6 +35,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                limit_bps: 0,
             },
             view::Item {
                 id: "2".into(),
@@ -46,6 +47,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                limit_bps: 0,
             },
             view::Item {
                 id: "1".into(),
@@ -57,6 +59,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                limit_bps: 0,
             },
             view::Item {
                 id: "5".into(),
@@ -68,6 +71,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                limit_bps: 0,
             },
             view::Item {
                 id: "4".into(),
@@ -79,6 +83,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 2,
                 resumable: false,
+                limit_bps: 0,
             },
         ]
     }

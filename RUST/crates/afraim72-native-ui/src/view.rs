@@ -98,6 +98,8 @@ pub struct Item {
     pub speed_bps: u64,
     pub parts: u32,
     pub resumable: bool,
+    /// The item's own byte cap from the engine; 0 means no per-item cap.
+    pub limit_bps: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -313,6 +315,9 @@ pub enum Msg {
     PickFormat(usize),
     ShowItem(String),
     PdTab(u8),
+    PdLimitOn(bool),
+    PdLimitSlide(u32),
+    PdLimitApply,
     Analyze,
     StartVideo,
     GrabTab(u8),
@@ -347,6 +352,7 @@ pub struct App {
     alert: Vec<String>,
     pd_item: Option<String>,
     pd_tab: u8,
+    pd_limit_mb: u32,
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -2033,6 +2039,7 @@ impl App {
             alert: Vec::new(),
             pd_item: None,
             pd_tab: 0,
+            pd_limit_mb: 10,
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -2123,6 +2130,20 @@ impl App {
     }
 }
 
+/// Writes the open item's own cap through `itemMeta` {id, limitBps}; 0 clears it.
+fn update_pd_limit(app: &mut App, bps: i64) {
+    let Some(id) = app.pd_item.clone() else {
+        return;
+    };
+    match app
+        .src
+        .rpc("itemMeta", serde_json::json!({ "id": id, "limitBps": bps }))
+    {
+        Ok(_) => app.refresh(),
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
 fn update(app: &mut App, message: Msg) -> Task<Msg> {
     match message {
         Msg::Tick => app.refresh(),
@@ -2158,6 +2179,25 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::PickFormat(i) => app.video_picked = i,
         Msg::GrabTab(t) => app.grab_tab = t,
         Msg::PdTab(t) => app.pd_tab = t,
+        Msg::PdLimitSlide(v) => app.pd_limit_mb = v,
+        Msg::PdLimitOn(on) => {
+            let bps = if on {
+                app.pd_limit_mb as i64 * 1_048_576
+            } else {
+                0
+            };
+            update_pd_limit(app, bps);
+        }
+        Msg::PdLimitApply => {
+            let on = app
+                .pd_item
+                .as_ref()
+                .and_then(|id| app.items.iter().find(|i| &i.id == id))
+                .is_some_and(|i| i.limit_bps > 0);
+            if on {
+                update_pd_limit(app, app.pd_limit_mb as i64 * 1_048_576);
+            }
+        }
         Msg::ShowItem(id) => {
             app.pd_item = Some(id);
             app.pd_tab = 0;
@@ -4525,7 +4565,7 @@ fn pd_check(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
     let boxed = Element::from(checkbox(on).size(14));
     Element::from(
         Container::new(row_of(
-            order(app.rtl(), vec![boxed, txt_c(app.tr(key), 11.5, TXT)]),
+            order(app.rtl(), vec![boxed, txt_c(app.tr(key), 11.5, TXT3)]),
             8.0,
         ))
         .width(Length::Fill)
@@ -4651,18 +4691,62 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         dash.clone()
     };
     let body: Element<'static, Msg> = match app.pd_tab {
-        1 => col_of(
-            vec![
-                pd_check(app, "t.enable-speed-limit-for-this-download", false),
-                txt_c(
-                    app.tr("t.opt-in-only-afraim72-never-throttles-silently-di"),
-                    10.5,
-                    TXT3,
-                ),
-                txt_c(app.tr("pd.unavailable"), 10.5, TXT3),
-            ],
-            10.0,
-        ),
+        1 => {
+            let capped = item.limit_bps > 0;
+            let shown = if capped {
+                (item.limit_bps / 1_048_576).max(1) as u32
+            } else {
+                app.pd_limit_mb
+            };
+            col_of(
+                vec![
+                    Element::from(
+                        Container::new(row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    Element::from(
+                                        checkbox(capped).size(14).on_toggle(Msg::PdLimitOn),
+                                    ),
+                                    bold(
+                                        app.tr("t.enable-speed-limit-for-this-download"),
+                                        11.5,
+                                        TXT,
+                                    ),
+                                ],
+                            ),
+                            8.0,
+                        ))
+                        .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                Element::from(
+                                    iced::widget::slider(1u32..=64, shown, Msg::PdLimitSlide)
+                                        .on_release(Msg::PdLimitApply)
+                                        .width(Length::Fill),
+                                ),
+                                bold(ltr_run(&format!("{shown} MB/s")), 12.0, TXT),
+                            ],
+                        ),
+                        12.0,
+                    ),
+                    txt_c(
+                        app.tr("t.opt-in-only-afraim72-never-throttles-silently-di"),
+                        10.5,
+                        TXT3,
+                    ),
+                ],
+                10.0,
+            )
+        }
         2 => col_of(
             vec![
                 pd_check(app, "t.verify-sha-256-after-assembly", false),
@@ -4670,7 +4754,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                 pd_check(app, "t.mark-file-with-zone-identifier-motw", false),
                 pd_check(app, "t.open-file-when-done", false),
                 pd_check(app, "t.open-folder-when-done", false),
-                txt_c(app.tr("pd.unavailable"), 10.5, TXT3),
+                txt_c(app.tr("pd.done_note"), 10.5, TXT3),
             ],
             10.0,
         ),
@@ -4794,7 +4878,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         Container::new(col_of(vec![header, tabs, body, footer], 14.0))
-            .width(Length::Fixed(620.0))
+            .width(Length::Fixed(640.0))
             .padding(18)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
