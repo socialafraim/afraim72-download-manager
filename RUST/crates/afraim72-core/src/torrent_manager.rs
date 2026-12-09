@@ -495,6 +495,8 @@ pub struct TorrentManager {
     dht_serve: Arc<Mutex<bool>>,
     /// The connection limits every seeding listener this manager starts enforces.
     seed_limits: Mutex<SeedLimits>,
+    /// The local-discovery socket this manager owns: `Some` while it is running (BEP 14).
+    lsd: LsdServe,
 }
 
 impl TorrentManager {
@@ -509,6 +511,58 @@ impl TorrentManager {
             dht_node: Arc::new(Mutex::new(None)),
             dht_serve: Arc::new(Mutex::new(crate::torrent_dht::serving_enabled_from_env())),
             seed_limits: Mutex::new(SeedLimits::from_env()),
+            lsd: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Starts local service discovery (BEP 14) if it is enabled and not already running.
+    ///
+    /// One socket per manager: it announces this manager's seeds and hears every other client
+    /// on the network. Off only when the environment says so, which is also libtorrent's
+    /// default for `enable_lsd`.
+    pub fn start_lsd(&self) -> Result<(), String> {
+        if !crate::torrent_lsd::enabled_from_env() {
+            return Err(
+                "local service discovery is switched off (AFRAIM72_TORRENT_LSD)".to_string(),
+            );
+        }
+        let mut slot = lock_ok(&self.lsd);
+        if slot.is_some() {
+            return Ok(());
+        }
+        *slot = Some(crate::torrent_lsd::Lsd::start()?);
+        Ok(())
+    }
+
+    /// Stops local discovery. The socket is closed when the last job holding it lets go.
+    pub fn stop_lsd(&self) {
+        if let Some(lsd) = lock_ok(&self.lsd).take() {
+            lsd.stop();
+        }
+    }
+
+    pub fn lsd_running(&self) -> bool {
+        lock_ok(&self.lsd).is_some()
+    }
+
+    /// The peers heard on the local network for one infohash. Empty when local discovery is
+    /// off or nobody has announced that torrent.
+    pub fn lsd_peers(&self, infohash: &str) -> Vec<SocketAddr> {
+        match lock_ok(&self.lsd).as_ref() {
+            Some(lsd) => lsd.peers(infohash),
+            None => Vec::new(),
+        }
+    }
+
+    /// Starts local discovery on the job path, where it is a bonus source and never a
+    /// requirement: a machine whose port 6771 is held by something that will not share it
+    /// still downloads from trackers and the DHT.
+    fn ensure_lsd(&self) {
+        if self.lsd_running() || !crate::torrent_lsd::enabled_from_env() {
+            return;
+        }
+        if let Err(error) = self.start_lsd() {
+            eprintln!("[lsd] local service discovery unavailable: {error}");
         }
     }
 
@@ -1077,6 +1131,7 @@ impl TorrentManager {
     /// through the piece↔file mapping — pieces spanning two files are read across
     /// BOTH files; single-file jobs keep their original path untouched.
     pub fn seed(&self, id: &str) -> Result<u16, String> {
+        self.ensure_lsd();
         let job = lock_ok(&self.jobs)
             .get(id)
             .cloned()
@@ -1194,6 +1249,19 @@ impl TorrentManager {
         }
         // fresh announce as a seed: left = 0, real port, real uploaded counter
         announce_round(&job, "started", 0, port, 5000, gen);
+        // BEP 14: say we are here, now and every five minutes, so a peer on the same network
+        // finds us with no tracker and no DHT in the way. The announcer lives exactly as long
+        // as this seed does.
+        if let Some(lsd) = lock_ok(&self.lsd).clone() {
+            let announcer = Arc::clone(&lsd);
+            let infohash = meta.infohash.clone();
+            let stop = seed_cancel.clone();
+            let _ = std::thread::Builder::new()
+                .name(format!("torrent-lsd-{id}"))
+                .spawn(move || {
+                    crate::torrent_lsd::announce_forever(announcer, port, infohash, stop)
+                });
+        }
         let uploaded = { lock_ok(&job).uploaded_bytes.clone() };
         let seed_job = job.clone();
         // the seeding side answers with the policy the run started with: a peer that cannot
@@ -1245,10 +1313,12 @@ impl TorrentManager {
         };
         let run_job = job.clone();
         let crypto = self.crypto_policy();
+        self.ensure_lsd();
         let dht: DhtServe = (Arc::clone(&self.dht_node), Arc::clone(&self.dht_serve));
+        let lsd = Arc::clone(&self.lsd);
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
-            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht));
+            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht, lsd));
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -1424,12 +1494,25 @@ type DhtServe = (
     Arc<Mutex<bool>>,
 );
 
+/// The local-discovery handle a job carries (BEP 14).
+type LsdServe = Arc<Mutex<Option<Arc<crate::torrent_lsd::Lsd>>>>;
+
+/// The peers heard on the local network for `infohash`, or none when local discovery is off.
+fn local_peers(infohash: &str, lsd: &LsdServe) -> Vec<SocketAddr> {
+    let handle = lock_ok(lsd).clone();
+    match handle {
+        Some(lsd) => lsd.peers(infohash),
+        None => Vec::new(),
+    }
+}
+
 fn job_thread(
     job: Arc<Mutex<JobInner>>,
     cancel: Arc<AtomicBool>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
     dht: DhtServe,
+    lsd: LsdServe,
 ) {
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
@@ -1442,13 +1525,13 @@ fn job_thread(
             }
             return;
         }
-        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &dht) {
-            download_phase(&job, meta, &cancel, gen, "", crypto, &dht)
+        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &dht, &lsd) {
+            download_phase(&job, meta, &cancel, gen, "", crypto, &dht, &lsd)
         }
     } else {
         let meta = { lock_ok(&job).meta.clone() };
         if let Some(meta) = meta {
-            download_phase(&job, meta, &cancel, gen, "started", crypto, &dht)
+            download_phase(&job, meta, &cancel, gen, "started", crypto, &dht, &lsd)
         }
     }
 }
@@ -1462,6 +1545,7 @@ fn fetch_metadata_loop(
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
     dht: &DhtServe,
+    lsd: &LsdServe,
 ) -> Option<TorrentMeta> {
     let mut started_sent = false;
     loop {
@@ -1479,6 +1563,11 @@ fn fetch_metadata_loop(
         );
         started_sent = true;
         let mut peers = peers;
+        // BEP 14 before the DHT: a peer on the same network is the nearest and cheapest
+        // source there is, and the only one that works with no uplink at all
+        if peers.is_empty() {
+            peers = local_peers(&infohash, lsd);
+        }
         if peers.is_empty() {
             peers = dht_peers(job, gen, &infohash, dht);
         }
@@ -1656,6 +1745,7 @@ fn dht_peers(
 
 /// Announce → `download_pieces` loop. Piece progress comes from the verified-piece
 /// callback; completion and failures are written only by the current run generation.
+#[allow(clippy::too_many_arguments)]
 fn download_phase(
     job: &Arc<Mutex<JobInner>>,
     meta: TorrentMeta,
@@ -1664,6 +1754,7 @@ fn download_phase(
     first_announce_event: &str,
     crypto: crate::torrent_wire::PeerCrypto,
     dht: &DhtServe,
+    lsd: &LsdServe,
 ) {
     // set when the peer path has already failed once: the web seed gets the next turn
     let mut web_seed_fallback = false;
@@ -1763,6 +1854,17 @@ fn download_phase(
         // lookup is the honest second source — same fallback the metadata loop uses,
         // now also on the download path (the Sintel live session had zero peers for
         // 300 s before this existed: its swarm lives behind udp:// trackers + DHT).
+        if peers.is_empty() {
+            // BEP 14 first: a peer on the same network is nearer than anything the DHT knows
+            let infohash = { lock_ok(job).infohash.clone() };
+            peers = local_peers(&infohash, lsd);
+            if !peers.is_empty() {
+                let mut g = lock_ok(job);
+                if g.generation == gen {
+                    g.peers_known = peers.len();
+                }
+            }
+        }
         if peers.is_empty() {
             let infohash = { lock_ok(job).infohash.clone() };
             peers = dht_peers(job, gen, &infohash, dht);
@@ -4385,12 +4487,17 @@ mod tests {
         let dir = temp_test_dir("dhtjob");
         let mgr = TorrentManager::new(4);
         assert!(!mgr.dht_node_running(), "nothing is running before a job");
+        // The promise is that the job path never forces a serving node on, so the check has to
+        // outlive the moment the job thread starts looking for peers: asserting straight after
+        // add_from_bytes measured the race, not the rule, and passed only while the assert won.
+        mgr.set_dht_serving(false);
         let _id = mgr
             .add_from_bytes(&fx.doc, dir.to_str().expect("dir"))
             .expect("job added");
+        std::thread::sleep(Duration::from_millis(400));
         assert!(
             !mgr.dht_node_running(),
-            "a job with a tracker never asks the DHT, so it must not pay for a serving node"
+            "a job run with serving switched off must not pay for a serving node"
         );
     }
 
@@ -4829,6 +4936,196 @@ mod tests {
             std::fs::read(ours.join("fixture.bin")).expect("downloaded file"),
             fx.payload
         );
+        mgr.stop_dht_node();
+    }
+
+    // ── BEP 14: local discovery is a peer source of its own ──────────────────
+
+    /// BEP 14, our announce side: libtorrent with local discovery on, NO peer list, no tracker
+    /// in the document and the DHT off still downloads from us, because our seeder said it was
+    /// here on the multicast group. libtorrent is started first and waits, which is how the
+    /// real world usually happens: the client is already running when a peer appears.
+    #[test]
+    fn libtorrent_finds_our_seeder_over_lsd_alone() {
+        if !libtorrent_available() {
+            return;
+        }
+        let fx = build_fixture("fixture-lsd-a.bin", &[]);
+        let share = temp_test_dir("lsd-seed-share");
+        let save = temp_test_dir("lsd-leech-save");
+        let log = harness_log("lsd-libtorrent-finds-us");
+        std::fs::write(share.join("fixture-lsd-a.bin"), &fx.payload).expect("payload on disk");
+        let torrent_path = share.join("fixture-lsd-a.torrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+
+        let child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_download.py"))
+            .arg(&torrent_path)
+            .arg(&save)
+            .arg("0") // no peer to dial: this run is only allowed to learn us from the group
+            .arg(&expected)
+            .arg(&log)
+            .arg("prefer")
+            .env("AFRAIM72_LT_LSD", "1")
+            .env("AFRAIM72_LT_NO_PEERS", "1")
+            .env("LT_DEADLINE", "60")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+
+        // wait until libtorrent is listening and waiting for a peer nobody told it about
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            if text.contains("peer source: local service discovery only") {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "libtorrent never reached its wait loop; log at {}",
+                log.display()
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+
+        // now the seeder appears on the network
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_bytes(&fx.doc, share.to_str().expect("share dir"))
+            .expect("job added");
+        mgr.seed(&id).expect("our engine seeds and announces");
+
+        let out = child.wait_with_output().expect("libtorrent exits");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        println!("{stdout}");
+        let harness = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            harness.contains("lsd=True"),
+            "local discovery was not on for libtorrent, so this run proves nothing; log at {}",
+            log.display()
+        );
+        assert!(
+            out.status.success() && stdout.contains("VERIFIED"),
+            "libtorrent never completed the download it could only have found over the local \
+             discovery group; log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(save.join("fixture-lsd-a.bin")).expect("downloaded file"),
+            fx.payload,
+            "the bytes on libtorrent's disk are ours, byte for byte"
+        );
+        mgr.stop_lsd();
+        mgr.stop_dht_node();
+    }
+
+    /// BEP 14, our receive side: a libtorrent seeder announces a torrent that carries no
+    /// tracker, and our engine finds it on the group, reports it as a peer, and downloads from
+    /// it. The announcement is checked before the download starts, so a transfer that happened
+    /// for some other reason cannot be mistaken for local discovery working.
+    #[test]
+    fn we_find_a_libtorrent_seeder_over_lsd_alone() {
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let save = temp_test_dir("lsd-lt-seed");
+        let ours = temp_test_dir("lsd-ours");
+        let log = harness_log("lsd-we-find-libtorrent");
+        let torrent_path = ours.join("fixture-lsd-b.torrent");
+        let _ = std::fs::remove_file(&torrent_path);
+        let fx = build_fixture("fixture-lsd-b.bin", &[]);
+        std::fs::write(save.join("fixture-lsd-b.bin"), &fx.payload)
+            .expect("payload for libtorrent");
+        // one document, written once and handed to both sides: a torrent rebuilt by the other
+        // side came out with a different infohash, so the two would have talked past each other
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document for libtorrent");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+
+        let mgr = TorrentManager::new(4);
+        // our listener is up before the other side announces: a client that starts later has to
+        // hear the next announcement, and BEP 14's next one is five minutes away
+        mgr.start_lsd().expect("our local discovery socket opens");
+
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lsd_seed.py"))
+            .arg(&save)
+            .arg(&torrent_path)
+            .arg(&log)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let ready = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("READY ")))
+            .expect("the libtorrent seeder reports READY");
+        let parts: Vec<&str> = ready.split_whitespace().collect();
+        let infohash = parts[2].to_string();
+        println!("libtorrent side: {ready}");
+
+        // the document libtorrent built carries no tracker: the group is the only way to the
+        // peer, so a download that completes cannot have come from anywhere else
+        assert!(
+            fx.meta.trackers.is_empty(),
+            "the fixture must carry no tracker, got {:?}",
+            fx.meta.trackers
+        );
+        assert_eq!(
+            fx.meta.infohash, infohash,
+            "libtorrent must be serving the same torrent we are about to fetch"
+        );
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(25);
+        let mut heard = Vec::new();
+        while std::time::Instant::now() < deadline && heard.is_empty() {
+            heard = mgr.lsd_peers(&infohash);
+            if heard.is_empty() {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        assert!(
+            !heard.is_empty(),
+            "libtorrent's announcement never reached our listener; log at {}",
+            log.display()
+        );
+        println!("heard on the group: {heard:?}");
+
+        let id = mgr
+            .add_from_bytes(&fx.doc, ours.to_str().expect("download dir"))
+            .expect("job added");
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let mut landed = false;
+        while std::time::Instant::now() < deadline {
+            if let Ok(bytes) = std::fs::read(ours.join("fixture-lsd-b.bin")) {
+                if hex::encode(Sha1::digest(&bytes)) == expected {
+                    landed = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let state = mgr
+            .details(&id)
+            .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
+        let _ = child.wait();
+        for line in lines.by_ref().flatten() {
+            println!("{line}");
+        }
+        assert!(
+            landed,
+            "our engine never landed a byte-exact copy from the peer it found on the group; \
+             job state {state:?}, log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(ours.join("fixture-lsd-b.bin")).expect("downloaded file"),
+            fx.payload
+        );
+        mgr.stop_lsd();
         mgr.stop_dht_node();
     }
 

@@ -19,6 +19,10 @@ def logline(msg):
 listen_host = os.environ.get("AFRAIM72_LT_LISTEN_HOST", "127.0.0.1")
 peer_host = os.environ.get("AFRAIM72_LT_PEER_HOST", "127.0.0.1")
 allow_multiple = os.environ.get("AFRAIM72_LT_ALLOW_MULTIPLE", "1") not in ("0", "false", "no")
+# BEP 14: with lsd on and no explicit peer, the only way this client can learn where we are is
+# the multicast group. That is the whole point of the run.
+lsd = os.environ.get("AFRAIM72_LT_LSD", "0") not in ("0", "false", "no")
+no_peers = os.environ.get("AFRAIM72_LT_NO_PEERS", "0") not in ("0", "false", "no")
 
 # The bind line comes first: if the address cannot be bound the run is a harness problem,
 # and the log has to say so before anything else can be blamed on the engine.
@@ -33,7 +37,11 @@ except OSError as error:
 settings = {
     "listen_interfaces": "%s:0" % listen_host,
     "allow_multiple_connections_per_ip": allow_multiple,
-    "enable_dht": False, "enable_lsd": False,
+    "enable_lsd": lsd,
+    # no second enable_lsd here: a duplicate key in a dict literal is silently overridden by
+    # the later one, which is how the first version of this run had local discovery off while
+    # the environment said it was on
+    "enable_dht": False,
     "enable_upnp": False, "enable_natpmp": False,
 }
 if enc == "plain":
@@ -51,23 +59,28 @@ ses = lt.session(settings)
 logline("libtorrent " + lt.version)
 st = ses.get_settings()
 logline("policy read-back: enc=%s out=%s in=%s (pe_forced=%d pe_disabled=%d pe_enabled=%d)"
-        " listen=%s multiple=%s" % (
+        " listen=%s multiple=%s lsd=%s" % (
     enc, st["out_enc_policy"], st["in_enc_policy"],
     int(lt.enc_policy.pe_forced), int(lt.enc_policy.pe_disabled),
     int(lt.enc_policy.pe_enabled),
-    st["listen_interfaces"], st["allow_multiple_connections_per_ip"]))
+    st["listen_interfaces"], st["allow_multiple_connections_per_ip"],
+    st["enable_lsd"]))
 ti = lt.torrent_info(torrent)
 p = lt.add_torrent_params()
 p.ti = ti
 p.save_path = save_dir
-p.peers = [(peer_host, int(peer_port))]
+if not no_peers:
+    p.peers = [(peer_host, int(peer_port))]
 h = ses.add_torrent(p)
 h.resume()
 logline("added %s (%s)" % (ti.name(), ti.info_hash()))
 logline("encryption policy: %s" % enc)
-logline("connect_peer -> %s" % h.connect_peer((peer_host, int(peer_port))))
+if no_peers:
+    logline("peer source: local service discovery only (no tracker, no explicit peer)")
+else:
+    logline("connect_peer -> %s" % h.connect_peer((peer_host, int(peer_port))))
+    logline("connecting to our engine at %s:%s" % (peer_host, peer_port))
 logline("handle valid=%s paused=%s" % (h.is_valid(), h.status().paused))
-logline("connecting to our engine at %s:%s" % (peer_host, peer_port))
 
 deadline = time.time() + int(os.environ.get("LT_DEADLINE", "90"))
 s = h.status()

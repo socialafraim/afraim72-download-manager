@@ -63,6 +63,7 @@ pub mod torrent_blocklist;
 pub mod torrent_dht;
 pub mod torrent_files;
 pub mod torrent_limits;
+pub mod torrent_lsd;
 pub mod torrent_manager;
 pub mod torrent_meta;
 pub mod torrent_mse;
