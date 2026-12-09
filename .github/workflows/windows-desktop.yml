@@ -67,14 +67,17 @@ jobs:
           Copy-Item "$rel\afraim72.exe"     "$bin\afraim72.exe"     -Force
           Copy-Item "$rel\afraim72-cli.exe"   "$bin\afraim72-cli.exe"   -Force
           Copy-Item "$rel\afraim72-webui.exe" "$bin\afraim72-webui.exe" -Force
-          # The web kit lives in RUST\web (tracked). installer\bin is build output and
-          # gitignored, so it is copied here instead of assumed to exist.
-          Copy-Item "RUST\web" "$bin\web" -Recurse -Force
+          # The web kit on r10 is the asset crate's payload directory, not RUST\web
+          # (that path came from the other lineage; the copied workflow kept it and the
+          # first r10 run that reached this step died on it). installer\bin is build
+          # output and gitignored, so it is copied here instead of assumed to exist.
+          Copy-Item "RUST\crates\afraim72-web-assets\files\web" "$bin\web" -Recurse -Force
           # The 2.6.0 browser extension ships inside the app: the engine looks for
           # <exe dir>\extension\2.6.0 when the user asks it to copy the extension.
           Copy-Item "RUST\installer\extension\2.6.0" "$bin\extension\2.6.0" -Recurse -Force
           Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
-          foreach ($f in @("index.html", "bridge-real.js", "desktop.js", "wiring.js")) {
+          # What r10's web kit actually carries (app.js, not desktop.js/wiring.js).
+          foreach ($f in @("index.html", "bridge-real.js", "app.js")) {
             if (-not (Test-Path "$bin\web\$f")) { throw "web kit file missing: $bin\web\$f" }
           }
           foreach ($f in @("$bin\extension\2.6.0\chrome\manifest.json", "$bin\extension\2.6.0\firefox\manifest.json", "$bin\README-first.txt")) {
@@ -151,7 +154,7 @@ jobs:
           $data = Join-Path $env:RUNNER_TEMP "si-data"
           New-Item -ItemType Directory -Force -Path $data | Out-Null
           $env:AFRAIM72_DATA_DIR = $data
-          $env:AFRAIM72_WEB_DIR = (Resolve-Path "RUST\web").Path
+          $env:AFRAIM72_WEB_DIR = (Resolve-Path "RUST\crates\afraim72-web-assets\files\web").Path
           $log = $env:RUNNER_TEMP
 
           function Start-Serve([int]$port, [string]$tag) {
