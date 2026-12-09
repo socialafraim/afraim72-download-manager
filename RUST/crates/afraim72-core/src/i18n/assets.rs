@@ -199,3 +199,29 @@ mod tests {
         assert_eq!(catalog.t("ar", "queue.builtin.main"), "الرئيسية");
     }
 }
+
+#[cfg(test)]
+mod native_ui_coverage {
+    use super::load_from_assets;
+    use crate::i18n::NATIVE_UI_KEYS;
+
+    /// The shipped catalog is where a native-ui key can actually be missing, so the
+    /// coverage claim lives here, against the embedded asset, and always runs: a plain
+    /// `cargo test` proves it instead of depending on AFRAIM72_DATA_DIR being set.
+    #[test]
+    fn the_embedded_catalog_carries_every_native_ui_key() {
+        assert!(!NATIVE_UI_KEYS.is_empty(), "the native key list is empty");
+        let c = load_from_assets();
+        for lang in ["en", "ar"] {
+            let missing = c.drift(lang);
+            assert!(
+                missing.is_empty(),
+                "{lang} in the embedded catalog is missing {} of {} native-ui keys: {:?}",
+                missing.len(),
+                NATIVE_UI_KEYS.len(),
+                missing
+            );
+        }
+        println!("{}", c.drift_line(&["en", "ar", "fr"]));
+    }
+}

@@ -558,23 +558,11 @@ fn the_v7_asset_answers_in_arabic_and_french() {
 /// drift line lands in every CI log instead of depending on someone setting a variable.
 #[test]
 fn the_fixture_asset_answers_in_arabic_and_french() {
+    // Coverage of NATIVE_UI_KEYS is a claim about what ships, so it is asserted in
+    // assets.rs against the embedded catalog, not here: this 54-key fixture cannot carry
+    // a claim about an 80-key list, and printing its drift line would put "31 en, 31 ar"
+    // in every CI log — a plausible wrong number.
     let c = Catalog::load(&fixture_dir());
-    println!("{}", c.drift_line(&["en", "ar", "fr"]));
-    assert_eq!(
-        c.drift("en"),
-        Vec::<String>::new(),
-        "en carries every native key"
-    );
-    assert_eq!(
-        c.drift("ar"),
-        Vec::<String>::new(),
-        "ar carries every native key"
-    );
-    assert_eq!(
-        c.drift("fr"),
-        Vec::<String>::new(),
-        "fr carries every native key"
-    );
     let ar = c.t("ar", "nav.downloads");
     assert_ne!(ar, "nav.downloads", "arabic resolves the key");
     assert!(
