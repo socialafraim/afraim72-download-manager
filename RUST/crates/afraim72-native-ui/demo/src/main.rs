@@ -26,8 +26,8 @@ impl view::Source for Fixture {
     fn items(&self) -> Vec<view::Item> {
         vec![
             view::Item {
-                id: "1".into(),
-                name: "video_2.bin".into(),
+                id: "3".into(),
+                name: "documents_0.bin".into(),
                 host: "cdn.example.com".into(),
                 size: 104857600,
                 state: "Downloading".into(),
@@ -48,8 +48,19 @@ impl view::Source for Fixture {
                 resumable: true,
             },
             view::Item {
-                id: "3".into(),
-                name: "documents_0.bin".into(),
+                id: "1".into(),
+                name: "video_2.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
+            },
+            view::Item {
+                id: "5".into(),
+                name: "unspecified_3.bin".into(),
                 host: "cdn.example.com".into(),
                 size: 104857600,
                 state: "Downloading".into(),
@@ -68,17 +79,6 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 2,
                 resumable: false,
-            },
-            view::Item {
-                id: "5".into(),
-                name: "unspecified_3.bin".into(),
-                host: "cdn.example.com".into(),
-                size: 104857600,
-                state: "Downloading".into(),
-                progress: 0.1,
-                speed_bps: 0,
-                parts: 1,
-                resumable: true,
             },
         ]
     }

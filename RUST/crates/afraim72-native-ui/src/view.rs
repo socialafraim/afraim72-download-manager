@@ -1089,7 +1089,13 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     } else {
         for chunk in app.items.chunks(3) {
             let mut line: Vec<Element<'static, Msg>> = Vec::new();
-            for item in chunk {
+            // The reference reverses the items inside a row in RTL but still
+            // fills the row from the left, so the empty slot stays on the right.
+            let mut order_items: Vec<&Item> = chunk.iter().collect();
+            if app.rtl() {
+                order_items.reverse();
+            }
+            for item in order_items {
                 line.push(part(active_card(app, item), 1));
             }
             for _ in chunk.len()..3 {
