@@ -182,6 +182,44 @@ jobs:
           Add-Type -AssemblyName UIAutomationClient
           Add-Type -AssemblyName UIAutomationTypes
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+          # The first page is the WELCOME page; the licence page comes after it. That is why
+          # every earlier attempt failed: there were no radio buttons to move on page one, so
+          # the keys went to a welcome page whose default button was not focused either.
+          # Find the Next button by the label the Arabic message file gives it, and press it.
+          $nextRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^ButtonNext=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $nextLabel = ($nextRaw -replace '&', '').Trim()
+          Write-Host "next button label from ar.isl: '$nextLabel'"
+          $btnCond = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Button)
+          function Find-Next($root) {
+            $buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
+            for ($i = 0; $i -lt $buttons.Count; $i++) {
+              if ($buttons[$i].Current.Name -eq $nextLabel) { return $buttons[$i] }
+            }
+            for ($i = 0; $i -lt $buttons.Count; $i++) { Write-Host ("  button[{0}] name='{1}'" -f $i, $buttons[$i].Current.Name) }
+            return $null
+          }
+          function Press-Next($button) {
+            try {
+              $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              Write-Host "next invoked through InvokePattern"
+            } catch {
+              Write-Host "no InvokePattern ($($_.Exception.Message)); clicking the clickable point instead"
+              Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse -Namespace W
+              $r = $button.Current.BoundingRectangle
+              [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+              Start-Sleep -Milliseconds 200
+              [W.Mouse]::mouse_event(0x0002, 0, 0, 0, 0)
+              [W.Mouse]::mouse_event(0x0004, 0, 0, 0, 0)
+              Write-Host "next clicked at $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))"
+            }
+          }
+          $welcomeNext = Find-Next $root
+          if (-not $welcomeNext) { throw "the welcome page's Next button ('$nextLabel' from ar.isl) was not found" }
+          Press-Next $welcomeNext
+          Start-Sleep -Seconds 2
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
           $radioCond = New-Object System.Windows.Automation.PropertyCondition(
             [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
             [System.Windows.Automation.ControlType]::RadioButton)
@@ -191,7 +229,14 @@ jobs:
             $sel = $radios[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
             Write-Host ("  radio[{0}] name='{1}' selected={2}" -f $i, $radios[$i].Current.Name, $sel)
           }
-          if ($radios.Count -lt 2) { throw "expected the licence page's two radio buttons, found $($radios.Count) - the wizard is not on the licence page" }
+          if ($radios.Count -lt 2) {
+            Write-Host "--- every control the wizard exposes right now:"
+            $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+            for ($i = 0; $i -lt $all.Count; $i++) {
+              Write-Host ("  [{0}] type={1} name='{2}'" -f $i, $all[$i].Current.ControlType.ProgrammaticName, $all[$i].Current.Name)
+            }
+            throw "expected the licence page's two radio buttons, found $($radios.Count) - the wizard is not on the licence page"
+          }
           # The refused radio is the one selected by default, so the accept one is the other.
           $accept = $null
           for ($i = 0; $i -lt $radios.Count; $i++) {
@@ -204,35 +249,10 @@ jobs:
           Write-Host ("selected radio: '{0}' selected={1}" -f $accept.Current.Name, $nowSel)
           if (-not $nowSel) { throw "the accept radio did not take the selection, so the licence would still be refused" }
 
-          # The Next button, by the label the Arabic message file gives it.
-          $nextRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^ButtonNext=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $nextLabel = ($nextRaw -replace '&', '').Trim()
-          Write-Host "next button label from ar.isl: '$nextLabel'"
-          $btnCond = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::Button)
-          $buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
-          $next = $null
-          for ($i = 0; $i -lt $buttons.Count; $i++) {
-            if ($buttons[$i].Current.Name -eq $nextLabel) { $next = $buttons[$i]; break }
-          }
-          if (-not $next) {
-            for ($i = 0; $i -lt $buttons.Count; $i++) { Write-Host ("  button[{0}] name='{1}'" -f $i, $buttons[$i].Current.Name) }
-            throw "no button named '$nextLabel' (from ar.isl ButtonNext) - the wizard's Next button cannot be identified"
-          }
-          try {
-            $next.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            Write-Host "next invoked through InvokePattern"
-          } catch {
-            Write-Host "the Next button exposes no InvokePattern ($($_.Exception.Message)); clicking its clickable point instead"
-            Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse -Namespace W
-            $r = $next.Current.BoundingRectangle
-            [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
-            Start-Sleep -Milliseconds 200
-            [W.Mouse]::mouse_event(0x0002, 0, 0, 0, 0)
-            [W.Mouse]::mouse_event(0x0004, 0, 0, 0, 0)
-            Write-Host "next clicked at $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))"
-          }
+          # Now leave the licence page for the page after it.
+          $licenceNext = Find-Next $root
+          if (-not $licenceNext) { throw "the licence page's Next button ('$nextLabel') was not found" }
+          Press-Next $licenceNext
           Start-Sleep -Seconds 3
           Shot "RUST\installer\Output\wizard-2-middle.png"
           # A second page only counts if it is a second page. Two identical captures used to
