@@ -1,0 +1,36 @@
+# Rust build output
+target/
+**/target/
+# Installer staging and output (produced by CI, never committed)
+RUST/installer/bin/
+RUST/installer/Output/
+# Local runtime data and logs
+.afraim72-data/
+*.log
+!VERIFY-LOG.txt
+# Editor/OS noise
+.DS_Store
+Thumbs.db
+*.swp
+# Runtime credentials and data the app writes when it runs from the tree.
+# bridge-token.txt is a bearer token for the local RPC surface (audit item 7): it must
+# never be committed, and it is named here explicitly so a run with a data dir outside
+# .afraim72-data/ is still covered.
+bridge-token.txt
+**/bridge-token.txt
+bridge-token.txt.tmp
+**/bridge-token.txt.tmp
+downloads.json
+downloads.json.corrupt-*
+settings.json
+desktop.json
+feedstore.json
+watched.json
+feedback.log
+**/keys/at-rest.key
+
+# The three GATE logs of the archived Rust experiment are evidence, not noise: they are
+# named here so the *.log rule above does not drop them (archive/INDEX.md item 4).
+!archive/13-RUST-LIVE-EXPERIMENT/GATE-R8.log
+!archive/13-RUST-LIVE-EXPERIMENT/GATE-R9.log
+!archive/13-RUST-LIVE-EXPERIMENT/GATE-ROUND32.log
