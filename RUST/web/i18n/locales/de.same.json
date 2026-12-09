@@ -34,9 +34,9 @@
   "t.cal-fr": "the German weekday abbreviation for Friday is spelled Fr, the same as English",
   "t.cal-sa": "the German weekday abbreviation for Saturday is spelled Sa, the same as English",
   "t.version": "Version is the German word",
-  "t.version-2": "Version is the German word",
   "t.downloads-d": "Downloads is the German word and (D:) is a drive letter",
   "t.connector-2-5-chrome-edge-firefox": "product names only: Connector is the German word, and Chrome, Edge and Firefox are brand names",
   "t.connector": "Connector is the German word; only the placeholders carry content",
-  "t.version-3": "Version is the German word; only the placeholder carries the number"
+  "t.version-3": "Version is the German word; only the placeholder carries the number",
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too"
 }

@@ -13,7 +13,7 @@ const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
 const I18N = path.join(WEB, 'i18n');
 const LOCALES = path.join(I18N, 'locales');
 const INDEX = path.join(WEB, 'index.html');
-const JS_FILES = ['wiring.js', 'bridge-real.js', 'desktop.js'];
+const JS_FILES = ['i18n.js', 'wiring.js', 'bridge-real.js', 'desktop.js'];
 
 const check = process.argv.includes('--check');
 const lineOf = (text, offset) => text.slice(0, offset).split('\n').length;

@@ -175,8 +175,60 @@
     if (typeof window.__A72_RERENDER === 'function') {
       try { window.__A72_RERENDER(); } catch (e) {}
     }
+    renderLanguageLists();
     return true;
   }
+
+  /* ---- the two language lists: built from data, never typed ---- */
+  /* The topbar submenu and the Settings table render the offered locales from
+   * i18n/languages.json. The set, the order and each language's state come from that file, so a
+   * language that is not offered cannot appear and the count a row shows is the measured one
+   * rather than a number typed into the markup. A locale with no name key falls back to its own
+   * name from the same file, so a new language can never silently disappear from the list. */
+  var LANG_NAME_KEY = {
+    en: 't.en-english', ar: 't.ar-arabic', fr: 't.fr-french', zh: 't.zh-chinese-simplified',
+    hi: 't.hi-hindi', ru: 't.ru-russian', de: 't.de-german', it: 't.it-italian',
+    es: 't.es-spanish', nl: 't.nl-dutch', pl: 't.pl-polish', sv: 't.sv-swedish',
+    cs: 't.cs-czech', tr: 't.tr-turkish'
+  };
+
+  function escHtml(s) {
+    return String(s === undefined || s === null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function langLabel(l) {
+    var key = LANG_NAME_KEY[l.code];
+    var html = key ? T(key) : '';
+    return html || escHtml(l.native || l.code);
+  }
+
+  function langChips(l) {
+    var out = [];
+    if (l.code === 'en') out.push('<span class="chip static s-good" style="padding:2px 9px">' + escHtml(T('t.default')) + '</span>');
+    if (l.dir === 'rtl') out.push('<span class="chip static" style="padding:2px 9px">' + escHtml(T('t.rtl')) + '</span>');
+    out.push('<span class="chip static" style="padding:2px 9px">' + escHtml(l.translated) + '/' + escHtml(l.language_keys) + '</span>');
+    return out.join(' ');
+  }
+
+  function renderLanguageLists() {
+    var list = state.languages || [];
+    if (!list.length) return;
+    var cur = state.lang || 'en';
+    var sub = document.getElementById('langSubList');
+    if (sub) {
+      sub.innerHTML = list.map(function (l) {
+        return '<div class="ci-l' + (l.code === cur ? ' on' : '') + '" data-lang="' + escHtml(l.code) + '">' + langLabel(l) + '</div>';
+      }).join('');
+    }
+    var body = document.getElementById('langTableBody');
+    if (body) {
+      body.innerHTML = list.map(function (l) {
+        return '<tr' + (l.code === cur ? ' class="on"' : '') + '><td style="padding-left:14px">' + langLabel(l) + '</td><td>' + langChips(l) + '</td></tr>';
+      }).join('');
+    }
+  }
+  window.A72_RENDER_LANG_LISTS = renderLanguageLists;
 
   function boot() {
     loadLanguages();

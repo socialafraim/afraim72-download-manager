@@ -1635,18 +1635,8 @@
       }
     ]
   },
-  "t.ar": {
-    "en": "AR",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2650,
-        "kind": "text"
-      }
-    ]
-  },
   "t.ar-arabic": {
-    "en": "<span class=\"flag\" style=\"background:#0E7C66\">AR</span>Arabic",
+    "en": "Arabic",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -1666,7 +1656,6 @@
       }
     ]
   },
-  "t.arabic": "Arabic",
   "t.arabic-utf-8-filenames-supported-end-to-end": {
     "en": "Arabic UTF-8 filenames supported end-to-end",
     "sites": [
@@ -3420,18 +3409,8 @@
       }
     ]
   },
-  "t.de": {
-    "en": "DE",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2653,
-        "kind": "text"
-      }
-    ]
-  },
   "t.de-german": {
-    "en": "<span class=\"flag\" style=\"background:#334155\">DE</span>German",
+    "en": "German",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -3556,21 +3535,6 @@
       }
     ]
   },
-  "t.deutsch": {
-    "en": "Deutsch",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1419,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2653,
-        "kind": "text"
-      }
-    ]
-  },
   "t.devtools-prototype": {
     "en": "DevTools (prototype)",
     "sites": [
@@ -3623,7 +3587,6 @@
       }
     ]
   },
-  "t.direction-only-no-translated-text-yet": "Direction only — no translated text",
   "t.disabled": {
     "en": "disabled",
     "sites": [
@@ -4341,18 +4304,8 @@
       }
     ]
   },
-  "t.en": {
-    "en": "EN",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2649,
-        "kind": "text"
-      }
-    ]
-  },
   "t.en-english": {
-    "en": "<span class=\"flag\" style=\"background:#1259BE\">EN</span>English",
+    "en": "English",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -4675,21 +4628,6 @@
       }
     ]
   },
-  "t.english": {
-    "en": "English",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1415,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2649,
-        "kind": "text"
-      }
-    ]
-  },
   "t.english-the-interface-is-already-english": {
     "en": "English: the interface is already English",
     "sites": [
@@ -4715,18 +4653,8 @@
       }
     ]
   },
-  "t.es": {
-    "en": "ES",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2652,
-        "kind": "text"
-      }
-    ]
-  },
   "t.es-spanish": {
-    "en": "<span class=\"flag\" style=\"background:#B45309\">ES</span>Spanish",
+    "en": "Spanish",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -4735,21 +4663,6 @@
       }
     ],
     "html": true
-  },
-  "t.espanol": {
-    "en": "Español",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1418,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2652,
-        "kind": "text"
-      }
-    ]
   },
   "t.eta": {
     "en": " · ETA {0}",
@@ -5305,18 +5218,8 @@
       }
     ]
   },
-  "t.fr": {
-    "en": "FR",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2651,
-        "kind": "text"
-      }
-    ]
-  },
   "t.fr-french": {
-    "en": "<span class=\"flag\" style=\"background:#7C3AED\">FR</span>French",
+    "en": "French",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -5336,21 +5239,6 @@
       }
     ],
     "html": true
-  },
-  "t.francais": {
-    "en": "Français",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1417,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2651,
-        "kind": "text"
-      }
-    ]
   },
   "t.free-on-disk-77-55-gib": {
     "en": "(Free on disk: 77.55 GiB)",
@@ -7169,7 +7057,6 @@
     ],
     "html": true
   },
-  "t.msg-2c7852": "Arabic",
   "t.msg-3a37d5": "Waiting — •",
   "t.msg-4655f1": "Paused",
   "t.msg-484730": {
@@ -7216,21 +7103,6 @@
     "html": true
   },
   "t.msg-5c3c5a": "File {0} priority set to {1}",
-  "t.msg-5d0258": {
-    "en": "Русский",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1422,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2656,
-        "kind": "text"
-      }
-    ]
-  },
   "t.msg-5ff04a": "Rule deleted",
   "t.msg-630c87": "{0} items selected",
   "t.msg-66a763": "Could not set the priority: {0}",
@@ -7381,16 +7253,6 @@
       {
         "file": "RUST/web/index.html",
         "line": 1760,
-        "kind": "text"
-      }
-    ]
-  },
-  "t.native": {
-    "en": "Native",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2648,
         "kind": "text"
       }
     ]
@@ -7739,41 +7601,6 @@
       {
         "file": "RUST/web/index.html",
         "line": 2374,
-        "kind": "text"
-      }
-    ]
-  },
-  "t.no-strings-yet": {
-    "en": "No strings yet",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2651,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2652,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2653,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2654,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2655,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2656,
         "kind": "text"
       }
     ]
@@ -8921,21 +8748,6 @@
       }
     ]
   },
-  "t.portugues": {
-    "en": "Português",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1420,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2654,
-        "kind": "text"
-      }
-    ]
-  },
   "t.position": {
     "en": "Position",
     "sites": [
@@ -9118,27 +8930,6 @@
       {
         "file": "RUST/web/index.html",
         "line": 2373,
-        "kind": "html"
-      }
-    ],
-    "html": true
-  },
-  "t.pt": {
-    "en": "PT",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2654,
-        "kind": "text"
-      }
-    ]
-  },
-  "t.pt-portuguese": {
-    "en": "<span class=\"flag\" style=\"background:#1B70DB\">PT</span>Portuguese",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2654,
         "kind": "html"
       }
     ],
@@ -9968,18 +9759,8 @@
       }
     ]
   },
-  "t.ru": {
-    "en": "RU",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2656,
-        "kind": "text"
-      }
-    ]
-  },
   "t.ru-russian": {
-    "en": "<span class=\"flag\" style=\"background:#0F172A\">RU</span>Russian",
+    "en": "Russian",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -12365,18 +12146,8 @@
       }
     ]
   },
-  "t.tr": {
-    "en": "TR",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2655,
-        "kind": "text"
-      }
-    ]
-  },
   "t.tr-turkish": {
-    "en": "<span class=\"flag\" style=\"background:#B91C1C\">TR</span>Turkish",
+    "en": "Turkish",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -12463,21 +12234,6 @@
       {
         "file": "RUST/web/index.html",
         "line": 2419,
-        "kind": "text"
-      }
-    ]
-  },
-  "t.turkce": {
-    "en": "Türkçe",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 1421,
-        "kind": "text"
-      },
-      {
-        "file": "RUST/web/index.html",
-        "line": 2655,
         "kind": "text"
       }
     ]
@@ -12650,16 +12406,6 @@
         "file": "RUST/web/index.html",
         "line": 3603,
         "kind": "textContent"
-      }
-    ]
-  },
-  "t.updated": {
-    "en": "Updated",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2648,
-        "kind": "text"
       }
     ]
   },
@@ -12836,16 +12582,6 @@
       }
     ],
     "frag": true
-  },
-  "t.version-2": {
-    "en": "Version",
-    "sites": [
-      {
-        "file": "RUST/web/index.html",
-        "line": 2648,
-        "kind": "text"
-      }
-    ]
   },
   "t.version-3": {
     "en": "Version {0}",
@@ -13214,5 +12950,33 @@
         "kind": "text"
       }
     ]
+  },
+  "t.zh-chinese-simplified": {
+    "en": "Chinese (Simplified)",
+    "sites": []
+  },
+  "t.hi-hindi": {
+    "en": "Hindi",
+    "sites": []
+  },
+  "t.it-italian": {
+    "en": "Italian",
+    "sites": []
+  },
+  "t.nl-dutch": {
+    "en": "Dutch",
+    "sites": []
+  },
+  "t.pl-polish": {
+    "en": "Polish",
+    "sites": []
+  },
+  "t.sv-swedish": {
+    "en": "Swedish",
+    "sites": []
+  },
+  "t.cs-czech": {
+    "en": "Czech",
+    "sites": []
   }
 }

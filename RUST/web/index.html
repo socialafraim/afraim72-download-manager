@@ -1411,15 +1411,8 @@ table.tk tr:hover td{background:#F4F7FC}
         <div class="di" data-open="set-appearance" data-i18n-html="t.looks-10-modes">Looks… <span class="sc" data-i18n="t.10-modes"></span></div>
         <div class="di langroot" id="langMenuRoot"><span data-i18n="t.language-2">Language ▸</span>
           <div class="langsub" id="langSub">
-            <div class="grp micro" data-i18n="t.direction-only-no-translated-text-yet"></div>
-            <div class="ci-l on" data-lang="en" data-i18n="t.english"></div>
-            <div class="ci-l" data-lang="ar" data-i18n="t.arabic"></div>
-            <div class="ci-l" data-lang="fr" data-i18n="t.francais"></div>
-            <div class="ci-l" data-lang="es" data-i18n="t.espanol"></div>
-            <div class="ci-l" data-lang="de" data-i18n="t.deutsch"></div>
-            <div class="ci-l" data-lang="pt" data-i18n="t.portugues"></div>
-            <div class="ci-l" data-lang="tr" data-i18n="t.turkce"></div>
-            <div class="ci-l" data-lang="ru" data-i18n="t.msg-5d0258"></div>
+            <div class="grp micro" data-i18n="t.language"></div>
+            <div id="langSubList"></div>
             <div class="sep"></div>
             <div class="ci-l" data-open="set-language" data-i18n="t.all-languages-packs"></div>
           </div>
@@ -2645,15 +2638,8 @@ table.tk tr:hover td{background:#F4F7FC}
               <h2 data-i18n="t.language"></h2><div class="sub" data-i18n="t.8-languages-the-switch-flips-direction-only-rtl"></div>
               <div class="panel" style="padding:8px 6px">
                 <table class="lang-table" id="langTable">
-                  <tr><th style="padding-left:14px" data-i18n="t.language"></th><th data-i18n="t.native"></th><th data-i18n="t.version-2"></th><th data-i18n="t.updated"></th><th data-i18n="t.status"></th></tr>
-                  <tr class="on"><td style="padding-left:14px" data-i18n-html="t.en-english"><span class="flag" style="background:#1259BE" data-i18n="t.en"></span>English</td><td data-i18n="t.english"></td><td>—</td><td>—</td><td><span class="chip static s-good" style="padding:2px 9px" data-i18n="t.default"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.ar-arabic"><span class="flag" style="background:#0E7C66" data-i18n="t.ar"></span>Arabic</td><td dir="rtl" data-i18n="t.msg-2c7852"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.rtl"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.fr-french"><span class="flag" style="background:#7C3AED" data-i18n="t.fr"></span>French</td><td data-i18n="t.francais"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.no-strings-yet"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.es-spanish"><span class="flag" style="background:#B45309" data-i18n="t.es"></span>Spanish</td><td data-i18n="t.espanol"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.no-strings-yet"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.de-german"><span class="flag" style="background:#334155" data-i18n="t.de"></span>German</td><td data-i18n="t.deutsch"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.no-strings-yet"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.pt-portuguese"><span class="flag" style="background:#1B70DB" data-i18n="t.pt"></span>Portuguese</td><td data-i18n="t.portugues"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.no-strings-yet"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.tr-turkish"><span class="flag" style="background:#B91C1C" data-i18n="t.tr"></span>Turkish</td><td data-i18n="t.turkce"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.no-strings-yet"></span></td></tr>
-                  <tr><td style="padding-left:14px" data-i18n-html="t.ru-russian"><span class="flag" style="background:#0F172A" data-i18n="t.ru"></span>Russian</td><td data-i18n="t.msg-5d0258"></td><td>—</td><td>—</td><td><span class="chip static" style="padding:2px 9px" data-i18n="t.no-strings-yet"></span></td></tr>
+                  <thead><tr><th style="padding-left:14px" data-i18n="t.language"></th><th data-i18n="t.status"></th></tr></thead>
+                  <tbody id="langTableBody"></tbody>
                 </table>
               </div>
               <div class="dropzone"  data-toast-kind="n" data-i18n-attr="data-toast:t.community-packs-are-not-installed-by-this-build" data-i18n="t.import-community-language-pack-zip-drop-here-or"></div>

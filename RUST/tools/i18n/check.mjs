@@ -26,9 +26,11 @@ const errors = [];
 const warnings = [];
 
 // ---- every key in the catalog is used somewhere, and every used key is in the catalog
-const sources = ['index.html', 'wiring.js', 'bridge-real.js', 'desktop.js'].map((f) => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
+const sources = ['index.html', 'i18n.js', 'wiring.js', 'bridge-real.js', 'desktop.js'].map((f) => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
 const used = new Set();
-for (const [file, text] of sources) {
+for (const [file, raw] of sources) {
+  // A key named in a comment is documentation, not a use: strip comments before the literal pass.
+  const text = file === 'i18n.js' ? raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ') : raw;
   for (const m of text.matchAll(/data-i18n(?:-html)?="([^"]+)"/g)) used.add(m[1]);
   for (const m of text.matchAll(/data-i18n-attr="([^"]*)"/g)) {
     for (const pair of m[1].split(';')) {
@@ -39,7 +41,7 @@ for (const [file, text] of sources) {
   for (const m of text.matchAll(/\bT\(\s*"([^"]+)"/g)) used.add(m[1]);
   // Keys reached through a lookup table (EMPTY_KEY, the failure-message map) are still used:
   // count every catalog key named as a string literal in the sources.
-  for (const m of text.matchAll(/"t\.[a-z0-9-]+"/g)) used.add(m[0].slice(1, -1));
+  for (const m of text.matchAll(/['"]t\.[a-z0-9-]+['"]/g)) used.add(m[0].slice(1, -1));
 }
 for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
 for (const k of enKeys) if (!used.has(k)) warnings.push(`key in en.json but not used anywhere: ${k}`);

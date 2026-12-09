@@ -257,10 +257,6 @@
       "en": "%APPDATA%\\Afraim72\\staging\\",
       "why": "a value with a number in it that the engine reports"
     },
-    "t.ar": {
-      "en": "AR",
-      "why": "a language code"
-    },
     "t.ar-en": {
       "en": "ar · en",
       "why": "a language code"
@@ -345,16 +341,8 @@
       "en": "D:\\Podcasts",
       "why": "a file name or path the engine reported: the user has to see it exactly"
     },
-    "t.de": {
-      "en": "DE",
-      "why": "a language code"
-    },
     "t.del": {
       "en": "Del",
-      "why": "content the engine reports (a proper name or a demo value)"
-    },
-    "t.deutsch": {
-      "en": "Deutsch",
       "why": "content the engine reports (a proper name or a demo value)"
     },
     "t.dht": {
@@ -371,18 +359,6 @@
     },
     "t.edge": {
       "en": "Edge",
-      "why": "content the engine reports (a proper name or a demo value)"
-    },
-    "t.en": {
-      "en": "EN",
-      "why": "a language code"
-    },
-    "t.es": {
-      "en": "ES",
-      "why": "a language code"
-    },
-    "t.espanol": {
-      "en": "Español",
       "why": "content the engine reports (a proper name or a demo value)"
     },
     "t.etag": {
@@ -419,14 +395,6 @@
     },
     "t.firefox": {
       "en": "Firefox",
-      "why": "content the engine reports (a proper name or a demo value)"
-    },
-    "t.fr": {
-      "en": "FR",
-      "why": "a language code"
-    },
-    "t.francais": {
-      "en": "Français",
       "why": "content the engine reports (a proper name or a demo value)"
     },
     "t.from-space-fitgirl-repack": {
@@ -529,10 +497,6 @@
       "en": "{0}<span>{1}</span>",
       "why": "a value with a number in it that the engine reports"
     },
-    "t.msg-5d0258": {
-      "en": "Русский",
-      "why": "content the engine reports (a proper name or a demo value)"
-    },
     "t.msg-6915b4": {
       "en": "<span class=\"vchip\">{0}</span>",
       "why": "a value with a number in it that the engine reports"
@@ -569,10 +533,6 @@
       "en": "podcast-ep45.mp3",
       "why": "a file name or path the engine reported: the user has to see it exactly"
     },
-    "t.portugues": {
-      "en": "Português",
-      "why": "content the engine reports (a proper name or a demo value)"
-    },
     "t.ps-d": {
       "en": "PS D:\\>",
       "why": "content the engine reports (a proper name or a demo value)"
@@ -580,10 +540,6 @@
     "t.ps-d-afraim72-exe-headless-o-d-videos-q-best": {
       "en": "<span class=\"p\">PS D:\\&gt;</span> Afraim72.exe --headless -o D:\\Videos -q best \"\"",
       "why": "a value with a number in it that the engine reports"
-    },
-    "t.pt": {
-      "en": "PT",
-      "why": "a language code"
     },
     "t.readme-txt": {
       "en": "README.txt",
@@ -608,10 +564,6 @@
     "t.rtl-2": {
       "en": "RTL",
       "why": "content the engine reports (a proper name or a demo value)"
-    },
-    "t.ru": {
-      "en": "RU",
-      "why": "a language code"
     },
     "t.setup-1-bin": {
       "en": "setup-1.bin",
@@ -655,14 +607,6 @@
     },
     "t.torrent-meta": {
       "en": "torrent_meta",
-      "why": "content the engine reports (a proper name or a demo value)"
-    },
-    "t.tr": {
-      "en": "TR",
-      "why": "a language code"
-    },
-    "t.turkce": {
-      "en": "Türkçe",
       "why": "content the engine reports (a proper name or a demo value)"
     },
     "t.tv-embedded": {
