@@ -193,22 +193,6 @@ impl Catalog {
         out
     }
 
-    /// The share of this interface's own keys that a pack actually carries.
-    /// None when the pack is not loaded at all, so the page can show a dash.
-    pub fn coverage(&self, code: &str) -> Option<u32> {
-        let en = self.langs.get("en")?;
-        let consumed: Vec<&String> = en
-            .keys()
-            .filter(|k| !k.starts_with('_') && !k.starts_with('$'))
-            .collect();
-        if consumed.is_empty() {
-            return None;
-        }
-        let pack = self.langs.get(code)?;
-        let hit = consumed.iter().filter(|k| pack.contains_key(**k)).count();
-        Some((hit * 100 / consumed.len()) as u32)
-    }
-
     /// The languages the menu offers: exactly those `languages.json` states are finished,
     /// in its order, and only when their locale file actually loaded. A locale the asset
     /// marks incomplete is not offered as if it were that language.
