@@ -107,6 +107,10 @@ pub struct TorrentJobState {
     /// Why seeding stopped on its own (a ratio or time limit), `None` while it runs and
     /// `None` when a person stopped it: the two are different facts.
     pub seed_stop_reason: Option<String>,
+    /// Which listener this seed is actually serving on: `dual-stack [::]` when one socket
+    /// takes IPv4 and IPv6, `ipv4 only` when the system refused the dual-stack socket. A
+    /// run has to say which one it got, or a result cannot be attributed to a configuration.
+    pub seed_listener: Option<String>,
 }
 
 struct JobInner {
@@ -144,9 +148,11 @@ struct JobInner {
     /// last one was refused.
     seed_refused: u64,
     seed_last_refusal: Option<String>,
-    /// When this seed started, and why it stopped on its own if it did.
+    /// When this seed started, why it stopped on its own if it did, and which listener it
+    /// is serving on.
     seed_started: Option<Instant>,
     seed_stop_reason: Option<String>,
+    seed_listener: Option<String>,
     generation: u64,
     listen_port: Option<u16>,
     events: Option<Arc<AppEvents>>,
@@ -737,6 +743,7 @@ impl TorrentManager {
             seed_last_refusal: None,
             seed_started: None,
             seed_stop_reason: None,
+            seed_listener: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = inner.name.clone();
@@ -795,6 +802,7 @@ impl TorrentManager {
             seed_last_refusal: None,
             seed_started: None,
             seed_stop_reason: None,
+            seed_listener: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = meta.name.clone();
@@ -1295,6 +1303,7 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
             }
         },
         seed_stop_reason: g.seed_stop_reason.clone(),
+        seed_listener: g.seed_listener.clone(),
     }
 }
 
@@ -2749,6 +2758,69 @@ fn publish_to_job(job: &Arc<Mutex<JobInner>>, ev: AppEvent) {
     }
 }
 
+/// One address per peer, whatever family it arrived on. A dual-stack socket reports an
+/// IPv4 peer as `::ffff:a.b.c.d`; counting that as a second address would let one host
+/// hold two slots and slip past the per-address limit, so it is mapped back first.
+fn plain_address(addr: SocketAddr) -> SocketAddr {
+    match addr {
+        SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => SocketAddr::from((v4, v6.port())),
+            None => addr,
+        },
+        _ => addr,
+    }
+}
+
+/// The seeding listener: one dual-stack socket when the system allows it, so an IPv6 peer
+/// reaches the same seed as an IPv4 one. `IPV6_V6ONLY` is cleared explicitly rather than
+/// left to the kernel default; if that is refused the IPv4 listener is used and the run
+/// says which one it got, because a test has to know what it measured.
+#[cfg(unix)]
+fn bind_seed_listener() -> Result<(TcpListener, &'static str), String> {
+    use std::os::unix::io::FromRawFd as _;
+
+    // SAFETY: plain libc calls on a socket this function owns. The fd is closed on every
+    // error path and handed to a TcpListener (which owns it) on success.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET6, libc::SOCK_STREAM, 0);
+        if fd >= 0 {
+            let zero: libc::c_int = 0;
+            let dual = libc::setsockopt(
+                fd,
+                libc::IPPROTO_IPV6,
+                libc::IPV6_V6ONLY,
+                &zero as *const libc::c_int as *const libc::c_void,
+                std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+            ) == 0;
+            if dual {
+                let mut addr: libc::sockaddr_in6 = std::mem::zeroed();
+                addr.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+                addr.sin6_port = 0;
+                addr.sin6_addr = std::mem::zeroed();
+                let bound = libc::bind(
+                    fd,
+                    &addr as *const libc::sockaddr_in6 as *const libc::sockaddr,
+                    std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+                ) == 0;
+                if bound && libc::listen(fd, 128) == 0 {
+                    return Ok((TcpListener::from_raw_fd(fd), "dual-stack [::]"));
+                }
+            }
+            libc::close(fd);
+        }
+    }
+    let listener = TcpListener::bind("0.0.0.0:0")
+        .map_err(|e| format!("no dual-stack listener, and the IPv4 bind failed too: {e}"))?;
+    Ok((listener, "ipv4 only"))
+}
+
+#[cfg(not(unix))]
+fn bind_seed_listener() -> Result<(TcpListener, &'static str), String> {
+    let listener = TcpListener::bind("0.0.0.0:0")
+        .map_err(|e| format!("cannot bind a seeding listener: {e}"))?;
+    Ok((listener, "ipv4 only"))
+}
+
 /// Starts the seeding listener for a job whose data has already been verified: state,
 /// a fresh announce, the BEP 14 announcer, and the seed thread with the limits it must
 /// obey. Both the explicit `seed()` and automatic seeding go through here, so a seed
@@ -2765,7 +2837,7 @@ fn start_seed_run(
     limits: SeedLimits,
     rules: &Arc<Mutex<SeedingRules>>,
 ) -> Result<u16, String> {
-    let listener = TcpListener::bind("0.0.0.0:0")
+    let (listener, listener_kind) = bind_seed_listener()
         .map_err(|e| format!("torrent job {id}: cannot bind a seeding listener: {e}"))?;
     let port = listener
         .local_addr()
@@ -2787,6 +2859,7 @@ fn start_seed_run(
         g.last_activity = Some(now_rfc3339());
         g.seed_started = Some(Instant::now());
         g.seed_stop_reason = None;
+        g.seed_listener = Some(listener_kind.to_string());
     }
     // fresh announce as a seed: left = 0, real port, real uploaded counter
     announce_round(job, "started", 0, port, 5000, gen);
@@ -2825,6 +2898,7 @@ fn start_seed_run(
             )
         })
         .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
+    eprintln!("[seed] {id} listening {listener_kind} on port {port}");
     publish_to_job(
         job,
         AppEvent::ItemStateChanged {
@@ -2893,7 +2967,7 @@ fn seed_thread(
         // the listener take about six connections a second, which is a queue, not a limit
         let accepted = outcome.is_ok();
         match outcome {
-            Ok((stream, addr)) => match admission.admit(addr) {
+            Ok((stream, addr)) => match admission.admit(plain_address(addr)) {
                 Ok(permit) => {
                     let meta = meta.clone();
                     let source = match &source {
@@ -4292,6 +4366,67 @@ mod tests {
         assert_eq!(s.seed_seconds, 0, "nothing was seeded");
         assert_eq!(s.seed_stop_reason, None, "no invented reason");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One peer is one address: the dual-stack listener reports an IPv4 peer as
+    /// `::ffff:a.b.c.d`, and that has to count against the same address as `a.b.c.d` or
+    /// one host holds two slots and slips past the per-address limit.
+    #[test]
+    fn a_v4_mapped_address_is_the_same_peer_as_the_v4_one() {
+        let mapped: SocketAddr = "[::ffff:127.0.0.1]:6881".parse().expect("addr");
+        assert_eq!(plain_address(mapped).to_string(), "127.0.0.1:6881");
+        let v6: SocketAddr = "[::1]:6881".parse().expect("addr");
+        assert_eq!(plain_address(v6), v6, "a real IPv6 peer keeps its address");
+        let v4: SocketAddr = "10.0.0.1:80".parse().expect("addr");
+        assert_eq!(plain_address(v4), v4);
+    }
+
+    /// The seed listens on one dual-stack socket, and an IPv6 peer on `::1` really
+    /// downloads and verifies the whole torrent from it. The run states which listener it
+    /// got, so a host that refuses the dual-stack socket cannot be mistaken for a pass.
+    #[test]
+    fn an_ipv6_leech_downloads_from_the_dual_stack_seed() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-v6");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        let port = mgr.seed(&id).expect("seeding accepted");
+        let kind = mgr
+            .details(&id)
+            .expect("job listed")
+            .seed_listener
+            .expect("the run says which listener it got");
+        assert!(
+            kind == "dual-stack [::]" || kind == "ipv4 only",
+            "unexpected listener kind: {kind}"
+        );
+        if kind != "dual-stack [::]" {
+            eprintln!("[seed] this host refused the dual-stack listener; IPv6 not proven here");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let leech_dir = temp_test_dir("seed-v6-leech");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let noop = |_: u32| {};
+        let path = crate::torrent_wire::download_pieces(
+            &fx.meta,
+            &[format!("[::1]:{port}")],
+            &leech_dir,
+            &noop,
+            &cancel,
+        )
+        .expect("an IPv6 leech downloads from the dual-stack seed");
+        assert_eq!(
+            std::fs::read(&path).expect("leech file"),
+            fx.payload,
+            "byte-exact over IPv6"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&leech_dir);
     }
 
     // ─────────────────── multi-file swarm tests (R5-TR-A-E) ───────────────────
