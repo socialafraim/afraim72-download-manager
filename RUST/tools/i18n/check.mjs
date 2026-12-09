@@ -179,10 +179,21 @@ for (const l of languages) {
   report.push(rec);
 }
 
+// languages.json states translated and language_keys per language; a file that disagrees with the
+// measurement contradicts the catalog it describes, so it is an error unless --update rewrites it.
+if (!update) {
+  for (const l of languages) {
+    const r = report.find((x) => x.code === l.code);
+    if (r && (l.translated !== r.translated || l.language_keys !== r.total)) {
+      errors.push(`${l.code}: languages.json says ${l.translated}/${l.language_keys} but the catalog measures ${r.translated}/${r.total}; run check.mjs --update`);
+    }
+  }
+}
+
 if (update) {
   const next = languages.map((l) => {
     const r = report.find((x) => x.code === l.code);
-    const out = { ...l, coverage: r ? r.coverage : 0 };
+    const out = { ...l, coverage: r ? r.coverage : 0, translated: r ? r.translated : 0, language_keys: r ? r.total : 0 };
     if (l.status === 'partial') out.floor = Math.max(l.floor || 0, r ? Math.floor(r.coverage) : 0);
     return out;
   });
