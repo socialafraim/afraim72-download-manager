@@ -1,0 +1,2 @@
+bridge listening on 127.0.0.1:7272 (token written to data dir)
+AFRAIM72 WebUI serving on http://127.0.0.1:8095  (web dir: /home/z/my-project/afraim/webui-test)

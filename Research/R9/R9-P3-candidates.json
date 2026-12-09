@@ -1,0 +1,222 @@
+[
+  {
+    "id": "R9-P3-C1",
+    "feature": "Adaptive connection escalation with payoff verification (speed-plateau boost)",
+    "category": "engine/throughput",
+    "priority": "P0",
+    "complexity": "M",
+    "decision": "RECOMMEND — clean-room spec done; complements existing dynamic chunk queue (escalates on speed plateau, not only on segment completion); stability gate + payoff gate prevent noise-chasing and oscillation",
+    "dependencies": "dynamic chunk queue, speed meter, per-host limiter; no new crates",
+    "risks": "fights learned host limits on 429/503 (escalation must hard-stop on refusal signals); Wi-Fi speed noise (stability gate); pause escalation while alt-speed active",
+    "sources": [
+      "https://gd.xychr.com/en/docs/features/",
+      "https://gd.xychr.com/en/docs/benchmark/",
+      "https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/main/features/http_pack/task.py"
+    ]
+  },
+  {
+    "id": "R9-P3-C2",
+    "feature": "Range-response validation with lying-server fallback (Content-Range check + demotion to single stream)",
+    "category": "engine/reliability",
+    "priority": "P0",
+    "complexity": "S-M",
+    "decision": "RECOMMEND — prevents silently corrupt files from servers that fake 206; consecutive-mismatch threshold then single-stream restart + host flag",
+    "dependencies": "segmented engine, resume journal, per-host cache",
+    "risks": "false positives on quirky honest servers (use consecutive count, not single strike)",
+    "sources": [
+      "https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/main/features/http_pack/task.py",
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/ARCHITECTURE.md"
+    ]
+  },
+  {
+    "id": "R9-P3-C3",
+    "feature": "Checkpoint ordering invariant: fsync data before persisting resume state",
+    "category": "engine/reliability",
+    "priority": "P0",
+    "complexity": "S",
+    "decision": "RECOMMEND as verification+hardening task on the existing journal watermark: state never claims bytes not on disk; add crash-injection tests",
+    "dependencies": "existing resume journal",
+    "risks": "fsync cadence vs throughput (batch at >=1s or N MB, always before journal sync)",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/ARCHITECTURE.md"
+    ]
+  },
+  {
+    "id": "R9-P3-C4",
+    "feature": "Resume validators with If-Range (strong ETag / Last-Modified) + explicit file-changed-on-server flow",
+    "category": "engine/reliability",
+    "priority": "P1",
+    "complexity": "M",
+    "decision": "RECOMMEND — detect changed remote file on resume; never auto-merge across validator change; prompt resume-vs-restart",
+    "dependencies": "journal schema addition (v5->v6 migration)",
+    "risks": "weak ETags (fall back to Last-Modified+size); per-mirror validator sets on failover",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/ARCHITECTURE.md"
+    ]
+  },
+  {
+    "id": "R9-P3-C5",
+    "feature": "Learned per-host connection limits with TTL (server-aware engine)",
+    "category": "engine/network",
+    "priority": "P1",
+    "complexity": "M",
+    "decision": "RECOMMEND — extends configured per-host limiter with learned caps: refused extra connection lowers target, cached per host with TTL, later downloads start below cap",
+    "dependencies": "per-host limiter store (extend)",
+    "risks": "mislearning from transient 503 (learn only on extra-connection refusals after good probe; require repeat); precedence vs C1 escalation",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/ARCHITECTURE.md",
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/crates/prism-engine/src/hostlimits.rs"
+    ]
+  },
+  {
+    "id": "R9-P3-C6",
+    "feature": "Remote ZIP selective extraction (browse archive on server, download only needed byte spans)",
+    "category": "formats/unique",
+    "priority": "P2",
+    "complexity": "M-L",
+    "decision": "RECOMMEND — unique, high-value for HTTP-first manager; tail range -> central directory (ZIP64) -> entry picker -> span download -> local extract; STORED+DEFLATE first",
+    "dependencies": "segmented engine; ZIP central-directory parser (crate or in-house)",
+    "risks": "exact span math incl. local headers/descriptors; no-range servers -> graceful full download; picker UI complexity",
+    "sources": [
+      "https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/main/features/zip_pack/pack.py"
+    ]
+  },
+  {
+    "id": "R9-P3-C7",
+    "feature": "MCP + scriptable CLI agent control through existing helper (opt-in, agents never delete files)",
+    "category": "integration/automation",
+    "priority": "P2",
+    "complexity": "M",
+    "decision": "RECOMMEND — layer on existing serve API: MCP stdio adapter + wait/limit/queue verbs + no-delete invariant for agents; JSON mode + exit codes 0/1/2",
+    "dependencies": "existing 127.0.0.1:7272 serve + token file",
+    "risks": "prompt-injection via URLs (remove only unlists; no shell verbs); API duplication with serve (map, don't fork)",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/docs/guide/agents-and-command-line.md",
+      "https://github.com/FortoGraphy/prism-download-manager/releases"
+    ]
+  },
+  {
+    "id": "R9-P3-C8",
+    "feature": "Client identity / TLS-fingerprint emulation + per-host identity presets (fingerprint+proxy per domain)",
+    "category": "engine/network/anti-blocking",
+    "priority": "P2",
+    "complexity": "L",
+    "decision": "RECOMMEND WITH CAUTION — solves 403/anti-bot blocks; automatic mode matches source browser for extension tasks; presets carry fingerprint+proxy; gate behind cargo feature flag (heavy dependency: rquest-family client)",
+    "dependencies": "HTTP client wrapper/swap with TLS+H2 control; preset store (fits per-host config)",
+    "risks": "dependency weight + binary size; maintenance treadmill as browser versions change; ToS gray zone on some sites",
+    "sources": [
+      "https://gd.xychr.com/en/docs/network/tls-fingerprint/",
+      "https://gd.xychr.com/en/docs/network/proxy/",
+      "https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/main/app/client.py"
+    ]
+  },
+  {
+    "id": "R9-P3-C9",
+    "feature": "Edit-in-place task options: live connection count, per-task proxy/headers, cURL paste import, header presets",
+    "category": "ux/task-editing",
+    "priority": "P2",
+    "complexity": "M",
+    "decision": "RECOMMEND partially — URL change already exists in AFRAIM72; add live connection shrink/grow keeping partial work, per-task proxy override, cURL paste, header presets",
+    "dependencies": "segmented engine (live resize), settings store",
+    "risks": "precedence between manual count, C1 escalation, C5 learned limits (manual > learned > escalated)",
+    "sources": [
+      "https://gd.xychr.com/en/docs/features/editing-tasks/"
+    ]
+  },
+  {
+    "id": "R9-P3-C10",
+    "feature": "aria2-compatible RPC minimal surface (getVersion/getGlobalOption/getSessionInfo/addUri)",
+    "category": "integration/interoperability",
+    "priority": "P3",
+    "complexity": "M",
+    "decision": "BACKLOG — drop-in backend for existing aria2 front-ends; keep subset explicitly small; secret-token auth",
+    "dependencies": "serve infrastructure",
+    "risks": "protocol-compatibility rabbit hole; confusion with native serve API",
+    "sources": [
+      "https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/main/app/services/aria2_rpc.py",
+      "https://gd.xychr.com/en/docs/"
+    ]
+  },
+  {
+    "id": "R9-P3-C11",
+    "feature": "Persistent statistics: daily rollups (today/7/30/all), top sites, per-category, local-only",
+    "category": "data/insights",
+    "priority": "P3",
+    "complexity": "S-M",
+    "decision": "BACKLOG — extends session stats; daily rollup table + range queries + clear action; removed downloads stay counted",
+    "dependencies": "existing stats + DB",
+    "risks": "query cost on large history (index by day)",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/releases (v1.2.17)"
+    ]
+  },
+  {
+    "id": "R9-P3-C12",
+    "feature": "Extension pairing robustness: per-browser status + one-click repair + candidate-port fallback",
+    "category": "integration/browser",
+    "priority": "P2",
+    "complexity": "S-M",
+    "decision": "RECOMMEND — support-cost reducer on top of existing bridge; repair re-writes native-messaging manifest + re-issues token; auto-select fallback ports reported into manifest",
+    "dependencies": "existing browser bridge",
+    "risks": "per-browser manifest paths (registry/JSON) maintenance",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/docs/guide/browser-extension.md",
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/ARCHITECTURE.md",
+      "https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/main/docs/adr/0026-browser-service-candidate-ports.md"
+    ]
+  },
+  {
+    "id": "R9-P3-C13",
+    "feature": "Managed tool self-update for yt-dlp/FFmpeg (daily, checksum-verified) when video module lands",
+    "category": "formats/video",
+    "priority": "P2",
+    "complexity": "M",
+    "decision": "RECOMMEND LATER — matches partial HLS module roadmap; managed download + SHA-256 verify + scheduled refresh",
+    "dependencies": "hls.rs/video module",
+    "risks": "upstream release churn; bandwidth of tool downloads",
+    "sources": [
+      "https://github.com/AhmedEzo686/ezoo-download (README)",
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/ARCHITECTURE.md"
+    ]
+  },
+  {
+    "id": "R9-P3-C14",
+    "feature": "Updater policy: verified staged self-update (opt-out check; never mandatory-silent like Ezoo)",
+    "category": "app-lifecycle",
+    "priority": "P3",
+    "complexity": "M",
+    "decision": "NOTE — Ezoo pattern (6h mandatory silent update w/ SHA-256 + self-restart) is an anti-pattern to avoid; take only the verification and staged-install ideas",
+    "dependencies": "packaging",
+    "risks": "forced restarts annoy users; unsigned binaries -> SmartScreen",
+    "sources": [
+      "https://github.com/AhmedEzo686/ezoo-download (README behavior table)"
+    ]
+  },
+  {
+    "id": "R9-P3-C15",
+    "feature": "Extension right-click batch capture: download all links/images/videos with selection dialog",
+    "category": "integration/browser",
+    "priority": "P3",
+    "complexity": "M",
+    "decision": "BACKLOG — mass-select UX over existing bridge; Prism popup lists all found streams with qualities",
+    "dependencies": "MV3 extension",
+    "risks": "page-scan false positives; large-selection memory",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/blob/main/docs/guide/browser-extension.md",
+      "https://gd.xychr.com/en/docs/"
+    ]
+  },
+  {
+    "id": "R9-P3-C16",
+    "feature": "File-missing state for completed downloads (moved/deleted outside app; unplugged drive excluded)",
+    "category": "ux/reliability",
+    "priority": "P3",
+    "complexity": "S",
+    "decision": "BACKLOG — quiet status instead of warning; re-check on view/act, not constant polling",
+    "dependencies": "download list states",
+    "risks": "drive-letter remap false positives (Prism excludes away folders)",
+    "sources": [
+      "https://github.com/FortoGraphy/prism-download-manager/releases (v1.2.15/v1.2.16)"
+    ]
+  }
+]

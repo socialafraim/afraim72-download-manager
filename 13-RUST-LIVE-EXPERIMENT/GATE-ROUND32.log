@@ -1,0 +1,46 @@
+==== AFRAIM72 Rust gate — 2026-12-02T21:17:12Z ====
+$ cargo fmt --check
+fmt exit: 0
+$ cargo clippy --all-targets -- -D warnings
+    Checking afraim72-cli v0.1.0 (/home/z/my-project/work/AIO/AFRAIM72-ALL-IN-ONE-V2/13-RUST-LIVE-EXPERIMENT/source/afraim72-cli)
+    Checking afraim72-core v0.1.0 (/home/z/my-project/work/AIO/AFRAIM72-ALL-IN-ONE-V2/13-RUST-LIVE-EXPERIMENT/source/afraim72-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.33s
+clippy exit: 0
+$ cargo test
+     Running unittests src/main.rs (target/debug/build/afraim72-cli/2cb4c67f2719f8a6/out/afraim72-2cb4c67f2719f8a6)
+test tests::token_file_empty_first_line_is_a_named_error ... ok
+test tests::token_file_missing_file_is_a_named_error ... ok
+test tests::token_file_non_hex_is_a_named_error ... ok
+test tests::token_file_overlong_65_char_line_is_a_named_error ... ok
+test tests::token_file_second_nonblank_line_is_a_named_error ... ok
+test tests::token_file_wrong_length_is_a_named_error ... ok
+test tests::token_file_zero_byte_file_is_a_named_error ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/afraim72-core/cdf4c7c4fbc3716e/out/afraim72_core-cdf4c7c4fbc3716e)
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/auto_gate.rs (target/debug/build/afraim72-core/80e8e6b69d7dfdf1/out/auto_gate-80e8e6b69d7dfdf1)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.04s
+     Running tests/bridge_gate.rs (target/debug/build/afraim72-core/74cf6ceeeddefa76/out/bridge_gate-74cf6ceeeddefa76)
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+     Running tests/commit_gate.rs (target/debug/build/afraim72-core/4828476e773977ee/out/commit_gate-4828476e773977ee)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     Running tests/engine_gate2.rs (target/debug/build/afraim72-core/02d2e3168536f3c5/out/engine_gate2-02d2e3168536f3c5)
+test all_candidates_fail_error_lists_every_attempt ... ok
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.63s
+     Running tests/engine_http.rs (target/debug/build/afraim72-core/05cebc8139b392ef/out/engine_http-05cebc8139b392ef)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 40.69s
+     Running tests/honesty_gate.rs (target/debug/build/afraim72-core/fe22d1de3df0d861/out/honesty_gate-fe22d1de3df0d861)
+test bridge_loss_route_maps_named_errors ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.29s
+     Running tests/misc_gate.rs (target/debug/build/afraim72-core/3284dece602c498d/out/misc_gate-3284dece602c498d)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/org_gate.rs (target/debug/build/afraim72-core/3bcfc722950f5c6a/out/org_gate-3bcfc722950f5c6a)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+     Running tests/rssrules_gate.rs (target/debug/build/afraim72-core/958f4f047a4f7939/out/rssrules_gate-958f4f047a4f7939)
+test corrupt_rules_file_is_a_named_error ... ok
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test exit: 0
+---- gate summary (cache/qa/gate-20261202T211712Z.log) ----
+fmt-ok=1 clippy-ok=1 test-failures=0
+gate: PASS

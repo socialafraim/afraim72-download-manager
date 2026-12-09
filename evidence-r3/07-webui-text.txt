@@ -1,0 +1,115 @@
+url=http://127.0.0.1:8095/
+title=AFRAIM72 Download Manager — UI Prototype
+
+AFRAIM72 · UI PROTOTYPE
+MAIN
+Dashboard — Downloads
+Dashboard — Empty
+DIALOGS
+Add URL
+Torrent / Magnet
+Add torrent — content
+Video grabber + popup
+Video info — Save As
+Progress — 3 tabs
+Not enough space
+File changed on server
+FEATURES
+Scheduler
+Browser — floating pill
+Browser — right-click menu
+Mini Monitor
+Context menu (right-click)
+Headless CLI
+SETTINGS — 9 PAGES
+General
+Connection
+Downloads
+Categories
+Queues & scheduler
+Browser integration
+Language
+Appearance
+Security & tools
+SYSTEM
+About + Feedback
+Sim ●
+Hide nav
+AFRAIM72
+Downloads
+Queues
+Video grabber
+Browser
+Settings
+Engine RPC · live
+TASKS
+Add URL…
+Ctrl+M
+Add torrent / magnet…
+Grab video from page…
+Scheduler
+Ctrl+Q
+FILE
+Export list… (.a72list)
+Export… (.ef2)
+Import list…
+DOWNLOADS
+Resume all
+Pause all
+Clear completed
+Retry failed
+VIEW
+Layout · Cards
+Mini Monitor
+Themes…
+Looks…
+10 modes
+Language ▸
+HELP
+Check for updates
+Check for updates (video downloader)
+Check for updates (FFmpeg)
+Online documentation
+Headless CLI reference
+About AFRAIM72
+LIVE SPEED
+0.0 MB/s
+0
+active
+0
+queued
+0 KB
+today
+ADD A DOWNLOAD
+Drop a link, magnet or torrent
+or paste with Ctrl+V
+Paste link
+Video
+Torrent
+DISK & LIMITS
+62%
+412 GB
+free of 1 TB
+Speed limit
+uncapped
+Clipboard monitor
+Active now
+See all 0
+QUEUE & RECENT
+Queued
+0
+Paused
+0
+Failed
+0
+Complete
+0
+All
+0
+Nothing here — try another filter.
+BY CATEGORY
+Pause all
+Resume all
+Scheduler
+Add URL
+Page links measured by the engine: 0/7 — sizes are real values now

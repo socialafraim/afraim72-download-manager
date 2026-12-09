@@ -1,0 +1,632 @@
+      <!-- Scheduler -->
+      <div class="dialog scheduler" id="dlg-scheduler">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-calendar"/></svg></div>
+          <div class="t"><b>Scheduler</b><span>Queues · one-time &amp; periodic plans · data quota — wired to the engine</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="sched-body">
+          <aside class="sched-q">
+            <div class="micro">Queues</div>
+            <div class="qitem on"><b>Main download queue</b><span class="live"><span class="dot" style="width:6px;height:6px"></span>Running · 5 items</span></div>
+            <div class="qitem"><b>Synchronization queue</b><span>Periodic · 23:00 daily</span></div>
+            <div class="qitem"><b>Video queue</b><span>4 items · quota 20 GB</span></div>
+            <div class="qitem"><b>Nightly backups</b><span>Paused · 2 items</span></div>
+            <footer>
+              <button class="btn gho sm" style="flex:1" data-toast="New queue created">New</button>
+              <button class="btn gho sm" data-toast="Queue deleted (items moved to Main)">Delete</button>
+            </footer>
+          </aside>
+          <div class="sched-main">
+            <div class="stabs" id="schedTabs">
+              <button class="on" data-sch="plan">Schedule</button>
+              <button data-sch="files">Files in the queue</button>
+              <button data-sch="quota">Data quota</button>
+            </div>
+
+            <div class="spage on" data-schpage="plan">
+              <div class="panel">
+                <label class="radio"><input type="radio" name="sctype" checked><b>One-time</b>&nbsp;— run once at the scheduled time</label>
+                <label class="radio"><input type="radio" name="sctype">Periodic — repeat every week</label>
+                <label class="check" style="margin-top:2px"><input type="checkbox" checked>Start when AFRAIM72 starts</label>
+              </div>
+              <div class="panel">
+                <div class="grid3">
+                  <div class="field"><label>Start at</label><input type="time" value="23:00"></div>
+                  <div class="field"><label>Stop at</label><input type="time" value="07:30"><label class="check" style="margin-top:4px"><input type="checkbox">enabled</label></div>
+                  <div class="field"><label>Start again every</label><div class="slider-row"><input type="range" min="1" max="24" value="8" id="everyH"><div class="slider-val num" id="everyHVal">8 h</div></div></div>
+                </div>
+                <div class="field"><label>Active days</label>
+                  <div class="daychips" id="dayChips">
+                    <button class="daychip on">Su<small>sun</small></button><button class="daychip on">Mo<small>mon</small></button><button class="daychip on">Tu<small>tue</small></button><button class="daychip on">We<small>wed</small></button><button class="daychip on">Th<small>thu</small></button><button class="daychip on">Fr<small>fri</small></button><button class="daychip on">Sa<small>sat</small></button>
+                  </div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="grid2">
+                  <div class="field"><label>Retry failed files</label><div class="slider-row"><input type="range" min="0" max="10" value="3" id="retries"><div class="slider-val num" id="retriesVal">3 ×</div></div>
+                    <span class="micro" style="letter-spacing:.03em;text-transform:none">backoff ladder: 1 → 2 → 4 → 8 → 16 → 30 s</span></div>
+                  <div class="field"><label>Data quota (GB)</label><input value="50" class="num"><span class="micro" style="letter-spacing:.03em;text-transform:none">queue pauses when quota is exhausted</span></div>
+                </div>
+                <label class="check"><input type="checkbox" checked><b>Open this file when done</b></label>
+                <div class="frow" style="align-items:center">
+                  <div class="field" style="flex:1"><label>When the queue finishes</label>
+                    <select><option>Nothing</option><option>Shut down</option><option>Hibernate</option><option>Close AFRAIM72</option></select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="spage" data-schpage="files">
+              <div class="panel" style="gap:8px">
+                <div class="ph"><b style="font-size:12.5px">Main download queue</b><span>drag to reorder · engine starts from the top</span></div>
+                <div class="qfile"><span class="grip">⋮⋮</span><svg class="icon" style="width:14px;height:14px;color:var(--txt3)"><use href="#i-file"/></svg><b>podcast-ep45.mp3</b><span class="num">86 MB</span><span>Queued</span></div>
+                <div class="qfile"><span class="grip">⋮⋮</span><svg class="icon" style="width:14px;height:14px;color:var(--txt3)"><use href="#i-file"/></svg><b>backup-2026.tar</b><span class="num">2.10 GB</span><span style="color:var(--warn)">Paused 45%</span></div>
+                <div class="qfile"><span class="grip">⋮⋮</span><svg class="icon" style="width:14px;height:14px;color:var(--txt3)"><use href="#i-file"/></svg><b>annual-report.pdf</b><span class="num">15.2 MB</span><span style="color:var(--good)">Complete</span></div>
+                <div class="qfile"><span class="grip">⋮⋮</span><svg class="icon" style="width:14px;height:14px;color:var(--txt3)"><use href="#i-file"/></svg><b>setup-builder.exe</b><span class="num">640 MB</span><span>Queued</span></div>
+                <div class="qfile"><span class="grip">⋮⋮</span><svg class="icon" style="width:14px;height:14px;color:var(--txt3)"><use href="#i-file"/></svg><b>clip-720p.mp4</b><span class="num">49 MB</span><span style="color:var(--bad)">Failed · HTTP 403</span></div>
+              </div>
+            </div>
+
+            <div class="spage" data-schpage="quota">
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">This month</b><span class="num">19.2 GB of 50 GB used</span></div>
+                <div class="quota-bar"><i></i></div>
+                <div class="grid3">
+                  <div class="stat"><div class="micro">Downloaded</div><div class="v num">19.2 <small>GB</small></div></div>
+                  <div class="stat"><div class="micro">Remaining</div><div class="v num">30.8 <small>GB</small></div></div>
+                  <div class="stat"><div class="micro">Resets</div><div class="v num" style="font-size:16px">01 Dec</div></div>
+                </div>
+                <div class="frow"><div class="field"><label>Quota limit (GB)</label><input value="50" class="num"></div><div class="field"><label>Action on limit</label><select><option>Pause queue</option><option>Stop all</option><option>Notify only</option></select></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <div class="note ok"><span class="dot g" style="width:6px;height:6px"></span>Schedule armed — next start today 23:00</div>
+                  <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit sample data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
+          <button class="btn pri" data-act="sched-start">Start now</button>
+          <button class="btn gho" data-act="sched-stop">Stop</button>
+          <button class="btn gho" data-act="sched-apply">Apply</button>
+          <button class="btn gho" data-close>Close</button>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="dialog settings" id="dlg-settings">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-gear"/></svg></div>
+          <div class="t"><b>Options</b><span id="setSub">General — startup, tray, clipboard</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="set-body">
+          <nav class="set-nav" id="setNav">
+            <button class="on" data-set="general"><svg class="icon"><use href="#i-gear"/></svg>General</button>
+            <button data-set="connection"><svg class="icon"><use href="#i-zap"/></svg>Connection</button>
+            <button data-set="downloads"><svg class="icon"><use href="#i-download"/></svg>Downloads</button>
+            <button data-set="categories"><svg class="icon"><use href="#i-grid"/></svg>Categories</button>
+            <button data-set="queues"><svg class="icon"><use href="#i-calendar"/></svg>Queues &amp; scheduler</button>
+            <button data-set="browser"><svg class="icon"><use href="#i-globe"/></svg>Browser integration</button>
+            <button data-set="language"><svg class="icon"><use href="#i-lang"/></svg>Language</button>
+            <button data-set="appearance"><svg class="icon"><use href="#i-palette"/></svg>Appearance</button>
+            <button data-set="security"><svg class="icon"><use href="#i-shield"/></svg>Security &amp; tools</button>
+            <button data-set="rss"><svg class="icon"><use href="#i-rss"/></svg>RSS</button>
+          </nav>
+
+          <div class="set-main">
+            <!-- General -->
+            <div class="setpage on" data-setpage="general">
+              <h2>General</h2><div class="sub">Startup, tray and capture behavior</div>
+              <div class="panel">
+                <div class="srow"><div class="info"><b>Start with Windows</b><span>Launch minimized in the system tray</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Show balloons</b><span>Download finished, queue events, errors</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Event sounds</b><span>Custom sounds per event</span></div><div class="ctl"><select style="width:130px"><option>Default</option><option>Silent</option><option>Custom…</option></select></div></div>
+                <div class="srow"><div class="info"><b>Clipboard monitor</b><span>Catch copied links automatically</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Auto-capture extensions</b><span>Comma-separated</span></div><div class="ctl"><input value=".mp4, .zip, .iso, .pdf, .exe" style="width:230px"></div></div>
+              </div>
+              <div class="panel">
+                <div class="dropzone" data-toast="Drop zone active — links, .torrent and magnet files">⬇ Drop zone — drop links, .torrent or magnet files anywhere in the main window</div>
+              </div>
+            </div>
+
+            <!-- Connection -->
+            <div class="setpage" data-setpage="connection">
+              <h2>Connection</h2><div class="sub">Concurrency, protocol behavior and proxy</div>
+              <div class="panel">
+                <div class="field"><label>Max connections per download <span class="micro num" style="letter-spacing:.04em">1–64 · dynamic split</span></label>
+                  <div class="slider-row"><input type="range" min="1" max="64" value="64" id="maxConn"><div class="slider-val num" id="maxConnVal">64</div></div></div>
+                <div class="grid3">
+                  <div class="field"><label>Per-server limit</label><input value="8" class="num"></div>
+                  <div class="field"><label>Timeout (s)</label><input value="30" class="num"></div>
+                  <div class="field"><label>Buffer (KB)</label><input value="512" class="num"></div>
+                </div>
+                <div class="micro" style="letter-spacing:.03em;text-transform:none">Retry backoff ladder: <b class="mono" style="color:var(--accInk)">1 → 2 → 4 → 8 → 16 → 30 s</b></div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Proxy</b><span>Manual proxy supported</span></div>
+                <label class="radio"><input type="radio" name="px" checked>None — direct connection</label>
+                <label class="radio"><input type="radio" name="px">Manual: <input placeholder="host" style="width:130px;margin-inline-start:6px"><input placeholder="port" class="num" style="width:70px;margin-inline-start:6px"><input placeholder="user" style="width:110px;margin-inline-start:6px"><input type="password" value="••••••" style="width:90px;margin-inline-start:6px"></label>
+                <div class="micro" style="letter-spacing:.03em;text-transform:none">Proxy credentials encrypted with DPAPI</div>
+              </div>
+              <div class="panel">
+                <div class="field"><label>Custom User-Agent</label><input value="AFRAIM72/1.0 (+https://afraim72.example)"></div>
+                <div class="field"><label>Default referrer</label><input placeholder="(none — per-download override available)"></div>
+              </div>
+            </div>
+
+            <!-- Downloads -->
+            <div class="setpage" data-setpage="downloads">
+              <h2>Downloads</h2><div class="sub">Safety net — integrity, staging and disk checks</div>
+              <div class="panel">
+                <div class="srow"><div class="info"><b>Check free disk space before start</b><span>Shows the “not enough space” chooser when tight</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Detect file change on server</b><span>ETag / Last-Modified → Restart or Keep partial</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Verify SHA-256 after assembly</b><span>+ assembled size check</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Mark Zone.Identifier (MotW)</b><span>Windows attachment flag for safety</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Resume support check</b><span>Accept-Ranges + If-Range with ETag / Last-Modified</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+              </div>
+              <div class="panel">
+                <div class="field"><label>Default folder</label><div class="ibrowse"><input value="D:\Downloads"><button class="btn gho sm" data-toast="Folder picker (prototype)">Browse</button></div></div>
+                <div class="micro" style="letter-spacing:.03em;text-transform:none">Staging (source of truth): <b class="mono" style="color:var(--accInk)">%APPDATA%\Afraim72\staging\</b> — resume files live here until assembly</div>
+                <div class="field"><label>Part size (KB) — auto</label><div class="slider-row"><input type="range" min="64" max="16384" value="4096" id="partKB"><div class="slider-val num" id="partKBVal">4096 KB</div></div></div>
+              </div>
+            </div>
+
+            <!-- Categories -->
+            <div class="setpage" data-setpage="categories">
+              <h2>Categories</h2><div class="sub">Each category has its own folder and extensions</div>
+              <div class="panel" style="gap:0;padding:6px 14px">
+                <div class="srow"><div class="info"><b>Video</b><span class="mono">D:\Downloads\Video · .mp4 .mkv .webm .mov</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Music</b><span class="mono">D:\Downloads\Music · .mp3 .flac .m4a</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Programs</b><span class="mono">D:\Downloads\Programs · .exe .msi</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Documents</b><span class="mono">D:\Downloads\Documents · .pdf .docx .epub</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Compressed</b><span class="mono">D:\Downloads\Archives · .zip .rar .7z</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+                <div class="srow"><div class="info"><b>Games</b><span class="mono">D:\Downloads\Games · .iso .pak</span></div><div class="ctl"><button class="btn gho sm" data-toast="Edit category">Edit</button></div></div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn gho" data-toast="New category dialog">+ Add category</button>
+              </div>
+              <div class="panel">
+                <div class="srow"><div class="info"><b>Scan completed downloads automatically</b><span>Antivirus runs right after assembly</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Antivirus command</b><span>Executed with the file path</span></div><div class="ctl"><input value="&quot;C:\Program Files\AV\scan.exe&quot; &quot;%f&quot;" style="width:230px;font-size:11px" class="mono"></div></div>
+              </div>
+            </div>
+
+            <!-- Queues & scheduler -->
+            <div class="setpage" data-setpage="queues">
+              <h2>Queues &amp; scheduler</h2><div class="sub">Defaults for all queues</div>
+              <div class="panel" style="gap:0;padding:6px 14px">
+                <div class="srow"><div class="info"><b>Main download queue</b><span>5 items · starts with the app</span></div><div class="ctl"><span class="chip static s-good">Running</span></div></div>
+                <div class="srow"><div class="info"><b>Synchronization queue</b><span>Periodic · daily 23:00 → 07:30</span></div><div class="ctl"><span class="chip static">Scheduled</span></div></div>
+                <div class="srow"><div class="info"><b>Video queue</b><span>Quota 20 GB / month</span></div><div class="ctl"><span class="chip static">Idle</span></div></div>
+                <div class="srow"><div class="info"><b>Nightly backups</b><span>2 items · paused</span></div><div class="ctl"><span class="chip static s-warn">Paused</span></div></div>
+              </div>
+              <div class="panel">
+                <div class="srow"><div class="info"><b>Restart failed files</b><span>Attempts before giving up</span></div><div class="ctl"><select style="width:110px"><option>3 attempts</option><option>5 attempts</option><option>10 attempts</option></select></div></div>
+                <div class="srow"><div class="info"><b>Backoff ladder</b><span>Exponential between attempts</span></div><div class="ctl"><span class="chip static num">1→2→4→8→16→30 s</span></div></div>
+                <div class="srow"><div class="info"><b>When queue completes</b><span>Default action</span></div><div class="ctl"><select style="width:150px"><option>Nothing</option><option>Shut down</option><option>Hibernate</option><option>Close AFRAIM72</option></select></div></div>
+              </div>
+              <button class="btn gho" style="align-self:flex-start" data-open="scheduler">Open scheduler…</button>
+            </div>
+
+            <!-- Browser integration -->
+            <div class="setpage" data-setpage="browser">
+              <h2>Browser integration</h2><div class="sub">Connector 2.5 — Chrome + Edge + Firefox</div>
+              <div class="browser-cards">
+                <div class="bcard">
+                  <div class="bh"><div class="bicon"><svg class="icon"><use href="#i-globe"/></svg></div><div><b>Chrome</b><span>Connector 2.5</span></div></div>
+                  <div class="st ok"><span class="dot g"></span>Connected · HMAC bridge verified</div>
+                  <div class="acts"><button class="btn gho sm" data-bridge="chrome">Reconnect</button><button class="btn gho sm" data-toast="Extension already installed ✓">Install extension</button></div>
+                </div>
+                <div class="bcard">
+                  <div class="bh"><div class="bicon"><svg class="icon"><use href="#i-globe"/></svg></div><div><b>Firefox</b><span>Connector 2.5</span></div></div>
+                  <div class="st no"><span class="dot y"></span>Disconnected</div>
+                  <div class="acts"><button class="btn gho sm" data-bridge="firefox">Connect</button><button class="btn gho sm" data-toast="Opening Firefox Add-ons…">Install extension</button></div>
+                </div>
+                <div class="bcard">
+                  <div class="bh"><div class="bicon"><svg class="icon"><use href="#i-globe"/></svg></div><div><b>Edge</b><span>Connector 2.5</span></div></div>
+                  <div class="st ok"><span class="dot g"></span>Connected · HMAC bridge verified</div>
+                  <div class="acts"><button class="btn gho sm" data-bridge="edge">Reconnect</button><button class="btn gho sm" data-toast="Opening Edge Add-ons…">Install extension</button></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Pairing wizard — معالج الاقتران</b><span>فحص خطوة بخطوة يسمّي الخطوة الفاشلة بالضبط (§13-8) — المدخل الثاني: Help ▸ «أضف AFRAIM72 إلى متصفحي»</span></div>
+                <div class="srow"><div class="info"><b>اقتران متصفح — Pair a browser</b><span>رمز 6 أرقام + قائمة الفحص الحرفية: المضيف HKCU · إصدار الإضافة · المنفذ 7272 · الرمز · المصافحة HMAC</span></div><div class="ctl"><button class="btn pri sm" data-open="pairwizard">اقتران متصفح Pair a browser</button></div></div>
+              </div>
+              <div class="ph"><b style="font-size:12.5px">Floating button on videos</b><span>style syncs from these settings</span></div>
+                <div class="pill-style">
+                  <div class="pill-opt on" data-pill="pill"><div class="pill-demo"><svg class="icon"><use href="#i-download"/></svg>1080p · 128 MB</div><small>Pill — expands on hover</small></div>
+                  <div class="pill-opt" data-pill="tab"><div class="pill-demo tab"><svg class="icon"><use href="#i-video"/></svg>Download</div><small>Tab — pinned to video corner</small></div>
+                </div>
+                <div class="grid3">
+                  <div class="field"><label>Size</label><select><option>Small</option><option selected>Medium</option><option>Large</option></select></div>
+                  <div class="field"><label>Position</label><select><option>Bottom right</option><option>Top right</option><option>Bottom left</option><option>Top left</option></select></div>
+                  <div class="field"><label>Per-site override</label><select><option>Default</option><option>youtube.com — Pill</option><option>x.com — Tab</option></select></div>
+                </div>
+                <div class="srow"><div class="info"><b>Hide ✕ for 5 minutes</b><span>Per video · remembered globally + per site</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Adopt completed browser downloads</b><span>Take over downloads started in the browser</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Security</b><span>Local HTTP bridge</span></div>
+                <div class="srow"><div class="info"><b>Signed bridge</b><span class="mono">port 7272 · token •••• · nonce · origin check · local-only</span></div><div class="ctl"><button class="btn gho sm" data-toast="Bridge token regenerated — browsers re-pair automatically">Regenerate</button></div></div>
+                <div class="srow"><div class="info"><b>afraim72:// protocol launch</b><span>Starts the app if closed — “Always allow” once</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+                <div class="srow"><div class="info"><b>Capture .torrent &amp; magnets</b><span>From any tab, including open shadow roots</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+              </div>
+            </div>
+
+            <!-- Language -->
+            <div class="setpage" data-setpage="language">
+              <h2>Language</h2><div class="sub">8 packs · live switch without restart · full RTL for Arabic</div>
+              <div class="panel" style="padding:8px 6px">
+                <table class="lang-table" id="langTable">
+                  <tr><th style="padding-inline-start:14px">Language</th><th>Native</th><th>Version</th><th>Updated</th><th>Status</th></tr>
+                  <tr class="on"><td style="padding-inline-start:14px"><span class="flag" style="background:#1259BE">EN</span>English</td><td>English</td><td>1.0.0</td><td>—</td><td><span class="chip static s-good" style="padding:2px 9px">Default</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#0E7C66">AR</span>Arabic</td><td dir="rtl">العربية</td><td>1.0.0</td><td>2026-10-12</td><td><span class="chip static" style="padding:2px 9px">RTL ✓</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#7C3AED">FR</span>French</td><td>Français</td><td>1.0.0</td><td>2026-10-20</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#B45309">ES</span>Spanish</td><td>Español</td><td>1.0.0</td><td>2026-10-20</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#334155">DE</span>German</td><td>Deutsch</td><td>1.0.0</td><td>2026-10-22</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#1B70DB">PT</span>Portuguese</td><td>Português</td><td>1.0.0</td><td>2026-10-25</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#B91C1C">TR</span>Turkish</td><td>Türkçe</td><td>1.0.0</td><td>2026-10-25</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#0F172A">RU</span>Russian</td><td>Русский</td><td>1.0.0</td><td>2026-10-28</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                </table>
+              </div>
+              <div class="dropzone" data-toast="Imported community pack: italiano.zip ✓ (drop-in install)">⬇ Import community language pack (.zip) — drop here or click</div>
+              <div class="panel" style="gap:9px">
+                <div class="ph"><b style="font-size:12.5px">Community packs — download &amp; install</b><span>updated by translators worldwide</span></div>
+                <p class="lang-note">Download the <b>.zip</b> pack and drop the extracted files into the <b>“Languages”</b> subfolder located in the AFRAIM72 root folder (<span class="mono">“C:\Program Files\AFRAIM72\Languages\”</span> by default) — or just drag the .zip anywhere into this window.</p>
+                <table class="lang-table packs" id="packTable">
+                  <tr><th style="padding-inline-start:14px">Language</th><th>Download</th><th>What is translated</th><th>Translated by</th><th>Date</th></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#0E7C66">IT</span><span class="lname">Italian</span></td><td><span class="dl" data-toast="a72_it.zip downloaded — pack installed ✓">a72_it.zip</span></td><td class="what">program (v1.0), tips, installer</td><td><span class="by">Marco Bellini</span></td><td class="num">Oct/12/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#B45309">PL</span><span class="lname">Polish</span></td><td><span class="dl" data-toast="a72_pl.zip downloaded — pack installed ✓">a72_pl.zip</span></td><td class="what">program (v1.0), tips, installer, help</td><td><span class="by">Anna Kowalska</span></td><td class="num">Oct/18/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#1B70DB">UK</span><span class="lname">Ukrainian</span></td><td><span class="dl" data-toast="a72_uk.zip downloaded — pack installed ✓">a72_uk.zip</span></td><td class="what">program (v1.0), tips, grabber help</td><td><span class="by">Olena Shevchenko</span></td><td class="num">Oct/21/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#D9820B">NL</span><span class="lname">Dutch</span></td><td><span class="dl" data-toast="a72_nl.zip downloaded — pack installed ✓">a72_nl.zip</span></td><td class="what">program (v1.0), tips, scheduler help</td><td><span class="by plain">Daan van der Berg</span></td><td class="num">Oct/25/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#B91C1C">ID</span><span class="lname">Indonesian</span></td><td><span class="dl" data-toast="a72_id.zip downloaded — pack installed ✓">a72_id.zip</span></td><td class="what">program (v1.0), tips</td><td><span class="by">Rizky Pratama</span></td><td class="num">Oct/29/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#7C3AED">HI</span><span class="lname">Hindi</span></td><td><span class="dl" data-toast="a72_hi.zip downloaded — pack installed ✓">a72_hi.zip</span></td><td class="what">program (v1.0), tips, installer, help, tutorials</td><td><span class="by">Priya Sharma</span></td><td class="num">Nov/02/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#0F766E">UR</span><span class="lname">Urdu</span></td><td><span class="dl" data-toast="a72_ur.zip downloaded — pack installed ✓ (RTL)">a72_ur.zip</span></td><td class="what">program (v1.0), tips · RTL ✓</td><td><span class="by">Bilal Ahmed</span></td><td class="num">Nov/04/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#334155">BN</span><span class="lname">Bengali</span></td><td><span class="dl" data-toast="a72_bn.zip downloaded — pack installed ✓">a72_bn.zip</span></td><td class="what">program (v1.0), tips</td><td><span class="by plain">Tanvir Hasan</span></td><td class="num">Nov/05/2026</td></tr>
+                  <tr><td style="padding-inline-start:14px"><span class="flag" style="background:#0E7C66">CS</span><span class="lname">Czech</span></td><td><span class="dl" data-toast="a72_cs.zip downloaded — pack installed ✓">a72_cs.zip</span></td><td class="what">program (v0.9), tips</td><td><span class="by">Petra Nováková</span></td><td class="num">Nov/05/2026</td></tr>
+                </table>
+              </div>
+            </div>
+
+            <!-- Appearance -->
+            <div class="setpage" data-setpage="appearance">
+              <h2>Appearance</h2><div class="sub">Light &amp; navy themes · mini-monitor · RTL mirror</div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Themes</b><span>click to apply live (accent changes instantly)</span></div>
+                <div class="theme-grid" id="themeGrid">
+                  <div class="thchip on" data-theme="ocean"><div class="sw" style="background:linear-gradient(135deg,#EDEFF7,#DCE6F6)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#1B70DB"></span></div><small>Ocean</small></div>
+                  <div class="thchip" data-theme="emerald"><div class="sw" style="background:linear-gradient(135deg,#EDF7F2,#D7EEE2)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#189A54"></span></div><small>Emerald</small></div>
+                  <div class="thchip" data-theme="teal"><div class="sw" style="background:linear-gradient(135deg,#ECF6F6,#D8ECEC)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#14919B"></span></div><small>Teal</small></div>
+                  <div class="thchip" data-theme="violet"><div class="sw" style="background:linear-gradient(135deg,#F2EFFB,#E4DDF7)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#7C3AED"></span></div><small>Violet</small></div>
+                  <div class="thchip" data-theme="amber"><div class="sw" style="background:linear-gradient(135deg,#FBF3E4,#F6E6C8)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#D9820B"></span></div><small>Amber</small></div>
+                  <div class="thchip" data-theme="indigo"><div class="sw" style="background:linear-gradient(135deg,#EEEFFB,#DFE2F7)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#4F46E5"></span></div><small>Indigo</small></div>
+                  <div class="thchip" data-theme="graphite"><div class="sw" style="background:linear-gradient(135deg,#F0F2F5,#DFE3EA)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#64748B"></span></div><small>Graphite</small></div>
+                  <div class="thchip" data-theme="l-sky"><div class="sw" style="background:linear-gradient(135deg,#0A1E41,#0D2549)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#4E96EE"></span></div><small>Navy · dark</small></div>
+                  <div class="thchip" data-theme="l-teal"><div class="sw" style="background:linear-gradient(135deg,#07211D,#0A2E28)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#2DD4BF"></span></div><small>Teal · dark</small></div>
+                  <div class="thchip" data-theme="l-violet"><div class="sw" style="background:linear-gradient(135deg,#1B1636,#241D45)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#A78BFA"></span></div><small>Violet · dark</small></div>
+                  <div class="thchip" data-theme="l-cyan"><div class="sw" style="background:linear-gradient(135deg,#04202B,#07303F)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#22D3EE"></span></div><small>Cyan · dark</small></div>
+                  <div class="thchip" data-theme="l-amber"><div class="sw" style="background:linear-gradient(135deg,#2A1E08,#3A2A0C)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#F59E0B"></span></div><small>Amber · dark</small></div>
+                  <div class="thchip" data-theme="l-indigo"><div class="sw" style="background:linear-gradient(135deg,#141A3C,#1B2250)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#818CF8"></span></div><small>Indigo · dark</small></div>
+                  <div class="thchip" data-theme="l-slate"><div class="sw" style="background:linear-gradient(135deg,#1A2230,#232D3F)"><span style="position:absolute;right:7px;top:7px;width:12px;height:12px;border-radius:50%;background:#94A3B8"></span></div><small>Slate · dark</small></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Looks — 10 appearance modes</b><span>preview here, apply live, saved with your profile</span></div>
+                <div class="theme-grid" id="lookGrid">
+                  <div class="thchip lookchip on" data-look="flat"><div class="sw lk lk-flat"></div><small>Flat</small></div>
+                  <div class="thchip lookchip" data-look="soft"><div class="sw lk lk-soft"></div><small>Soft</small></div>
+                  <div class="thchip lookchip" data-look="paper"><div class="sw lk lk-paper"></div><small>Paper</small></div>
+                  <div class="thchip lookchip" data-look="ivory"><div class="sw lk lk-ivory"></div><small>Ivory</small></div>
+                  <div class="thchip lookchip" data-look="slate"><div class="sw lk lk-slate"></div><small>Slate</small></div>
+                  <div class="thchip lookchip" data-look="glass"><div class="sw lk lk-glass"></div><small>Glass</small></div>
+                  <div class="thchip lookchip" data-look="d3"><div class="sw lk lk-d3"></div><small>3D</small></div>
+                  <div class="thchip lookchip" data-look="clay"><div class="sw lk lk-clay"></div><small>Clay</small></div>
+                  <div class="thchip lookchip" data-look="neon"><div class="sw lk lk-neon"></div><small>Neon</small></div>
+                  <div class="thchip lookchip" data-look="carbon"><div class="sw lk lk-carbon"></div><small>Carbon</small></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Mini Monitor</b><span>floating speed widget — IDM style</span></div>
+                <div class="srow"><div class="info"><b>Show Mini Monitor</b><span>Always-on-top overlay</span></div><div class="ctl"><span class="tgl on" data-tgl id="tglMini"></span></div></div>
+                <div class="grid3">
+                  <div class="field"><label>Size</label><select><option>Compact</option><option selected>Normal</option><option>Large</option></select></div>
+                  <div class="field"><label>Position</label><select><option>Top right</option><option selected>Right edge</option><option>Bottom right</option></select></div>
+                  <div class="field"><label>Graph</label><select><option>Speed — 60 s</option><option>Segments</option><option>None</option></select></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">RTL</b><span>full mirror for Arabic &amp; community packs</span></div>
+                <div class="rtl-demo" dir="rtl">
+                  <div class="t">واجهة عربية كاملة</div>
+                  <div style="color:var(--txt3);margin-top:3px">الأشرطة الجانبية والحوارات والجداول كلها تنعكس تلقائيًا بدون إعادة تشغيل.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Security & tools -->
+            <div class="setpage" data-setpage="security">
+              <h2>Security &amp; tools</h2><div class="sub">DPAPI vault, video engine and maintenance</div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Site logins</b><span>encrypted with Windows DPAPI</span></div>
+                <div class="srow"><div class="info"><b>video-site.example</b><span class="mono">afraim •••• (age-gate cookies)</span></div><div class="ctl"><button class="btn gho sm" data-toast="Login verified ✓">Test</button><button class="btn dng sm" data-toast="Login removed">Remove</button></div></div>
+                <div class="srow"><div class="info"><b>cdn.example.com</b><span class="mono">basic auth ••••</span></div><div class="ctl"><button class="btn gho sm" data-toast="Login verified ✓">Test</button><button class="btn dng sm" data-toast="Login removed">Remove</button></div></div>
+                <div class="srow"><div class="info"><b>Per-download overrides</b><span>Headers · UA · Referrer editable per item (Properties)</span></div><div class="ctl"><span class="chip static">Docs</span></div></div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Video tools</b></div>
+                <div class="srow"><div class="info"><b>yt-dlp</b><span class="num">2026.10.30 · up to date</span></div><div class="ctl"><button class="btn gho sm" data-toast="yt-dlp is up to date ✓">Check</button></div></div>
+                <div class="srow"><div class="info"><b>FFmpeg</b><span>Not installed — downloads on demand when merging (12.4 MB)</span></div><div class="ctl"><button class="btn pri sm" data-toast="FFmpeg 7.1 installed ✓ (simulated)">Install</button></div></div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Maintenance</b></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button class="btn dng sm" data-toast="Staging cleared — 4 partial files removed">Wipe staging files</button>
+                  <button class="btn dng sm" data-toast="Settings reset to defaults">Reset settings</button>
+                  <button class="btn gho sm" data-open="cli">Open CLI reference</button>
+                </div>
+              </div>
+            </div>
+            <!-- RSS — 10th settings page (v2.8 §L: surface 1 of the owner-approved preview, adopted 2026-12-01) -->
+            <div class="setpage" data-setpage="rss">
+              <h2>RSS</h2><div class="sub">Smart feeds — auto-downloader rules with episode filter</div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Feeds</b><button class="btn gho sm" id="rssCheckNow">Check now</button></div>
+                <div id="rssFeeds">
+                  <div class="feedrow"><span class="dot g"></span><div class="fi"><b>Virtual Academy — courses</b><span class="url">https://example.edu/rss/course-feed.xml</span></div><span class="st num">last check 4m · 12 items</span><button class="rss-x" title="Remove feed">×</button></div>
+                  <div class="feedrow"><span class="dot g"></span><div class="fi"><b>Weekly tech podcast</b><span class="url">https://podcasts.example.net/weekly.rss</span></div><span class="st num">last check 11m · 38 items</span><button class="rss-x" title="Remove feed">×</button></div>
+                  <div class="feedrow"><span class="dot r"></span><div class="fi"><b>Archive files blog</b><span class="url">https://blog.example.org/feed</span></div><span class="st" style="color:var(--bad)">HTTP <span class="num">404</span> — paused</span><button class="rss-x" title="Remove feed">×</button></div>
+                </div>
+                <div class="frow" style="margin-top:8px">
+                  <input id="rssFeedUrl" style="flex:1;min-width:0;font-size:11.5px" placeholder="Feed URL — https://…/rss.xml" spellcheck="false">
+                  <button class="btn gho sm" id="rssAddFeed">+ Add feed</button>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="ph"><b style="font-size:12.5px">Auto-rules</b><span>match → episode filter → queue</span></div>
+                <div id="rssRules">
+                  <div class="rule">
+                    <div class="rh"><b>Python courses</b><span class="chip static">feed: Virtual Academy</span><button class="rss-x" title="Remove rule">×</button></div>
+                    <div class="frow"><span class="micro" style="width:92px;flex:none">Episode filter</span><input class="mono" value="S01E??" style="flex:1;min-width:0;font-size:11.5px;direction:ltr;text-align:start" spellcheck="false"></div>
+                    <div class="rd">Save to <span class="mono">D:\Courses\Python</span> · category <b>Courses</b> · tag <b>2026</b></div>
+                  </div>
+                  <div class="rule">
+                    <div class="rh"><b>Weekly podcast</b><span class="chip static">feed: Weekly tech podcast</span><button class="rss-x" title="Remove rule">×</button></div>
+                    <div class="frow"><span class="micro" style="width:92px;flex:none">Episode filter</span><input class="mono" value="S??E??" style="flex:1;min-width:0;font-size:11.5px;direction:ltr;text-align:start" spellcheck="false"></div>
+                    <div class="rd">Save to <span class="mono">D:\Podcasts</span> · when done: SHA-256 only</div>
+                  </div>
+                </div>
+                <div style="margin-top:8px"><button class="btn gho sm" id="rssAddRule">+ Add rule</button></div>
+              </div>
+              <div class="panel" style="gap:9px">
+                <label class="check"><input type="checkbox" checked>Check feeds every 15 minutes (rotates with the alt-speed scheduler)</label>
+                <label class="check"><input type="checkbox" checked>Apply the episode filter after both rule and feed match (dedupe)</label>
+                <label class="check"><input type="checkbox">Capture silently without the Add dialog (default: the normal 780px Add URL dialog)</label>
+              </div>
+              <p class="footnote">Prototype honesty: feed rows and rules are sample data with real add/remove handlers; Check now performs a real request to the local engine on 127.0.0.1:7272 and reports honestly when it is unreachable. In the app this page is backed by the RSS engine (master plan §3, F-022).</p>
+            </div>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <div class="note ok" id="setSaved"><span class="dot g" style="width:6px;height:6px"></span>Changes apply live — no restart needed</div>
+          <button class="btn pri" data-act="settings-apply">OK</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- Browser scene — floating pill demo -->
+      <div class="dialog browser" id="dlg-browser">
+        <div class="bscene">
+          <div class="bwin">
+            <div class="browser-chrome">
+              <div class="bdots"><i></i><i></i><i></i></div>
+              <div class="urlbar"><svg class="icon"><use href="#i-shield"/></svg>video-site.example/watch</div>
+              <div class="bext"><svg><use href="#i-logo"/></svg><span class="badge">3</span></div>
+            </div>
+            <div class="player">
+              <div class="stars"><i style="left:10%;top:16%"></i><i style="left:18%;top:38%"></i><i style="left:27%;top:10%"></i><i style="left:36%;top:28%"></i><i style="left:45%;top:7%"></i><i style="left:55%;top:22%"></i><i style="left:63%;top:35%"></i><i style="left:71%;top:12%"></i><i style="left:79%;top:30%"></i><i style="left:87%;top:18%"></i></div>
+              <div class="mountains"><div class="mtn m2"></div><div class="mtn"></div></div>
+              <div class="pill" id="fpill"><svg class="icon"><use href="#i-download"/></svg><span class="txt">1080p · MP4 · 128 MB</span></div>
+              <div class="vctrl"><span class="vp"></span><div class="vline"><i></i></div><span class="vid-time num">04:12 / 7:30</span></div>
+            </div>
+            <div class="vmeta">
+              <b>Lecture Series, Episode 12</b>
+              <span>The floating button sticks to the video corner — hover to expand, drag to reposition, ✕ hides it for 5 minutes.</span>
+            </div>
+          </div>
+          <div class="extpop">
+            <div class="eh">
+              <svg class="m"><use href="#i-logo"/></svg><b>AFRAIM72</b>
+              <span class="tgl on" data-tgl></span>
+            </div>
+            <div class="etabs" id="exTabs2">
+              <button data-ex="video">Video</button>
+              <button class="on" data-ex="links">Page links</button>
+              <button data-ex="downloads">Downloads</button>
+            </div>
+            <div class="ebody" data-exbody="video">
+              <b style="font-size:13.5px">Lecture Series, Episode 12</b>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-7px">Real formats from the page · 11:33</span>
+              <div class="fmt-cards">
+                <div class="fmt on"><div><b>1080p · MP4</b><span>1080p · 128 MB</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
+                <div class="fmt"><div><b>720p · MP4</b><span>720p · 74 MB</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
+                <div class="fmt"><div><b>Audio · MP3</b><span>128k · MP3</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
+              </div>
+              <div style="flex:1"></div>
+              <button class="btn pri wide" data-act="video-start"><svg class="icon"><use href="#i-download"/></svg>Download video</button>
+              <button class="btn gho wide" data-toast="Sent to queue — position 2">Add to queue</button>
+            </div>
+            <div class="ebody on" data-exbody="links">
+              <input placeholder="Filter links…" id="linkFilter2">
+              <div class="countchips" id="linkChips2">
+                <button class="chip on">All <span class="cn num">24</span></button>
+                <button class="chip">Video <span class="cn num">3</span></button>
+                <button class="chip">Files <span class="cn num">12</span></button>
+                <button class="chip">Torrents <span class="cn num">2</span></button>
+                <button class="chip">Other <span class="cn num">7</span></button>
+              </div>
+              <div class="linkrow"><span class="ext-badge">MP4</span><b>lecture-ep12-1080p.mp4</b><span class="num">128 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/lecture-ep12-1080p.mp4" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">MP4</span><b>teaser-720p.mp4</b><span class="num">41 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/teaser-720p.mp4" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">MP3</span><b>ost-theme.mp3</b><span class="num">8 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/ost-theme.mp3" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">PDF</span><b>lecture-slides.pdf</b><span class="num">4.2 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/lecture-slides.pdf" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">ZIP</span><b>exercise-assets.zip</b><span class="num">22 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/exercise-assets.zip" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">TOR</span><b>course-pack.torrent</b><span class="num">18 KB</span><button class="cp" data-copy="https://cdn.video-site.example/f/course-pack.torrent" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">SRT</span><b>subs-en.srt</b><span class="num">96 KB</span><button class="cp" data-copy="https://cdn.video-site.example/f/subs-en.srt" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
+            </div>
+            <div class="ebody" data-exbody="downloads">
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine after the build — the rows below are <span class="chip static" style="height:16px;padding:0 7px;font-size:9px">sample</span></span>
+              <div class="panel" style="gap:10px;padding:12px">
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s <span class="chip static" style="height:15px;padding:0 6px;font-size:8.5px">sample</span></span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn gho sm" style="flex:1" data-act="pause-all"><svg class="icon"><use href="#i-pause"/></svg>Pause all</button>
+                <button class="btn gho sm" style="flex:1" data-act="resume-all"><svg class="icon"><use href="#i-play"/></svg>Resume all</button>
+              </div>
+              <button class="btn gho wide" data-toast="Opening AFRAIM72 main window…">Open AFRAIM72</button>
+            </div>
+          </div>
+        </div>
+        <button class="x" data-close style="position:absolute;top:-14px;right:-14px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--txt2);background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-card)"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+
+      <!-- Browser right-click scene — Chrome native menu with "Download with AFRAIM72" -->
+      <div class="dialog browser" id="dlg-browserctx">
+        <div class="bscene">
+          <div class="bwin">
+            <div class="btabstrip">
+              <div class="btab on"><svg class="favicon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#4E96EE"/><path d="M8 3.5v6M5 7l3 3 3-3" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Download SwiftVideo Converter — Free</span><i class="tabx">✕</i></div>
+              <button class="newtab" title="New tab">+</button>
+            </div>
+            <div class="browser-chrome">
+              <div class="bdots"><i></i><i></i><i></i></div>
+              <div class="bnav"><svg class="icon" style="width:13px;height:13px"><use href="#i-chev-r" transform="rotate(180 12 12)"/></svg><svg class="icon" style="width:13px;height:13px;opacity:.4"><use href="#i-chev-r"/></svg><svg class="icon" style="width:13px;height:13px"><use href="#i-refresh"/></svg></div>
+              <div class="urlbar"><svg class="icon"><use href="#i-shield"/></svg>mirror.example-soft.com/download</div>
+              <div class="bext"><svg><use href="#i-logo"/></svg><span class="badge">1</span></div>
+            </div>
+            <div class="bpage" id="bpage">
+              <div class="site-head">
+                <svg class="slogo"><use href="#i-package"/></svg><b>EXAMPLE&nbsp;SOFTWARE</b>
+                <nav><span>SUPPORT</span><span class="buy">BUY NOW</span><span>MORE ▾</span></nav>
+              </div>
+              <div class="site-hero">
+                <h1>Download SwiftVideo Converter</h1>
+                <p>Use SwiftVideo Converter free for 30 days — full speed, no limits.</p>
+                <a class="site-btn" id="ctxTarget" href="#" tabindex="0">DOWNLOAD SWIFTVIDEO CONVERTER</a>
+              </div>
+              <div class="site-body">
+                <h3>Registration</h3>
+                <div class="skl w70"></div><div class="skl w55"></div><div class="skl w62"></div>
+                <h3 style="margin-top:18px">Installation Instruction</h3>
+                <div class="skl w48"></div><div class="skl w40"></div>
+              </div>
+              <div class="sent-toast" id="ctxSent" style="display:none">
+                <svg style="color:var(--good)"><use href="#i-check"/></svg>
+                <div><b>Sent to AFRAIM72</b><span>swiftvideo-converter-setup.exe · 24.6 MB</span></div>
+              </div>
+              <!-- Chrome native context menu -->
+              <div class="cctx" id="cctx" style="display:none">
+                <div class="cctx-i" data-toast="Opens in a new tab (prototype)">Open link in new tab</div>
+                <div class="cctx-i" data-toast="Opens in a new window (prototype)">Open link in new window</div>
+                <div class="cctx-i" data-toast="Opens in an incognito window (prototype)">Open link in incognito window</div>
+                <div class="cctx-sep"></div>
+                <div class="cctx-i" data-toast="Chrome “Save link as…” (prototype)">Save link as…</div>
+                <div class="cctx-i" data-toast="Link address copied">Copy link address</div>
+                <div class="cctx-sep"></div>
+                <div class="cctx-i a72 hl" id="cctxA72"><svg><use href="#i-logo"/></svg>Download with AFRAIM72</div>
+                <div class="cctx-sep"></div>
+                <div class="cctx-i" data-toast="DevTools (prototype)">Inspect<span class="sc">Ctrl+Shift+I</span></div>
+              </div>
+            </div>
+            <div class="bstatus" id="bstatus">https://mirror.example-soft.com/get/swiftvideo-converter-setup.exe?b=1&amp;filename=swiftvideo-converter-setup.exe</div>
+          </div>
+          <aside class="extpop">
+            <div class="eh">
+              <svg class="m"><use href="#i-logo"/></svg><b>Connector 2.5</b>
+              <span class="tgl on" data-tgl></span>
+            </div>
+            <div class="ebody on" style="display:flex">
+              <b style="font-size:13.5px">One click in the native menu</b>
+              <span style="font-size:11.5px;color:var(--txt2);margin-top:-6px;line-height:1.55">Right-click <b>any link, page, video or .torrent</b> in Chrome or Firefox — the Connector adds <b>“Download with AFRAIM72”</b> straight into the browser’s own menu.</span>
+              <div class="steps">
+                <div class="step"><span class="n num">1</span><div><b>Aim</b><span>Hover the download link</span></div></div>
+                <div class="step"><span class="n num">2</span><div><b>Right-click</b><span>The browser menu appears</span></div></div>
+                <div class="step"><span class="n num">3</span><div><b>Send</b><span>“Download with AFRAIM72” — the file lands in the queue instantly</span></div></div>
+              </div>
+              <div class="panel" style="gap:8px;padding:11px 12px">
+                <div class="ph"><b style="font-size:12px">Auto-capture rules</b><span>no right-click needed</span></div>
+                <span class="micro" style="letter-spacing:.04em;text-transform:none;line-height:1.6">.exe · .zip · .mp4 · .iso · .torrent · magnet: — caught by the extension and offered to AFRAIM72 automatically.</span>
+              </div>
+              <div style="flex:1"></div>
+              <button class="btn gho wide" id="btnCtxReplay"><svg class="icon"><use href="#i-refresh"/></svg>Replay the right-click</button>
+            </div>
+          </aside>
+        </div>
+        <button class="x" data-close style="position:absolute;top:-14px;right:-14px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--txt2);background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-card)"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+
+    </div><!-- /overlay -->
+
+    <!-- Mini Monitor -->
+    <div id="minimon">
+      <div class="mh" id="miniDrag"><svg class="m"><use href="#i-logo"/></svg><b>Lecture_Series_Ep12.mp4</b><button class="ibtn" data-mini-hide style="width:24px;height:24px"><svg class="icon"><use href="#i-x"/></svg></button></div>
+      <div class="mb">
+        <div class="spd num"><span id="miniSpeed">18.2</span> <small>MB/s · 67% · ETA 01:42</small></div>
+        <div class="seg8" style="margin-top:9px"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div>
+        <canvas id="miniGraph" width="496" height="88"></canvas>
+      </div>
+    </div>
+
+    <!-- Context menu (reference shot 2 — right) -->
+    <div id="ctxmenu">
+      <div class="ci dis" id="ctxOpen">Open</div>
+      <div class="ci dis" id="ctxOpenFolder">Open folder</div>
+      <div class="sep"></div>
+      <div class="ci" data-toast="Move / Rename dialog (prototype)">Move / Rename</div>
+      <div class="sep"></div>
+      <div class="ci dis" id="ctxRedownload">Redownload</div>
+      <div class="ci hl" id="ctxResume">Resume</div>
+      <div class="ci dis" id="ctxStop">Stop</div>
+      <div class="sep"></div>
+      <div class="ci" data-toast="Download address refreshed — ETag re-verified">Refresh download address</div>
+      <div class="ci" data-act="remove-item">Remove <span class="sc">Del</span></div>
+      <div class="ci">Move to queue<span class="arr"><svg class="icon"><use href="#i-chev-r"/></svg></span>
+        <div class="sub">
+          <div class="ci" data-toast="Moved to Main download queue">Main download queue</div>
+          <div class="ci" data-toast="Moved to Synchronization queue">Synchronization queue</div>
+          <div class="ci" data-toast="Moved to Video queue">Video queue</div>
+          <div class="ci" data-toast="Moved to Nightly backups">Nightly backups</div>
+          <div class="sep"></div>
+          <div class="ci" data-toast="Removed from queue">DeQueue</div>
+        </div>
+      </div>
+      <div class="sep"></div>
+      <div class="ci" data-open="progress">Properties</div>
+    </div>
+
+    <!-- Toasts -->
+    <div id="toasts" aria-live="polite"></div>  <!-- v2.10-R3 [G3]: §و-1 live-region toasts (same pattern as 12-EXTENSION-MV3 popup) -->
+
+  </div><!-- /app -->
+
+  <!-- Minimized download pill — sits OUTSIDE the window so it survives app minimize -->
+  <div id="dlmin" title="Click to restore">
+    <span class="tag" id="dlmTag">Minimized</span>
+    <div class="ring" style="width:36px;height:36px">
+      <svg width="36" height="36" viewBox="0 0 36 36">
+        <circle class="trk" cx="18" cy="18" r="13" fill="none" stroke-width="4.5"/>
+        <circle class="val" id="dlmRingVal" cx="18" cy="18" r="13" fill="none" stroke-width="4.5" stroke-dasharray="81.7" stroke-dashoffset="27"/>
+      </svg>
+      <span class="pct num" id="dlmPct">67%</span>
+    </div>
+    <div class="m">
+      <b>Lecture_Series_Ep12.mp4</b>
+      <span class="sub"><span class="num" id="dlmSpeed">18.2 MB/s</span> · <span id="dlmState">downloading in background</span></span>
+    </div>
+    <span class="rst"><svg class="icon"><use href="#i-maximize"/></svg></span>
+  </div>
+  </div><!-- /frame-wrap -->
+</div><!-- /stage -->

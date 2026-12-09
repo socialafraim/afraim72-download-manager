@@ -1,0 +1,22 @@
+# R8 (audit D-7): the data folder and its secrets never enter git. A push that
+# carries .afraim72-data/ carries the bridge token and the DPAPI-encrypted
+# profile — excluded BEFORE the first push, per the audit's own wording.
+.afraim72-data/
+logs/
+bridge-token*
+*.log
+serve.pid
+
+# build artifacts
+target/
+a72-escaped-target/
+# R8 cross-check fix (major #3): installer/bin holds BINARY copies — but the
+# web kit under installer/bin/web is the SHIPPED SOURCE of the UI and must be
+# tracked, or a fresh clone cannot build the installer payload.
+installer/bin/*
+!installer/bin/web/
+installer/portable/*.zip
+
+# editor noise
+*.rej
+*.orig

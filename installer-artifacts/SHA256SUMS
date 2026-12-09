@@ -1,0 +1,19 @@
+# R9: مدخلات v2.11 (ELF لينكس قديم) أُحيلت خارج الحزمة — المرجع الحالي
+# RUST/installer/portable/AFRAIM72-portable-v2.19.0-win64.zip بثنائيات win64 PE حقيقية.
+# SHA256SUMS — R2-04 + تحديث R2-PKG (2026-12-04) — بذور حقيقية بـ sha256sum لكل ناتج خطوة المثبت
+# للتحقق: من جذر afraim/ نفّذ  sha256sum -c WORK/installer-artifacts/SHA256SUMS
+# الثنائيات هنا ELF لينكس (بناء Release في بيئة التغليف) — الملفات المسمّاة .exe داخل
+# الحزمة المحمولة هي نفس البايتات (هاش متطابق) كمرجع بنية لويندوز — راجع BUILD-ON-WINDOWS.md
+# تحديث R2-PKG: كِت web (272,443/101,063) مُحدَّث من webui-test وإعادة بناء الـzip — انحراف X-UI ① مُغلق
+# RETIRED-R9 (file not in this package): RUST/target/release/afraim72-cli
+# RETIRED-R9 (file not in this package): RUST/target/release/afraim72-webui
+# RETIRED-R9 (file not in this package): RUST/target/release/afraim72-ui
+861f0b85f6977f629ed2c785628dd545e0617e867a3eaa39de37f68f23453862  RUST/installer/AFRAIM72-Setup.iss
+17d181cf743fd36c67cd290f427679aa73f82ad304c57465ac41eef9e0366de0  RUST/installer/BUILD-ON-WINDOWS.md
+80e587dc1d422d0fee981ef319b620dd21b51ea06a0d03606ce05c83ee26ddb9  RUST/installer/assets/sidebar.png
+bf2c97be2bac8c70a39f64c5beaa17b4fc935b54ad347e6348916ee142590f6e  RUST/installer/assets/sidebar-small.png
+08f0d962c209ec626267a0b092e6728cfb1f988eb0a0fa5769cf8f19b5728839  RUST/installer/assets/afraim72.ico
+1c6729f966cfcfc0c5c2331a9cee457638d7dd85e995a31b7c97fe9712c5d2e7  RUST/installer/bin/README-first.txt
+2bb805e606098686b024023d44a8ddddf20ddc0270e8b181ca0dafe58e8947af  RUST/installer/bin/web/index.html
+76ee4e297e2d4e8c112c2ce50aac926626085bc0a6ea02c5bf52771c4d65315b  RUST/installer/bin/web/bridge-real.js
+c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08  RUST/installer/license/LICENSE

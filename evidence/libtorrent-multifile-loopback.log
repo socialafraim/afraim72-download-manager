@@ -1,0 +1,10 @@
+lt_version=2.1.3.0
+torrent=2 files alpha.bin(20000) + nested/beta.bin(12768) piece_size=16384 pieces=2 total=32768
+infohash=139c408bccad8051b81e9b4cdf22e85b998201d7
+seeder listening on 127.0.0.1:35933 (state=seeding)
+phase1 skip-beta: finished=True file_progress=[20000/20000, 12768/12768] ok=True
+file[0] alpha.bin sha256 MATCH (expected 93a6015a3874a774dd59fdd5db19414b301525381eb5ddcc265cdcc68bb9d350)
+file[1] beta.bin ABSENT on disk (priority 0 honored — never created)
+phase2 unskip-beta: finished=True file_progress=[20000/20000, 12768/12768] ok=True beta_on_disk=True
+file[1] beta.bin sha256 MATCH (expected 8ed4d8f2ad87b65afc667231d891d07d7f190d066c671ed92102ecba00769834)
+RESULT: PASS

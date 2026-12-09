@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AFRAIM72 Connector 2.5 — شكل UI الإكستنشن الكامل (المنبثقة · الحالات · الشارة · المعالج · الخيارات)</title>
+<style>
+:root{
+  --bg:#EDEFF7; --bg-deep:#E4E7F0; --card:#FFFFFF; --navy:#0A1E41; --navy2:#071631;
+  --line:#E5E9F2; --line2:#D7DDEA; --txt:#17233B; --txt2:#5C6A84; --txt3:#97A1B8;
+  --acc:#1B70DB; --accDeep:#1259BE; --acc2:#4E96EE; --accInk:#0B3E8F;
+  --accSoft:#E9F1FE; --accSoft2:#DBE9FC;
+  --good:#189A54; --goodSoft:#E3F5EB; --bad:#D64545; --badSoft:#FCEBEB;
+  --warn:#D9820B; --warnSoft:#FBF0DE; --track:#E8EBF4;
+  --r-sm:9px; --r-md:12px; --r-lg:16px; --r-xl:20px;
+  --shadow-card:0 1px 2px rgba(23,35,64,.05),0 8px 24px rgba(23,35,64,.06);
+  --shadow-pop:0 24px 60px rgba(15,30,65,.22),0 4px 14px rgba(15,30,65,.10);
+  --ease:cubic-bezier(.22,.75,.25,1); --t1:160ms; --t2:260ms; --t3:420ms;
+  --font:"Segoe UI Variable Text","Segoe UI",Selawik,"Noto Sans","Noto Sans SC",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono","Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg-deep);color:var(--txt);font-size:14px;line-height:1.45;padding:28px;-webkit-font-smoothing:antialiased}
+.page-head{max-width:1240px;margin:0 auto 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.page-head h1{font-size:19px;font-weight:700}
+.page-head .tag{background:var(--accSoft);color:var(--accInk);border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700}
+.page-head .note{color:var(--txt2);font-size:12.5px;width:100%}
+.micro{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--txt3)}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.ltr{direction:ltr;unicode-bidi:isolate}
+.grid{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1fr;gap:34px}
+.surface{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-card);overflow:hidden}
+.surface-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+.surface-head b{font-size:14.5px}
+.surface-head .micro{background:var(--accSoft);color:var(--accInk);padding:3px 10px;border-radius:999px;letter-spacing:.1em}
+.surface-body{padding:20px}
+.disclose{max-width:1240px;margin:0 auto 26px;background:var(--accSoft);border:1px solid var(--accSoft2);border-radius:var(--r-md);padding:12px 16px;color:var(--accInk);font-size:12.5px}
+.disclose b{font-weight:800}
+.samplechip{display:inline-block;background:#FBF0DE;color:#8A5A06;border-radius:999px;padding:1px 8px;font-size:9.5px;font-weight:700;letter-spacing:.02em}
+
+/* ===== Popup (352 — قانون العرض) ===== */
+.poprow{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.extpop{width:352px;flex:0 0 auto;background:#fff;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-pop);border:1px solid var(--line)}
+.eh{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.eh svg.m{width:24px;height:24px;color:var(--acc)}
+.eh b{font-size:13.5px;font-weight:800;flex:1}
+.pairchip{display:inline-flex;align-items:center;gap:5px;background:var(--accSoft);color:var(--accInk);border-radius:999px;padding:2px 8px;font-size:10px;font-weight:700}
+.pairchip .d{width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.etabs{display:flex;border-bottom:1px solid var(--line)}
+.etabs button{flex:1;padding:11px 4px;font-size:12px;font-weight:600;color:var(--txt3);background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;font-family:var(--font)}
+.etabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+.ebody{flex:1;overflow-y:auto;padding:13px 14px;display:flex;flex-direction:column;gap:11px;min-height:0}
+.estrip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:11px;font-weight:600}
+.estrip .d{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.estrip.ok{background:var(--accSoft);color:var(--accInk)} .estrip.ok .d{background:var(--acc)}
+.estrip.verify{background:var(--accSoft2);color:var(--accInk)} .estrip.verify .d{background:var(--acc2)}
+.estrip.warn{background:var(--warnSoft);color:#8A5A06} .estrip.warn .d{background:var(--warn)}
+.estrip.off{background:#F3F5FA;color:var(--txt3)} .estrip.off .d{background:#C3CBDC}
+.estrip .port{font-family:var(--mono);font-size:9.5px;opacity:.85;margin-inline-start:auto}
+.estrip .retry{width:22px;height:22px;border-radius:7px;border:1px solid var(--line2);background:#fff;display:grid;place-items:center;color:var(--txt2);font-size:12px;flex:0 0 auto}
+.fmt-cards{display:flex;flex-direction:column;gap:8px}
+.fmt{display:flex;align-items:center;gap:11px;border:1px solid var(--line2);background:#fff;border-radius:12px;padding:10px 13px}
+.fmt.on{border-color:var(--acc);background:var(--accSoft)}
+.fmt b{font-size:13px;color:var(--txt)}
+.fmt span{font-size:11px;color:var(--txt3);display:block;margin-top:1px}
+.fmt .ck{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center;color:#fff;flex:0 0 auto;margin-inline-start:auto}
+.fmt.on .ck{background:var(--acc);border-color:var(--acc)}
+.capseg{display:flex;background:#EEF1F7;border-radius:12px;padding:3px;font-size:11px;font-weight:700}
+.capseg span{flex:1;text-align:center;padding:6px 4px;border-radius:9px;color:var(--txt2)}
+.capseg span.on{background:#fff;color:var(--accInk);box-shadow:0 1px 2px rgba(23,35,64,.08)}
+.capseg span.part{color:var(--accDeep)}
+.trimrow{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--txt2)}
+.trimrow input{width:76px;padding:6px 8px;border:1px solid var(--line2);border-radius:9px;font-family:var(--mono);font-size:11px;direction:ltr;text-align:center}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:var(--r-sm);padding:9px 14px;font-size:12.5px;font-weight:700;font-family:var(--font);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.btn.wide{width:100%}
+.btn.ghost{background:#fff;color:var(--accInk);border:1px solid var(--line2)}
+.btn.sm{padding:7px 10px;font-size:11.5px}
+.countchips{display:flex;gap:6px;flex-wrap:wrap}
+.countchips .chip{border:1px solid var(--line2);background:#fff;border-radius:999px;padding:4px 10px;font-size:11px;color:var(--txt2);display:inline-flex;gap:5px;align-items:center}
+.countchips .chip.on{border-color:var(--acc);background:var(--accSoft);color:var(--accInk);font-weight:700}
+.countchips .cn{background:#fff;border:1px solid var(--line2);border-radius:999px;padding:0 6px;font-size:10px}
+.linkrow{display:flex;align-items:center;gap:9px;background:#FBFCFE;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11.5px}
+.linkrow .ext-badge{font-family:var(--mono);font-size:9px;font-weight:800;background:var(--accSoft);color:var(--accInk);border-radius:5px;padding:2px 5px;flex:0 0 auto}
+.linkrow b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.linkrow .cp{width:22px;height:22px;border-radius:7px;border:1px solid var(--line2);background:#fff;display:grid;place-items:center;color:var(--txt2);flex:0 0 auto;font-size:11px}
+.seg8{display:flex;gap:4px;height:8px}
+.seg8 i{flex:1;border-radius:99px;background:var(--track)}
+.seg8 i.on{background:var(--accSoft2)}
+.seg8 i.act{background:var(--acc)}
+.mini-dl{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px}
+.mini-dl .row .top{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px}
+.mini-dl .row .top b{font-weight:600}
+.mini-dl .row .top .v{color:var(--accInk)}
+.footrow{display:flex;gap:8px}
+.footrow .btn{flex:1}
+.iconbtns{display:flex;gap:8px;justify-content:center}
+.iconbtns .ib{width:28px;height:28px;border-radius:9px;border:1px solid var(--line2);background:#fff;display:grid;place-items:center;color:var(--txt2);font-size:13px}
+.est{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 12px;color:var(--txt3)}
+.est .ic{width:26px;height:26px;border-radius:8px;background:var(--accSoft);color:var(--accInk);display:grid;place-items:center;font-size:13px}
+.est b{font-size:12px;color:var(--txt2)}
+.est span{font-size:10.5px;max-width:250px}
+.cta{border:1px solid var(--accSoft2);background:var(--accSoft);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:7px}
+.cta .x{width:8px;height:8px;border-radius:2px;background:var(--bad);opacity:.7}
+.cta b{font-size:12px;color:var(--accInk)}
+.cta span{font-size:10.5px;color:var(--txt2)}
+.reason{font-family:var(--mono);font-size:9.5px;color:var(--txt3);direction:ltr;text-align:left}
+
+/* ===== Badge states ===== */
+.badges{display:flex;gap:14px;flex-wrap:wrap}
+.bcard-badge{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:176px}
+.bext{width:26px;height:26px;border-radius:8px;background:#EEF1F7;position:relative;display:grid;place-items:center}
+.bext svg{width:14px;height:14px;color:var(--txt2)}
+.bext .badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:16px;height:16px;border-radius:999px;background:var(--acc);color:#fff;font-size:9px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.bext .badge.none{display:none}
+.bext .badge.err{background:var(--bad)} .bext .badge.pause{background:var(--warn)} .bext .badge.off{background:#97A1B8}
+.bmeta b{font-size:11.5px;display:block}
+.bmeta span{font-size:10px;color:var(--txt2);display:block;max-width:200px}
+
+/* ===== Context menu ===== */
+.ctxwrap{display:flex;gap:26px;flex-wrap:wrap}
+.cctx{width:292px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-pop);padding:6px;font-size:12.5px}
+.cctx .ci{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;color:var(--txt)}
+.cctx .ci.hl{background:var(--accSoft);color:var(--accInk);font-weight:700}
+.cctx .ci svg{width:15px;height:15px;color:var(--acc)}
+.cctx .ci .arr{margin-inline-start:auto;color:var(--txt3);font-size:11px}
+.cctx .sep{height:1px;background:var(--line);margin:5px 8px}
+.cctx .ci.dim{color:var(--txt3)}
+.proposed{border:1px dashed var(--warn);border-radius:12px;padding:8px 12px;font-size:11px;color:#8A5A06;background:var(--warnSoft)}
+
+/* ===== Wizard ===== */
+.wizrow{display:flex;gap:22px;flex-wrap:wrap}
+.wiz{width:300px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-pop);padding:18px;display:flex;flex-direction:column;gap:11px}
+.wiz h4{font-size:13.5px}
+.wiz .code{font-family:var(--mono);font-size:28px;font-weight:800;letter-spacing:6px;color:var(--accInk);direction:ltr;text-align:center;background:var(--accSoft);border-radius:12px;padding:10px 0}
+.wiz .steps{display:flex;flex-direction:column;gap:7px;font-size:11px;color:var(--txt2)}
+.wiz .steps .s{display:flex;gap:8px;align-items:center}
+.wiz .steps .s .c{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center;font-size:9px;color:var(--txt3);flex:0 0 auto}
+.wiz .steps .s.done .c{background:var(--good);border-color:var(--good);color:#fff}
+.wiz .steps .s.cur .c{border-color:var(--acc);color:var(--acc);font-weight:800}
+.wiz .steps .s.cur{color:var(--accInk);font-weight:700}
+.codeboxes{display:flex;gap:7px;direction:ltr;justify-content:center}
+.codeboxes input{width:46px;height:54px;border:1.5px solid var(--line2);border-radius:9px;text-align:center;font-family:var(--mono);font-size:22px;font-weight:800;color:var(--accInk)}
+.codeboxes input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px var(--accSoft)}
+.bigok{width:48px;height:48px;border-radius:50%;background:var(--goodSoft);color:var(--good);display:grid;place-items:center;font-size:22px;font-weight:800;margin:0 auto}
+.agentline{font-size:11px;color:var(--txt2);text-align:center}
+.agentline .num{color:var(--accInk);font-weight:700}
+
+/* ===== Options page ===== */
+.optpage{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;max-width:760px}
+.opthead{padding:14px 18px;border-bottom:1px solid var(--line)}
+.opthead h3{font-size:15px}
+.opthead .sub{font-size:11px;color:var(--txt3);margin-top:2px}
+.optsec{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+.optsec:last-child{border-bottom:0}
+.optsec>h5{font-size:12px;color:var(--accInk);font-weight:800}
+.srow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.srow:last-child{border-bottom:0}
+.srow .info{flex:1}
+.srow .info b{font-size:12.5px;display:block}
+.srow .info span{font-size:11px;color:var(--txt2)}
+.tgl{width:38px;height:22px;border-radius:999px;background:#D5DBE8;position:relative;flex:0 0 auto}
+.tgl::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(23,35,64,.25)}
+.tgl.on{background:var(--acc)} .tgl.on::after{transform:translateX(16px)}
+.filerow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.filerow .f{font-family:var(--mono);font-size:11px;border:1px solid var(--line2);background:#fff;border-radius:8px;padding:4px 9px;display:inline-flex;gap:6px;align-items:center}
+.filerow .f i{color:var(--txt3);font-style:normal;cursor:pointer}
+.filerow .add{border:1px dashed var(--line2);border-radius:8px;padding:4px 9px;font-size:11px;color:var(--txt2)}
+.siterow{display:flex;align-items:center;gap:10px;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.siterow b{flex:1}
+.segctl{display:inline-flex;background:#EEF1F7;border-radius:10px;padding:3px;font-size:11px;font-weight:700}
+.segctl span{padding:5px 12px;border-radius:8px;color:var(--txt2)}
+.segctl span.on{background:#fff;color:var(--accInk);box-shadow:0 1px 2px rgba(23,35,64,.08)}
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <h1>AFRAIM72 Connector 2.5 — شكل UI الإكستنشن الكامل</h1>
+    <span class="tag">جولة v2.10 · §15</span>
+    <span class="note">العرض 352px قانون غير قابل للتفاوض (§3.1) · الأبعاد 352×520 (سقف Chromium 800×600) · التوكن من 02-DESIGN-TOKENS حرفيًا · الكحلي #0A1E41 محظور داخل الإكستنشن (§9)</span>
+  </div>
+  <div class="disclose">
+    <b>عرض شكل للمعاينة (نمط v2.8):</b> الأسطح هنا مرسومة بالمواصفة الحرفية في §15 من
+    <span class="ltr">6-EXTENSIONS-GUIDE.md</span> — الأرقام والنسب وسلاسل «مباشر» المعروضة
+    <span class="samplechip">عينات كِت</span> وليست حالة محرك حية؛ البناء الحقيقي MV3 بعد إشارة المالك، ويحترم §0:
+    <span class="ltr">activeTab + storage + contextMenus + nativeMessaging</span> فقط + <span class="ltr">optional_host_permissions</span>.
+  </div>
+
+  <div class="grid">
+
+    <!-- A: popup connected -->
+    <div class="surface">
+      <div class="surface-head"><b>أ — المنبثقة المقترنة · تبويب الفيديو + الالتقاط كامل/جزئي</b><span class="micro">popup · 352×520</span></div>
+      <div class="surface-body">
+        <div class="poprow">
+          <div class="extpop">
+            <div class="eh">
+              <svg class="m" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg>
+              <b>AFRAIM72 Connector</b>
+              <span class="pairchip"><span class="d"></span>مقترن</span>
+              <span class="tgl on"></span>
+            </div>
+            <div class="estrip ok"><span class="d"></span>متصل · تم التحقق من جسر HMAC<span class="port num">:7272</span><span class="retry">↻</span></div>
+            <div class="etabs">
+              <button class="on">الفيديو Video</button>
+              <button>روابط الصفحة Page links</button>
+              <button>التنزيلات Downloads</button>
+            </div>
+            <div class="ebody">
+              <b style="font-size:13.5px">سلسلة المحاضرات، الحلقة 12</b>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-7px">تنسيقات حقيقية من الصفحة · <span class="num">11:33</span></span>
+              <div class="capseg"><span class="on">كامل Full</span><span class="part">جزئي Part</span></div>
+              <div class="fmt-cards">
+                <div class="fmt on"><div><b>1080p · MP4</b><span>1080p · <span class="num">128 MB</span></span></div><span class="ck">✓</span></div>
+                <div class="fmt"><div><b>720p · MP4</b><span>720p · <span class="num">74 MB</span></span></div><span class="ck">✓</span></div>
+                <div class="fmt"><div><b>صوت · MP3</b><span>128k · MP3</span></div><span class="ck">✓</span></div>
+              </div>
+              <div class="trimrow"><span>التقطيع (جزئي):</span><input value="00:01:00"><span>→</span><input value="00:02:30"><span style="color:var(--txt3)">FFmpeg</span></div>
+              <div style="flex:1"></div>
+              <button class="btn wide">تنزيل الفيديو Download video</button>
+              <button class="btn ghost wide">إضافة إلى قائمة الانتظار Add to queue</button>
+            </div>
+            <div class="footrow" style="padding:10px 14px;border-top:1px solid var(--line)">
+              <button class="btn ghost sm">إيقاف الكل</button>
+              <button class="btn ghost sm">فتح AFRAIM72</button>
+            </div>
+          </div>
+
+          <div class="extpop">
+            <div class="eh">
+              <svg class="m" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg>
+              <b>AFRAIM72 Connector</b>
+              <span class="pairchip"><span class="d"></span>مقترن</span>
+              <span class="tgl on"></span>
+            </div>
+            <div class="estrip ok"><span class="d"></span>متصل · تم التحقق من جسر HMAC<span class="port num">:7272</span><span class="retry">↻</span></div>
+            <div class="etabs">
+              <button>الفيديو Video</button>
+              <button>روابط الصفحة Page links</button>
+              <button class="on">التنزيلات Downloads</button>
+            </div>
+            <div class="ebody">
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">مباشر من محرك AFRAIM72 بعد البناء — الأرقام الآن <span class="samplechip">عينات كِت</span></span>
+              <div class="mini-dl">
+                <div class="row"><div class="top"><b>Lecture_Series_Ep12.mp4</b><span class="v num">67% · 18.2 MB/s</span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
+                <div class="row"><div class="top"><b>os-img-amd64.iso</b><span class="v num">34% · 21.4 MB/s</span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                <div class="row"><div class="top"><b>stream-1080p.mp4</b><span class="v num">91% · 9.0 MB/s</span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i></div></div>
+              </div>
+              <div style="flex:1"></div>
+              <div class="footrow">
+                <button class="btn ghost sm">إيقاف الكل Pause all</button>
+                <button class="btn ghost sm">استئناف الكل Resume all</button>
+              </div>
+              <button class="btn ghost wide">فتح AFRAIM72 Open AFRAIM72</button>
+              <div class="iconbtns"><span class="ib">⚙</span><span class="ib">↻</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B: popup states -->
+    <div class="surface">
+      <div class="surface-head"><b>ب — حالات المنبثقة (طبقة الحالة الصادقة — مبنية على حالات v1 الخمس)</b><span class="micro">states · 4 حالات</span></div>
+      <div class="surface-body">
+        <div class="poprow">
+          <div class="extpop">
+            <div class="eh"><svg class="m" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><b>AFRAIM72 Connector</b><span class="tgl"></span></div>
+            <div class="estrip off"><span class="d"></span>AFRAIM72 غير متاح<span class="port num">7272–7290</span><span class="retry">↻</span></div>
+            <div class="ebody">
+              <div class="cta">
+                <span class="x"></span>
+                <b>اقتران AFRAIM72 Pair with AFRAIM72</b>
+                <span>المضيف غير مسجَّل — شغّل التطبيق أو اقترن يدويًا</span>
+                <button class="btn wide sm">بدء معالج الاقتران Start pairing wizard</button>
+              </div>
+              <div class="est"><span class="ic">⇩</span><b>AFRAIM72 ليس قيد التشغيل</b><span>ابدأ التطبيق — يقوم Connector بالاقتران تلقائيًا وتصبح هذه القائمة مباشرة</span></div>
+            </div>
+          </div>
+
+          <div class="extpop">
+            <div class="eh"><svg class="m" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><b>AFRAIM72 Connector</b><span class="tgl on"></span></div>
+            <div class="estrip verify"><span class="d"></span>جارٍ التحقق من الجسر… مصافحة HMAC<span class="retry">↻</span></div>
+            <div class="ebody"><div class="est"><span class="ic">◌</span><b>جارٍ التحقق…</b><span>الأزرار معطّلة حتى تنتهي المصافحة — لا «متصل» بلا إجابة حقيقية</span></div></div>
+          </div>
+
+          <div class="extpop">
+            <div class="eh"><svg class="m" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><b>AFRAIM72 Connector</b><span class="tgl on"></span></div>
+            <div class="estrip warn"><span class="d"></span>تم العثور على جسر · تم رفض الرمز<span class="retry">↻</span></div>
+            <div class="ebody">
+              <div class="cta"><span class="x"></span><b>أعد الاقتران Re-pair</b><span>سبب الرفض يُعرض دائمًا حرفيًا:</span>
+                <span class="reason">pairing-closed · token rejected · origin denied · no bridge on 7272–7290</span>
+                <button class="btn ghost wide sm">فتح صفحة المتجر Store page</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="extpop">
+            <div class="eh"><svg class="m" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><b>AFRAIM72 Connector</b><span class="tgl on"></span></div>
+            <div class="estrip ok"><span class="d"></span>متصل<span class="port num">:7272</span><span class="retry">↻</span></div>
+            <div class="etabs">
+              <button>الفيديو Video</button>
+              <button>روابط الصفحة Page links</button>
+              <button class="on">التنزيلات Downloads</button>
+            </div>
+            <div class="ebody">
+              <div class="est"><span class="ic">∅</span><b>لا توجد تنزيلات نشطة</b><span>لا مصادر مكتشفة على هذه الصفحة — يعثر Connector على مصادر حقيقية فقط ولا يخترع أبدًا تنسيقات أو أحجام</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C: toolbar badge states -->
+    <div class="surface">
+      <div class="surface-head"><b>ج — شارة شريط الأدوات — جدول الحالات (يغلق فجوة §7)</b><span class="micro">badge · 6 حالات</span></div>
+      <div class="surface-body">
+        <div class="badges">
+          <div class="bcard-badge"><div class="bext"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><span class="badge none">·</span></div><div class="bmeta"><b>خامل — غير مقترن</b><span class="num">badge: — (رمادي #97A1B8)</span><span>«كونكتور AFRAIM72 — غير مقترن» / “AFRAIM72 Connector — unpaired”</span></div></div>
+          <div class="bcard-badge"><div class="bext"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><span class="badge none">·</span></div><div class="bmeta"><b>خامل — مقترن</b><span class="num">badge: — (أيقونة عادية)</span><span>«كونكتور AFRAIM72 — متصل» / “connected”</span></div></div>
+          <div class="bcard-badge"><div class="bext"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><span class="badge">3</span></div><div class="bmeta"><b>التقاط / نشط</b><span class="num">badge: عدد التنزيلات · سقف 99+ (أزرق #1B70DB)</span><span>«جارٍ الالتقاط — n تنزيلات نشطة» / “Capturing — n active”</span></div></div>
+          <div class="bcard-badge"><div class="bext"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><span class="badge err">!</span></div><div class="bmeta"><b>خطأ — المضيف مفقود</b><span class="num">badge: ! (أحمر #D64545)</span><span>«الجسر غير متاح — انقر للإصلاح» / “Bridge unavailable — click to repair”</span></div></div>
+          <div class="bcard-badge"><div class="bext"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><span class="badge pause">❚❚</span></div><div class="bmeta"><b>موقوف مؤقتًا</b><span class="num">badge: ❚❚ (برتقالي #D9820B)</span><span>«كل التنزيلات متوقفة مؤقتًا» / “All downloads paused”</span></div></div>
+          <div class="bcard-badge"><div class="bext"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg><span class="badge off">·</span></div><div class="bmeta"><b>الإيقاف الرئيسي</b><span class="num">badge: — (رمادي)</span><span>«الالتقاط متوقف» / “Capture is off”</span></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- D: context menu -->
+    <div class="surface">
+      <div class="surface-head"><b>د — قائمة السياق الأصلية للمتصفح</b><span class="micro">contextMenus</span></div>
+      <div class="surface-body">
+        <div class="ctxwrap">
+          <div>
+            <div class="cctx">
+              <div class="ci hl"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg>تنزيل باستخدام AFRAIM72<span class="arr">▶</span></div>
+            </div>
+            <div style="height:10px"></div>
+            <div class="proposed">قانون §5: عنصر أعلى مستوى **واحد** — هذا هو. العناصر الفرعية أسفله «مقترحة §15» وتحتاج إشارة المالك قبل البناء (أو تبقى القائمة بعنصر واحد فقط).</div>
+          </div>
+          <div class="cctx" style="opacity:.96">
+            <div class="ci hl"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zm0 9L2 6v12l10 5 10-5V6l-10 5z"/></svg>AFRAIM72<span class="arr">▶</span></div>
+            <div class="ci dim" style="padding-inline-start:22px">تنزيل جميع الروابط في الصفحة (مقترح §13-7)</div>
+            <div class="ci dim" style="padding-inline-start:22px">التقاط هذا الرابط (مقترح)</div>
+            <div class="ci dim" style="padding-inline-start:22px">نسخ رابط <span class="ltr num" style="font-size:11px">afraim72://</span> (مقترح §13-1)</div>
+            <div class="sep"></div>
+            <div class="ci dim" style="padding-inline-start:22px">فتح AFRAIM72</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- E: wizard -->
+    <div class="surface">
+      <div class="surface-head"><b>هـ — معالج الاقتران — 3 شاشات (§13-8: host ← إصدار ← منفذ ← رمز ← مصافحة)</b><span class="micro">wizard · 3 steps</span></div>
+      <div class="surface-body">
+        <div class="wizrow">
+          <div class="wiz">
+            <div class="micro">الشاشة 1 — داخل التطبيق (Help ▸ اقتران متصفح)</div>
+            <h4>اقتران متصفح Pair a browser</h4>
+            <div class="code num">4 8 2 7 3 1</div>
+            <div class="steps">
+              <div class="s done"><span class="c">✓</span>المضيف مسجَّل (HKCU) — afraim72-host</div>
+              <div class="s done"><span class="c">✓</span>إصدار الإضافة — Connector 2.5</div>
+              <div class="s cur"><span class="c">4</span>المنفذ — 7272 (نطاق 7272..7290)</div>
+              <div class="s"><span class="c">5</span>الرمز — token المتصفح</div>
+              <div class="s"><span class="c">6</span>المصافحة — HMAC/nonce/origin</div>
+            </div>
+            <div style="font-size:10.5px;color:var(--txt3)">الفشل يسمّي الخطوة بالضبط — قانون §13-8</div>
+          </div>
+          <div class="wiz">
+            <div class="micro">الشاشة 2 — داخل الإكستنشن</div>
+            <h4>أدخل الرمز من التطبيق</h4>
+            <div class="codeboxes"><input value="4"><input value="8"><input value="2"><input value="7"><input value="3"><input value="1"></div>
+            <button class="btn wide">اقتران Pair</button>
+            <button class="btn ghost wide sm">إعادة المحاولة لاحقًا</button>
+            <div style="font-size:10.5px;color:var(--txt3);text-align:center">دوران أثناء المصافحة — لا نجاح بلا إجابة حقيقية</div>
+          </div>
+          <div class="wiz">
+            <div class="micro">الشاشة 3 — النجاح</div>
+            <div class="bigok">✓</div>
+            <h4 style="text-align:center">تم الاقتران — إعادة الاقتران تلقائيًا من الآن</h4>
+            <div class="agentline">تم التحقق من جسر <b class="num">Chrome</b> خلال <span class="num">0.4</span> ثانية — الرمز + nonce + الأصل OK</div>
+            <div style="font-size:10.5px;color:var(--txt3);text-align:center">إغلاق تلقائي للطرفين خلال ~2.5 ثانية</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- F: options -->
+    <div class="surface">
+      <div class="surface-head"><b>و — صفحة خيارات الإكستنشن (جديدة — <span class="ltr">options_ui</span> · تُفتح من ⚙)</b><span class="micro">options page</span></div>
+      <div class="surface-body">
+        <div class="optpage">
+          <div class="opthead"><h3>AFRAIM72 Connector — الخيارات</h3><div class="sub">نفس هيكل صفحات الإعدادات داخل التطبيق · عربي أولًا + زوج إنجليزي</div></div>
+          <div class="optsec">
+            <h5>الاقتران Pairing</h5>
+            <div class="siterow"><b>الحالة: مقترنة — جسر Chrome تم التحقق منه خلال <span class="num">0.4</span> ثانية</b><button class="btn ghost sm">إعادة اقتران</button><button class="btn ghost sm">إزالة الاقتران</button></div>
+            <div class="srow"><div class="info"><b>نسخ رابط <span class="ltr num">afraim72://</span></b><span>سلوك الاحتياط §13-1 — المتصفح يكمل إن فشل الـhost</span></div><button class="btn ghost sm">نسخ</button></div>
+          </div>
+          <div class="optsec">
+            <h5>قواعد الالتقاط Capture rules</h5>
+            <div class="filerow">
+              <span class="f">.exe <i>✕</i></span><span class="f">.zip <i>✕</i></span><span class="f">.mp4 <i>✕</i></span><span class="f">.iso <i>✕</i></span><span class="f">.torrent <i>✕</i></span><span class="f">magnet: <i>✕</i></span><span class="add">+ إضافة</span>
+            </div>
+            <div class="srow"><div class="info"><b>الحد الأدنى للحجم</b><span>تجاهل الروابط الأصغر من</span></div><div class="segctl"><span class="num">1 MB</span><span>قيمة</span></div></div>
+            <div class="siterow"><b class="ltr">youtube.com</b><span style="font-size:11px;color:var(--txt2)">التقاط عميق</span><span class="tgl on"></span><span style="color:var(--bad);font-size:12px">✕</span></div>
+            <div class="siterow"><b class="ltr">github.com</b><span style="font-size:11px;color:var(--txt2)">التقاط عميق</span><span class="tgl"></span><span style="color:var(--bad);font-size:12px">✕</span></div>
+            <div class="srow"><div class="info"><b>بدء التنزيلات تلقائيًا</b><span>بدون سؤال عند الالتقاط</span></div><span class="tgl on"></span></div>
+            <div class="srow"><div class="info"><b>اعتماد تنزيلات المتصفح المكتملة</b><span>§6 — Take over browser downloads</span></div><span class="tgl on"></span></div>
+            <div class="srow"><div class="info"><b>النوافذ الخاصة</b><span>خلف إذن اختياري — §13-4</span></div><span class="tgl"></span></div>
+          </div>
+          <div class="optsec">
+            <h5>المظهر Appearance</h5>
+            <div class="srow"><div class="info"><b>الثيم</b><span>إعادة استخدام توكن التطبيق فقط — لوحة جديدة ممنوعة</span></div><div class="segctl"><span class="on">متابعة النظام</span><span>فاتح</span><span>داكن</span></div></div>
+          </div>
+          <div class="optsec">
+            <h5>الإشعارات Notifications</h5>
+            <div class="srow"><div class="info"><b>إشعار عند بدء التنزيل</b><span>محلي للمتصفح فقط</span></div><span class="tgl on"></span></div>
+            <div class="srow"><div class="info"><b>إشعار عند الاكتمال</b><span>محلي للمتصفح فقط</span></div><span class="tgl on"></span></div>
+          </div>
+          <div class="optsec">
+            <h5>متقدم Advanced</h5>
+            <div class="srow"><div class="info"><b>منفذ الجسر</b><span>يملكه التطبيق — الإكستنشن يمسح <span class="num">7272..7290</span></span></div><span class="ltr num" style="font-family:var(--mono);font-size:12px;font-weight:700">7272</span></div>
+            <div class="srow"><div class="info"><b>سلوك رابط <span class="ltr num">afraim72://</span></b><span>الضمانة الحرفية §13-1</span></div><div class="segctl"><span class="on">host أولًا</span><span class="ltr">afraim72://</span><span>المتصفح يكمل</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div style="max-width:1240px;margin:26px auto;color:var(--txt2);font-size:12px">
+    الحركات المستخدمة من كتالوج 03 الحقيقي: <span class="ltr">07 dlg-pop (فتح) · 05 fade-up (الصفوف) · 03 dot-pulse (نقطة الشريط) · 06 seg-slide (قطاعات seg8) · 08 spin (التحقق) · 10 toast-in · 15 pill-pulse (شريحة الالتقاط) · 09 ctx-in (القائمة) · 17 hl-pulse (الصف المميز) · 02 arrow-bob (اللوجو) · 16 step-pulse (خطوة المعالج)</span> — كلها تحترم prefers-reduced-motion (§10).
+  </div>
+</body>
+</html>

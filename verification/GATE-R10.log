@@ -1,0 +1,42 @@
+=== AFRAIM72 R10 gate — 2026-12-04 00:16 UTC ===
+--- cargo fmt --all -- --check (exit 0) ---
+--- cargo clippy --release --all-targets -- -D warnings ---
+    Finished `release` profile [optimized] target(s) in 0.08s
+--- cargo test --release ---
+     Running unittests src/main.rs (target/release/build/afraim72-cli/7a17ad533f5c8376/out/afraim72-7a17ad533f5c8376)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/release/build/afraim72-core/817dabb87994ae2b/out/afraim72_core-817dabb87994ae2b)
+test result: ok. 110 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/auto_gate.rs (target/release/build/afraim72-core/6efac61fe4229ea8/out/auto_gate-6efac61fe4229ea8)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.07s
+     Running tests/bridge_gate.rs (target/release/build/afraim72-core/e6495c6d846ee5db/out/bridge_gate-e6495c6d846ee5db)
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.05s
+     Running tests/commit_gate.rs (target/release/build/afraim72-core/3c844c28826aa4d6/out/commit_gate-3c844c28826aa4d6)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+     Running tests/engine_gate2.rs (target/release/build/afraim72-core/9df0022d5cf76996/out/engine_gate2-9df0022d5cf76996)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.48s
+     Running tests/engine_http.rs (target/release/build/afraim72-core/929f01c5f61751d6/out/engine_http-929f01c5f61751d6)
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 41.09s
+     Running tests/honesty_gate.rs (target/release/build/afraim72-core/20a66e4591cbcf27/out/honesty_gate-20a66e4591cbcf27)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.26s
+     Running tests/misc_gate.rs (target/release/build/afraim72-core/bf43a950f55247a8/out/misc_gate-bf43a950f55247a8)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/org_gate.rs (target/release/build/afraim72-core/874744a9aff6f3e9/out/org_gate-874744a9aff6f3e9)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+     Running tests/r10_gate.rs (target/release/build/afraim72-core/aa7768ec8da775c6/out/r10_gate-aa7768ec8da775c6)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+     Running tests/r8_engine_gate.rs (target/release/build/afraim72-core/bad42ef95b936cf5/out/r8_engine_gate-bad42ef95b936cf5)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+     Running tests/r9_gate.rs (target/release/build/afraim72-core/c31086a5205ed84c/out/r9_gate-c31086a5205ed84c)
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+     Running tests/rssrules_gate.rs (target/release/build/afraim72-core/0cee9a5d1d7403be/out/rssrules_gate-0cee9a5d1d7403be)
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+   Doc-tests afraim72_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== GATE-R10 SUMMARY (measured) ===
+cargo fmt --all -- --check: exit 0
+cargo clippy --release --all-targets -- -D warnings: 0 errors
+cargo test --release: 367 PASS / 0 FAIL / 0 ignored across 15 test binaries
+windows-sys standalone check (x86_64-pc-windows-msvc): exit 0, 0 warnings (9 API mismatches caught+fixed during the round)
+TOTAL: 367 PASS / 0 FAIL — GATE R10 GREEN

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>AFRAIM72 Connector — الخيارات Options</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<!-- ================================================== AFRAIM72 Connector 2.5 options page — §15.7
+     REAL build (v2.10 round). Five sections, every control real (storage-backed,
+     permission-gated where the §0 model requires it). No dead controls. -->
+<div class="opts" id="opts">
+
+  <div class="oh">
+    <svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true">
+      <defs>
+        <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FB9F5"/><stop offset="1" stop-color="#155FC9"/></linearGradient>
+        <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7E0FC"/><stop offset="1" stop-color="#4E96EE"/></linearGradient>
+      </defs>
+      <path fill="url(#gA)" d="M24 2.5 45.5 45.5H36.4L24 18.9 11.6 45.5H2.5Z"/>
+      <g fill="url(#gR)"><path d="M21.8 20h4.4v10.2h-4.4z"/><path d="M24 39.5 17.4 32h13.2Z"/></g>
+    </svg>
+    <div><b>خيارات AFRAIM72 Connector</b><span>Connector 2.5 — نفس توكنات التطبيق، بلا لوحة جديدة / app tokens only, no new palette</span></div>
+  </div>
+
+  <!-- 1) الاقتران §15.7-1 -->
+  <section>
+    <h2>الاقتران <span class="en">Pairing</span></h2>
+    <div class="panel">
+      <div class="srow">
+        <div class="info"><b id="pairState">— غير مقترن Unpaired</b><span id="pairMeta">لا رمز محفوظ — الاقتران يبدأ من منبثقة الإضافة</span></div>
+        <div class="acts">
+          <button class="btn gho sm" id="btnReconnect">إعادة اقتران Re-pair</button>
+          <button class="btn gho sm" id="btnCopyA72">نسخ رابط afraim72://</button>
+          <button class="btn gho sm danger" id="btnUnpair">إزالة الاقتران Unpair</button>
+        </div>
+      </div>
+      <div class="mono ltr note" id="pairReason"></div>
+    </div>
+  </section>
+
+  <!-- 2) قواعد الالتقاط §15.7-2 -->
+  <section>
+    <h2>قواعد الالتقاط <span class="en">Capture rules</span></h2>
+    <div class="panel">
+      <div class="srow col">
+        <div class="info"><b>امتدادات الالتقاط</b><span>الروابط التي يظهر لها «تنزيل باستخدام AFRAIM72» كسلوك أساسي</span></div>
+        <div class="extlist" id="extList"></div>
+        <div class="addrule">
+          <input id="extInput" placeholder=".zip" aria-label="امتداد جديد">
+          <button class="btn gho sm" id="btnExtAdd">إضافة Add</button>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="info"><b>حد أدنى للحجم (ميجابايت)</b><span>Skip captures whose size is known and below this (applies only when the page reports sizes) — يُطبَّق عند «تنزيل جميع الروابط» على العناصر التي تحمل حجمًا معروفًا فقط (§13-7)</span></div>
+        <div class="ctl"><input id="minSize" inputmode="numeric" class="num ltr" style="width:90px" aria-label="حد أدنى للحجم بالميجابايت"><button class="btn gho sm" id="btnMinSize">حفظ Save</button></div>
+      </div>
+      <div class="srow">
+        <div class="info"><b>اعتماد تنزيلات المتصفح المكتملة</b><span>تمرير ما أكمله المتصفح إلى المحرك (§6) — يطلب إذن downloads عند التفعيل</span></div>
+        <div class="ctl"><span class="tgl" id="tglAdopt" role="switch" aria-checked="false" tabindex="0"></span></div>
+      </div>
+      <div class="srow">
+        <div class="info"><b>النوافذ الخاصة</b><span>يعمل الالتقاط في النوافذ الخاصة إن سمح المتصفح (§13-4)</span></div>
+        <div class="ctl"><span class="chipstat" id="incogState">— يُفحص</span></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><b>مواقع مُدارة لكل موقع</b><span>التقاط عميق (جذور الظل) يُمنح لكل موقع بعد موافقة إذن المضيف (§15.10)</span></div>
+      <div class="sitehead"><span>المجال Domain</span><span>التقاط عميق Deep</span><span>—</span></div>
+      <div id="siteRows"></div>
+      <div class="addrule">
+        <input id="siteInput" placeholder="example.com" aria-label="مجال جديد">
+        <button class="btn gho sm" id="btnSiteAdd">إضافة Add</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3) المظهر §15.7-3 -->
+  <section>
+    <h2>المظهر <span class="en">Appearance</span></h2>
+    <div class="panel">
+      <div class="srow">
+        <div class="info"><b>السمة</b><span>متابعة النظام افتراضيًا — توكن التطبيق فقط، لا لوحة جديدة</span></div>
+        <div class="ctl seg3" id="themeSeg">
+          <button data-theme="system" class="on">النظام System</button>
+          <button data-theme="light">فاتح Light</button>
+          <button data-theme="dark">داكن Dark</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4) الإشعارات §15.7-4 -->
+  <section>
+    <h2>الإشعارات <span class="en">Notifications</span></h2>
+    <div class="panel">
+      <div class="srow">
+        <div class="info"><b>إشعار عند كل إرسال إلى AFRAIM72</b><span>Notify on each capture sent to AFRAIM72 — إشعار محلي داخل المتصفح، يطلب إذن الإشعارات عند التفعيل</span></div>
+        <div class="ctl"><span class="tgl" id="tglNotifyStart" role="switch" aria-checked="false" tabindex="0"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5) متقدم §15.7-5 -->
+  <section>
+    <h2>متقدم <span class="en">Advanced</span></h2>
+    <div class="panel">
+      <div class="srow">
+        <div class="info"><b>منفذ الجسر</b><span>المنفذ يملكه التطبيق؛ الإضافة تفحص النطاق 7272..7290 فقط</span></div>
+        <div class="ctl"><span class="mono num ltr" id="portVal">—</span><button class="btn gho sm" id="btnPortCheck">فحص Check</button></div>
+      </div>
+      <div class="mono ltr note" id="portNote"></div>
+      <div class="srow">
+        <div class="info"><b>سلوك رابط afraim72://</b><span>host أولًا ← afraim72:// احتياطًا ← المتصفح يكمل — النص الحرفي لضمان §13-1: «لا شيء يضيع أبدًا»</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toastwrap" id="toastWrap" aria-live="polite"></div>
+</div>
+<script src="options.js"></script>
+</body>
+</html>

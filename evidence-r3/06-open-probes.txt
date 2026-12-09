@@ -1,0 +1,40 @@
+=== البرنامج «مفتوح»: webui + جسر 7272 يعملان ===
+
+--- GET /api/state على 8095 ---
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 44
+Access-Control-Allow-Origin: *
+Connection: close
+
+{"items":[],"speedBps":0,"version":"2.13.0"}
+--- GET / على 8095 (أول 8 أسطر من HTML الحقيقي) ---
+<!DOCTYPE html>
+<html lang="en" data-accent="ocean">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AFRAIM72 Download Manager — UI Prototype</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%236FC6FF'/%3E%3Cstop offset='1' stop-color='%231466D8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M24 2.5 45.5 45.5H36.4L24 18.9 11.6 45.5H2.5Z'/%3E%3Cg fill='%23A8E0FF'%3E%3Cpath d='M21.8 20h4.4v10.2h-4.4z'/%3E%3Cpath d='M24 39.5 17.4 32h13.2Z'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+
+--- probe الإكستنشن الحقيقي على الجسر 7272 (bridge_probe.py) ---
+token loaded from bridge-token.txt: len=64 (never echoed)
+=== bridgeInfo (probe what the extension sends on every click) ===
+--> bridgeInfo: HTTP 200 in 5.1 ms  headers: X-A72-Nonce=b194286d… X-A72-Stamp=1796411264824
+<-- {"id":1,"result":{"token-ok":true}}
+
+=== list (real items array) ===
+--> list: HTTP 200 in 0.3 ms  headers: X-A72-Nonce=d4f90353… X-A72-Stamp=1796411264829
+<-- {"id":1,"result":[]}
+
+=== wrong token must be refused 401 (honesty of auth) ===
+HTTP 401 {"error":"bad token"}
+
+--- نقرة show إضافية والبرنامج مفتوح (native host جديد) ---
+--> {"type":"show"}
+<-- {"action":"show-published","ok":true}
+--> {"type":"state"}
+<-- {"items":[],"speedBps":0}
+--> {"type":"exit"}
+host exit: 0

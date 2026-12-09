@@ -1,0 +1,54 @@
+[package]
+name = "afraim72-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+url.workspace = true
+regex.workspace = true
+uuid.workspace = true
+zip.workspace = true
+tar.workspace = true
+flate2.workspace = true
+quick-xml.workspace = true
+base64.workspace = true
+sha2.workspace = true
+sha1.workspace = true
+md-5.workspace = true
+hmac.workspace = true
+aes.workspace = true
+native-tls.workspace = true
+hex.workspace = true
+rand.workspace = true
+# R3 transfer (disk guard): statvfs via libc — MIT OR Apache-2.0, already in Cargo.lock
+libc = "0.2"
+
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "socks"] }
+
+# R5-TR-B (at-rest encryption): cbc needs its "alloc" feature for
+# encrypt_padded_vec_mut/decrypt_padded_vec_mut (Pkcs7 padding helpers).
+# R7 fix (measured on x86_64-pc-windows-gnu): the ONLY cbc user is secret_store.rs
+# `#[cfg(not(windows))] mod at_rest` — on Windows the dependency was genuinely unused
+# (unused-dependency warning) — gated to the platforms that compile it. Features
+# unchanged; no new crate (cbc 0.1.x already resolved in Cargo.lock).
+[target.'cfg(not(windows))'.dependencies]
+cbc = { workspace = true, features = ["alloc"] }
+
+# R7 fix (measured on x86_64-pc-windows-gnu): power_guard.rs:4 + secret_store.rs:50/51
+# use windows_sys behind #[cfg(windows)] with NO crate declared -> E0433 x3 and
+# afraim72-core could not build on Windows at all. Version 0.61 matches
+# afraim72-webui's declaration and the Cargo.lock pin (windows-sys 0.61.2) —
+# zero new crates resolved.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Power",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

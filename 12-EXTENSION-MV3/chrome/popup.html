@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>AFRAIM72 Connector</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<!-- ================================================== AFRAIM72 Connector 2.5 popup — 352×520 (§15.1/§15.2)
+     REAL build of 12-EXTENSION-MV3 (owner word «اعملهم», v2.10 round). Tokens 1:1 from
+     02-DESIGN-TOKENS; navy #0A1E41 forbidden (§9). Honest states only — the popup never
+     invents formats, sizes, speeds, rows or a bridge that did not answer (§15.12-15/16). -->
+<div class="extpop" id="pop">
+
+  <!-- ============ VIEW: main ============ -->
+  <div id="viewMain">
+
+    <!-- header (§15.2-1) -->
+    <div class="eh">
+      <span class="m" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="24" height="24">
+          <defs>
+            <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FB9F5"/><stop offset="1" stop-color="#155FC9"/></linearGradient>
+            <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7E0FC"/><stop offset="1" stop-color="#4E96EE"/></linearGradient>
+          </defs>
+          <path fill="url(#gA)" d="M24 2.5 45.5 45.5H36.4L24 18.9 11.6 45.5H2.5Z"/>
+          <g class="arrow" fill="url(#gR)"><path d="M21.8 20h4.4v10.2h-4.4z"/><path d="M24 39.5 17.4 32h13.2Z"/></g>
+        </svg>
+      </span>
+      <b>AFRAIM72 Connector</b>
+      <span class="pairchip" id="pairChip" hidden><span class="d"></span><span id="pairChipTxt">مقترن Paired</span></span>
+      <span class="pairchip capturing" id="capChip" hidden>جارٍ الالتقاط… Capturing…</span>
+      <span class="tgl" id="tglMaster" role="switch" aria-checked="true" tabindex="0" title="تعطيل الالتقاط / Enable capture"></span>
+    </div>
+
+    <!-- bridge status strip (§15.2-2 — the five honest states, AR-first literal pairs) -->
+    <div class="estrip off" id="strip" aria-live="polite">
+      <span class="dot"></span>
+      <span class="stx" id="stripTxt">جسر · غير متصل / Bridge · not connected</span>
+      <span class="sport mono num ltr" id="stripPort"></span>
+      <button class="sretry" id="btnRetry" title="تحقق من الجسر الآن / Verify bridge now" aria-label="تحقق من الجسر الآن">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 1 0 18.9 15"/><path d="M20 4v7h-7"/></svg>
+      </button>
+    </div>
+    <button class="btn gho sm" id="btnStore" hidden style="margin:8px 14px 0">فتح صفحة المتجر Store page</button>
+    <!-- machine reason — mono LTR always (§15.2-2) -->
+    <div class="reason mono ltr" id="stripReason" hidden></div>
+    <!-- unpaired CTA (§15.3) -->
+    <div class="unpaired" id="unpairedRow" hidden>
+      <span>كونكتور AFRAIM72 غير مقترن — ابدأ الاقتران للربط بالمدير</span>
+      <button class="btn pri sm" id="btnPairCta">اقتران Pair</button>
+    </div>
+
+    <!-- tabs (§15.2-3 — Arabic first) -->
+    <div class="etabs" id="tabs">
+      <button class="on" data-tab="video">الفيديو <span class="en">Video</span></button>
+      <button data-tab="links">روابط الصفحة <span class="en">Page links</span></button>
+      <button data-tab="dl">التنزيلات <span class="en">Downloads</span></button>
+    </div>
+
+    <!-- ===== TAB 1 · video (§15.2-4) ===== -->
+    <div class="ebody on" id="body-video">
+      <div class="est" id="vidEmpty">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/></svg></span>
+        <b>لا توجد مقاطع فيديو تم اكتشافها على هذه الصفحة</b>
+        <span class="en-line">No videos discovered on this page — open a video page and rescan.</span>
+      </div>
+      <div id="vidWrap" style="display:none;flex-direction:column;gap:11px">
+        <div class="vidmeta">
+          <b id="vidTitle">—</b>
+          <span id="vidSub">تنسيقات حقيقية من الصفحة / real sources from the page</span>
+        </div>
+        <!-- full/part capture slice (§13-6 / §15.2-4) -->
+        <div class="capseg" role="tablist" aria-label="نطاق الالتقاط">
+          <button type="button" class="capbtn on" id="capFull" role="tab" aria-selected="true">كامل Full</button>
+          <button type="button" class="capbtn" id="capPart" role="tab" aria-selected="false">جزئي Part</button>
+        </div>
+        <div class="trim-row" id="partRow" style="display:none">
+          <input id="trimFrom" class="mono num ltr" placeholder="0:00" inputmode="numeric" aria-label="من From">
+          <span class="dash">—</span>
+          <input id="trimTo" class="mono num ltr" placeholder="النهاية end" inputmode="numeric" aria-label="إلى To">
+          <span class="ffhint" title="التقطيع يُنفَّذ بمحرك FFmpeg داخل AFRAIM72 بعد البناء">FFmpeg</span>
+        </div>
+        <div class="fmt-cards" id="fmtCards"></div>
+        <div class="srtrow">
+          <span class="lab">ترجمة SRT (اختياري)</span>
+          <button class="btn gho sm" id="btnSrt">اختيار ملف…</button>
+          <span class="srtname mono ltr" id="srtName"></span>
+          <input type="file" id="srtFile" accept=".srt" hidden>
+        </div>
+        <button class="btn pri wide" id="btnVidDl" disabled>تنزيل الآن <span class="en">Download now</span></button>
+        <button class="btn gho wide" id="btnVidQ" disabled>إضافة إلى القائمة <span class="en">Add to queue</span></button>
+      </div>
+    </div>
+
+    <!-- ===== TAB 2 · page links (§15.2-4) ===== -->
+    <div class="ebody" id="body-links">
+      <div class="field"><input id="linkFilter" placeholder="تصفية الروابط… / filter links…" aria-label="تصفية الروابط"></div>
+      <div class="countchips" id="chips"></div>
+      <div class="est slim" id="linksEmpty" style="display:none">
+        <b>لا توجد روابط قابلة للتنزيل في هذه الصفحة بعد</b>
+        <span class="en-line">No downloadable links found on this page yet.</span>
+      </div>
+      <div class="linklist" id="linkList"></div>
+      <div class="selrow">
+        <span class="tgl sm2" id="tglAll" role="switch" aria-checked="false" tabindex="0"></span>
+        <b id="selAllTxt">تحديد الكل (0) Select all</b>
+        <button class="btn pri sm" id="btnSendSel" disabled style="margin-inline-start:auto">إرسال المحدد (0) <span class="en">Send selected</span></button>
+      </div>
+    </div>
+
+    <!-- ===== TAB 3 · downloads (§15.2-5 — live from the engine only, honest otherwise) ===== -->
+    <div class="ebody" id="body-dl">
+      <div class="dlcap">مباشر من محرك AFRAIM72 <span class="en">live from the AFRAIM72 engine — honest offline until it answers</span></div>
+      <div class="est" id="dlOffline">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 17h16M6 17v-4a6 6 0 0 1 12 0v4"/><circle cx="12" cy="6" r="2"/></svg></span>
+        <b id="dlOffTitle">AFRAIM72 ليس قيد التشغيل</b>
+        <span id="dlOffSub" class="en-line">ابدأ التطبيق، يقوم Connector بالاقتران تلقائيًا وتصبح هذه القائمة مباشرة — Start the app; the Connector pairs automatically and this list goes live.</span>
+      </div>
+      <div class="est slim" id="dlEmpty" style="display:none">
+        <b>لا توجد تنزيلات نشطة</b>
+        <span class="en-line">No active downloads.</span>
+      </div>
+      <div class="panel" id="dlPanel" style="display:none"></div>
+      <div class="actsrow" id="dlActs" style="display:none">
+        <button class="btn gho sm" id="btnPauseAll" style="flex:1">إيقاف الكل <span class="en">Pause all</span></button>
+        <button class="btn gho sm" id="btnResumeAll" style="flex:1">استئناف الكل <span class="en">Resume all</span></button>
+      </div>
+    </div>
+
+    <!-- footer (§15.2-7) -->
+    <div class="efoot">
+      <button class="btn gho sm" id="btnOpenApp" style="flex:1">فتح AFRAIM72 <span class="en">Open AFRAIM72</span></button>
+      <button id="btnWake" class="btn gho sm" hidden>Wake hidden</button>
+      <button id="btnExitApp" class="btn gho sm" hidden style="background:var(--badSoft);color:var(--bad)">Exit AFRAIM72</button>
+      <button class="icobtn" id="btnOptions" title="خيارات / Options" aria-label="خيارات">⚙</button>
+      <button class="icobtn" id="btnRepair" title="إعادة اقتران / Re-pair" aria-label="إعادة اقتران">↻</button>
+    </div>
+  </div>
+
+  <!-- ============ VIEW: pairing wizard — screen 2 (§15.6) ============ -->
+  <div id="viewWizard" hidden>
+    <div class="wiz">
+      <b class="wiztitle">أدخل الرمز من التطبيق <span class="en">Enter the code from the app</span></b>
+      <span class="wizsub">افتح AFRAIM72 ▸ مساعدة ▸ «أضف AFRAIM72 إلى متصفحي» — والرمز ستّة أرقام يظهر هناك</span>
+      <div class="codebox" dir="ltr" id="codeBox">
+        <input class="code mono num" maxlength="1" inputmode="numeric" aria-label="رقم 1">
+        <input class="code mono num" maxlength="1" inputmode="numeric" aria-label="رقم 2">
+        <input class="code mono num" maxlength="1" inputmode="numeric" aria-label="رقم 3">
+        <input class="code mono num" maxlength="1" inputmode="numeric" aria-label="رقم 4">
+        <input class="code mono num" maxlength="1" inputmode="numeric" aria-label="رقم 5">
+        <input class="code mono num" maxlength="1" inputmode="numeric" aria-label="رقم 6">
+      </div>
+      <span class="wiznote">سيطلب المتصفح إذن الجسر المحلي (127.0.0.1) — إذن الاقتران فقط / the browser will ask for the local-bridge permission — pairing only</span>
+      <button class="btn pri wide" id="btnPairGo" disabled>اقتران <span class="en">Pair</span></button>
+      <span class="wizstate mono ltr" id="wizState" aria-live="polite"></span>
+      <button class="btn gho wide" id="btnPairLater">إعادة المحاولة لاحقًا <span class="en">Retry later</span></button>
+    </div>
+  </div>
+
+  <!-- ============ VIEW: pairing success — screen 3 (§15.6) ============ -->
+  <div id="viewSuccess" hidden>
+    <div class="succ">
+      <span class="okcircle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+      <b>تم الاقتران — إعادة الاقتران تلقائيًا من الآن</b>
+      <span class="en-line">Paired — re-pairing is automatic from now on.</span>
+      <span class="agline mono ltr" id="succAgent"></span>
+    </div>
+  </div>
+
+  <!-- toast (§15.2-8) -->
+  <div class="toastwrap" id="toastWrap" aria-live="polite"></div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

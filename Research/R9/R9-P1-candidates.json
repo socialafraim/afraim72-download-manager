@@ -1,0 +1,420 @@
+[
+  {
+    "id": "R9P1-01",
+    "feature": "Partial-state sync API (RID-style incremental updates with removed-lists and full_update fallback)",
+    "category": "Browser/WebUI Integration",
+    "priority": "P1",
+    "complexity": "Medium",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["serve mode 127.0.0.1:7272", "session stats"],
+    "risks": ["revision-history bugs cause ghost rows or missed deletions (property-test the diff engine)", "memory bound of revision buffer"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-02",
+    "feature": "List query model (filter/sort-by-any-field/pagination/pipe-multi-ID) + batch-add response semantics (202/409, success-pending-failure counts)",
+    "category": "Browser/WebUI Integration",
+    "priority": "P1",
+    "complexity": "Low",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["R9P1-01"],
+    "risks": ["filter vocabulary drift; freeze in docs and tests"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-03",
+    "feature": "Serve-mode security bundle: ban after N failed logins, session timeout + count limit, CIDR auth-bypass whitelist, loopback bypass, secure/SameSite cookie, CSRF + Sec-Fetch-Site, clickjacking + host-header validation, custom headers, 401+WWW-Authenticate conventions",
+    "category": "Browser/WebUI Integration",
+    "priority": "P1",
+    "complexity": "Medium",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["serve mode", "log pipeline (R9P1-08)"],
+    "risks": ["lock-out foot-guns -> CLI recovery override", "header misconfiguration; never trust X-Forwarded-For for auth"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/API-Key-Authentication-%28%E2%89%A5v5.2.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-04",
+    "feature": "Bearer API keys (prefix+32 random chars, SHA-256-at-rest, rotate/delete endpoints, cannot fetch static UI assets)",
+    "category": "Browser/WebUI Integration",
+    "priority": "P1",
+    "complexity": "Low",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["R9P1-03"],
+    "risks": ["key leakage in logs -> mask values"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/API-Key-Authentication-%28%E2%89%A5v5.2.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-05",
+    "feature": "Per-domain cookie jar for HTTP downloads (name/domain/path/value/expiry; API + CLI management; Set-Cookie refresh; 401/403 auth-expired status)",
+    "category": "Download Engine",
+    "priority": "P1",
+    "complexity": "Low",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["engine header pipeline", "browser extension cookie export (optional)"],
+    "risks": ["credential storage at rest -> encrypt or session-only", "ToS/privacy note for logged-in scraping"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-06",
+    "feature": "Pre-download metadata inspection (inspect-before-add: HEAD/ranged GET probe, filename/size/type/Range support, mirrors + free space, cancelable job, cached results)",
+    "category": "Download Management",
+    "priority": "P1",
+    "complexity": "Low-Medium",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["mirror probe (existing)", "R9P1-05", "R9P1-07"],
+    "risks": ["servers rejecting HEAD -> ranged GET fallback", "redirect chains and Content-Disposition edge cases need fixture tests"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-07",
+    "feature": "Free-disk-space awareness (freeSpaceAt(path) endpoint, add-dialog + status-bar display, periodic check, pause-on-full + auto-resume, optional pre-reserve)",
+    "category": "Download Management",
+    "priority": "P1",
+    "complexity": "Low",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": [],
+    "risks": ["lying mounts (fuse/quota) -> cap checks, warn once, never block add"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/releases.atom",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-08",
+    "feature": "Structured log pipeline (leveled ring buffer {seq,ts,level,topic,message,download_id}, since-SEQ incremental fetch, rotating file sink, masked secrets, ban-alert logging)",
+    "category": "Advanced",
+    "priority": "P1",
+    "complexity": "Low-Medium",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": [],
+    "risks": ["verbosity at scale -> per-topic level knobs", "unbounded memory if ring caps missing"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-09",
+    "feature": "Proxy support matrix (HTTP/SOCKS4/SOCKS5 + auth, socks5h remote-DNS, per-host profiles, scope flags, test action, failure classification, encrypted credential storage)",
+    "category": "Download Engine",
+    "priority": "P1",
+    "complexity": "Medium",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["engine socket layer", "R9P1-08"],
+    "risks": ["CONNECT/TLS subtleties; 407 re-auth; local mock-proxy fixture tests required"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-10",
+    "feature": "RSS engine upgrades: rules export/import as JSON, clone-rule, per-feed refresh interval override, exponential backoff on feed errors",
+    "category": "Advanced",
+    "priority": "P2",
+    "complexity": "Low",
+    "decision": "IMPLEMENT NOW",
+    "dependencies": ["existing RSS rules engine"],
+    "risks": ["schema versioning for exported rule packs"],
+    "sources": [
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-11",
+    "feature": "Email notification on completion (SMTP none/STARTTLS/SMTPS, auth, multi-recipient semantics, templates with placeholders, test-send, failures to log)",
+    "category": "Advanced",
+    "priority": "P2",
+    "complexity": "Medium",
+    "decision": "LATER",
+    "dependencies": ["R9P1-08"],
+    "risks": ["credential storage", "SMTP blocking on constrained networks -> timeout + clear log"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-12",
+    "feature": "On-complete system actions (shutdown/suspend/hibernate/reboot/logoff when queue drains, grace-cancel window) + prevent-sleep while active",
+    "category": "Advanced",
+    "priority": "P2",
+    "complexity": "Medium",
+    "decision": "LATER",
+    "dependencies": ["scheduler (conflict check)", "R9P1-08"],
+    "risks": ["accidental shutdown -> explicit opt-in + grace window", "platform capability gating"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-13",
+    "feature": "On-add external command hook with placeholders (complement to existing on-complete hook)",
+    "category": "Advanced",
+    "priority": "P2",
+    "complexity": "Low",
+    "decision": "LATER",
+    "dependencies": ["existing on-complete hook machinery"],
+    "risks": ["long-running commands -> async + timeout, log output"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-14",
+    "feature": "Statistics extension (session vs all-time persisted totals, avg/peak speeds sliding-window, wasted-bytes from retries, per-item avg speed + active time, API latency EMA)",
+    "category": "UI/UX",
+    "priority": "P2",
+    "complexity": "Low-Medium",
+    "decision": "LATER",
+    "dependencies": ["existing /stats", "settings store"],
+    "risks": ["counter drift on crash -> periodic flush"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-15",
+    "feature": "Serve completed files via local server (byte-serving with Range, safe Content-Disposition, sandboxed to save_roots, optional signed links)",
+    "category": "Browser/WebUI Integration",
+    "priority": "P2",
+    "complexity": "Low-Medium",
+    "decision": "LATER",
+    "dependencies": ["R9P1-03", "R9P1-17"],
+    "risks": ["arbitrary file serving -> strict path sandbox + auth"],
+    "sources": [
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-16",
+    "feature": "Server-side directory browsing + save-path history + capped path autocompletion",
+    "category": "Browser/WebUI Integration",
+    "priority": "P2",
+    "complexity": "Low-Medium",
+    "decision": "LATER",
+    "dependencies": ["R9P1-03"],
+    "risks": ["path traversal -> root sandbox, dotfile exclusion"],
+    "sources": [
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-17",
+    "feature": "Client-data store API (server-persisted UI prefs: columns/filters/sort; namespaced KV with size caps)",
+    "category": "Browser/WebUI Integration",
+    "priority": "P2",
+    "complexity": "Low",
+    "decision": "LATER",
+    "dependencies": ["settings store"],
+    "risks": ["abuse as general DB -> size caps, namespace prefixes"],
+    "sources": [
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-18",
+    "feature": "Incomplete-file naming discipline parity check (temp-dir for in-flight files, marker suffix until complete, atomic rename on completion)",
+    "category": "Download Management",
+    "priority": "P2",
+    "complexity": "Low",
+    "decision": "LATER",
+    "dependencies": ["journal watermark (existing)"],
+    "risks": ["double-rename edge cases on case-insensitive filesystems"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-19",
+    "feature": "Filename validation + collision policy hardening (reserved chars/devices, case-insensitive FS check, rename-to-unique policy options)",
+    "category": "Download Management",
+    "priority": "P2",
+    "complexity": "Low",
+    "decision": "LATER",
+    "dependencies": [],
+    "risks": ["platform differences (Windows reserved names, macOS NFD) need fixture tests"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/releases.atom",
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md"
+    ]
+  },
+  {
+    "id": "R9P1-20",
+    "feature": "Privacy profiles (per-host generic User-Agent, strip Referer/Origin, header allowlist, 'what we send' test view)",
+    "category": "Download Engine",
+    "priority": "P2",
+    "complexity": "Low",
+    "decision": "LATER",
+    "dependencies": ["R9P1-09 (proxy pairing)"],
+    "risks": ["some CDNs reject generic UAs -> per-host escape hatch"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/Anonymous-Mode.md"
+    ]
+  },
+  {
+    "id": "R9P1-21",
+    "feature": "Alternative-frontend serving (serve compatible static UI from a folder; enables themes/community frontends)",
+    "category": "Browser/WebUI Integration",
+    "priority": "P3",
+    "complexity": "Low-Medium",
+    "decision": "OPTIONAL",
+    "dependencies": ["stable API (R9P1-01/02)", "R9P1-03"],
+    "risks": ["support burden for third-party frontends"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/Alternate-WebUI-usage.md",
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/List-of-known-alternate-WebUIs.md"
+    ]
+  },
+  {
+    "id": "R9P1-22",
+    "feature": "Search-provider plugin architecture (out-of-process engines, JSON-lines stdout protocol, manifest/timeout/output caps, install/enable/update lifecycle, no cookie access by default)",
+    "category": "Advanced",
+    "priority": "P3",
+    "complexity": "High",
+    "decision": "RESEARCH",
+    "dependencies": ["R9P1-05 (optional cookie binding)", "R9P1-08"],
+    "risks": ["arbitrary code execution surface", "protocol abuse/fuzzing needed", "ecosystem maintenance"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/search-plugins/How-to-write-a-search-plugin.md",
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-23",
+    "feature": "Sequential/streaming fetch mode (in-order segments + first/last window priority for partial preview)",
+    "category": "Download Engine",
+    "priority": "P3",
+    "complexity": "Medium-High",
+    "decision": "RESEARCH",
+    "dependencies": ["chunk queue (existing)", "video preview UX goal"],
+    "risks": ["reordering conflicts with work-stealing queue", "partial file validity guarantees"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md"
+    ]
+  },
+  {
+    "id": "R9P1-24",
+    "feature": "Speed graphs in UI + configurable list refresh interval",
+    "category": "UI/UX",
+    "priority": "P3",
+    "complexity": "Low",
+    "decision": "OPTIONAL",
+    "dependencies": ["R9P1-01", "R9P1-14"],
+    "risks": ["rendering cost on low-end devices"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent",
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md"
+    ]
+  },
+  {
+    "id": "R9P1-25",
+    "feature": "Copy/open affordances (copy URL/path/hash; open destination folder via bridge)",
+    "category": "UI/UX",
+    "priority": "P3",
+    "complexity": "Low",
+    "decision": "OPTIONAL",
+    "dependencies": ["browser bridge"],
+    "risks": ["none significant"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-26",
+    "feature": "Portable mode (--profile dir, named configurations, relative state layout)",
+    "category": "Download Management",
+    "priority": "P3",
+    "complexity": "Low",
+    "decision": "OPTIONAL",
+    "dependencies": ["single-instance/token-file layout"],
+    "risks": ["absolute-path settings break across machines -> relative-path documentation"],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/How-to-use-portable-mode.md"
+    ]
+  },
+  {
+    "id": "R9P1-27",
+    "feature": "Update checker (query GitHub releases, notify-only, configurable cadence, opt-out)",
+    "category": "Advanced",
+    "priority": "P3",
+    "complexity": "Low",
+    "decision": "OPTIONAL",
+    "dependencies": [],
+    "risks": ["phone-home privacy -> explicit opt-in default off"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  },
+  {
+    "id": "R9P1-28",
+    "feature": "Subcategories + per-category settings + move-to-parent on category removal",
+    "category": "Download Management",
+    "priority": "P3",
+    "complexity": "Medium",
+    "decision": "OPTIONAL",
+    "dependencies": ["existing categories/save_roots"],
+    "risks": ["schema migration of category tree; settings migrations v1->v5 must be extended"],
+    "sources": [
+      "https://github.com/qbittorrent/qBittorrent/releases.atom",
+      "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/WebAPI_Changelog.md"
+    ]
+  },
+  {
+    "id": "R9P1-29",
+    "feature": "Egress IP blocklist (.dat/.p2p import, auto-update, ban ranges)",
+    "category": "Download Engine",
+    "priority": "P4",
+    "complexity": "Medium",
+    "decision": "REJECT",
+    "dependencies": [],
+    "risks": [],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/releases.atom"
+    ]
+  },
+  {
+    "id": "R9P1-30",
+    "feature": "BitTorrent-only mechanics (DHT/PeX/LSD, encryption, uTP, super seeding, tracker tiers, embedded tracker, torrent creator, magnets, piece priorities, share-ratio actions, UPnP)",
+    "category": "Download Engine",
+    "priority": "P4",
+    "complexity": "High",
+    "decision": "REJECT",
+    "dependencies": [],
+    "risks": [],
+    "sources": [
+      "https://raw.githubusercontent.com/wiki/qbittorrent/qBittorrent/WebUI-API-%28qBittorrent-5.0%29.md",
+      "https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent"
+    ]
+  }
+]

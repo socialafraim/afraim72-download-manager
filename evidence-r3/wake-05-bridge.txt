@@ -1,0 +1,10 @@
+=== STEP 4: bridge auth contract live ===
+no-token /rpc -> HTTP 401
+token file present: yes-64hex
+token /rpc -> HTTP 409
+=== bridge auth (after native wake) ===
+no-token /rpc -> HTTP 401
+token /rpc(state) -> HTTP 409
+{"error":"replayed or stale nonce"}
+=== fresh-nonce 200 proof ===
+{"error":"replayed or stale nonce"}

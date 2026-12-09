@@ -1,0 +1,730 @@
+    <!-- ===== Dialogs overlay ===== -->
+    <div class="overlay" id="overlay">
+
+      <!-- Download File Info — IDM-style Add URL (reference: Download File Info shot) -->
+      <div class="dialog fileinfo" id="dlg-addurl" style="width:780px">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-link"/></svg></div>
+          <div class="t"><b>Download File Info</b><span>Probed link · destination · category · engine</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body">
+          <div class="fi-grid">
+            <div class="fi-fields">
+              <div class="field">
+                <label>URL</label>
+                <input id="addurlUrl" value="https://rr5---sn-uajaxvhxbt2u-j5pez.googlevideo.com/videoplayback?expire=1762489200&ei=a72…&source=youtube" spellcheck="false">
+              </div>
+              <div class="probe" id="probe">
+                <span class="scan"></span><span>Probing server capabilities…</span>
+              </div>
+              <div class="frow">
+                <div class="field" style="flex:1.15">
+                  <label>Category</label>
+                  <div class="cat-add">
+                    <select id="fiCat"><option selected>Video</option><option>Programs</option><option>Music</option><option>Documents</option><option>Games</option><option>Compressed</option><option>Unspecified</option></select>
+                    <button class="btn gho sm iconbtn" id="btnAddCat" title="Add a new category" data-toast="New category — pick a name and folder (prototype)"><svg class="icon"><use href="#i-plus"/></svg></button>
+                  </div>
+                </div>
+                <div class="field" style="flex:1">
+                  <label>Queue</label>
+                  <select><option>Main download queue</option><option>Synchronization queue</option><option>Video queue</option><option>Nightly backups</option></select>
+                </div>
+              </div>
+              <div class="field">
+                <label>Save As</label>
+                <div class="ibrowse">
+                  <input id="fiSaveAs" value="C:\Users\Afraim\Downloads\Video\longest valorant game ever (actually).mp4" spellcheck="false">
+                  <button class="btn gho sm iconbtn" title="Browse…" data-toast="Save-As file dialog (prototype)"><span class="dots3">…</span></button>
+                </div>
+              </div>
+              <div class="remember">
+                <label class="check"><input type="checkbox" id="remPath" checked>Remember this path for “Video” category</label>
+                <input class="path-prev mono" id="pathPrev" value="C:\Users\Afraim\Downloads\Video\" readonly tabindex="-1">
+              </div>
+              <div class="field">
+                <label>Description</label>
+                <input placeholder="Optional note — shown in Properties and the tooltip…">
+              </div>
+              <details class="seg-group">
+                <summary><svg class="icon" style="width:14px;height:14px"><use href="#i-zap"/></svg>Connections &amp; speed<span class="cv"><svg class="icon" style="width:14px;height:14px"><use href="#i-chev-d"/></svg></span></summary>
+                <div class="sg-body">
+                  <div class="slider-row">
+                    <input type="range" id="connSlider" min="1" max="64" value="64">
+                    <div class="slider-val num" id="connVal">64</div>
+                  </div>
+                  <div class="micro" style="letter-spacing:.04em;text-transform:none">Dynamic split — finished parts redivide their range automatically.</div>
+                  <label class="radio"><input type="radio" name="sl" checked>Unlimited — no silent limits</label>
+                  <label class="radio"><input type="radio" name="sl">Global limit <input value="8.0 MB/s" style="width:90px;margin-left:8px"></label>
+                </div>
+              </details>
+              <details class="seg-group">
+                <summary><svg class="icon" style="width:14px;height:14px"><use href="#i-key"/></svg>Login<span class="cv"><svg class="icon" style="width:14px;height:14px"><use href="#i-chev-d"/></svg></span></summary>
+                <div class="sg-body">
+                  <div class="frow"><input placeholder="Username"><input type="password" placeholder="Password" value="••••••••"></div>
+                  <div class="micro" style="letter-spacing:.04em;text-transform:none">Stored encrypted with Windows DPAPI — never written to logs</div>
+                </div>
+              </details>
+              <details class="seg-group">
+                <summary><svg class="icon" style="width:14px;height:14px"><use href="#i-cookie"/></svg>Cookies &amp; referrer<span class="cv"><svg class="icon" style="width:14px;height:14px"><use href="#i-chev-d"/></svg></span></summary>
+                <div class="sg-body">
+                  <textarea rows="2" placeholder="Paste Cookie header or import from browser…"></textarea>
+                  <input value="https://video-site.example/watch?v=longest-match" spellcheck="false">
+                </div>
+              </details>
+            </div>
+            <aside class="fi-file">
+              <div class="filetile">
+                <svg viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="rgba(255,255,255,.28)" d="M10 4h20l10 10v30a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
+                  <path fill="rgba(255,255,255,.45)" d="M30 4l10 10H30Z"/>
+                  <text x="24" y="34" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" font-family="inherit">MP4</text>
+                </svg>
+              </div>
+              <b class="num">19.79 MB</b>
+              <span>Video · MP4</span>
+              <div class="vchips" style="flex-direction:column;align-items:stretch">
+                <span class="vchip">Accept-Ranges ✓</span>
+                <span class="vchip">ETag “a72f9c…” ✓</span>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <div class="note ok"><svg class="icon" style="width:13px;height:13px"><use href="#i-drive"/></svg>Disk space: 412 GB free — enough for 19.79 MB</div>
+          <button class="btn gho" data-act="add-later">Download later</button>
+          <button class="btn pri" data-act="start-now"><svg class="icon"><use href="#i-download"/></svg>Start download</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- Torrent -->
+      <div class="dialog" id="dlg-torrent" style="width:660px">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-magnet"/></svg></div>
+          <div class="t"><b>Add torrent / magnet</b><span>BitTorrent engine · AFRAIM72 BT engine · DHT</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body">
+          <div class="field">
+            <label>Magnet or .torrent path</label>
+            <textarea id="magnetInput" rows="2" class="mono" style="font-size:11.5px" spellcheck="false">magnet:?xt=urn:btih:9f2c8e41a7d3b6c05e19f8a2d4c7b1e3f6a9d2c4&dn=ubuntu-24.04.3-desktop-amd64.iso</textarea>
+          </div>
+          <div class="frow" style="align-items:center">
+            <button class="btn gho" id="btnMagCheck"><svg class="icon"><use href="#i-refresh"/></svg>Check now</button>
+            <span class="micro" style="letter-spacing:.05em">Instant metadata lookup · verified locally (tracker + seeder simulator)</span>
+          </div>
+          <div class="status-card" id="torMeta" style="display:none">
+            <div class="ic"><svg class="icon"><use href="#i-package"/></svg></div>
+            <div style="flex:1"><b>ubuntu-24.04.3-desktop-amd64.iso</b><span>5.80 GB · 14 files · 38 seeders · 12 peers · trackers 4/6</span></div>
+            <span class="chip static s-good">DHT ✓ <span class="dot g" style="width:6px;height:6px"></span></span>
+          </div>
+          <div class="panel" id="torFiles" style="display:none;gap:8px">
+            <div class="ph"><b style="font-size:12.5px">Files</b><span id="selInfo" class="num">Selected 2 of 14 · 5.30 GB</span></div>
+            <label class="check"><input type="checkbox" checked data-sz="5.10"><b>ubuntu-24.04.3-desktop-amd64.iso</b><span style="margin-left:auto" class="num">5.10 GB</span></label>
+            <label class="check"><input type="checkbox" checked data-sz="0.20"><b>SHA256SUMS</b><span style="margin-left:auto" class="num">2.1 KB</span></label>
+            <label class="check"><input type="checkbox" data-sz="0.12"><b>boot-modules.tar</b><span style="margin-left:auto" class="num">124 MB</span></label>
+            <label class="check"><input type="checkbox" data-sz="0.09"><b>docs/install-guide.pdf</b><span style="margin-left:auto" class="num">92 MB</span></label>
+            <label class="check"><input type="checkbox" data-sz="0.08"><b>docs/release-notes.txt</b><span style="margin-left:auto" class="num">84 KB</span></label>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <button class="btn gho" data-toast="DHT bootstrap figures come from the engine when it runs — this fragment carries no live values">DHT — engine value</button>
+          <button class="btn gho" data-open="torrentfiles">Choose files…</button>
+          <div class="spacer"></div>
+          <button class="btn pri" data-act="torrent-add"><svg class="icon"><use href="#i-plus"/></svg>Add</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- Add Torrent — content picker (reference: qBittorrent “From Space [FitGirl Repack]” scene · AFRAIM72 identity) -->
+      <div class="dialog torrentadd" id="dlg-torrentfiles">
+        <div class="dlg-head">
+          <svg class="mark" style="width:27px;height:27px;flex:0 0 auto;filter:drop-shadow(0 2px 6px rgba(27,112,219,.30))"><use href="#i-logo"/></svg>
+          <div class="t"><b>From Space [FitGirl Repack]</b><span>Add torrent · BitTorrent engine · 1.77 GiB · metadata retrieved ✓</span></div>
+          <span class="chip static s-good">DHT ✓</span>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body ta-body">
+
+          <!-- LEFT — save location · options · info -->
+          <div class="ta-col">
+            <div class="panel" style="gap:9px">
+              <div class="ph"><b>Save location</b><span id="taFree" class="num">77.55 GiB free on C:\</span></div>
+              <div class="ta-stop"><span>Torrent management mode</span><select style="max-width:132px"><option selected>Manual</option><option>Automatic</option></select></div>
+              <div class="field">
+                <label>Save at</label>
+                <div class="ibrowse">
+                  <input value="C:\Users\afrai\Downloads" spellcheck="false">
+                  <button class="btn gho sm iconbtn" title="Browse…" data-toast="Browse for folder (prototype)"><svg class="icon"><use href="#i-folder"/></svg></button>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" id="taStageChk">Use another path for incomplete torrent</label>
+              <div class="ta-stage" id="taStage">
+                <div class="ibrowse"><input class="mono" style="font-size:11px" value="%APPDATA%\Afraim72\staging\From Space [FitGirl Repack]\" readonly tabindex="-1"></div>
+                <span>Pieces land here first — final files appear only after SHA-256 piece verification.</span>
+              </div>
+              <label class="check"><input type="checkbox" checked>Remember last used save path</label>
+            </div>
+
+            <div class="panel">
+              <div class="ph"><b>Torrent options</b><span>Category · sequencing · layout</span></div>
+              <div class="frow">
+                <div class="field">
+                  <label>Category</label>
+                  <div style="display:flex;gap:8px;align-items:center;min-width:0">
+                    <select style="flex:1;min-width:0"><option selected>Games</option><option>Video</option><option>Programs</option><option>Music</option><option>Documents</option><option>Unspecified</option></select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Tags</label>
+                  <div class="ibrowse">
+                    <input placeholder="Click [+] to add/remove tags">
+                    <button class="btn gho sm iconbtn" title="Tags" data-toast="Tag picker (prototype)"><span class="dots3">…</span></button>
+                  </div>
+                </div>
+              </div>
+              <label class="check" style="font-size:11px;color:var(--txt2)"><input type="checkbox" style="width:13px;height:13px">Set as default category</label>
+              <div class="ta-grid">
+                <label class="check"><input type="checkbox" checked>Start torrent</label>
+                <div class="ta-stop"><span>Stop condition</span><select><option selected>None</option><option>Metadata received</option><option>Files checked</option></select></div>
+                <label class="check"><input type="checkbox">Add to top of queue</label>
+                <label class="check"><input type="checkbox">Seed mode</label>
+                <label class="check"><input type="checkbox">Download in sequential order</label>
+                <label class="check"><input type="checkbox">Download first and last pieces first</label>
+                <div class="ta-stop" style="grid-column:1/-1"><span>Content layout</span><select style="max-width:200px"><option selected>Original</option><option>Create subfolder</option><option>Don’t create subfolder</option></select></div>
+              </div>
+            </div>
+
+            <div class="panel" style="gap:7px">
+              <div class="ph"><b>Torrent information</b><span>Read-only</span></div>
+              <div class="ta-info"><span>Size</span><b class="num">1.77 GiB <i>(Free on disk: 77.55 GiB)</i></b></div>
+              <div class="ta-info"><span>Date</span><b>Not available</b></div>
+              <div class="ta-info"><span>Info hash v1</span><b class="mono" style="font-size:10.5px">1f7727ee711516d27a79abe35af71c668c8272c0</b></div>
+              <div class="ta-info"><span>Info hash v2</span><b>N/A</b></div>
+              <div class="ta-info"><span>Comment</span><b>—</b></div>
+            </div>
+          </div>
+
+          <!-- RIGHT — content tree -->
+          <div class="panel ta-files">
+            <div class="ph"><b>Content <span class="num" style="color:var(--txt3);font-weight:600">· 8 items</span></b><span id="taSelInfo" class="num">8 of 8 selected · 1.77 GiB</span></div>
+            <div class="ta-tools">
+              <button class="btn gho sm" id="taAll">Select All</button>
+              <button class="btn gho sm" id="taNone">Select None</button>
+              <div class="ta-filter"><svg class="icon"><use href="#i-search"/></svg><input id="taFilter" placeholder="Filter files…" spellcheck="false"></div>
+            </div>
+            <div class="tf-head"><span>Name</span><span style="text-align:right">Total Size</span><span>Download Priority</span></div>
+            <div class="tf-scroll md5closed" id="taTree">
+
+              <div class="tf-row lv0" style="animation-delay:0ms">
+                <button class="tw" data-tw="root" title="Collapse"><svg class="icon"><use href="#i-chev-d"/></svg></button>
+                <label class="tchk"><input type="checkbox" checked data-folder="root"></label>
+                <svg class="tf-ic"><use href="#i-folder-f"/></svg>
+                <span class="nm">From Space [FitGirl Repack]</span>
+                <span class="sz num"><b>1.77 GiB</b></span>
+                <select class="prio" data-prio-folder="root"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+
+              <div class="tf-row lv1" style="animation-delay:40ms">
+                <button class="tw cl" data-tw="md5" title="Expand"><svg class="icon"><use href="#i-chev-d"/></svg></button>
+                <label class="tchk"><input type="checkbox" checked data-folder="md5"></label>
+                <svg class="tf-ic"><use href="#i-folder-f"/></svg>
+                <span class="nm">MD5</span>
+                <span class="sz num">101.4 KiB</span>
+                <select class="prio" data-prio-folder="md5"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv2 kid-md5" data-leaf data-mib="0.0668" style="animation-delay:80ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">from-space-md5.md5</span>
+                <span class="sz num">68.4 KiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv2 kid-md5" data-leaf data-mib="0.0322" style="animation-delay:110ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">from-space.sfv</span>
+                <span class="sz num">33.0 KiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+
+              <div class="tf-row lv1" data-leaf data-mib="927" style="animation-delay:150ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">fg-01.bin</span>
+                <span class="sz num">927.0 MiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv1" data-leaf data-mib="492.4" style="animation-delay:190ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">fg-02.bin</span>
+                <span class="sz num">492.4 MiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv1" data-leaf data-mib="26.3" style="animation-delay:230ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">fg-03.bin</span>
+                <span class="sz num">26.3 MiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv1" data-leaf data-mib="361.8" style="animation-delay:270ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">fg-optional-bonus-content.bin</span>
+                <span class="sz num">361.8 MiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv1" data-leaf data-mib="6.2" style="animation-delay:310ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">setup.exe</span>
+                <span class="sz num">6.2 MiB</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+              <div class="tf-row lv1" data-leaf data-mib="0.0001" style="animation-delay:350ms">
+                <span class="tw-sp"></span>
+                <label class="tchk"><input type="checkbox" checked></label>
+                <svg class="tf-ic"><use href="#i-file-f"/></svg>
+                <span class="nm">Verify BIN files before installation.bat</span>
+                <span class="sz num">69 B</span>
+                <select class="prio"><option selected>Normal</option><option>High</option><option>Maximum</option><option>Do not download</option></select>
+              </div>
+
+            </div>
+            <div class="ta-sum">
+              <div class="seg8" id="taSeg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="ta-sumtxt"><b id="taSumN">8 of 8 files selected</b><span id="taSumS" class="num">1.77 GiB of 1.77 GiB</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <label class="check" style="font-size:11.5px;color:var(--txt2)"><input type="checkbox" style="width:13px;height:13px">Never show again</label>
+          <div class="note"><svg class="icon" style="width:13px;height:13px"><use href="#i-check"/></svg>Metadata retrieval runs in the engine — the result shows here</div>
+          <button class="btn gho sm" data-toast="Saved “From Space [FitGirl Repack].torrent” next to the source">Save as .torrent file…</button>
+          <div class="spacer"></div>
+          <button class="btn pri" data-act="torrentfiles-add"><svg class="icon"><use href="#i-download"/></svg>OK</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- Video grabber — browser + extension popup (reference shot 3) -->
+      <div class="dialog video" id="dlg-video">
+        <div class="vidwrap">
+          <div class="vleft">
+            <div class="browser-chrome">
+              <div class="bdots"><i></i><i></i><i></i></div>
+              <div class="urlbar"><svg class="icon"><use href="#i-shield"/></svg>video-site.example/watch</div>
+              <div class="bext"><svg><use href="#i-logo"/></svg><span class="badge">3</span></div>
+            </div>
+            <div class="player">
+              <div class="stars"><i style="left:8%;top:18%"></i><i style="left:16%;top:42%"></i><i style="left:24%;top:12%"></i><i style="left:33%;top:30%"></i><i style="left:41%;top:8%"></i><i style="left:52%;top:24%"></i><i style="left:60%;top:38%"></i><i style="left:68%;top:14%"></i><i style="left:76%;top:32%"></i><i style="left:84%;top:20%"></i><i style="left:90%;top:44%"></i><i style="left:47%;top:48%"></i></div>
+              <div class="mountains"><div class="mtn m2"></div><div class="mtn"></div></div>
+              <div class="sent-toast"><svg><use href="#i-logo"/></svg><div><b>Sent to AFRAIM72</b><span>8 parts · resumable</span></div></div>
+              <div class="streamcard">
+                <div class="dtabs" id="scTabs">
+                  <button class="on">Video</button><button data-toast="Audio streams: MP3 128k · M4A 96k">Audio</button><button data-toast="Subtitles: ar, en (SRT)">Subtitles</button><button data-toast="Clip mode: trim below">Clip</button>
+                </div>
+                <div class="qgrid" id="qGrid">
+                  <div class="qopt" data-q="4K"><b>4K</b><small>14 GB</small></div>
+                  <div class="qopt on" data-q="1080p"><b>1080p</b><small>128 MB</small></div>
+                  <div class="qopt" data-q="720p"><b>720p</b><small>74 MB</small></div>
+                  <div class="qopt" data-q="480p"><b>480p</b><small>41 MB</small></div>
+                  <div class="qopt" data-q="240p"><b>240p</b><small>12 MB</small></div>
+                </div>
+                <div class="ft"><span>8 parts · resumable</span><button data-toast="Queued 1080p · MP4 · 128 MB">Add to queue</button></div>
+              </div>
+              <div class="dl-bar">
+                <svg class="m"><use href="#i-logo"/></svg>
+                <div class="t"><b>Lecture Series – Ep 12</b><span id="dlbarMeta">1080p · MP4 · 128 MB</span></div>
+                <div class="go">
+                  <button class="pbtn" style="padding:0 14px;gap:6px" data-act="video-start"><svg class="icon"><use href="#i-download"/></svg>Download</button>
+                  <button class="pbtn chev" data-toast="Quality menu: 4K / 1080p / 720p / 480p / 240p / Audio"><svg class="icon"><use href="#i-chev-d"/></svg></button>
+                </div>
+              </div>
+              <div class="vctrl"><span class="vp"></span><div class="vline"><i></i></div><span class="vid-time num">04:12 / 7:30</span></div>
+            </div>
+            <div class="vmeta">
+              <b>Lecture Series, Episode 12</b>
+              <span>The stream card appears on the video. Open it for quality, audio, subtitles and clip.</span>
+            </div>
+          </div>
+          <div class="extpop">
+            <div class="eh">
+              <svg class="m"><use href="#i-logo"/></svg><b>AFRAIM72</b>
+              <span class="tgl on" data-tgl></span>
+            </div>
+            <div class="etabs" id="exTabs">
+              <button class="on" data-ex="video">Video</button>
+              <button data-ex="links">Page links</button>
+              <button data-ex="downloads">Downloads</button>
+            </div>
+            <div class="ebody on" data-exbody="video">
+              <b style="font-size:13.5px">Lecture Series, Episode 12</b>
+              <span style="font-size:11px;color:var(--txt3);margin-top:-7px">Real formats from the page · 11:33</span>
+              <div class="fmt-cards" id="fmtCards">
+                <div class="fmt on"><div><b>1080p · MP4</b><span>1080p · 128 MB</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
+                <div class="fmt"><div><b>720p · MP4</b><span>720p · 74 MB</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
+                <div class="fmt"><div><b>Audio · MP3</b><span>128k · MP3</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
+              </div>
+              <div class="srow" style="border:0;padding:4px 0"><div class="info"><b style="font-size:12.5px">Subtitles (SRT)</b><span>ar · en</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
+              <div class="srow" style="border:0;padding:0 0 4px"><div class="info"><b style="font-size:12.5px">Trim clip</b></div><div class="ctl trim-row"><input value="00:00:30"><span class="dash">→</span><input value="00:02:10"></div></div>
+              <div style="flex:1"></div>
+              <button class="btn pri wide" data-act="video-start"><svg class="icon"><use href="#i-download"/></svg>Download video</button>
+              <button class="btn gho wide" data-toast="Sent to queue — position 2">Add to queue</button>
+            </div>
+            <div class="ebody" data-exbody="links">
+              <input placeholder="Filter links…" id="linkFilter">
+              <div class="countchips" id="linkChips">
+                <button class="chip on">All <span class="cn num">24</span></button>
+                <button class="chip">Video <span class="cn num">3</span></button>
+                <button class="chip">Files <span class="cn num">12</span></button>
+                <button class="chip">Torrents <span class="cn num">2</span></button>
+                <button class="chip">Other <span class="cn num">7</span></button>
+              </div>
+              <div class="linkrow"><span class="ext-badge">MP4</span><b>lecture-ep12-1080p.mp4</b><span class="num">128 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/lecture-ep12-1080p.mp4" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">MP4</span><b>teaser-720p.mp4</b><span class="num">41 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/teaser-720p.mp4" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">MP3</span><b>ost-theme.mp3</b><span class="num">8 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/ost-theme.mp3" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">PDF</span><b>lecture-slides.pdf</b><span class="num">4.2 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/lecture-slides.pdf" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">ZIP</span><b>exercise-assets.zip</b><span class="num">22 MB</span><button class="cp" data-copy="https://cdn.video-site.example/f/exercise-assets.zip" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">TOR</span><b>course-pack.torrent</b><span class="num">18 KB</span><button class="cp" data-copy="https://cdn.video-site.example/f/course-pack.torrent" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <div class="linkrow"><span class="ext-badge">SRT</span><b>subs-en.srt</b><span class="num">96 KB</span><button class="cp" data-copy="https://cdn.video-site.example/f/subs-en.srt" title="Copy link"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+              <label class="check" style="margin-top:2px"><input type="checkbox">Select all <span class="micro" style="letter-spacing:.03em">(24)</span></label>
+            </div>
+            <div class="ebody" data-exbody="downloads">
+              <span style="font-size:11px;color:var(--txt3);margin-top:-4px">Live from the AFRAIM72 engine</span>
+              <div class="panel" style="gap:10px;padding:12px">
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>Lecture_Series_Ep12.mp4</b><span class="num" style="color:var(--accInk)">67% · 18.2 MB/s</span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i></div></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>os-img-amd64.iso</b><span class="num" style="color:var(--accInk)">34% · 21.4 MB/s</span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on act"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>stream-1080p.mp4</b><span class="num" style="color:var(--accInk)">91% · 9.0 MB/s</span></div>
+                  <div class="seg8"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on act"></i></div></div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn gho sm" style="flex:1" data-act="pause-all"><svg class="icon"><use href="#i-pause"/></svg>Pause all</button>
+                <button class="btn gho sm" style="flex:1" data-act="resume-all"><svg class="icon"><use href="#i-play"/></svg>Resume all</button>
+              </div>
+              <button class="btn gho wide" data-toast="Opening AFRAIM72 main window…">Open AFRAIM72</button>
+            </div>
+          </div>
+        </div>
+        <button class="x" data-close style="position:absolute;top:-14px;right:-14px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--txt2);background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-card)"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+
+      <!-- Video info — Save As (IDM-style form, app side) -->
+      <div class="dialog videoinfo" id="dlg-videoinfo">
+        <div class="dlg-head">
+          <div class="bigic info"><svg class="icon"><use href="#i-video"/></svg></div>
+          <div class="t"><b>Lecture Series, Episode 12</b><span>Save As — quality, destination and engine details</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body">
+          <div class="analyze-row">
+            <input id="pageUrl" value="https://video-site.example/watch?v=ep12" spellcheck="false">
+            <button class="btn gho" id="btnAnalyze"><svg class="icon"><use href="#i-search"/></svg>Analyze</button>
+          </div>
+          <div class="status-card" id="analyzeStatus">
+            <div class="ic"><svg class="icon"><use href="#i-zap"/></svg></div>
+            <div style="flex:1"><b id="analyzeTitle">Video found — Lecture Series, Episode 12</b><span>5 formats · duration 11:33 · age-gate passed via cookies</span></div>
+          </div>
+          <div>
+            <div class="micro" style="margin-bottom:7px">Attempt ladder — player clients</div>
+            <div class="ladder">
+              <span class="lstep ok">anonymous ✓</span><span class="lstep ok">tv_embedded ✓</span><span class="lstep">android_vr —</span><span class="lstep cur">cookies ✓ age-gate</span>
+            </div>
+            <div class="micro" style="margin-top:7px;letter-spacing:.04em;text-transform:none">The winning context (cookies) travels with the download — pause/resume keeps it.</div>
+          </div>
+          <div class="field"><label>URL <span class="micro" style="letter-spacing:.05em">fixed from page</span></label><input value="https://video-site.example/watch?v=ep12" readonly></div>
+          <div class="frow">
+            <div class="field"><label>Category</label><select><option>Video</option><option>Music</option><option>Unspecified</option></select></div>
+            <div class="field" style="flex:1.6"><label>Save as</label>
+              <div class="ibrowse"><input value="D:\Videos\Lecture Series Ep12.mp4"><button class="btn gho sm" data-toast="Folder picker (prototype)">Browse</button></div>
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" checked>Remember this path for category “Video”</label>
+          <div class="field"><label>Description</label><textarea rows="2" placeholder="Optional note shown in Properties…"></textarea></div>
+          <div class="panel" style="gap:9px">
+            <label class="check"><input type="checkbox" checked><b>Trim clip</b></label>
+            <div class="trim-row">
+              <input value="00:00:30"><span class="dash">→</span><input value="00:02:10">
+              <span class="micro" style="margin-left:auto;letter-spacing:.04em">00:01:40 clip</span>
+            </div>
+          </div>
+          <div class="vchips" style="justify-content:flex-start"><span class="vchip">MP4</span><span class="vchip" id="fmtChipQ">1080p</span><span class="vchip">128 MB</span><span class="vchip">Resumable</span><span class="vchip">8 parts</span></div>
+        </div>
+        <div class="dlg-foot">
+          <div class="note">Arabic UTF-8 filenames supported end-to-end</div>
+          <button class="btn gho" data-act="video-later">Download later</button>
+          <button class="btn pri" data-act="video-start"><svg class="icon"><use href="#i-download"/></svg>Start download</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- Progress — 3 tabs (reference shot 2) -->
+      <div class="dialog pd" id="dlg-progress">
+        <div class="dlg-head">
+          <div class="fbadge" style="width:40px;height:40px;font-size:9px;border-radius:11px">MP4</div>
+          <div class="t"><b>Lecture_Series_Ep12.mp4</b><span>cdn.example.com</span></div>
+          <span class="chip static s-acc"><span class="dot pulse" style="width:6px;height:6px"></span>Downloading</span>
+          <button class="x" id="pdMin" title="Minimize — keeps downloading in background"><svg class="icon"><use href="#i-minimize"/></svg></button>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body">
+          <div class="seg-tabs" id="pdTabs">
+            <button class="on" data-pd="status">Status</button>
+            <button data-pd="limit">Speed limit</button>
+            <button data-pd="done">When done</button>
+          </div>
+
+          <div class="dtab on" data-pdtab="status">
+            <!-- URL + live status — IDM “Download status” block -->
+            <div class="pdmeta">
+              <div class="pdmeta-row"><span>URL</span><b class="pdurl" id="pdUrl" title="https://cdn.example.com/media/Lecture_Series_Ep12.mp4">https://cdn.example.com/media/Lecture_Series_Ep12.mp4</b></div>
+              <div class="pdmeta-row"><span>Status</span><b class="pdstatus" id="pdStatus"><span class="dot pulse"></span>Receiving data…</b></div>
+            </div>
+            <div class="pd-top">
+              <div class="bigring">
+                <svg width="138" height="138" viewBox="0 0 138 138">
+                  <circle class="trk" cx="69" cy="69" r="59" fill="none" stroke-width="11"/>
+                  <circle class="val" id="pdRing" cx="69" cy="69" r="59" fill="none" stroke-width="11"
+                          stroke-dasharray="370.7" stroke-dashoffset="122.3"/>
+                </svg>
+                <div class="pct num" id="pdPct">67%</div>
+              </div>
+              <div class="pstats">
+                <div class="pstat"><div class="k">File size</div><div class="v num">1.84 GB</div></div>
+                <div class="pstat"><div class="k">Downloaded</div><div class="v num" id="pdDone">1.23 GB <em id="pdDonePct">( 66.8 % )</em></div></div>
+                <div class="pstat"><div class="k">Transfer rate</div><div class="v num" id="pdRate">18.2 MB/s</div></div>
+                <div class="pstat"><div class="k">Time left</div><div class="v num" id="pdEta">01:42</div></div>
+                <div class="pstat"><div class="k">Resume capability</div><div class="v small">Yes · ETag verified</div></div>
+                <div class="pstat"><div class="k">Connections</div><div class="v num" id="pdConns">8 of 64</div></div>
+              </div>
+            </div>
+            <!-- overall linear progress -->
+            <div class="pdline"><i id="pdLineBar"></i></div>
+            <!-- details: connection map (start positions + per-connection table) + speed graph -->
+            <div class="pd-more on" id="pdMore">
+              <div class="canvas-card">
+                <div class="lbl"><span class="micro">Start positions &amp; download progress by connections</span><span class="micro num" id="pdConnCount" style="letter-spacing:.04em">8 connections</span></div>
+                <div class="startbar" id="pdStartBar"></div>
+                <div class="conn-table" id="pdConnTable">
+                  <div class="ct-head"><span>N.</span><span>Downloaded</span><span>Info</span></div>
+                  <div class="ct-body" id="pdConnRows"></div>
+                </div>
+              </div>
+              <div class="canvas-card">
+                <div class="lbl"><span class="micro">Speed — last 60 s</span><b class="num" id="pdSpeedNow">18.2 MB/s</b></div>
+                <canvas id="graph" width="560" height="140" style="width:100%;height:70px"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="dtab" data-pdtab="limit">
+            <label class="check"><input type="checkbox" id="limOn"><b>Enable speed limit for this download</b></label>
+            <div class="panel">
+              <label class="radio"><input type="radio" name="pdl" checked>Global limit — currently 8.0 MB/s</label>
+              <label class="radio"><input type="radio" name="pdl">Per-item limit</label>
+              <div class="slider-row" style="margin-top:6px">
+                <input type="range" id="limSlider" min="1" max="64" value="18">
+                <div class="slider-val num" id="limVal">18 MB/s</div>
+              </div>
+            </div>
+            <div class="micro" style="letter-spacing:.04em;text-transform:none">Opt-in only — AFRAIM72 never throttles silently. Disabling restores full line speed.</div>
+          </div>
+
+          <div class="dtab" data-pdtab="done">
+            <label class="check"><input type="checkbox" checked><b>Verify SHA-256 after assembly</b></label>
+            <label class="check"><input type="checkbox" checked>Scan with antivirus</label>
+            <label class="check"><input type="checkbox" checked>Mark file with Zone.Identifier (MotW)</label>
+            <label class="check"><input type="checkbox">Open file when done</label>
+            <label class="check"><input type="checkbox">Open folder when done</label>
+            <div class="field"><label>On completion</label>
+              <select><option>Nothing</option><option>Shut down</option><option>Hibernate</option><option>Close AFRAIM72</option></select>
+            </div>
+            <div class="field"><label>Run command (optional)</label><input placeholder="e.g. move &quot;%f&quot; D:\Archive"></div>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <button class="btn gho" id="btnHideDetails">&#171; Hide details</button>
+          <div class="spacer"></div>
+          <button class="btn pri" data-act="pause-item"><svg class="icon"><use href="#i-pause"/></svg>Pause</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- Not enough space -->
+      <div class="dialog confirm" id="dlg-nospace">
+        <div class="dlg-body">
+          <div class="bigic warn"><svg class="icon"><use href="#i-alert"/></svg></div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+            <b style="font-size:15.5px">Not enough disk space</b>
+            <p style="font-size:12.5px;color:var(--txt2)">os-img-amd64.iso needs <b class="num">4.70 GB</b> but <b>Downloads (D:)</b> has only <b class="num">1.20 GB</b> free.</p>
+            <span class="micro" style="letter-spacing:.04em;text-transform:none">Checked before start · choose another folder or free up space</span>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <div class="spacer"></div>
+          <button class="btn pri" data-toast="Folder picker — pick a drive with enough space">Choose folder</button>
+          <button class="btn gho" data-toast="Windows Disk Cleanup opened">Disk cleanup</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- File changed on server -->
+      <div class="dialog confirm" id="dlg-changed" style="width:520px">
+        <div class="dlg-body">
+          <div class="bigic info"><svg class="icon"><use href="#i-refresh"/></svg></div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:9px">
+            <b style="font-size:15.5px">The file changed on server</b>
+            <div class="etarow">
+              <span class="k">ETag</span><span class="v">"a72f9c8e…" <span class="dim">→</span></span>
+              <span class="k">New</span><span class="v new">"b41d02aa…"</span>
+              <span class="k">Modified</span><span class="v">02 Nov 2026 <span class="dim">→</span> <span class="new">06 Nov 2026</span></span>
+            </div>
+            <p style="font-size:12px;color:var(--txt2)">Your partial download (<b class="num">1.23 GB</b>) may not match the new file.</p>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <div class="spacer"></div>
+          <button class="btn pri" data-toast="Restarting from byte 0 — staging cleared">Restart</button>
+          <button class="btn gho" data-toast="Keeping partial — IF-Range will re-check on resume">Keep partial</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- About -->
+      <div class="dialog about" id="dlg-about">
+        <div class="dlg-head">
+          <div class="t" style="text-align:center"><b>About</b></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body" style="gap:12px">
+          <div class="about-hero">
+            <svg class="mark"><use href="#i-logo"/></svg>
+            <b>AFRAIM72</b>
+            <span>DOWNLOAD&nbsp;MANAGER</span>
+            <span class="num" style="letter-spacing:.02em;font-size:12px;color:var(--txt2)">Version 1.0.0 · Build 72</span>
+            <span class="coded">Coded by Afraim72</span>
+          </div>
+          <div class="vchips">
+            <span class="vchip">Bridge 2.4.1</span><span class="vchip">yt-dlp 2026.10.30</span><span class="vchip">FFmpeg 7.1</span><span class="vchip">AFRAIM72 BT engine</span><!-- v2 note: the About chips row shows the first-party engine name per 01-MASTER §6 (the one allowed verbatim-rule exception). v1 shot 18-about.png shows the old "MonoTorrent" chip here — superseded (7-DELTA §J). -->
+          </div>
+          <div class="about-updates">
+            <div class="micro">Updates — checked live against GitHub Releases</div>
+            <div class="upd-row" id="upd-app">
+              <svg class="icon"><use href="#i-logo"/></svg>
+              <div class="ui">
+                <b>AFRAIM72</b>
+                <span class="upd-state" id="updState-app">installed 1.0.0 · Build 72</span>
+              </div>
+              <button class="btn gho sm upd-btn" data-upd="app"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
+            </div>
+            <div class="upd-row" id="upd-ytdlp">
+              <svg class="icon"><use href="#i-video"/></svg>
+              <div class="ui">
+                <b>Video downloader · yt-dlp</b>
+                <span class="upd-state" id="updState-ytdlp">installed stable@2026.10.30</span>
+              </div>
+              <button class="btn gho sm upd-btn" data-upd="ytdlp"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
+            </div>
+            <div class="upd-row" id="upd-ffmpeg">
+              <svg class="icon"><use href="#i-package"/></svg>
+              <div class="ui">
+                <b>FFmpeg</b>
+                <span class="upd-state" id="updState-ffmpeg">installed 7.1</span>
+              </div>
+              <button class="btn gho sm upd-btn" data-upd="ffmpeg"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
+            </div>
+            <div class="upd-note">Live GitHub Releases checks — results are never cached or faked.</div>
+          </div>
+          <div class="about-links">
+            <a href="https://www.youtube.com/@afraim72" target="_blank" rel="noopener"><svg class="icon"><use href="#i-youtube"/></svg>YouTube</a>
+            <a href="https://www.facebook.com/afraim72" target="_blank" rel="noopener"><svg class="icon"><use href="#i-facebook"/></svg>Facebook</a>
+            <a href="https://github.com/Afraim72" target="_blank" rel="noopener"><svg class="icon"><use href="#i-github"/></svg>Official download page</a>
+          </div>
+          <div class="about-warn"><svg class="icon"><use href="#i-shield"/></svg>Download AFRAIM72 only from its official page.</div>
+          <div class="about-support">
+            <div class="micro">Support the development</div>
+            <p>Like AFRAIM72? You can support its development:</p>
+            <a class="btn pri" href="https://ipn.eg/S/afraim70/instapay/2v4YXN" target="_blank" rel="noopener"><svg class="icon"><use href="#i-heart"/></svg>Support with InstaPay</a>
+            <span class="ipn-addr">InstaPay: <b>afraim70@instapay</b> · ipn.eg/S/afraim70</span>
+          </div>
+          <div class="feedback">
+            <div class="micro">Feedback</div>
+            <textarea placeholder="Tell us what to improve — bugs, ideas, translations…"></textarea>
+            <div style="display:flex;gap:8px">
+              <button class="btn gho sm" data-toast="Log attached (settings + last 50 events)">Attach log</button>
+              <button class="btn pri sm" style="flex:1" data-act="send-feedback"><svg class="icon"><use href="#i-bell"/></svg>Send feedback</button>
+            </div>
+          </div>
+          <div class="copyright">© 2026 AFRAIM72 — All rights reserved.</div>
+        </div>
+      </div>
+
+      <!-- Update check result — the live GitHub verdict, never faked -->
+      <div class="dialog updresult" id="dlg-upd">
+        <div class="dlg-head">
+          <div class="bigic info" style="width:40px;height:40px;border-radius:12px"><svg class="icon"><use href="#i-refresh"/></svg></div>
+          <div class="t"><b id="updTitle">Update check</b><span id="updSub" style="font-size:11px;color:var(--txt2)">AFRAIM72</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body" style="gap:10px">
+          <div class="upd-msg" id="updMsg"></div>
+          <code class="upd-raw" id="updRaw"></code>
+          <div class="upd-src" id="updSrc"></div>
+        </div>
+        <div class="dlg-foot">
+          <div class="spacer"></div>
+          <a class="btn pri" id="updGet" href="#" target="_blank" rel="noopener" style="display:none"><svg class="icon"><use href="#i-download"/></svg>Download update</a>
+          <button class="btn gho" data-close>OK</button>
+        </div>
+      </div>
+
+      <!-- Remove download — scope chooser (list only / downloads folder / both) -->
+      <div class="dialog delete" id="dlg-delete">
+        <div class="dlg-head">
+          <div class="bigic warn" style="width:40px;height:40px;border-radius:12px"><svg class="icon"><use href="#i-trash"/></svg></div>
+          <div class="t"><b>Remove download</b><span id="delName" style="font-size:11px;color:var(--txt2)"></span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="dlg-body" style="gap:10px">
+          <div class="del-opt"><input type="radio" name="delScope" value="list" checked><div><b>From the list only</b><span>AFRAIM72 forgets the download — files stay on disk</span></div></div>
+          <div class="del-opt"><input type="radio" name="delScope" value="files"><div><b>From the downloads folder</b><span>Files are deleted from disk — the entry stays, marked Missing</span></div></div>
+          <div class="del-opt"><input type="radio" name="delScope" value="both"><div><b>Both — list and files</b><span>Removed from AFRAIM72 and deleted from the downloads folder</span></div></div>
+        </div>
+        <div class="dlg-foot">
+          <div class="spacer"></div>
+          <button class="btn dng" id="delGo">Remove</button>
+          <button class="btn gho" data-close>Cancel</button>
+        </div>
+      </div>
+
+      <!-- CLI -->
+      <div class="dialog cli" id="dlg-cli">
+        <div class="dlg-head">
+          <div class="bigic info" style="width:40px;height:40px;border-radius:12px"><svg class="icon"><use href="#i-terminal"/></svg></div>
+          <div class="t"><b>Afraim72.exe — headless CLI</b><span class="mono" style="font-size:10.5px">Afraim72.exe --headless -o &lt;dir&gt; [-q best|720p|audio] &lt;url&gt;</span></div>
+          <button class="x" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="term num">
+          <div class="ln"><span class="p">PS D:\&gt;</span> Afraim72.exe --headless -o D:\Videos -q best "https://video-site.example/watch?v=ep12"</div>
+          <div class="ln"><span class="tag">[probe]</span>  HEAD https://video-site.example/watch?v=ep12 <span class="dim">200 OK</span></div>
+          <div class="ln"><span class="tag">[probe]</span>  Accept-Ranges: bytes · ETag "a72f9c…" · 1.84 GB <span class="dim">→ resumable</span></div>
+          <div class="ln"><span class="tag">[video]</span>  yt-dlp: 5 formats · best = 1080p MP4 128 MB · subs: ar, en (SRT)</div>
+          <div class="ln"><span class="tag">[video]</span>  ladder: anonymous ✓ → tv_embedded ✓ → android_vr — → cookies ✓ (age-gate)</div>
+          <div class="ln"><span class="tag">[get]</span>    8 segments · parallel · 8/64 connections · <span class="p">18.2 MB/s</span></div>
+          <div class="ln"><span class="tag">[get]</span>    100% · 1.84 GB in 01:38 · speed-limit: none (opt-in off)</div>
+          <div class="ln"><span class="tag">[done]</span>   SHA-256 <span class="p">9f2c…a41b</span> verified ✓ → D:\Videos\Lecture_Series_Ep12.mp4</div>
+          <div class="ln"><span class="p">PS D:\&gt;</span> <span class="cursor"></span></div>
+        </div>
+      </div>

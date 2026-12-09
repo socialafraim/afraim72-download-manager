@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AFRAIM72 v2 — لقطات مصغرة للأسطح الجديدة (RSS · الإحصاءات · تبويب Torrent)</title>
+<style>
+:root{
+  --bg:#EDEFF7; --bg-deep:#E4E7F0; --card:#FFFFFF; --navy:#0A1E41; --navy2:#071631;
+  --line:#E5E9F2; --line2:#D7DDEA; --txt:#17233B; --txt2:#5C6A84; --txt3:#97A1B8;
+  --acc:#1B70DB; --accDeep:#1259BE; --acc2:#4E96EE; --accInk:#0B3E8F;
+  --accSoft:#E9F1FE; --accSoft2:#DBE9FC;
+  --good:#189A54; --goodSoft:#E3F5EB; --bad:#D64545; --badSoft:#FCEBEB;
+  --warn:#D9820B; --warnSoft:#FBF0DE; --track:#E8EBF4;
+  --r-sm:9px; --r-md:12px; --r-lg:16px; --r-xl:20px; --r-win:18px;
+  --shadow-card:0 1px 2px rgba(23,35,64,.05),0 8px 24px rgba(23,35,64,.06);
+  --shadow-pop:0 24px 60px rgba(15,30,65,.22),0 4px 14px rgba(15,30,65,.10);
+  --ease:cubic-bezier(.22,.75,.25,1); --t1:160ms; --t2:260ms; --t3:420ms;
+  --font:"Segoe UI Variable Text","Segoe UI",Selawik,"Noto Sans","Noto Sans SC",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono","Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg-deep);color:var(--txt);font-size:14px;line-height:1.45;padding:28px;-webkit-font-smoothing:antialiased}
+.page-head{max-width:1240px;margin:0 auto 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.page-head h1{font-size:19px;font-weight:700}
+.page-head .tag{background:var(--accSoft);color:var(--accInk);border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700}
+.page-head .note{color:var(--txt2);font-size:12.5px;width:100%}
+.micro{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--txt3)}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.ltr{direction:ltr;unicode-bidi:isolate}
+.grid{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1fr;gap:34px}
+.surface{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-card);overflow:hidden}
+.surface-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+.surface-head b{font-size:14.5px}
+.surface-head .micro{background:var(--accSoft);color:var(--accInk);padding:3px 10px;border-radius:999px;letter-spacing:.1em}
+.surface-body{padding:20px}
+
+/* ============ Surface 1: Settings — RSS 10th tab ============ */
+.settings{display:grid;grid-template-columns:238px 1fr;min-height:520px;background:var(--card);border-radius:var(--r-lg);border:1px solid var(--line);overflow:hidden}
+.snav{background:var(--navy);color:#fff;padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.snav .micro{color:#9DB2D6;padding:6px 12px 10px}
+.snav a{display:flex;align-items:center;gap:9px;padding:8px 12px;border-radius:var(--r-sm);color:#C8D5EC;font-size:12.5px;text-decoration:none;transition:background var(--t1) var(--ease)}
+.snav a:hover{background:rgba(255,255,255,.06)}
+.snav a.on{background:var(--accSoft);color:var(--accInk);font-weight:700}
+.snav a .ic{width:15px;height:15px;border:1.7px solid currentColor;border-radius:4px;display:inline-block;opacity:.85}
+.sbody{padding:18px 22px;overflow:hidden}
+.sbody h2{font-size:16px;margin-bottom:2px}
+.sbody .sub{color:var(--txt2);font-size:12px;margin-bottom:14px}
+.feedrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:8px;background:#fff}
+.feedrow .dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px var(--goodSoft)}
+.feedrow .dot.err{background:var(--bad);box-shadow:0 0 0 4px var(--badSoft)}
+.feedrow b{font-size:12.5px}
+.feedrow .url{font-size:11.5px;color:var(--txt2)}
+.feedrow .st{margin-inline-start:auto;font-size:11px;color:var(--txt2);white-space:nowrap}
+.rule{border:1px solid var(--accSoft2);background:var(--accSoft);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:8px}
+.rule b{font-size:12.5px;color:var(--accInk)}
+.rule .flt{font-family:var(--mono);font-size:11px;background:#fff;border:1px solid var(--line2);border-radius:6px;padding:2px 8px;color:var(--txt)}
+.rule .path{font-size:11.5px;color:var(--txt2);margin-top:3px}
+.epfilter{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.epfilter input{width:170px;padding:7px 10px;font-family:var(--mono);font-size:11.5px;direction:ltr;text-align:left}
+.btn{background:var(--acc);color:#fff;border-radius:var(--r-sm);padding:8px 14px;font-size:12.5px;font-weight:700;transition:background var(--t1) var(--ease)}
+.btn:hover{background:var(--accDeep)}
+.btn.ghost{background:#fff;color:var(--accInk);border:1px solid var(--line2)}
+.checkline{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--txt2);margin-top:12px}
+.checkline .cb{width:15px;height:15px;border:1.6px solid var(--line2);border-radius:4px;background:#fff;display:inline-block;position:relative}
+.checkline .cb.on{background:var(--acc);border-color:var(--acc)}
+.checkline .cb.on::after{content:"";position:absolute;inset:3px 3px 4px;border-inline-start:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
+
+/* ============ Surface 2: Statistics dialog ============ */
+.dlg{width:100%;max-width:640px;margin:0 auto;background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);border:1px solid var(--line);overflow:hidden}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg-head b{font-size:14.5px}
+.dlg-head .x{color:var(--txt3);font-size:15px;padding:2px 8px;border-radius:6px}
+.dlg-body{padding:18px}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.statcard{border:1px solid var(--line);border-radius:var(--r-md);padding:12px;background:#fff}
+.statcard .v{font-size:21px;font-weight:800;color:var(--accInk)}
+.statcard .v.up{color:var(--good)}
+.statcard .l{margin-top:2px}
+.sessionbar{display:flex;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.sess{flex:1;border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--accSoft)}
+.sess .v{font-size:15px;font-weight:800;color:var(--accInk)}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line);background:#FBFCFE}
+.btn.ok{order:1}
+.btn.cancel{order:2;background:#fff;color:var(--txt);border:1px solid var(--line2)}
+.seg8{height:8px;border-radius:99px;background:repeating-linear-gradient(45deg,var(--acc2) 0 5px,#A9CBF4 5px 10px);background-size:28px 100%;width:100%}
+.minirow{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--txt2);margin-top:12px}
+.minirow .bar{flex:1;height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.minirow .bar i{display:block;height:100%;border-radius:99px;background:var(--acc)}
+
+/* ============ Surface 3: Torrent 4th tab ============ */
+.ttab{max-width:1180px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);overflow:hidden}
+.ttabs{display:flex;gap:2px;padding:10px 16px 0;border-bottom:1px solid var(--line);background:#fff}
+.ttabs button{padding:8px 16px;font-size:12.5px;color:var(--txt2);border-radius:8px 8px 0 0;border:1px solid transparent;border-bottom:0}
+.ttabs button.on{background:var(--accSoft);color:var(--accInk);font-weight:700;border-color:var(--line)}
+.tbody{padding:16px 18px}
+.honest{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warnSoft);background:var(--warnSoft);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:14px}
+.honest .dot{width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:5px;flex:none}
+.honest p{font-size:12px;color:var(--txt2)}
+.honest b{color:var(--txt)}
+table.tk{width:100%;border-collapse:collapse;font-size:12px}
+table.tk th{text-align:start;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt3);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--line)}
+table.tk td{padding:8px 10px;border-bottom:1px solid var(--line);color:var(--txt)}
+table.tk tr:hover td{background:#F4F7FC}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:10.5px;font-weight:700}
+.pill.working{background:var(--goodSoft);color:var(--good)}
+.pill.idle{background:#F1F3F9;color:var(--txt2)}
+.pill.src{background:var(--accSoft);color:var(--accInk)}
+.footnote{color:var(--txt3);font-size:11.5px;margin-top:10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--line);background:var(--card);color:var(--txt2);font-size:11.5px}
+.legend b{color:var(--txt)}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>AFRAIM72 v2 — لقطات مصغرة للأسطح الجديدة المقترحة</h1>
+  <span class="tag">معاينة قبل البناء — للاعتماد من المالك</span>
+  <span class="tag">التوكِنز = 8-MASTER §2 حرفيًا</span>
+  <p class="note">ثلاثة أسطح: (1) RSS = تبويب الإعدادات العاشر · (2) الإحصاءات #dlg-stats · (3) تبويب Torrent الرابع (بيانات متعقِّبة حقيقية من torrent_meta + بند «live manager» مفتوح بصدق). الأرقام والعينات توضيحية فقط — النصوص الملزمة تتبع قاعدة 2.4 (النص الحرفي).</p>
+</div>
+
+<div class="grid">
+
+  <!-- ================= SURFACE 1 ================= -->
+  <section class="surface">
+    <div class="surface-head"><b>السطح 1 — RSS: تبويب الإعدادات العاشر</b><span class="micro">data-set="rss" · Settings 1100×706</span></div>
+    <div class="surface-body">
+      <div class="settings">
+        <nav class="snav">
+          <span class="micro">Settings · RTL</span>
+          <a href="#">General</a><a href="#">Downloads</a><a href="#">Connection</a>
+          <a href="#">Speed</a><a href="#">Scheduler</a><a href="#">Proxy</a>
+          <a href="#">Browser Bridge</a><a href="#">When Done</a><a href="#">Themes</a>
+          <a class="on" href="#">RSS <span style="margin-inline-start:auto;font-size:10px;background:var(--acc);color:#fff;border-radius:999px;padding:1px 7px">NEW</span></a>
+        </nav>
+        <div class="sbody">
+          <h2>RSS</h2>
+          <div class="sub">اللقاطات الذكية — auto-downloader قواعد مع فلتر حلقات (auto-rules + episode filter)</div>
+
+          <div class="micro" style="margin-bottom:8px">Feeds</div>
+          <div class="feedrow"><span class="dot"></span><div><b>أكاديمية افتراضية — دورات</b><div class="url ltr">https://example.edu/rss/course-feed.xml</div></div><span class="st num">last check 4m · 12 items</span></div>
+          <div class="feedrow"><span class="dot"></span><div><b>Podcast تقني أسبوعي</b><div class="url ltr">https://podcasts.example.net/weekly.rss</div></div><span class="st num">last check 11m · 38 items</span></div>
+          <div class="feedrow"><span class="dot err"></span><div><b>مدونة ملفات الأرشيف</b><div class="url ltr">https://blog.example.org/feed</div></div><span class="st" style="color:var(--bad)">HTTP <span class="num">404</span> — متوقف</span></div>
+          <button class="btn ghost" style="margin-top:2px">+ إضافة لقاط</button>
+
+          <div class="micro" style="margin:16px 0 8px">Auto-Rules</div>
+          <div class="rule">
+            <b>قاعدة: دورات بايثون</b> · لقاط: <span class="ltr">Python Courses</span>
+            <div class="epfilter">فلتر الحلقات: <input class="ltr" value="S01E?? (S01E01..S01E12)" readonly> <span class="pill src">episode-filter</span></div>
+            <div class="path">حفظ إلى: <span class="ltr">D:\Courses\Python</span> · تصنيف: <b>دورات</b> · وسم: <b>2026</b></div>
+          </div>
+          <div class="rule">
+            <b>قاعدة: بودكاست أسبوعي</b> · لقاط: <span class="ltr">Weekly Podcast</span>
+            <div class="epfilter">فلتر الحلقات: <input class="ltr" value="S??E??" readonly> <span class="pill idle">كل الحلقات الجديدة</span></div>
+            <div class="path">حفظ إلى: <span class="ltr">D:\Podcasts</span> · After-done: SHA-256 فقط</div>
+          </div>
+          <button class="btn">+ إضافة قاعدة</button>
+
+          <div class="checkline"><span class="cb on"></span>فحص كل <span class="num">15</span> دقيقة (interval) — بالتناوب مع alt-speed scheduler</div>
+          <div class="checkline"><span class="cb on"></span>تطبيق episode filter بعد التنزيل المزدوج للقاعدة واللقاط (منع التكرار)</div>
+          <div class="checkline"><span class="cb"></span>التقاط تلقائي بدون حوار (افتراضيًا: حوار Add URL العادي <span class="num">780px</span>)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SURFACE 2 ================= -->
+  <section class="surface">
+    <div class="surface-head"><b>السطح 2 — الإحصاءات</b><span class="micro">#dlg-stats · 1000×648 · RTL · عرض مصغّر</span></div>
+    <div class="surface-body">
+      <div class="dlg">
+        <div class="dlg-head"><b>الإحصاءات — Statistics</b><button class="x">✕</button></div>
+        <div class="dlg-body">
+          <div class="statgrid">
+            <div class="statcard"><div class="v num">1,284.6 GB</div><div class="l micro">All-time downloaded</div></div>
+            <div class="statcard"><div class="v up num">318.2 GB</div><div class="l micro">All-time uploaded</div></div>
+            <div class="statcard"><div class="v num">2,914</div><div class="l micro">Completed items</div></div>
+          </div>
+          <div class="sessionbar">
+            <div class="sess"><div class="v num">74.1 MB</div><div class="micro">Session down</div></div>
+            <div class="sess"><div class="v num">12.9 MB</div><div class="micro">Session up</div></div>
+            <div class="sess"><div class="v num">0.21</div><div class="micro">Share ratio</div></div>
+            <div class="sess"><div class="v num">6h 42m</div><div class="micro">Running time</div></div>
+          </div>
+          <div class="minirow"><span class="micro" style="width:118px">Disk — D:\</span><span class="bar"><i style="width:62%"></i></span><b class="num">142.6 / 232 GB</b></div>
+          <div class="minirow"><span class="micro" style="width:118px">Queue quota</span><span class="bar"><i style="width:41%"></i></span><b class="num">41.2 / 100 GB</b> <span class="pill idle">&lt;90% آمن</span></div>
+          <div class="minirow"><span class="micro" style="width:118px">Active now</span><span class="seg8" style="max-width:340px"></span><b class="num">7 اتصالات نشطة</b></div>
+          <p class="footnote">المصدر: عدادات المحرك الحقيقية (cumulative + session) — tabular-nums لكل الأرقام، وعزل LTR للوحدات داخل RTL (قاعدة §10-ب).</p>
+        </div>
+        <div class="dlg-foot"><button class="btn ok">OK</button><button class="btn cancel">تصفير الجلسة</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SURFACE 3 ================= -->
+  <section class="surface">
+    <div class="surface-head"><b>السطح 3 — تبويب Torrent الرابع (داخل torrentDetails)</b><span class="micro">Files · Trackers · Peers · Torrent</span></div>
+    <div class="surface-body">
+      <div class="ttab">
+        <div class="ttabs">
+          <button>Files</button><button>Trackers</button><button>Peers</button><button class="on">Torrent</button>
+        </div>
+        <div class="tbody">
+          <div class="honest"><span class="dot"></span><p><b>صدق الواجهة (قرار مسجل):</b> تبويب Torrent يعرض <b>بيانات المصدر الثابتة</b> فقط من <span class="ltr">torrent_meta</span> — تعقّبات ‎.torrent‎ و‎tr=‎ من المغناطيس حرفيًا؛ ‎[]‎ فقط إذا المصدر بلا تعقّبات. حقول الحالة الحية (announce/seeds/peers/recheck) معلَّقة على <b>live torrent manager</b> — البند المفتوح المسجل §9 — ولا تُخترع أبدًا.</p></div>
+          <table class="tk">
+            <tr><th>Tracker</th><th>Source</th><th>Tier</th><th>Status</th></tr>
+            <tr><td class="ltr">udp://tracker.opentrackr.org:1337/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — المصدر</span></td></tr>
+            <tr><td class="ltr">udp://tracker.tiny-vps.com:6969/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — المصدر</span></td></tr>
+            <tr><td class="ltr">https://torrent.example.org/announce?passkey=••••</td><td><span class="pill idle">magnet tr=</span></td><td class="num">1</td><td><span class="pill idle">static — حرفيًا من الرابط</span></td></tr>
+            <tr><td class="ltr">dht://public</td><td><span class="pill working">engine</span></td><td class="num">—</td><td><span class="pill working">DHT أخضر e2e (متخقق)</span></td></tr>
+          </table>
+          <p class="footnote">ممنوع: أي حقل حالة حية مخترع («seeds: 42» من لا مكان). الأزرار الميتة ممنوعة: كل زر إما مربوط بمحرك حقيقي أو خطأ صريح يسمّي المسبق الناقص (نفس قانون torrentRecheck / torrentAddTracker).</p>
+        </div>
+        <div class="legend">
+          <span><b>القاعدة:</b></span><span>بيانات متعقِّبة = من الملف/الرابط كما هي</span><span>الحالة الحية = live manager (مفتوح)</span><span>عزل LTR للروابط والأرقام</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

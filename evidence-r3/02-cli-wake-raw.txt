@@ -1,0 +1,41 @@
+=== afraim72-cli wake وهو مغلق ===
+$ AFRAIM72_DATA_DIR=/tmp/a72-wake-data afraim72-cli wake
+--- stdout+stderr ---
+afraim72-cli — headless AFRAIM72 download runner
+
+USAGE:
+  afraim72-cli [options] <url>
+
+OPTIONS:
+  -o <dir>   destination folder (default: settings downloads dir)
+  -q <q>     quality for media links (default: best)
+  -h/--help  show this help
+
+The URL must be http, https, ftp, or ftps — the C# scheme rule accepts WEB and
+FTP links only, never an arbitrary file path.
+
+error: unsupported scheme. The engine accepts WEB and FTP links only.
+--- exit code: 2 ---
+
+=== afraim72-cli serve (للاكتمال) ===
+afraim72-cli — headless AFRAIM72 download runner
+
+USAGE:
+  afraim72-cli [options] <url>
+
+OPTIONS:
+  -o <dir>   destination folder (default: settings downloads dir)
+  -q <q>     quality for media links (default: best)
+  -h/--help  show this help
+
+The URL must be http, https, ftp, or ftps — the C# scheme rule accepts WEB and
+FTP links only, never an arbitrary file path.
+
+error: unsupported scheme. The engine accepts WEB and FTP links only.
+--- exit code: 2 ---
+
+=== هل فُتح أي مستمع بعد wake؟ ===
+(لا مستمع — spawn_detached_serve غير موجود في هذا البناء)
+
+=== عمليات afraim72 حية؟ ===
+(لا عمليات)

@@ -1,0 +1,4 @@
+# env exports
+AFRAIM72_DATA_DIR=/tmp/a72-wake-data
+AFRAIM72_WEBUI_PORT=8095
+AFRAIM72_WEB_DIR=/home/z/my-project/afraim/webui-test

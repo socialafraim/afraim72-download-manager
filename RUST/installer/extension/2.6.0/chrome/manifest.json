@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "AFRAIM72 Connector 2.6",
+  "version": "2.6.0",
+  "description": "AFRAIM72 Connector 2.6 — send links, pages and ALL page videos to the AFRAIM72 download manager. Wakes the app through the native host, exits it through the bridge, and draws an isTrusted-guarded video badge (closed shadow root).",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl9Sx+5kl/Dl/n/o80bM5WMlymNIldzPzW37Z4FAPlB39Hb1yEvglRxWa8l33rumhIbXR8FnHI/ik7KJS0K/MMmf2UNOwXW80FokXy+Bx5cw1VjFl6pUwtVdUGYjUjrBB7Nydcd1DDKrIrjjeg/mIYnOk+Xp4mjnxa9cPxMsxSY/P99nPDpP08mmDUsDlbNDBqg7PVeBe7mKNzGI0GgPDD757OsVyvFH/JobbyKomYWNBJ18uC7JypI1S1iY9lgZCh5GmnaFpNRtKOnuppRCNiSNHXvAqUJ7s3FOm+xwZO2johV64rv0a3XsUevJVRN2+ozNW9EijrvxroROMSAGo0wIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "AFRAIM72 Connector 2.6",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "activeTab",
+    "storage",
+    "contextMenus",
+    "nativeMessaging",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:7272/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["a72_overlay.js"],
+      "css": ["a72_overlay.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

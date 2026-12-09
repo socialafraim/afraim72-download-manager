@@ -1,0 +1,13 @@
+# R5-D11 — تجربة الضبط: TCP صادر إلى منافذ غير قياسية (2026-12-05, sandbox)
+# الهدف: دحض أو تأكيد ادعاء R4 «جدار الخروج في بيئة الرمل يحجب TCP أقران BT»
+# المنهج: اتصال TCP صادر مباشر (socket.create_connection, timeout=8s) إلى مضيفين عموميين معروفين بمنافذ غير قياسية
+OPEN  portquiz.net:8080      connect=455ms  peer=13.216.200.40:8080   (echo server, any port)
+OPEN  portquiz.net:9999      connect=448ms  peer=13.216.200.40:9999
+OPEN  portquiz.net:31234     connect=203ms  peer=13.216.200.40:31234
+OPEN  one.one.one.one:853    connect=8ms    peer=1.1.1.1:853          (DNS-over-TLS)
+OPEN  irc.libera.chat:6667   connect=206ms  peer=46.16.175.175:6667   (IRC)
+OPEN  test.rebex.net:22      connect=732ms  peer=194.108.117.16:22    (SSH)
+# النتيجة: 6/6 OPEN — لا جدار خروج عام على TCP الصادر للمنافذ غير القياسية.
+# التصحيح الصادق: فشل محاولات الأقران في R4 (7 timeout + 1 reset من 8 قرناء طازجين)
+# كان سببه الأقران أنفسهم (نهايات ميتة/محدودة NAT — الشائع في مدخلات DHT/تتبع قديمة)
+# لا جدار بيئي. الباب ما زال مفتوحًا للجلسة الحية على جهاز المالك المفتوح (examples/live_r4.rs).

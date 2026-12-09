@@ -1,0 +1,32 @@
+/*
+ * AFRAIM72 Connector 2.5 — content.css (injected with content.js on opted-in sites)
+ *
+ * The pill / panel / toast UI lives INSIDE a shadow root attached by content.js,
+ * so this stylesheet is deliberately a thin page-side safety net — it must never
+ * restyle the host page (least-privilege: we touch only our own host element)
+ * and must never animate layout (owner requirement #1: سلس في الحركه — every
+ * rule below is opacity-based; there is no width/height/top/left animation).
+ */
+
+/* Our fixed layer host: transparent, click-through except its shadow children
+   (content.js sets pointer-events:auto on the interactive children only). */
+#a72-layer-host {
+  position: fixed;
+  inset: 0;
+  margin: 0 !important;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  opacity: 1;
+  z-index: 2147483646; /* dedicated top layer — above ALL page content incl. players */
+}
+
+/* Never print the overlay */
+@media print {
+  #a72-layer-host { display: none !important; }
+}
+
+/* Forced-colors / high-contrast mode: keep the overlay readable, kill the pulse */
+@media (forced-colors: active) {
+  #a72-layer-host { forced-color-adjust: none; }
+}

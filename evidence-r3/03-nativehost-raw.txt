@@ -1,0 +1,31 @@
+=== نقرة الإكستنشن: رسائل native-messaging حقيقية إلى --native-host ===
+$ python3 nh_client.py  (البرنامج لا يزال مغلقًا)
+--> sent wire frame: 0e000000 (len=14) + {"cmd":"wake"}
+<-- reply frame len=25 raw=b'{"error":"unknown type "}'
+<-- reply json: {"error": "unknown type "}
+------------------------------------------------------------
+--> sent wire frame: 0f000000 (len=15) + {"type":"show"}
+<-- reply frame len=37 raw=b'{"action":"show-published","ok":true}'
+<-- reply json: {"action": "show-published", "ok": true}
+------------------------------------------------------------
+--> sent wire frame: 10000000 (len=16) + {"type":"state"}
+<-- reply frame len=25 raw=b'{"items":[],"speedBps":0}'
+<-- reply json: {"items": [], "speedBps": 0}
+------------------------------------------------------------
+--> sent wire frame: 0f000000 (len=15) + {"type":"exit"}
+host exit code: 0
+host stderr: (empty)
+
+=== هل spawn أي مستمع بعد {"type":"show"}؟ ===
+(لا مستمع — الرد show-published نُشر على ناقل أحداث داخلي بلا مستهلك في عملية CLI)
+
+=== عمليات afraim72 حية؟ ===
+(لا عمليات — بقاء البرنامج مغلقًا)
+
+=== محتوى مجلد البيانات بعد الجلسة ===
+total 24
+drwxrwxr-x 4 z    z    4096 Dec  4 19:06 .
+drwxrwxrwt 1 root root 4096 Dec  4 19:05 ..
+drwxrwxr-x 2 z    z    4096 Dec  4 19:06 Downloads
+drwxrwxr-x 2 z    z    4096 Dec  4 19:06 logs
+-rw-rw-r-- 1 z    z    3074 Dec  4 19:06 settings.json

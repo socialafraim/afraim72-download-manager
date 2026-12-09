@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AFRAIM72 logo lockup for DARK/NAVY backgrounds (white wordmark) — Setup sidebar, About on navy -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" width="300" height="64" role="img" aria-label="AFRAIM72 Download Manager">
+  <defs>
+    <linearGradient id="afA3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CC4F8"/>
+      <stop offset="1" stop-color="#2E7BE4"/>
+    </linearGradient>
+    <linearGradient id="afAr3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D6EBFD"/>
+      <stop offset="1" stop-color="#7FB6F3"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8 8)">
+    <path fill="url(#afA3)" d="M24 2.5 45.5 45.5H36.4L24 18.9 11.6 45.5H2.5Z"/>
+    <g fill="url(#afAr3)">
+      <path d="M21.8 20h4.4v10.2h-4.4z"/>
+      <path d="M24 39.5 17.4 32h13.2Z"/>
+    </g>
+  </g>
+  <text x="72" y="36" font-family="Segoe UI, Selawik, Arial, sans-serif" font-size="24" font-weight="800" letter-spacing="1" fill="#FFFFFF">AFRAIM72</text>
+  <text x="73" y="53" font-family="Segoe UI, Selawik, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="3.4" fill="#B9CBE8">DOWNLOAD MANAGER</text>
+</svg>

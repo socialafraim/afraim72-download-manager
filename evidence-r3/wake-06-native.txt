@@ -1,0 +1,4 @@
+=== STEP 5: close it, then wake via the native-messaging path (true extension channel) ===
+0
+native reply: {"action":"spawned","ok":true,"pid":32581}
+listeners after native wake: 2

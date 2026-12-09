@@ -1,0 +1,18 @@
+[package]
+name = "afraim72-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "afraim72-cli"
+path = "src/main.rs"
+
+[dependencies]
+afraim72-core = { path = "../afraim72-core" }
+serde_json = "1"
+
+[build-dependencies]
+# R8: icon + manifest embedding for the Windows binaries (owner defect #7, D-10)
+winresource = "0.1"

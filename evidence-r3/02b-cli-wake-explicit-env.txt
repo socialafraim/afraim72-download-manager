@@ -1,0 +1,6 @@
+=== إعادة تأكيد خطوة wake بمتغيرات صريحة (الرفض نفسه قبل أي استخدام لمجلد البيانات) ===
+$ env AFRAIM72_DATA_DIR=/tmp/a72-wake-data afraim72-cli wake
+
+error: unsupported scheme. The engine accepts WEB and FTP links only.
+exit code: 2
+exit code direct: 2

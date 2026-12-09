@@ -1,0 +1,491 @@
+/* AFRAIM72 Connector 2.4.1 — content surfaces (floating pill, capture card, sent-toast)
+   All rules measured 1:1 from the AFRAIM72 design system:
+   gradient 135deg #4E96EE -> #1B70DB · ease cubic-bezier(.22,.75,.25,1) · 160/260/420ms
+   Navy #0A1E41 is NOT used here (golden rule: navy is forbidden inside the extension). */
+
+.a72-root {
+  --a72-acc: #1B70DB;
+  --a72-acc2: #4E96EE;
+  --a72-accInk: #0B3E8F;
+  --a72-accSoft: #E9F1FE;
+  --a72-accSoft2: #DBE9FC;
+  --a72-txt: #17233B;
+  --a72-txt2: #5C6A84;
+  --a72-txt3: #97A1B8;
+  --a72-line: #E5E9F2;
+  --a72-line2: #D7DDEA;
+  --a72-good: #189A54;
+  --a72-goodSoft: #E3F5EB;
+  --a72-warn: #D9820B;
+  --a72-bad: #D64545;
+  --a72-ease: cubic-bezier(.22, .75, .25, 1);
+  --a72-font: "Segoe UI Variable Text", "Segoe UI", Selawik, "Noto Sans", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --a72-mono: "Cascadia Mono", "Consolas", "JetBrains Mono", "Noto Sans Mono", monospace;
+}
+
+/* ---------------- the floating pill (Pill style) ---------------- */
+.a72-pill {
+  position: absolute;
+  right: 22px;
+  bottom: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, var(--a72-acc2), var(--a72-acc));
+  border-radius: 999px;
+  padding: 9px 14px;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: var(--a72-font);
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(27, 112, 219, .45);
+  transition: all 420ms var(--a72-ease);
+  white-space: nowrap;
+  overflow: hidden;
+  z-index: 2147483000;
+  opacity: .5;                        /* owner rule: fades to half when untouched — you see the page behind it */
+  outline: none;
+  margin: 0;
+  border: 0;
+}
+.a72-pill:hover,
+.a72-pill:focus-visible {
+  opacity: 1;
+}
+.a72-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, .55);
+  animation: a72-pill-pulse 2.2s var(--a72-ease) infinite;
+  pointer-events: none;
+}
+.a72-pill svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+.a72-pill .a72-txt {
+  max-width: 0;
+  opacity: 0;
+  transition: max-width 420ms var(--a72-ease), opacity 420ms var(--a72-ease);
+  overflow: hidden;
+}
+.a72-pill:hover .a72-txt,
+.a72-pill:focus-visible .a72-txt {
+  max-width: 150px;
+  opacity: 1;
+}
+.a72-pill.a72-hidden {
+  display: none !important;
+}
+/* Tab style — pinned to the video corner */
+.a72-pill.a72-tab {
+  border-radius: 10px 10px 0 0;
+}
+/* Sizes S / M / L (synced from app settings — Settings ▸ Browser integration) */
+.a72-pill.a72-s {
+  padding: 7px 11px;
+  font-size: 10.5px;
+  gap: 6px;
+}
+.a72-pill.a72-s svg {
+  width: 12px;
+  height: 12px;
+}
+.a72-pill.a72-l {
+  padding: 11px 17px;
+  font-size: 12.5px;
+  gap: 9px;
+}
+.a72-pill.a72-l svg {
+  width: 16px;
+  height: 16px;
+}
+/* state machine: detect -> pulse -> sending -> done */
+.a72-pill.a72-sending::before {
+  animation: none;
+  opacity: 0;
+}
+.a72-pill.a72-sending {
+  filter: saturate(.92);
+  pointer-events: none;
+}
+.a72-pill.a72-done::before {
+  animation: none;
+  opacity: 0;
+}
+/* close (hide 5 minutes) */
+.a72-pill .a72-x {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin: -3px -4px -3px 0;
+  border-radius: 50%;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 160ms var(--a72-ease), background 160ms var(--a72-ease);
+}
+.a72-pill:hover .a72-x {
+  opacity: .85;
+}
+.a72-pill .a72-x:hover {
+  background: rgba(255, 255, 255, .22);
+  opacity: 1;
+}
+.a72-pill .a72-x svg {
+  width: 8px;
+  height: 8px;
+}
+
+/* ---------------- the capture card (Full / Part + qualities) ---------------- */
+.a72-card {
+  position: absolute;
+  width: 280px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 30, 65, .22), 0 4px 14px rgba(15, 30, 65, .10);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 2147483600;
+  font-family: var(--a72-font);
+  color: var(--a72-txt);
+  animation: a72-dlg-pop 260ms var(--a72-ease) both;
+}
+.a72-card .a72-ch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--a72-line);
+}
+.a72-card .a72-ch .a72-mark {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+.a72-card .a72-ch .a72-mark .a72-arrow {
+  animation: a72-bob 2.6s var(--a72-ease) infinite;
+}
+.a72-card .a72-ch b {
+  font-size: 13.5px;
+  font-weight: 800;
+  flex: 1;
+  color: var(--a72-txt);
+}
+.a72-card .a72-ch .a72-x2 {
+  border: 0;
+  background: none;
+  color: var(--a72-txt3);
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 160ms var(--a72-ease);
+}
+.a72-card .a72-ch .a72-x2:hover {
+  background: #F1F4FA;
+  color: var(--a72-txt);
+}
+.a72-card .a72-ch .a72-x2 svg {
+  width: 11px;
+  height: 11px;
+}
+.a72-card .a72-cbody {
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  overflow-y: auto;
+  max-height: 330px;
+}
+.a72-seg {
+  display: flex;
+  background: #EEF1F7;
+  border-radius: 999px;
+  padding: 3px;
+  gap: 3px;
+}
+.a72-seg button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 7px 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: var(--a72-font);
+  color: var(--a72-txt3);
+  cursor: pointer;
+  transition: all 160ms var(--a72-ease);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.a72-seg button svg {
+  width: 12px;
+  height: 12px;
+}
+.a72-seg button.a72-on {
+  background: #fff;
+  color: var(--a72-acc);
+  box-shadow: 0 1px 3px rgba(23, 35, 64, .12);
+}
+.a72-seg button.a72-on.a72-partmode {
+  color: var(--a72-accInk);
+}
+.a72-fmt-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.a72-fmt {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 1px solid var(--a72-line2);
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 13px;
+  cursor: pointer;
+  font-family: var(--a72-font);
+  text-align: left;
+  transition: all 160ms;
+  width: 100%;
+}
+.a72-fmt.on {
+  border-color: var(--a72-acc);
+  background: var(--a72-accSoft);
+}
+.a72-fmt>div {
+  min-width: 0;
+  flex: 1;
+}
+.a72-fmt b {
+  font-size: 13px;
+  color: var(--a72-txt);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.a72-fmt span {
+  font-size: 11px;
+  color: var(--a72-txt3);
+  display: block;
+  margin-top: 1px;
+}
+.a72-fmt .a72-ck {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--a72-line2);
+  display: grid;
+  place-items: center;
+  color: transparent;
+  transition: all 160ms;
+  flex: 0 0 auto;
+}
+.a72-fmt.on .a72-ck {
+  background: var(--a72-acc);
+  border-color: var(--a72-acc);
+  color: #fff;
+}
+.a72-fmt.on.a72-partck .a72-ck {
+  background: var(--a72-accInk);
+  border-color: var(--a72-accInk);
+}
+.a72-fmt .a72-ck svg {
+  width: 10px;
+  height: 10px;
+}
+.a72-trim {
+  display: none;
+  align-items: center;
+  gap: 9px;
+}
+.a72-trim.a72-on {
+  display: flex;
+}
+.a72-trim input {
+  width: 92px;
+  text-align: center;
+  font-family: var(--a72-mono);
+  font-size: 12px;
+  color: var(--a72-txt);
+  background: #fff;
+  border: 1px solid var(--a72-line2);
+  border-radius: 9px;
+  padding: 8px 11px;
+  outline: none;
+  transition: all 160ms;
+}
+.a72-trim input:focus {
+  border-color: var(--a72-acc);
+  box-shadow: 0 0 0 3px var(--a72-accSoft);
+}
+.a72-trim .a72-dash {
+  color: var(--a72-txt3);
+}
+.a72-note {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--a72-txt3);
+}
+.a72-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: var(--a72-font);
+  cursor: pointer;
+  transition: all 160ms var(--a72-ease);
+  white-space: nowrap;
+  width: 100%;
+}
+.a72-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.a72-btn.pri {
+  background: var(--a72-acc);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(27, 112, 219, .28);
+}
+.a72-btn.pri:hover {
+  background: var(--a72-accDeep, #1259BE);
+}
+.a72-btn.pri:active {
+  transform: translateY(1px);
+}
+.a72-btn.gho {
+  background: #F1F4FA;
+  color: #42506B;
+}
+.a72-btn.gho:hover {
+  background: #E7EBF4;
+  color: var(--a72-txt);
+}
+.a72-btn.a72-partbtn {
+  background: var(--a72-accInk);
+}
+.a72-btn:disabled {
+  opacity: .55;
+  pointer-events: none;
+}
+
+/* ---------------- the "Sent to AFRAIM72" toast (spec §5) ---------------- */
+.a72-toast {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border-radius: 11px;
+  padding: 8px 12px;
+  box-shadow: 0 12px 30px rgba(4, 12, 30, .45);
+  z-index: 2147483700;
+  font-family: var(--a72-font);
+  animation: a72-toast-in .35s var(--a72-ease) both;
+  max-width: 320px;
+}
+.a72-toast .a72-tick {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: var(--a72-goodSoft);
+  color: var(--a72-good);
+}
+.a72-toast.a72-warn .a72-tick {
+  background: #FBF0DE;
+  color: var(--a72-warn);
+}
+.a72-toast.a72-bad .a72-tick {
+  background: #FCEBEB;
+  color: var(--a72-bad);
+}
+.a72-toast .a72-tick svg {
+  width: 10px;
+  height: 10px;
+}
+.a72-toast b {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--a72-txt);
+}
+.a72-toast span {
+  display: block;
+  font-size: 9.5px;
+  color: var(--a72-txt3);
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- animations (exact system names/durations) ---------------- */
+@keyframes a72-pill-pulse {
+  0% {
+    opacity: .8;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+@keyframes a72-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes a72-dlg-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes a72-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(1.6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a72-pill::before,
+  .a72-card .a72-mark .a72-arrow {
+    animation: none !important;
+  }
+}

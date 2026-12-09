@@ -1,0 +1,33 @@
+=== ss -ltn (قبل أي تشغيل) ===
+State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
+LISTEN 0      128          0.0.0.0:19006      0.0.0.0:*   
+LISTEN 0      2048       127.0.0.1:12600      0.0.0.0:*   
+LISTEN 0      128        127.0.0.1:19001      0.0.0.0:*   
+LISTEN 0      511        127.0.0.1:12700      0.0.0.0:*   
+LISTEN 0      1024         0.0.0.0:19005      0.0.0.0:*   
+LISTEN 0      4096               *:81               *:*   
+
+=== pgrep afraim72 ===
+(no processes)
+
+=== curl probes 7272..7290 + 8095 ===
+port 7272 -> curl_rc=7 http=000
+port 7273 -> curl_rc=7 http=000
+port 7274 -> curl_rc=7 http=000
+port 7275 -> curl_rc=7 http=000
+port 7276 -> curl_rc=7 http=000
+port 7277 -> curl_rc=7 http=000
+port 7278 -> curl_rc=7 http=000
+port 7279 -> curl_rc=7 http=000
+port 7280 -> curl_rc=7 http=000
+port 7281 -> curl_rc=7 http=000
+port 7282 -> curl_rc=7 http=000
+port 7283 -> curl_rc=7 http=000
+port 7284 -> curl_rc=7 http=000
+port 7285 -> curl_rc=7 http=000
+port 7286 -> curl_rc=7 http=000
+port 7287 -> curl_rc=7 http=000
+port 7288 -> curl_rc=7 http=000
+port 7289 -> curl_rc=7 http=000
+port 7290 -> curl_rc=7 http=000
+port 8095 -> curl_rc=7 http=000

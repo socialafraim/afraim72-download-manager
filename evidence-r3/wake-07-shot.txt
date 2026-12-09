@@ -1,0 +1,2 @@
+=== STEP 7: screenshot of the live UI ===
+screenshot saved; pageErrors: 0

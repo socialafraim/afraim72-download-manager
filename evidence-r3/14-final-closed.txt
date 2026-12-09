@@ -1,0 +1,17 @@
+=== إغلاق البرنامج في نهاية الجلسة (إعادة الحالة «مغلق») ===
+(لا عمليات afraim72 — البرنامج مغلق مجددًا)
+(لا مستمع على 7272/8095)
+
+--- إعادة إرسال {"type":"show"} وهو مغلق (نفس سلوك الإكستنشن عند غياب الجسر) ---
+--> sent wire frame: 0e000000 (len=14) + {"cmd":"wake"}
+<-- reply frame len=25 raw=b'{"error":"unknown type "}'
+<-- reply json: {"error": "unknown type "}
+------------------------------------------------------------
+--> sent wire frame: 0f000000 (len=15) + {"type":"show"}
+<-- reply frame len=37 raw=b'{"action":"show-published","ok":true}'
+<-- reply json: {"action": "show-published", "ok": true}
+------------------------------------------------------------
+--> sent wire frame: 10000000 (len=16) + {"type":"state"}
+<-- reply frame len=781 raw=b'{"items":[{"auto_start":true,"category":"Main","cookies":"","created_at":"2026-12-04T19:08:13.017187344Z","description":"","error":"all 1 url(s) failed at probe: http://127.0.0.1:8095/api/state -> probe fallback failed: error sending request for url (http://127.0.0.1:8095/api/state)","expected_hash":"","file_name":"wake-proof.json","finished_at":null,"folder":"/tmp/a72-wake-data/Downloads","id":"2efa3e8d-9bcd-4315-8d4d-28ee3d751e26","in_flight":0,"infohash":"","is_torrent":false,"kind":"file","limit_bps":0,"mirrors":[],"password_storage":"","priority":0,"proxy":"","queue":"Main","referer":"","seg":[],"segments_planned":8,"state":"Failed","sync_interval_hours":24,"tags":[],"total_size":-1,"url":"http://127.0.0.1:8095/api/state","user":"","video_received":0}],"speedBps":0}'
+<-- reply json: {"items": [{"auto_start": true, "category": "Main", "cookies": "", "created_at": "2026-12-04T19:08:13.017187344Z", "description": "", "error": "all 1 url(s) failed at probe: http://127.0.0.1:8095/api/state -> probe fallback failed: error sending request for url (http://127.0.0.1:8095/api/state)", "expected_hash": "", "file_name": "wake-proof.json", "finished_at": null, "folder": "/tmp/a72-wake-data/Downloads", "id": "2efa3e8d-9bcd-4315-8d4d-28ee3d751e26", "in_flight": 0, "infohash": "", "is_torrent": false, "kind": "file", "limit_bps": 0, "mirrors": [], "password_storage": "", "priority": 0, "proxy": "", "queue": "Main", "referer": "", "seg": [], "segments_planned": 8, "state": "Failed", "sync_interval_hours": 24, "tags": [], "total_size": -1, "url": "http://127.0.0.1:8095/api/state", "user": "", "video_received": 0}], "speedBps": 0}
+------------------------------------------------------------

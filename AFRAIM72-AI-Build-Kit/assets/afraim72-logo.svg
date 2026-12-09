@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AFRAIM72 official logo mark — letter A (gradient) + download arrow.
+     Extracted 1:1 from the approved prototype (symbol #i-logo, viewBox 48).
+     Gradients: A = #5FB9F5 -> #155FC9 · arrow = #B7E0FC -> #4E96EE -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="AFRAIM72 logo">
+  <defs>
+    <linearGradient id="afA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5FB9F5"/>
+      <stop offset="1" stop-color="#155FC9"/>
+    </linearGradient>
+    <linearGradient id="afAr" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B7E0FC"/>
+      <stop offset="1" stop-color="#4E96EE"/>
+    </linearGradient>
+    <style>
+      .af-arrow{animation:af-bob 2.6s cubic-bezier(.22,.75,.25,1) infinite}
+      @keyframes af-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(1.6px)}}
+      @media (prefers-reduced-motion: reduce){.af-arrow{animation:none}}
+    </style>
+  </defs>
+  <path fill="url(#afA)" d="M24 2.5 45.5 45.5H36.4L24 18.9 11.6 45.5H2.5Z"/>
+  <g class="af-arrow" fill="url(#afAr)">
+    <path d="M21.8 20h4.4v10.2h-4.4z"/>
+    <path d="M24 39.5 17.4 32h13.2Z"/>
+  </g>
+</svg>

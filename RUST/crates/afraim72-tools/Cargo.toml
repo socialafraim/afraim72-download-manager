@@ -1,0 +1,44 @@
+[package]
+name = "afraim72-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Rust ports of the former non-Rust project tools (gen_strings.py, lt_loopback_multifile.py, BUILD-ON-WINDOWS.ps1, Setup.iss [Code]) — R10 language conversion."
+
+[[bin]]
+name = "a72-gen-strings"
+path = "src/gen_strings.rs"
+
+[[bin]]
+name = "a72-lt-loopback-multifile"
+path = "src/lt_loopback_multifile.rs"
+
+[[bin]]
+name = "a72-build-windows"
+path = "src/build_windows.rs"
+
+[[bin]]
+name = "a72-webview2-check"
+path = "src/webview2_check.rs"
+
+[dependencies]
+sha2.workspace = true
+# R10 ports: hex for SHA-256 fingerprints (lt loopback + SHA256SUMS step),
+# serde_json for the exact `json.dumps(ensure_ascii=False)` escaping of
+# tools/gen_strings.py, chrono for the WINDOWS-RUN-REPORT timestamps,
+# zip for the portable-package step of the BUILD-ON-WINDOWS.ps1 port.
+hex.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+zip.workspace = true
+# The loopback swarm tool verifies the fixture's SHA-1 piece hashes itself (the same
+# digest the BitTorrent `pieces` field carries) and fingerprints the files with SHA-2.
+sha1.workspace = true
+# The loopback swarm tool runs the workspace's OWN native torrent engine.
+afraim72-core = { path = "../afraim72-core" }
+
+# The Windows-only real registry probe of the Setup.iss [Code] port. Feature set is
+# additive to the workspace's existing windows-sys 0.61 pin (Cargo.lock unchanged).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Registry"] }

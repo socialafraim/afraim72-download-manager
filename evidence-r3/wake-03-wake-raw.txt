@@ -1,0 +1,7 @@
+{
+  "action": "spawned",
+  "ok": true,
+  "pid": 32546
+}
+confirmed: bridge answering on 127.0.0.1:7272
+exit=0

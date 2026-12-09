@@ -1,0 +1,7 @@
+=== STEP 1: closed proof (ports 7272..7290) ===
+port 7272 rc=0
+port 7273 rc=0
+port 7280 rc=0
+port 8095 rc=0
+(empty = nothing listening)
+=== STEP 3: what is listening now ===

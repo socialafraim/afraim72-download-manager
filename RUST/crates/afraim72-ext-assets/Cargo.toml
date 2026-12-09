@@ -1,0 +1,26 @@
+[package]
+name = "afraim72-ext-assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Single source of truth for the browser extension assets (chrome + firefox): every shipped extension file is embedded here from Rust and emitted byte-identically (R10 language conversion)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "afraim72-ext-assets"
+path = "src/main.rs"
+
+[dependencies]
+# WHATWG URL parsing/normalization for the parity ports of the JS decision logic
+# that uses `new URL(...)` (link capture eligibility, filename derivation,
+# origin-pattern computation). Mirrors the browser's URL behavior for these cases.
+url.workspace = true
+
+[dev-dependencies]
+# Read-only cross-check: the parity tests assert the extension's auth-header /
+# stamp-window shape against the SERVER-side constants in bridge_signing.rs
+# (this crate never edits afraim72-core — the dependency exists for the tests).
+afraim72-core = { path = "../afraim72-core" }

@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/afraim72-core",
+    "crates/afraim72-cli",
+    "crates/afraim72-ui",
+    "crates/afraim72-webui",
+    "crates/afraim72-web-assets",
+    "crates/afraim72-ext-assets",
+    "crates/afraim72-tools",
+]
+
+[workspace.package]
+version = "2.19.0" # R8 stamp (R6: 2.17.0 — 2.18.x belongs to the parallel windows-latest lineage; this tree skips it to avoid version collisions)
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Eng. Afraim Malak"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+url = "2"
+regex = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+zip = "2"
+tar = "0.4"
+flate2 = "1"
+quick-xml = { version = "0.31", features = ["serialize"] }
+base64 = "0.22"
+sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+hmac = "0.12"
+aes = "0.8"
+cbc = "0.1"
+native-tls = "0.2"
+hex = "0.4"
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

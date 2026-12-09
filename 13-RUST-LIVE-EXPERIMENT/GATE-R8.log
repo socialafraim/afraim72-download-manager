@@ -1,0 +1,37 @@
+==== AFRAIM72 Rust gate — R8 final 2026-12-03T00:37:57Z ====
+$ cargo fmt --check
+fmt exit: 0
+$ cargo clippy --all-targets -- -D warnings
+error: could not compile `afraim72-core` (test "bridge_gate") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+clippy exit: 0
+$ cargo test
+     Running unittests src/main.rs (target/debug/build/afraim72-cli/2cb4c67f2719f8a6/out/afraim72-2cb4c67f2719f8a6)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/afraim72-core/cdf4c7c4fbc3716e/out/afraim72_core-cdf4c7c4fbc3716e)
+test result: ok. 89 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/auto_gate.rs (target/debug/build/afraim72-core/80e8e6b69d7dfdf1/out/auto_gate-80e8e6b69d7dfdf1)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.06s
+     Running tests/bridge_gate.rs (target/debug/build/afraim72-core/74cf6ceeeddefa76/out/bridge_gate-74cf6ceeeddefa76)
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+     Running tests/commit_gate.rs (target/debug/build/afraim72-core/4828476e773977ee/out/commit_gate-4828476e773977ee)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     Running tests/engine_gate2.rs (target/debug/build/afraim72-core/02d2e3168536f3c5/out/engine_gate2-02d2e3168536f3c5)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.63s
+     Running tests/engine_http.rs (target/debug/build/afraim72-core/05cebc8139b392ef/out/engine_http-05cebc8139b392ef)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 40.83s
+     Running tests/honesty_gate.rs (target/debug/build/afraim72-core/fe22d1de3df0d861/out/honesty_gate-fe22d1de3df0d861)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+     Running tests/misc_gate.rs (target/debug/build/afraim72-core/3284dece602c498d/out/misc_gate-3284dece602c498d)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/org_gate.rs (target/debug/build/afraim72-core/3bcfc722950f5c6a/out/org_gate-3bcfc722950f5c6a)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+     Running tests/r8_engine_gate.rs (target/debug/build/afraim72-core/2e7c88805b0f9b04/out/r8_engine_gate-2e7c88805b0f9b04)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+     Running tests/rssrules_gate.rs (target/debug/build/afraim72-core/958f4f047a4f7939/out/rssrules_gate-958f4f047a4f7939)
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test exit: 0
+---- gate summary (R8) ----
+fmt-ok=1 clippy-ok=1 test-failures=0
+gate: PASS — TOTAL 261

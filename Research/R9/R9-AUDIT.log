@@ -1,0 +1,39 @@
+product normalized lines: 23061 · 8-grams: 22398
+[COPYING.txt] lines=14 8-gram-overlap=0 long-line-overlap=0
+[changelog.txt] lines=1 8-gram-overlap=0 long-line-overlap=0
+[readme.md] lines=32 8-gram-overlap=0 long-line-overlap=0
+[releases.atom] lines=482 8-gram-overlap=0 long-line-overlap=0
+[releases.json] lines=1 8-gram-overlap=0 long-line-overlap=0
+[repo-meta.json] lines=1 8-gram-overlap=0 long-line-overlap=0
+[repo-tree.json] lines=1 8-gram-overlap=0 long-line-overlap=0
+[site-changelog.html] lines=1 8-gram-overlap=0 long-line-overlap=0
+[site-home-verify.html] lines=1 8-gram-overlap=0 long-line-overlap=0
+[site-home.html] lines=113 8-gram-overlap=0 long-line-overlap=0
+[site-news.html] lines=1 8-gram-overlap=0 long-line-overlap=0
+[webapi-changelog.md] lines=0 8-gram-overlap=0 long-line-overlap=0
+[website-main.html] lines=1 8-gram-overlap=0 long-line-overlap=0
+[website-master.html] lines=1 8-gram-overlap=0 long-line-overlap=0
+[website-tree.json] lines=1 8-gram-overlap=0 long-line-overlap=0
+[webui-api-5.0.md] lines=2252 8-gram-overlap=0 long-line-overlap=0
+[wiki-altwebui-list.md] lines=40 8-gram-overlap=0 long-line-overlap=0
+[wiki-altwebui.md] lines=11 8-gram-overlap=0 long-line-overlap=0
+[wiki-anonymous.md] lines=5 8-gram-overlap=0 long-line-overlap=0
+[wiki-apikey.md] lines=13 8-gram-overlap=0 long-line-overlap=0
+[wiki-extprogs.md] lines=3 8-gram-overlap=0 long-line-overlap=0
+[wiki-faq.html] lines=3547 8-gram-overlap=0 long-line-overlap=0
+[wiki-faq.md] lines=1 8-gram-overlap=0 long-line-overlap=0
+[wiki-faq.txt] lines=787 8-gram-overlap=0 long-line-overlap=0
+[wiki-home.md] lines=66 8-gram-overlap=0 long-line-overlap=0
+[wiki-options.html] lines=3458 8-gram-overlap=0 long-line-overlap=0
+[wiki-options.md] lines=1 8-gram-overlap=0 long-line-overlap=0
+[wiki-options.txt] lines=684 8-gram-overlap=0 long-line-overlap=0
+[wiki-portable.md] lines=7 8-gram-overlap=0 long-line-overlap=0
+[wiki-searchplugin.md] lines=128 8-gram-overlap=0 long-line-overlap=0
+[wiki-webapiclients.md] lines=27 8-gram-overlap=0 long-line-overlap=0
+foreign-header pattern hits: 0
+spec-evidence R9-CONSOLIDATED.md: PRESENT (41559 bytes)
+spec-evidence R9-DECISIONS.json: PRESENT (31602 bytes)
+spec-evidence R9-P1-candidates.json: PRESENT (18651 bytes)
+spec-evidence R9-P2-candidates.json: PRESENT (29201 bytes)
+spec-evidence R9-P3-candidates.json: PRESENT (11447 bytes)
+VERDICT: PASS — no 8-gram or long-line overlap with any fetched competitor source; no foreign copyright/author/borrowed markers; clean-room specs present
