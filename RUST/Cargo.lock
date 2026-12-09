@@ -117,6 +117,10 @@ dependencies = [
 name = "afraim72-ui"
 version = "0.1.0"
 dependencies = [
+ "afraim72-core",
+ "afraim72-native-ui",
+ "serde_json",
+ "windows-sys 0.61.2",
  "winresource",
 ]
 

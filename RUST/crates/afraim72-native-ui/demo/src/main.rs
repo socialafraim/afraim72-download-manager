@@ -218,5 +218,22 @@ fn main() -> iced::Result {
     let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or_else(|_| "en".into());
     println!("{}", catalog.drift_line(&["en", "ar", "fr"]));
     println!("locales loaded: {}", catalog.locales().len());
-    view::run(Box::new(Fixture), catalog, lang, "dark".into())
+    // A channel nobody writes to: the window without a shell, exactly as lib.rs describes.
+    // The demo has no tray, so it names the four events once to keep the seam's
+    // vocabulary compiled in this target; the real shell sends them from its threads.
+    let _seam = [
+        view::ShellEvent::Show,
+        view::ShellEvent::Hide,
+        view::ShellEvent::Quit,
+        view::ShellEvent::ClipboardUrl(String::new()),
+    ];
+    let (_shell_tx, shell_rx) = std::sync::mpsc::channel();
+    view::run(
+        Box::new(Fixture),
+        catalog,
+        lang,
+        "dark".into(),
+        view::ShellPrefs::default(),
+        shell_rx,
+    )
 }

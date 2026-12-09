@@ -5,23 +5,35 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+# Two targets, one source tree.
+#
+# `afraim72-native` runs the interface on its own: it boots its own engine and opens the
+# window with nobody on the other end of the shell channel. That is how the screens are
+# reviewed without a tray.
+#
+# The shipped application is `afraim72.exe` from the `afraim72-ui` crate, which boots the
+# engine, the single-instance guard, autostart, the clipboard watcher and the tray, and
+# then calls `run_window` here. That is why this crate has a library target: the shell
+# links the window, it does not re-implement it.
+[lib]
+name = "afraim72_native_ui"
+path = "src/lib.rs"
+
 [[bin]]
 name = "afraim72-native"
 path = "src/main.rs"
 
 # The native interface (owner decision, Dec 9 2026 08:55): the interface is Rust.
-# This crate is the replacement for the WebView2 page, built beside it so the two can
-# be compared screen by screen until the switchover. It talks to the engine in-process
-# through the same RPC functions the page's HTTP dispatcher calls
-# (afraim72_core::browser_api), so behaviour parity is structural, not retyped.
+# This crate replaced the WebView2 page at the switchover; the page's HTTP dispatcher and
+# its `shell.js` bridge are gone with it. It talks to the engine in-process through the
+# same RPC functions the page's HTTP dispatcher called (afraim72_core::browser_api), so
+# behaviour parity is structural, not retyped.
 #
-# It is deliberately NOT inside afraim72-ui yet: that crate is Windows-only
-# (#[cfg(windows)] throughout) and the builder is mid-batch there. At switchover this
-# module set moves into afraim72-ui and replaces its wry window; the tray, the
-# single-instance guard, autostart, the clipboard watcher and the dialogs stay.
+# The shell modules that used to sit in `afraim72-ui` beside the wry window — the tray,
+# the single-instance guard, autostart, the clipboard watcher, `desktop.json` — stay
+# where they were and now own the process instead of the window.
 [dependencies]
 afraim72-core = { path = "../afraim72-core" }
 iced = "0.14"
 serde_json.workspace = true
 uuid.workspace = true
-

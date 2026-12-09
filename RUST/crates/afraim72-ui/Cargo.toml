@@ -5,17 +5,50 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+# One binary, and its name is the one the installer promises: `afraim72.exe`. The crate
+# also carried `afraim72-ui` as a second target on the same src/main.rs, which cargo
+# refuses outright ("file found to be present in multiple build targets"), so the second
+# name is gone rather than kept for symmetry. Nothing wanted it: windows-desktop.yml
+# stages afraim72-cli.exe and afraim72-webui.exe, and AFRAIM72-Setup.iss never mentions
+# afraim72-ui.exe.
 [[bin]]
-name = "afraim72-ui"
+name = "afraim72"
 path = "src/main.rs"
 
-# R7 fix (measured): ALL former dependencies of this crate were unused — the shipped
-# binary is the honest 36-line std-only placeholder (src/main.rs), and after removing
-# the GUI four (tray-icon/wry/tao/arboard) the cargo unused-dependency lint then flagged
-# reqwest/serde_json/uuid/core as well. Every dependency returns together with the full
-# desktop-shell body (the restore step documented in src/main.rs): afraim72-core,
-# serde_json, uuid, url + [target.'cfg(windows)'] reqwest, tray-icon, wry, tao, arboard.
+# The shipped desktop binary (the installer's {app}\afraim72.exe).
+#
+# Owner decision (Dec 9 2026, 08:55): the interface is Rust. The window is the iced
+# application built by `afraim72-native-ui`; this crate is the Windows shell around it —
+# tray, single-instance guard, autostart, clipboard watcher — and it hands the running
+# engine to that window IN PROCESS (`Arc<Mutex<DownloadEngine>>` + `TorrentManager`), the
+# same objects `browser_api` reads. There is no HTTP client here, no WebView2, no tao
+# event loop: iced owns the loop, the shell's threads talk to it over one channel.
+#
+# Windows-only by construction: every module is `#[cfg(windows)]`, so the Linux gate
+# compiles the honest stub in src/main.rs and this crate pulls no dependencies there.
+[target."cfg(windows)".dependencies]
+afraim72-core = { path = "../afraim72-core" }
+# The interface. Until this dependency existed, the crate was a binary only; the
+# switchover patch (native-ui-lib-entry.patch) adds the `[lib]` target that makes
+# `run_window` callable from here. Neither half builds alone.
+afraim72-native-ui = { path = "../afraim72-native-ui" }
+serde_json.workspace = true
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Console",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+] }
 
 [build-dependencies]
-# R8: icon + manifest embedding for the Windows binaries (owner defect #7, D-10)
+# Icon + manifest embedding for the Windows binary (owner defect #7, D-10). The
+# build script is a no-op off Windows, so this is declared unconditionally like
+# every other crate that ships a Windows resource.
 winresource = "0.1"

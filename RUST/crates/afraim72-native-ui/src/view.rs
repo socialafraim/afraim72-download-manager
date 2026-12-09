@@ -363,6 +363,8 @@ pub enum Msg {
     RssUrl(String),
     RssAdd,
     RssRefresh,
+    DrainShell,
+    CloseRequested(iced::window::Id),
     SchedField(usize, u8, String),
     SchedDay(usize, u8),
     SchedAdd,
@@ -374,6 +376,7 @@ pub struct App {
     src: Box<dyn Source>,
     catalog: Catalog,
     lang: String,
+    prefs: ShellPrefs,
     screen: Screen,
     items: Vec<Item>,
     speed_bps: u64,
@@ -417,9 +420,54 @@ pub struct App {
     sched_note: String,
 }
 
+/// What the Windows shell asks the window to do. Defined here rather than in lib.rs
+/// because the demo compiles this file by path; lib.rs re-exports them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShellEvent {
+    Show,
+    Hide,
+    Quit,
+    ClipboardUrl(String),
+}
+
+/// How the shell wants the window to behave at startup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellPrefs {
+    pub close_to_tray: bool,
+    pub notify_on_complete: bool,
+    pub start_hidden: bool,
+}
+
+impl Default for ShellPrefs {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+            notify_on_complete: true,
+            start_hidden: false,
+        }
+    }
+}
+
+/// The shell's channel, drained by a 200 ms timer: a tray click that takes a fifth of a
+/// second is invisible, and this needs no stream machinery the demo could not compile.
+static SHELL_EVENTS: Mutex<Option<std::sync::mpsc::Receiver<ShellEvent>>> = Mutex::new(None);
+
+impl ShellEvent {
+    /// A name for logs, and the reason the four variants are referenced by the code that
+    /// consumes them even in a build that has no shell to send any.
+    fn name(&self) -> &'static str {
+        match self {
+            ShellEvent::Show => "show",
+            ShellEvent::Hide => "hide",
+            ShellEvent::Quit => "quit",
+            ShellEvent::ClipboardUrl(_) => "clipboard-url",
+        }
+    }
+}
+
 /// What the binary hands the view before the window opens: the engine adapter, the
 /// catalogue, the interface language and the theme name.
-type Boot = (Box<dyn Source>, Catalog, String, String);
+type Boot = (Box<dyn Source>, Catalog, String, String, ShellPrefs);
 
 static BOOT: Mutex<Option<Boot>> = Mutex::new(None);
 
@@ -2214,7 +2262,7 @@ impl App {
     }
 
     fn boot() -> (Self, Task<Msg>) {
-        let (src, catalog, lang, _theme_name) = BOOT
+        let (src, catalog, lang, _theme_name, prefs) = BOOT
             .lock()
             .ok()
             .and_then(|mut c| c.take())
@@ -2223,6 +2271,7 @@ impl App {
             src,
             catalog,
             lang,
+            prefs,
             screen: Screen::Downloads,
             items: Vec::new(),
             speed_bps: 0,
@@ -2669,6 +2718,49 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 let _ = app.src.set_paused(&i.id, false);
             }
             app.refresh();
+        }
+        Msg::CloseRequested(id) => {
+            if app.prefs.close_to_tray {
+                return iced::window::set_mode::<Msg>(id, iced::window::Mode::Hidden);
+            }
+            return iced::exit();
+        }
+        Msg::DrainShell => {
+            let mut pending: Vec<ShellEvent> = Vec::new();
+            if let Ok(guard) = SHELL_EVENTS.lock() {
+                if let Some(rx) = guard.as_ref() {
+                    while let Ok(ev) = rx.try_recv() {
+                        pending.push(ev);
+                    }
+                }
+            }
+            for ev in pending {
+                let _ = ev.name();
+                match ev {
+                    ShellEvent::Show => {
+                        return iced::window::latest().then(|id| match id {
+                            Some(id) => {
+                                iced::window::set_mode::<Msg>(id, iced::window::Mode::Windowed)
+                                    .then(move |_| iced::window::gain_focus::<Msg>(id))
+                            }
+                            None => Task::none(),
+                        })
+                    }
+                    ShellEvent::Hide => {
+                        return iced::window::latest().then(|id| match id {
+                            Some(id) => {
+                                iced::window::set_mode::<Msg>(id, iced::window::Mode::Hidden)
+                            }
+                            None => Task::none(),
+                        })
+                    }
+                    ShellEvent::Quit => return iced::exit(),
+                    ShellEvent::ClipboardUrl(u) => {
+                        app.url = u;
+                        app.dialog = Some(Dialog::Url);
+                    }
+                }
+            }
         }
         Msg::Scheduler => {
             app.dialog = Some(Dialog::Scheduler);
@@ -5638,7 +5730,11 @@ fn theme_of(_app: &App) -> Theme {
 }
 
 fn subscription(_app: &App) -> Subscription<Msg> {
-    iced::time::every(std::time::Duration::from_millis(1000)).map(|_| Msg::Tick)
+    Subscription::batch(vec![
+        iced::time::every(std::time::Duration::from_millis(1000)).map(|_| Msg::Tick),
+        iced::time::every(std::time::Duration::from_millis(200)).map(|_| Msg::DrainShell),
+        iced::window::close_requests().map(Msg::CloseRequested),
+    ])
 }
 
 /// The window size, overridable so a screenshot can be rendered at the reference width.
@@ -5671,15 +5767,30 @@ fn window_size() -> [f32; 2] {
     }
 }
 
-pub fn run(src: Box<dyn Source>, catalog: Catalog, lang: String, theme: String) -> iced::Result {
+pub fn run(
+    src: Box<dyn Source>,
+    catalog: Catalog,
+    lang: String,
+    theme: String,
+    prefs: ShellPrefs,
+    events: std::sync::mpsc::Receiver<ShellEvent>,
+) -> iced::Result {
     if let Ok(mut cell) = BOOT.lock() {
-        *cell = Some((src, catalog, lang, theme));
+        *cell = Some((src, catalog, lang, theme, prefs));
+    }
+    if let Ok(mut cell) = SHELL_EVENTS.lock() {
+        *cell = Some(events);
     }
     let mut app = iced::application(App::boot, update, view)
         .title(|app: &App| app.window_title())
         .theme(theme_of)
         .subscription(subscription)
-        .window_size(window_size())
+        .window(iced::window::Settings {
+            size: iced::Size::new(window_size()[0], window_size()[1]),
+            visible: !prefs.start_hidden,
+            ..Default::default()
+        })
+        .exit_on_close_request(!prefs.close_to_tray)
         .default_font(ui_font());
     if let Some(bytes) = load_ui_font() {
         app = app.font(bytes);
