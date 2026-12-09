@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "荷兰语",
   "t.pl-polish": "波兰语",
   "t.sv-swedish": "瑞典语",
-  "t.cs-czech": "捷克语"
+  "t.cs-czech": "捷克语",
+  "t.tray-show": "显示",
+  "t.tray-hide": "隐藏",
+  "t.tray-exit": "退出",
+  "t.tray-tooltip": "AFRAIM72 下载管理器",
+  "t.shell-ui-server-failed": "AFRAIM72 无法启动本地界面服务器：{0}",
+  "t.shell-window-failed": "无法创建窗口：{0}",
+  "t.shell-webview2-missing": "WebView2 无法启动：{0}。请安装 Microsoft Edge WebView2 运行时。",
+  "t.shell-toast-download-done": "下载完成：{0}",
+  "t.shell-toast-failed": "{0} 失败 — {1}",
+  "t.installer-autostart-task": "在 Windows 启动时自动运行 AFRAIM72（当前用户）",
+  "t.installer-native-host": "注册浏览器本机消息传递主机",
+  "t.installer-uninstall-name": "AFRAIM72 下载管理器"
 }

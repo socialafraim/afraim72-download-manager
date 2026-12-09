@@ -845,6 +845,16 @@
       "en": "Sa",
       "why": "the Turkish abbreviation for Salı (Tuesday) is Sa, the same two letters as the English Sa for Saturday; the calendar chip is correct in both languages",
       "category": "code"
+    },
+    "t.tray-tooltip": {
+      "en": "AFRAIM72 Download Manager",
+      "why": "a product name: the brand stays as it is in every language",
+      "category": "brand"
+    },
+    "t.installer-uninstall-name": {
+      "en": "AFRAIM72 Download Manager",
+      "why": "a product name: the brand stays as it is in every language",
+      "category": "brand"
     }
   }
 }

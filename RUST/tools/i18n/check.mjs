@@ -154,8 +154,11 @@ for (const l of languages) {
     const staleKeysSet = new Set();
     for (const row of scanLocale(l.code, loc, { allowWords })) {
       rec.stale++;
-      staleKeys.add(row.key);
-      errors.push(`${l.code}: ${row.key} carries English prose from its source (${row.run} words: ${row.words.join(' ')})`);
+      staleKeysSet.add(row.key);
+      const kind = drifted.has(row.key)
+        ? 'stale - the English moved and this value did not'
+        : 'never translated - the English never moved, so this value was never a translation of it';
+      errors.push(`${l.code}: ${row.key} carries English prose from its source (${row.run} words: ${row.words.join(' ')}); ${kind}`);
     }
     // A value carrying English prose is not a translation, so it does not count as one. The
     // coverage number has to go red in the same place the gate does; otherwise the count says

@@ -12978,5 +12978,77 @@
   "t.cs-czech": {
     "en": "Czech",
     "sites": []
+  },
+  "t.tray-show": {
+    "en": "Show",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.tray-hide": {
+    "en": "Hide",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.tray-exit": {
+    "en": "Exit",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.tray-tooltip": {
+    "en": "AFRAIM72 Download Manager",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.shell-ui-server-failed": {
+    "en": "AFRAIM72 could not start its local UI server: {0}",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.shell-window-failed": {
+    "en": "The window could not be created: {0}",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.shell-webview2-missing": {
+    "en": "WebView2 could not start: {0}. Install the Microsoft Edge WebView2 runtime.",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.shell-toast-download-done": {
+    "en": "Download complete: {0}",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.shell-toast-failed": {
+    "en": "{0} failed — {1}",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.installer-autostart-task": {
+    "en": "Start AFRAIM72 automatically when Windows starts (current user)",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.installer-native-host": {
+    "en": "Register the browser native messaging host",
+    "sites": [
+      "native-shell"
+    ]
+  },
+  "t.installer-uninstall-name": {
+    "en": "AFRAIM72 Download Manager",
+    "sites": [
+      "native-shell"
+    ]
   }
 }

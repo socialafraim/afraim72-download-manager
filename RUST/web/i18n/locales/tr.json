@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "Hollandaca",
   "t.pl-polish": "Lehçe",
   "t.sv-swedish": "İsveççe",
-  "t.cs-czech": "Çekçe"
+  "t.cs-czech": "Çekçe",
+  "t.tray-show": "Göster",
+  "t.tray-hide": "Gizle",
+  "t.tray-exit": "Çıkış",
+  "t.tray-tooltip": "AFRAIM72 Download Manager",
+  "t.shell-ui-server-failed": "AFRAIM72 yerel arayüz sunucusunu başlatamadı: {0}",
+  "t.shell-window-failed": "Pencere oluşturulamadı: {0}",
+  "t.shell-webview2-missing": "WebView2 başlatılamadı: {0}. Microsoft Edge WebView2 çalışma zamanını yükleyin.",
+  "t.shell-toast-download-done": "İndirme tamamlandı: {0}",
+  "t.shell-toast-failed": "{0} başarısız — {1}",
+  "t.installer-autostart-task": "AFRAIM72'yi Windows başladığında otomatik çalıştır (geçerli kullanıcı)",
+  "t.installer-native-host": "Tarayıcının yerel mesajlaşma ana bilgisayarını kaydet",
+  "t.installer-uninstall-name": "AFRAIM72 Download Manager"
 }

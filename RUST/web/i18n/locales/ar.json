@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "الهولندية",
   "t.pl-polish": "البولندية",
   "t.sv-swedish": "السويدية",
-  "t.cs-czech": "التشيكية"
+  "t.cs-czech": "التشيكية",
+  "t.tray-show": "إظهار",
+  "t.tray-hide": "إخفاء",
+  "t.tray-exit": "خروج",
+  "t.tray-tooltip": "مدير التنزيل AFRAIM72",
+  "t.shell-ui-server-failed": "تعذّر على AFRAIM72 تشغيل خادم الواجهة المحلي: {0}",
+  "t.shell-window-failed": "تعذّر إنشاء النافذة: {0}",
+  "t.shell-webview2-missing": "تعذّر تشغيل WebView2: {0}. ثبّت وقت التشغيل Microsoft Edge WebView2.",
+  "t.shell-toast-download-done": "اكتمل التنزيل: {0}",
+  "t.shell-toast-failed": "فشل {0} — {1}",
+  "t.installer-autostart-task": "تشغيل AFRAIM72 تلقائيًا عند بدء Windows (للمستخدم الحالي)",
+  "t.installer-native-host": "تسجيل مضيف المراسلة الأصلي للمتصفح",
+  "t.installer-uninstall-name": "مدير التنزيل AFRAIM72"
 }

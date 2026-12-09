@@ -13,5 +13,7 @@
   "shadow": "DOM term (shadow root); kept in Latin script",
   "roots": "DOM term (shadow root); kept in Latin script",
   "link": "loanword in this language for a link, in ordinary use",
-  "open": "ordinary Dutch word (open); it stands before the DOM term shadow roots, not as English"
+  "open": "ordinary Dutch word (open); it stands before the DOM term shadow roots, not as English",
+  "messaging": "the browser API name (native messaging); kept in Latin script",
+  "host": "the browser API role name (native messaging host); kept in Latin script"
 }

@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "डच",
   "t.pl-polish": "पोलिश",
   "t.sv-swedish": "स्वीडिश",
-  "t.cs-czech": "चेक"
+  "t.cs-czech": "चेक",
+  "t.tray-show": "दिखाएँ",
+  "t.tray-hide": "छिपाएँ",
+  "t.tray-exit": "बाहर निकलें",
+  "t.tray-tooltip": "AFRAIM72 डाउनलोड मैनेजर",
+  "t.shell-ui-server-failed": "AFRAIM72 अपना स्थानीय UI सर्वर शुरू नहीं कर सका: {0}",
+  "t.shell-window-failed": "विंडो नहीं बनाई जा सकी: {0}",
+  "t.shell-webview2-missing": "WebView2 शुरू नहीं हो सका: {0}. Microsoft Edge WebView2 रनटाइम इंस्टॉल करें।",
+  "t.shell-toast-download-done": "डाउनलोड पूरा हुआ: {0}",
+  "t.shell-toast-failed": "{0} विफल रहा — {1}",
+  "t.installer-autostart-task": "Windows शुरू होने पर AFRAIM72 अपने आप चलाएँ (वर्तमान उपयोगकर्ता)",
+  "t.installer-native-host": "ब्राउज़र का नेटिव मैसेजिंग होस्ट रजिस्टर करें",
+  "t.installer-uninstall-name": "AFRAIM72 डाउनलोड मैनेजर"
 }

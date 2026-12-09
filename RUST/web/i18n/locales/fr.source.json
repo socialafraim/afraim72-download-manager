@@ -1,5 +1,5 @@
 {
-  "_seeded_at": "2026-12-09T07:33:27.506Z",
+  "_seeded_at": "2026-12-09T07:35:15.913Z",
   "_note": "sha256 (first 16 hex) of the English value this locale was translated from, taken at _seeded_at. A mismatch means the English moved and this value was not retranslated.",
   "t.0-b": "4558e6463a13409a",
   "t.01-dec": "25e2bf4f3b6737c3",
@@ -1207,5 +1207,17 @@
   "t.nl-dutch": "45f16144c18cb098",
   "t.pl-polish": "770341d6e89e04e8",
   "t.sv-swedish": "a89a9329d3d41ad2",
-  "t.cs-czech": "8b463ea23a7e0bf2"
+  "t.cs-czech": "8b463ea23a7e0bf2",
+  "t.tray-show": "0df6f1cad36c49da",
+  "t.tray-hide": "ac20a57bfde0bbc4",
+  "t.tray-exit": "d17d84a604994b72",
+  "t.tray-tooltip": "03a0a8883e52933b",
+  "t.shell-ui-server-failed": "ac83d69e20e4b5e7",
+  "t.shell-window-failed": "249c383bcd644bf7",
+  "t.shell-webview2-missing": "2436d4ef20e30138",
+  "t.shell-toast-download-done": "2e2ba1390d32b8c4",
+  "t.shell-toast-failed": "403f07325097f8a3",
+  "t.installer-autostart-task": "e3087afce8dd685c",
+  "t.installer-native-host": "7d76618d1f5f2cc0",
+  "t.installer-uninstall-name": "03a0a8883e52933b"
 }

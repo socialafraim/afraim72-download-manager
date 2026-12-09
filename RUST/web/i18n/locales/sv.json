@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "Nederländska",
   "t.pl-polish": "Polska",
   "t.sv-swedish": "Svenska",
-  "t.cs-czech": "Tjeckiska"
+  "t.cs-czech": "Tjeckiska",
+  "t.tray-show": "Visa",
+  "t.tray-hide": "Dölj",
+  "t.tray-exit": "Avsluta",
+  "t.tray-tooltip": "AFRAIM72 Download Manager",
+  "t.shell-ui-server-failed": "AFRAIM72 kunde inte starta sin lokala UI-server: {0}",
+  "t.shell-window-failed": "Fönstret kunde inte skapas: {0}",
+  "t.shell-webview2-missing": "WebView2 kunde inte startas: {0}. Installera Microsoft Edge WebView2-körningen.",
+  "t.shell-toast-download-done": "Nedladdning klar: {0}",
+  "t.shell-toast-failed": "{0} misslyckades — {1}",
+  "t.installer-autostart-task": "Starta AFRAIM72 automatiskt när Windows startar (aktuell användare)",
+  "t.installer-native-host": "Registrera webbläsarens inbyggda meddelandehost",
+  "t.installer-uninstall-name": "AFRAIM72 Download Manager"
 }

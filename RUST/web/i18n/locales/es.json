@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "Neerlandés",
   "t.pl-polish": "Polaco",
   "t.sv-swedish": "Sueco",
-  "t.cs-czech": "Checo"
+  "t.cs-czech": "Checo",
+  "t.tray-show": "Mostrar",
+  "t.tray-hide": "Ocultar",
+  "t.tray-exit": "Salir",
+  "t.tray-tooltip": "AFRAIM72 Download Manager",
+  "t.shell-ui-server-failed": "AFRAIM72 no pudo iniciar su servidor local de interfaz: {0}",
+  "t.shell-window-failed": "No se pudo crear la ventana: {0}",
+  "t.shell-webview2-missing": "WebView2 no pudo iniciarse: {0}. Instala el runtime de Microsoft Edge WebView2.",
+  "t.shell-toast-download-done": "Descarga completada: {0}",
+  "t.shell-toast-failed": "{0} falló — {1}",
+  "t.installer-autostart-task": "Iniciar AFRAIM72 automáticamente al arrancar Windows (usuario actual)",
+  "t.installer-native-host": "Registrar el host de mensajería nativa del navegador",
+  "t.installer-uninstall-name": "AFRAIM72 Download Manager"
 }

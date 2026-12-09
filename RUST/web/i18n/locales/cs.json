@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "Nizozemština",
   "t.pl-polish": "Polština",
   "t.sv-swedish": "Švédština",
-  "t.cs-czech": "Čeština"
+  "t.cs-czech": "Čeština",
+  "t.tray-show": "Zobrazit",
+  "t.tray-hide": "Skrýt",
+  "t.tray-exit": "Ukončit",
+  "t.tray-tooltip": "AFRAIM72 Download Manager",
+  "t.shell-ui-server-failed": "AFRAIM72 nedokázal spustit svůj místní server rozhraní: {0}",
+  "t.shell-window-failed": "Okno se nepodařilo vytvořit: {0}",
+  "t.shell-webview2-missing": "WebView2 se nepodařilo spustit: {0}. Nainstalujte runtime Microsoft Edge WebView2.",
+  "t.shell-toast-download-done": "Stahování dokončeno: {0}",
+  "t.shell-toast-failed": "{0} selhalo — {1}",
+  "t.installer-autostart-task": "Spouštět AFRAIM72 automaticky při startu Windows (aktuální uživatel)",
+  "t.installer-native-host": "Zaregistrovat nativního hostitele zpráv prohlížeče",
+  "t.installer-uninstall-name": "AFRAIM72 Download Manager"
 }

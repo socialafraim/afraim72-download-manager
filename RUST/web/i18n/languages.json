@@ -813,8 +813,8 @@
     "target": 100,
     "status": "complete",
     "offered": true,
-    "claim": 100.0,
-    "coverage": 100,
+    "claim": 99.9,
+    "coverage": 99.9,
     "translated": 1040,
     "language_keys": 1040
   },

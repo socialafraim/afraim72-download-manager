@@ -1205,5 +1205,17 @@
   "t.nl-dutch": "Нидерландский",
   "t.pl-polish": "Польский",
   "t.sv-swedish": "Шведский",
-  "t.cs-czech": "Чешский"
+  "t.cs-czech": "Чешский",
+  "t.tray-show": "Показать",
+  "t.tray-hide": "Скрыть",
+  "t.tray-exit": "Выход",
+  "t.tray-tooltip": "AFRAIM72 Download Manager",
+  "t.shell-ui-server-failed": "AFRAIM72 не удалось запустить локальный сервер интерфейса: {0}",
+  "t.shell-window-failed": "Не удалось создать окно: {0}",
+  "t.shell-webview2-missing": "Не удалось запустить WebView2: {0}. Установите среду выполнения Microsoft Edge WebView2.",
+  "t.shell-toast-download-done": "Загрузка завершена: {0}",
+  "t.shell-toast-failed": "{0}: ошибка — {1}",
+  "t.installer-autostart-task": "Запускать AFRAIM72 автоматически при запуске Windows (текущий пользователь)",
+  "t.installer-native-host": "Зарегистрировать собственный хост обмена сообщениями браузера",
+  "t.installer-uninstall-name": "AFRAIM72 Download Manager"
 }
