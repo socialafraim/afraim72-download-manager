@@ -112,7 +112,9 @@ impl view::Source for Fixture {
     }
 
     fn engine_online(&self) -> bool {
-        false
+        // The fixture is the stand-in for a running engine, so the pair shows the screen
+        // the reference shows. The real adapter answers from whether the engine booted.
+        true
     }
 
     fn categories(&self) -> Vec<(String, u64)> {

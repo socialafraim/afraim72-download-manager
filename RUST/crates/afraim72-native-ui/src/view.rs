@@ -1470,8 +1470,8 @@ fn category_panel(app: &App) -> Element<'static, Msg> {
         ));
     }
     card(col_of(
-        vec![micro(app.tr("t.by-category")), col_of(rows, 8.0)],
-        10.0,
+        vec![micro(app.tr("t.by-category")), col_of(rows, 6.0)],
+        8.0,
     ))
 }
 
@@ -1904,6 +1904,7 @@ fn view(app: &App) -> Element<'_, Msg> {
     let bar = Element::from(
         Container::new(bottombar(app))
             .width(Length::Fill)
+            .height(Length::Fixed(46.0))
             .align_x(Alignment::Center)
             .padding(iced::Padding {
                 top: 0.0,
@@ -1913,20 +1914,24 @@ fn view(app: &App) -> Element<'_, Msg> {
             }),
     );
     let column = Element::from(
-        Container::new(col_of(
-            vec![
+        Container::new(
+            Column::with_children(vec![
                 Element::from(
                     Container::new(body)
                         .width(Length::Fill)
-                        .height(Length::Fill)
+                        // The window is a fixed size, so the band the screens may paint in
+                        // is arithmetic, not a Fill that a nested scrollable can talk out
+                        // of: window minus the page padding, the title bar and the bar.
+                        .height(Length::Fixed(content_height()))
                         // The screens paint nothing past their own viewport, so no card
                         // edge and no line of text can reach the bar's row.
                         .clip(true),
                 ),
                 bar,
-            ],
-            0.0,
-        ))
+            ])
+            .spacing(0.0)
+            .height(Length::Fill),
+        )
         .width(Length::Fill)
         .height(Length::Fill),
     );
@@ -2845,7 +2850,14 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
                 col_of(
                     vec![
                         bold(name, 14.0, TXT),
-                        txt_c(app.tr("td.subtitle"), 11.0, TXT3),
+                        txt_c(
+                            app.details
+                                .as_ref()
+                                .map(|d| state_label(|k| app.tr(k), &d.state))
+                                .unwrap_or_else(|| app.tr("td.no_job")),
+                            11.0,
+                            TXT3,
+                        ),
                     ],
                     2.0,
                 ),
@@ -3244,6 +3256,13 @@ fn subscription(_app: &App) -> Subscription<Msg> {
 }
 
 /// The window size, overridable so a screenshot can be rendered at the reference width.
+/// The height a screen may paint in: the window, less the page padding (24 top and
+/// bottom), the title bar (54) and the command bar row (46).
+fn content_height() -> f32 {
+    let [_, h] = window_size();
+    (h - 24.0 * 2.0 - 54.0 - 46.0).max(0.0)
+}
+
 fn window_size() -> [f32; 2] {
     let Ok(v) = std::env::var("AFRAIM72_WINDOW") else {
         return [1440.0, 900.0];
