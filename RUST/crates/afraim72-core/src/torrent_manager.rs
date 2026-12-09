@@ -5130,30 +5130,10 @@ mod tests {
         let mut query = b"d1:ad2:id20:".to_vec();
         query.extend_from_slice(&[7u8; 20]);
         query.extend_from_slice(b"e1:q4:ping1:t2:aa1:y1:qe");
-        // A wildcard bind listens on every interface, so a client reaches it on loopback.
-        // Linux happens to accept a connect to 0.0.0.0; Windows refuses it with
-        // WSAEADDRNOTAVAIL, so the address is named here instead of assumed.
-        let target = if addr.ip().is_unspecified() {
-            match addr {
-                std::net::SocketAddr::V4(v4) => {
-                    std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, v4.port()))
-                }
-                std::net::SocketAddr::V6(v6) => {
-                    std::net::SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, v6.port()))
-                }
-            }
-        } else {
-            addr
-        };
-        let bind = if target.is_ipv4() {
-            "127.0.0.1:0"
-        } else {
-            "[::1]:0"
-        };
-        let sock = std::net::UdpSocket::bind(bind).expect("client socket");
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").expect("client socket");
         sock.set_read_timeout(Some(Duration::from_millis(3000)))
             .expect("timeout");
-        sock.connect(target).expect("connect to the node");
+        sock.connect(addr).expect("connect to the node");
         // UDP has no retry: the node's serve loop takes one datagram per idle timeout, so a
         // loaded machine can miss a single ping. Ask a few times before calling it dead.
         let mut last = String::new();
