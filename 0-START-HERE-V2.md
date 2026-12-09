@@ -5,6 +5,7 @@
 > built **from scratch in Rust** (crates `afraim72-core` + `afraim72-ui`).
 > **Primary target: Windows 10 & 11 (x64).** Win7/8.1 is the deferred LAST item only.
 > Arabic reading order: ابدأ بـ `8-MASTER-BUILD-PLAN-RUST.md` — هو الملف الشامل.
+> **Revision R11 (2026-12-09):** workspace **2.19.0** · السويت **790/0/2** على Windows (commit `2415a47`، run 48210703353) · كوميت الشجرة الحالي `8fdf090`. السطور التالية سجل كل جولة وقتها وتركت كما هي.
 > **Revision R5 (2026-12-05):** workspace **2.16.0** · الحزمة **v2.14** · السويت **707/0/2** · الجديد: تورنت متعدد الملفات · أسرار مشفرة عند الراحة a72enc:v1 · بنود المصفوفة الـ18+43-46 · إكستنشن 2.6.0 · المقارنة الكاملة 115×8 (ABDM بالكود + IDM) — انظر `ROUND-CYCLES-R5.md` و`AFRAIM72-V2.14-ROUND-REPORT.md`.
 > **Revision R6 (2026-12-05):** workspace **2.17.0** · الحزمة **v2.15** · السويت **712/0/2** · الجديد: التراي الحقيقي (`Shell_NotifyIconW` + قائمة إظهار/إخفاء/خروج خلف `cfg(windows)` في serve — منقولة من أرشيف 13-RUST-LIVE-EXPERIMENT؛ الـfallback الصادق بقي على غير ويندوز) · خلاصة الفجوات متداخلة-صفر (85/7/13/3/7=115) · جدول أدوار R5 (ROLES-COVERAGE-R5) · العد المقاس 190=111+81−2 · provenance AB-DM — انظر `ROUND-CYCLES-R6.md` و`AFRAIM72-V2.15-ROUND-REPORT.md`.
 > **الأروطية (أمر المالك R6-6):** **14-EXTENSION-2.6.0 هي شجرة الشحن** (manifest 2.6.0 — `14-EXTENSION-2.6.0/` في جذر الحزمة ومطابقة `RUST/installer/extension/2.6.0/`)؛ **12-EXTENSION-MV3 أرشيف تاريخي لا يُشحن** (سجل قراءته في INSPECTION-LEDGER فقط).

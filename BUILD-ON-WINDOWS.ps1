@@ -3,15 +3,13 @@
 # Nothing stops silently. Run: powershell -ExecutionPolicy Bypass -File BUILD-ON-WINDOWS.ps1
 # Expected environment (owner-stated): Windows 10/11 · Rust 1.100.0 · VS2022 Build Tools (C++)
 # · Inno Setup 6.7.3 (iscc on PATH) · WebView2 runtime pv>=90.
-# Expected unit tests: the tree is 746 tests green on Linux 2026-12-07 (workspace 2.18.0, R7)
-#      measured: 732 core + 2 cli + 12 webui = 746 passed / 0 failed / 2 ignored, EXIT=0;
-#      the Windows-target suite measured 685 passed / 0 failed / 2 ignored under wine
-#      (665 core + 2 cli + 18 webui; the delta vs Linux = cfg(unix)-gated tests);
-#      R6 baseline was 712/0/2 at workspace 2.17.0 — the R7 delta is the +34 new
-#      red/green tests (T-109..T-141: HLS wiring, ListQuery, history, settings
-#      backup, sequential/priorities, PeX, tool status/install, subtitles,
-#      thumbnails, dispatcher parity) + the W0 clippy-zero baseline;
-# count on Windows may differ; the report records the REAL number.
+# Expected unit tests: the tree is 790 tests green on Windows at workspace 2.19.0 (commit 2415a47)
+#      measured by the windows-build job, run 48210703353:
+#      754 afraim72-core lib + 5 repo_hygiene + 2 web_theme_contrast + 27 afraim72-webui
+#      + 2 afraim72-cli = 790 passed / 0 failed / 2 ignored, EXIT=0.
+#      The two ignored are the live-FTP tests against test.rebex.net: environmental, not failures.
+# The count moves with the tree. This line is the last run somebody read, never a target, and
+# the report records the number THIS machine measured — read that, not this comment.
 # v3 changes (owner directive 15-д, R5-WI-1 — all four landed):
 #   1) the two R3 quality gates are BACK, placed after the build step and before the test step:
 #      STEP 3 cargo fmt --check (diff recorded verbatim, offending files named, NO auto-fix)
@@ -50,11 +48,10 @@ function Step([int]$n, [string]$name, [scriptblock]$body) {
     }
 }
 Set-Content -Path $reportPath -Value ("AFRAIM72 WINDOWS-RUN-REPORT — started {0} on {1} (PS {2})" -f (Get-Date), $env:COMPUTERNAME, $PSVersionTable.PSVersion) -Encoding UTF8
-Log 'INFO' "Owner directive 15-д (R5-WI-1, R6 refresh): fmt/clippy gates restored after build, portable zip actually built (v2.15), SHA256SUMS self-verify — no silent failures; every step prints and lands in this report."
+Log 'INFO' "Owner directive 15-д (R5-WI-1, R6 refresh): fmt/clippy gates restored after build, portable zip actually built (its version read from Cargo.toml), SHA256SUMS self-verify — no silent failures; every step prints and lands in this report."
 
 # ---- layout detection (v3): works in-tree (script inside RUST\installer) and in package staging (script next to RUST\) ----
 $script:LastNative = @()
-$script:PortableVersion = '2.15'   # package line pinned v2.14 -> v2.15 (R6 stamp, workspace 2.17.0)
 $candInTree  = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $candStaging = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\RUST'))
 if (Test-Path -LiteralPath (Join-Path $candInTree 'Cargo.toml')) {
@@ -68,6 +65,15 @@ if (Test-Path -LiteralPath (Join-Path $candInTree 'Cargo.toml')) {
 } else {
     throw ("workspace root NOT FOUND — expected Cargo.toml at '{0}' (in-tree layout) or at '{1}' (staging layout). Run this script from RUST\installer\ or from the staging folder that sits next to RUST\." -f $candInTree, $candStaging)
 }
+
+# ---- the package version comes from the workspace manifest: a hardcoded line went stale twice ----
+$script:CargoToml = Join-Path $script:WsRoot 'Cargo.toml'
+$script:VersionMatch = Select-String -LiteralPath $script:CargoToml -Pattern '^\s*version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"' | Select-Object -First 1
+if (-not $script:VersionMatch) {
+    throw ("could not read the package version from '{0}' — the portable zip would be named after a guess, so the run stops here." -f $script:CargoToml)
+}
+$script:PortableVersion = $script:VersionMatch.Matches[0].Groups[1].Value
+Log 'INFO' ("package version read from Cargo.toml: {0}" -f $script:PortableVersion)
 
 function Invoke-Native([string]$title, [string]$exe, [string[]]$cmdArgs = @()) {
     # Native runner (v3): Windows PowerShell 5.1 turns redirected native stderr into throwing
