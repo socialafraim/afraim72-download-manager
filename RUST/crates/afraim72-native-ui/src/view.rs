@@ -19,7 +19,7 @@
 use std::sync::Mutex;
 
 use iced::widget::text::Shaping;
-use iced::widget::{button, canvas, container, progress_bar, scrollable, text, text_input, Column, Container, Row};
+use iced::widget::{button, canvas, checkbox, container, progress_bar, scrollable, text, text_input, Column, Container, Row};
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
 use crate::i18n::Catalog;
@@ -243,6 +243,12 @@ pub enum QueueFilter {
     All,
 }
 
+/// The Add URL dialog, ported from the old app's "Download File Info" card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialog {
+    AddUrl,
+}
+
 #[derive(Debug, Clone)]
 pub enum Msg {
     Tick,
@@ -258,6 +264,12 @@ pub enum Msg {
     ResumeAll,
     Scheduler,
     AddUrl,
+    CloseDialog,
+    UrlChanged(String),
+    SaveAsChanged(String),
+    NoteChanged(String),
+    PathChanged(String),
+    ToggleRemember(bool),
     Filter(QueueFilter),
 }
 
@@ -274,6 +286,12 @@ pub struct App {
     details: Option<Details>,
     notice: Option<(bool, String)>,
     filter: QueueFilter,
+    dialog: Option<Dialog>,
+    url: String,
+    save_as: String,
+    note: String,
+    path: String,
+    remember: bool,
 }
 
 static BOOT: Mutex<Option<(Box<dyn Source>, Catalog, String, String)>> = Mutex::new(None);
@@ -1522,8 +1540,18 @@ impl App {
             details: None,
             notice: None,
             filter: QueueFilter::Queued,
+            dialog: None,
+            url: String::new(),
+            save_as: String::new(),
+            note: String::new(),
+            path: String::new(),
+            remember: true,
         };
         app.refresh();
+        // A screenshot harness needs the dialog on screen without a click.
+        if std::env::var("AFRAIM72_DIALOG").is_ok() {
+            app.dialog = Some(Dialog::AddUrl);
+        }
         (app, Task::none())
     }
 }
@@ -1549,7 +1577,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 app.notice = Some((true, e));
             }
         }
-        Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent | Msg::AddUrl => {
+        Msg::CloseDialog => app.dialog = None,
+        Msg::UrlChanged(v) => app.url = v,
+        Msg::SaveAsChanged(v) => app.save_as = v,
+        Msg::NoteChanged(v) => app.note = v,
+        Msg::PathChanged(v) => app.path = v,
+        Msg::ToggleRemember(v) => app.remember = v,
+        Msg::AddUrl => app.dialog = Some(Dialog::AddUrl),
+        Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
             if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
                 app.notice = Some((true, e));
             }
@@ -1627,13 +1662,332 @@ fn view(app: &App) -> Element<'_, Msg> {
             }),
     );
 
+    let mut layers = vec![window, floating];
+    if app.dialog.is_some() {
+        layers.push(dim_layer());
+        layers.push(dialog_layer(app));
+    }
+
     Element::from(
-        Container::new(Element::from(iced::widget::stack(vec![window, floating])))
+        Container::new(Element::from(iced::widget::stack(layers)))
             .width(Length::Fill)
             .height(Length::Fill)
             .padding(24)
             .style(|_t: &Theme| container::Style {
                 background: Some(BG.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Add URL: the old app's "Download File Info" card
+// ---------------------------------------------------------------------------
+
+fn dim_layer() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(
+                    Color::from_rgba(12.0 / 255.0, 22.0 / 255.0, 44.0 / 255.0, 0.38).into(),
+                ),
+                ..Default::default()
+            }),
+    )
+}
+
+fn dialog_layer(app: &App) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(add_url_dialog(app))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+    )
+}
+
+fn field(app: &App, key: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(app.tr(key), 11.5, TXT2))
+            .width(Length::Fill)
+            .align_x(if app.rtl() { Alignment::End } else { Alignment::Start }),
+    )
+}
+
+fn input(value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
+    Element::from(
+        text_input("", value)
+            .on_input(on)
+            .padding(11)
+            .size(12)
+            .width(Length::Fill),
+    )
+}
+
+/// A closed select: it shows the current value and a chevron, and opens nothing yet.
+fn select_row(app: &App, value: String) -> Element<'static, Msg> {
+    let inner = row_of(
+        order(
+            app.rtl(),
+            vec![txt_c(value, 12.0, TXT), filler(), txt_c("⌄", 12.0, TXT3)],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(inner)
+            .padding([8, 10])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+fn square_affordance(glyph: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(glyph.to_string(), 13.0, TXT2))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(34.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+fn collapse_row(app: &App, key: &str) -> Element<'static, Msg> {
+    let inner = row_of(
+        order(
+            app.rtl(),
+            vec![txt_c(app.tr(key), 12.5, TXT), filler(), txt_c("⌄", 12.0, TXT3)],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(inner)
+            .padding([10, 12])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// The file-type tile and what the probe knows so far. Nothing here is invented:
+/// with no probe result the tile carries the extension and the figure is a dash.
+fn probe_panel(app: &App) -> Element<'static, Msg> {
+    let ext = app
+        .items
+        .first()
+        .and_then(|i| i.name.rsplit_once('.').map(|(_, e)| e.to_uppercase()))
+        .unwrap_or_else(|| "—".to_string());
+    let tile = Element::from(
+        Container::new(txt_c(ext, 13.0, Color::WHITE))
+            .width(Length::Fixed(58.0))
+            .height(Length::Fixed(58.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(R_MD),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        Container::new(col_of(
+            vec![
+                tile,
+                txt_c("—", 13.0, TXT3),
+                txt_c(app.tr("add.size_note"), 10.5, TXT3),
+            ],
+            10.0,
+        ))
+        .width(Length::Fixed(148.0))
+        .padding(12)
+        .align_x(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+fn add_url_dialog(app: &App) -> Element<'static, Msg> {
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(txt_c("🔗", 14.0, ACC))
+                        .width(Length::Fixed(30.0))
+                        .height(Length::Fixed(30.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xE8, 0xF0, 0xFD).into()),
+                            border: iced::border::rounded(99),
+                            ..Default::default()
+                        }),
+                ),
+                col_of(
+                    vec![
+                        bold(app.tr("t.download-file-info"), 14.0, TXT),
+                        txt_c(
+                            app.tr("t.probed-link-destination-category-engine"),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let remember = Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    checkbox(app.remember)
+                        .label(tf(app, "add.remember_path", &[("category", &app.tr("category.builtin.video"))]))
+                        .on_toggle(Msg::ToggleRemember)
+                        .size(14)
+                        .text_size(11.5),
+                ),
+                input(&app.path, Msg::PathChanged),
+            ],
+            8.0,
+        ))
+        .padding(10)
+        .width(Length::Fill)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xFA, 0xFB, 0xFE).into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    );
+
+    let fields = col_of(
+        vec![
+            field(app, "t.url"),
+            input(&app.url, Msg::UrlChanged),
+            Element::from(
+                Container::new(txt_c(
+                    app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
+                    11.5,
+                    TXT3,
+                ))
+                .padding([9, 10])
+                .width(Length::Fill)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(c(0xFA, 0xFB, 0xFE).into()),
+                    border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                    ..Default::default()
+                }),
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        col_of(
+                            vec![field(app, "t.category"), select_row(app, app.tr("category.builtin.video"))],
+                            6.0,
+                        ),
+                        square_affordance("+"),
+                        col_of(
+                            vec![field(app, "t.queue"), select_row(app, app.tr("queue.builtin.main"))],
+                            6.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            field(app, "t.save-as"),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![input(&app.save_as, Msg::SaveAsChanged), square_affordance("…")],
+                ),
+                8.0,
+            ),
+            remember,
+            field(app, "t.description"),
+            input(&app.note, Msg::NoteChanged),
+            collapse_row(app, "t.connections-speed"),
+            collapse_row(app, "t.login"),
+            collapse_row(app, "t.cookies-referrer"),
+        ],
+        10.0,
+    );
+
+    let body = row_of(
+        order(
+            app.rtl(),
+            vec![
+                probe_panel(app),
+                Element::from(
+                    Container::new(fields)
+                        .width(Length::Fill)
+                        .padding(iced::Padding {
+                            top: 0.0,
+                            right: 0.0,
+                            bottom: 0.0,
+                            left: 0.0,
+                        }),
+                ),
+            ],
+        ),
+        12.0,
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(app.tr("add.disk_note"), 11.0, TXT3),
+                filler(),
+                btn(app.tr("t.download-later"), false, Msg::CloseDialog),
+                btn(app.tr("t.start-download"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, body, footer], 14.0))
+            .width(Length::Fixed(700.0))
+            .padding(20)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.24),
+                    offset: iced::Vector::new(0.0, 18.0),
+                    blur_radius: 44.0,
+                },
                 ..Default::default()
             }),
     )
