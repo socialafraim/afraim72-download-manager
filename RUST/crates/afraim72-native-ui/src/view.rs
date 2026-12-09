@@ -6111,6 +6111,109 @@ fn uptime_secs(boot_at: &str) -> Option<u64> {
     Some((now - stamp).max(0) as u64)
 }
 
+/// Catalogue values sometimes carry the page's own markup (`<span class="dot">`,
+/// `<div class="ct-row">`). The native view draws those elements itself, so it reads the same
+/// words with the tags dropped and the basic entities decoded: the text is the catalogue's,
+/// only the page's markup is not carried across.
+fn plain(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut inside = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ if !inside => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+}
+
+/// Days since 1970-01-01 to a civil date (Howard Hinnant's `civil_from_days`).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// A civil date to days since 1970-01-01 (Hinnant's `days_from_civil`).
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 } as i64;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The month `#stCal` draws, read off the engine's own clock: `bootAt` is an RFC 3339 stamp,
+/// so it carries the machine's UTC offset and the local date follows from it plus the session
+/// uptime. No time-zone table is guessed and nothing is read from the host's locale.
+struct Cal {
+    year: i64,
+    month: u32,
+    today: u32,
+    /// Weekday of the 1st, Sunday = 0, exactly as `new Date(y, m, 1).getDay()` reads it.
+    first_wd: u32,
+    days: u32,
+}
+
+fn month_calendar(boot_at: &str, uptime: u64) -> Option<Cal> {
+    let (date, rest) = boot_at.split_once('T')?;
+    let mut dparts = date.split('-');
+    let y: i64 = dparts.next()?.parse().ok()?;
+    let m: u32 = dparts.next()?.parse().ok()?;
+    let d: u32 = dparts.next()?.parse().ok()?;
+    let mut tparts = rest.split(':');
+    let h: i64 = tparts.next()?.parse().ok()?;
+    let mi: i64 = tparts.next()?.parse().ok()?;
+    let sec_field = tparts.next()?;
+    let sec_str: String = sec_field
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    let s: i64 = sec_str.parse().ok()?;
+    let tail = &sec_field[sec_str.len()..];
+    let offset: i64 = if let Some(z) = tail.strip_prefix('Z') {
+        let _ = z;
+        0
+    } else {
+        let sign = if tail.starts_with('-') { -1 } else { 1 };
+        let body = tail.trim_start_matches(['+', '-']);
+        let (oh, om) = body.split_once(':').unwrap_or((body, "0"));
+        sign * (oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60)
+    };
+    let local = days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60 + s - offset
+        + uptime as i64;
+    let day = local.div_euclid(86_400);
+    let (cy, cm, cd) = civil_from_days(day);
+    let first = days_from_civil(cy, cm, 1);
+    let next = if cm == 12 {
+        days_from_civil(cy + 1, 1, 1)
+    } else {
+        days_from_civil(cy, cm + 1, 1)
+    };
+    Some(Cal {
+        year: cy,
+        month: cm,
+        today: cd,
+        first_wd: (first + 4).rem_euclid(7) as u32,
+        days: (next - first) as u32,
+    })
+}
+
 /// `.sess` — one cell of the session bar: the figure over its label.
 fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
     Element::from(
@@ -6140,14 +6243,19 @@ fn state_row(app: &App, key: &str, n: u64, max: u64) -> Element<'static, Msg> {
     )
 }
 
-fn stats_panel(app: &App, head_key: &str, right: String, body: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
+fn stats_panel(
+    app: &App,
+    head_key: &str,
+    right: Element<'static, Msg>,
+    body: Vec<Element<'static, Msg>>,
+) -> Element<'static, Msg> {
     let head = row_of(
         order(
             app.rtl(),
             vec![
                 bold(app.tr(head_key), 12.5, TXT),
                 filler(),
-                txt_c(right, 11.0, TXT3),
+                right,
             ],
         ),
         6.0,
@@ -6161,6 +6269,156 @@ fn stats_panel(app: &App, head_key: &str, right: String, body: Vec<Element<'stat
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `#stCal` (index.html:4291 renderStCal): the shipped calendar is the current month, seven
+/// columns, the weekday initials from the catalogue, a blank cell per leading day, a dash for
+/// every day the engine has no figure for, and today's cell carrying the session's own figure.
+/// The month name is the one piece the catalogue has no key for, so the head shows the month
+/// as the number it is rather than an English word in an Arabic dialog.
+fn month_panel(
+    app: &App,
+    stats: Option<&serde_json::Value>,
+    bytes: Option<u64>,
+    dash: &str,
+) -> Element<'static, Msg> {
+    let cal = stats
+        .and_then(|v| v.get("bootAt"))
+        .and_then(|v| v.as_str())
+        .and_then(|b| month_calendar(b, uptime_secs(b).unwrap_or(0)));
+    let Some(cal) = cal else {
+        return stats_panel(
+            app,
+            "t.this-month-volume",
+            txt_c(dash.to_string(), 11.0, TXT3),
+            Vec::new(),
+        );
+    };
+    let head_right = ltr_run(&format!("{}-{:02}", cal.year, cal.month));
+    let names = [
+        "t.cal-su", "t.cal-mo", "t.cal-tu", "t.cal-we", "t.cal-th", "t.cal-fr", "t.cal-sa",
+    ];
+    let mut grid: Vec<Element<'static, Msg>> = Vec::new();
+    let mut heads: Vec<Element<'static, Msg>> = names
+        .iter()
+        .map(|k| cal_head(app.tr(k)))
+        .collect();
+    if app.rtl() {
+        heads.reverse();
+    }
+    grid.push(row_of(heads, 3.0));
+    let today_figure = if stats.is_some() {
+        bytes.map(fmt_size).unwrap_or_else(|| dash.to_string())
+    } else {
+        dash.to_string()
+    };
+    let mut weeks: Vec<Vec<Element<'static, Msg>>> = Vec::new();
+    let mut week: Vec<Element<'static, Msg>> = Vec::new();
+    for _ in 0..cal.first_wd {
+        push_cell(&mut week, &mut weeks, cal_cell(None, None, false));
+    }
+    for d in 1..=cal.days {
+        let cell = if d == cal.today {
+            cal_cell(Some(d), Some(today_figure.clone()), true)
+        } else {
+            cal_cell(Some(d), Some(dash.to_string()), false)
+        };
+        push_cell(&mut week, &mut weeks, cell);
+    }
+    while !week.is_empty() {
+        push_cell(&mut week, &mut weeks, cal_cell(None, None, false));
+    }
+    for mut row in weeks {
+        if app.rtl() {
+            row.reverse();
+        }
+        grid.push(row_of(row, 3.0));
+    }
+    stats_panel(
+        app,
+        "t.this-month-volume",
+        txt_c(head_right, 11.0, TXT3),
+        vec![col_of(grid, 3.0)],
+    )
+}
+
+/// One cell into the current week, flushing a full seven into the month grid.
+fn push_cell(
+    week: &mut Vec<Element<'static, Msg>>,
+    weeks: &mut Vec<Vec<Element<'static, Msg>>>,
+    cell: Element<'static, Msg>,
+) {
+    week.push(cell);
+    if week.len() == 7 {
+        weeks.push(std::mem::take(week));
+    }
+}
+
+/// `.cal .ch` — one weekday initial.
+fn cal_head(label: String) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(label.to_uppercase(), 9.0, TXT3))
+            .width(Length::FillPortion(1))
+            .height(Length::Fixed(14.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    )
+}
+
+/// `.cal .cd` — a day cell: the number, then the figure or the dash that says there is none.
+fn cal_cell(day: Option<u32>, figure: Option<String>, today: bool) -> Element<'static, Msg> {
+    let (bg, border, ink) = if day.is_none() {
+        (None, Color::TRANSPARENT, TXT3)
+    } else if today {
+        (Some(ACC_SOFT), Color::from_rgba(0.72, 0.83, 0.97, 1.0), ACC_INK)
+    } else {
+        (Some(CARD), LINE, TXT3)
+    };
+    let mut kids: Vec<Element<'static, Msg>> = Vec::new();
+    if let Some(d) = day {
+        kids.push(txt_c(d.to_string(), 9.5, ink));
+    }
+    if let Some(f) = figure {
+        let fig_ink = if today {
+            ink
+        } else {
+            Color::from_rgba(0.47, 0.52, 0.61, 0.55)
+        };
+        kids.push(txt_c(ltr_run(&f), 9.5, fig_ink));
+    }
+    Element::from(
+        Container::new(row_of(kids, 3.0))
+            .width(Length::FillPortion(1))
+            .height(Length::Fixed(20.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .padding([1, 2])
+            .style(move |_t: &Theme| container::Style {
+                background: bg.map(Into::into),
+                border: iced::border::rounded(6).width(1.0).color(border),
+                ..Default::default()
+            }),
+    )
+}
+
+/// A filter chip at the run log's size: 20px tall, 10px type, navy when selected.
+fn chip_sm(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
+    let (bg, fg) = if on {
+        (NAVY, Color::WHITE)
+    } else {
+        (CHIP_BG, TXT2)
+    };
+    Element::from(
+        Container::new(txt_c(app.tr(key), 10.0, fg))
+            .height(Length::Fixed(20.0))
+            .padding([0, 9])
+            .align_y(Alignment::Center)
+            .style(move |_t: &Theme| container::Style {
+                background: Some(bg.into()),
+                border: iced::border::rounded(999),
                 ..Default::default()
             }),
     )
@@ -6196,7 +6454,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 fixed(
                     Element::from(
                         Container::new(Element::from(
-                            canvas::Canvas::new(Glyph { kind: 0 })
+                            canvas::Canvas::new(NavIcon { kind: 9, color: ACC })
                                 .width(Length::Fixed(20.0))
                                 .height(Length::Fixed(20.0)),
                         ))
@@ -6287,7 +6545,6 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                     .width(Length::Fill)
                     .height(Length::Fixed(44.0)),
             ),
-            micro(app.tr("t.empty-chart")),
         ],
         7.0,
     );
@@ -6323,24 +6580,33 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         }
     }
     let sum: u64 = by.values().filter_map(|v| v.as_u64()).sum();
+    // The page writes the catalogue's own "no categories from the engine yet" line into an
+    // empty `#stCats` (index.html:4290 renderStCats); the same words, without its markup.
+    if rows.is_empty() {
+        rows.push(txt_c(plain(&app.tr("t.empty-cats")), 10.5, TXT3));
+    }
     let by_state = stats_panel(
         app,
         "t.by-state",
-        if live { sum.to_string() } else { dash.clone() },
+        txt_c(
+            if live { sum.to_string() } else { dash.clone() },
+            11.0,
+            TXT3,
+        ),
         rows,
     );
-    // `#stCal` is empty in the shipped tree: nothing fills it and there is no `stCalToday`
-    // element, so the month panel is its head and nothing else (index.html:2273).
-    let month = stats_panel(app, "t.this-month-volume", dash.clone(), Vec::new());
+    let month = month_panel(app, stats, bytes, &dash);
 
+    // `#stLogChips`: the page's own filter chips, 20px tall at 10px, the selected one in
+    // navy (index.html:2276 and .chip.on at :415).
     let chips = row_of(
         order(
             app.rtl(),
             vec![
-                chip(app.tr("t.all"), Some(ACC)),
-                chip(app.tr("t.downloads"), None),
-                chip(app.tr("t.torrents"), None),
-                chip(app.tr("t.system"), None),
+                chip_sm(app, "t.all", true),
+                chip_sm(app, "t.downloads", false),
+                chip_sm(app, "t.torrents", false),
+                chip_sm(app, "t.system", false),
             ],
         ),
         5.0,
@@ -6369,35 +6635,54 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 ..Default::default()
             }),
     );
-    // `#stLog` is 96px of engine-written rows; with no answer yet the body is empty.
+    // `#stLog` is 96px of engine-written rows. The app keeps no run log of its own, so the
+    // body carries the page's own empty row (`#stLog` innerHTML fallback) and nothing else.
+    let empty_row = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(txt_c("—", 10.5, TXT3), 62.0),
+                wide(txt_c(
+                    plain(&app.tr("t.no-events-yet-they-log-as-they-really-happen"))
+                        .trim_start_matches('—')
+                        .trim()
+                        .to_string(),
+                    10.5,
+                    TXT3,
+                )),
+                fixed(txt_c("", 10.5, TXT3), 190.0),
+            ],
+        ),
+        10.0,
+    );
     let log_body = Element::from(
-        Container::new(text(" ").size(1.0))
+        Container::new(empty_row)
             .width(Length::Fill)
-            .height(Length::Fixed(96.0)),
+            .height(Length::Fixed(96.0))
+            .padding([6, 12]),
     );
-    let runlog = stats_panel(
-        app,
-        "t.run-log-this-session",
-        String::new(),
-        vec![chips, log_head, log_body],
-    );
+    let runlog = stats_panel(app, "t.run-log-this-session", chips, vec![log_head, log_body]);
 
     let duo = |a: Element<'static, Msg>, b: Element<'static, Msg>| {
         row_of(order(app.rtl(), vec![wide(a), wide(b)]), 10.0)
     };
 
-    let body = col_of(
-        vec![
-            session,
-            duo(curve_card, by_state),
-            duo(month, runlog),
-            txt_c(
-                app.tr("t.every-number-on-this-screen-comes-from-the-engin"),
-                11.0,
-                TXT3,
-            ),
-        ],
-        9.0,
+    let body = Element::from(
+        Container::new(col_of(
+            vec![
+                session,
+                duo(curve_card, by_state),
+                duo(month, runlog),
+                txt_c(
+                    app.tr("t.every-number-on-this-screen-comes-from-the-engin"),
+                    11.0,
+                    TXT3,
+                ),
+            ],
+            9.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill),
     );
 
     let footer = row_of(
