@@ -126,17 +126,41 @@ impl HttpTransport {
 /// only want the proxy. http/https always work; socks5 needs the reqwest `socks`
 /// feature and errors explicitly when the build does not carry it.
 pub fn proxy_from_settings(s: &ProxySettings) -> Result<reqwest::Proxy, String> {
-    let address = s.address()?;
-    let proxy = reqwest::Proxy::all(address.clone())
-        .map_err(|e| format!("proxy {address} is not supported by this build: {e}"))?;
+    let mut address = s.address()?;
+    // the password never appears in an error or a log line: every message below uses the
+    // scheme/host/port form only
+    let shown = format!(
+        "{}://{}:{}",
+        address.scheme(),
+        address.host_str().unwrap_or("?"),
+        address.port().unwrap_or(0)
+    );
+    let Some((user, password)) = proxy_credentials(s) else {
+        return reqwest::Proxy::all(address.clone())
+            .map_err(|e| format!("proxy {shown} is not supported by this build: {e}"));
+    };
     // RFC 1929 (SOCKS5) and RFC 7617 (HTTP proxy): the credentials typed in the settings
     // were read by nothing, so every proxy that asks for a user and a password failed
-    // with a bare connect error. reqwest turns basic_auth into the SOCKS5 username/
-    // password sub-negotiation and into Proxy-Authorization for http/https.
-    match proxy_credentials(s) {
-        Some((user, password)) => Ok(proxy.basic_auth(&user, &password)),
-        None => Ok(proxy),
+    // with a bare connect error. For http/https reqwest's basic_auth is the right call.
+    if matches!(
+        address.scheme(),
+        "socks4" | "socks4a" | "socks5" | "socks5h"
+    ) {
+        // MEASURED, not assumed: with basic_auth alone the socks connector offered the
+        // proxy method 0x00 only and no username/password sub-negotiation ever started,
+        // so the socks path reads the credentials from the proxy URL's own userinfo.
+        address
+            .set_username(&user)
+            .map_err(|_| format!("proxy {shown} cannot carry a username"))?;
+        address
+            .set_password(Some(&password))
+            .map_err(|_| format!("proxy {shown} cannot carry a password"))?;
+        return reqwest::Proxy::all(address.clone())
+            .map_err(|e| format!("proxy {shown} is not supported by this build: {e}"));
     }
+    let proxy = reqwest::Proxy::all(address.clone())
+        .map_err(|e| format!("proxy {shown} is not supported by this build: {e}"))?;
+    Ok(proxy.basic_auth(&user, &password))
 }
 
 /// The credentials a proxy should receive, if any. One function owns the decision so the
