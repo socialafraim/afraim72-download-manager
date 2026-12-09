@@ -17,10 +17,10 @@
 
 use std::sync::{Arc, Mutex};
 
-mod i18n;
 mod view;
 
-use i18n::Catalog;
+use crate::i18n::Catalog;
+use afraim72_core::i18n;
 
 use afraim72_core::app_events::AppEvents;
 use afraim72_core::browser_api;
