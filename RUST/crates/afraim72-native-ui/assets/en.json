@@ -76,5 +76,13 @@
  "set.no-backing": "No setting in the engine backs this row.",
  "set.foot": "Every change is written to the engine as you make it.",
  "set.language-sub": "8 packs · live switch without restart · full RTL for Arabic",
- "set.notify-gap": "The engine has no notify-on-complete setting. The old shell had one, so this row is an open gap, not a dead control."
+ "set.notify-gap": "The engine has no notify-on-complete setting. The old shell had one, so this row is an open gap, not a dead control.",
+ "set.max-conn": "Max connections per download",
+ "set.read-only": "Read-only here: the row shows the engine's value; the editor for it is not built yet.",
+ "set.proxy-gap": "The engine has a proxy setting, but the settings RPC cannot write it.",
+ "set.disk-gap": "The engine has a free-space floor (min_free_mb), but the settings RPC cannot write it.",
+ "set.motw": "The engine writes a .a72web marker, not Zone.Identifier.",
+ "set.queue-finish": "Per queue, not global: the finish action is a field of each queue.",
+ "set.no-categories": "No categories yet. The engine's list paints these rows.",
+ "set.virus-cmd-hint": "Command, with the file path as an argument"
 }

@@ -130,7 +130,9 @@ pub struct SettingsView {
     pub user_agent: String,
     pub mark_web_files: bool,
     pub auto_virus_scan: bool,
+    #[allow(dead_code)]
     pub virus_cmd: String,
+    #[allow(dead_code)]
     pub min_free_mb: u64,
     /// name, folder, and the extensions joined with spaces, as the engine has them.
     pub categories: Vec<(String, String, String)>,
@@ -5931,6 +5933,240 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             ],
             14.0,
         ),
+        1 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "set.max-conn",
+                        "t.1-64-dynamic-split",
+                        set_box(sv.max_segments.to_string(), true, true, 90.0),
+                        Some("set.read-only"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.per-server-limit",
+                        "",
+                        set_box(sv.max_per_host.to_string(), true, true, 90.0),
+                        Some("set.read-only"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.timeout-s",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.buffer-kb",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.custom-user-agent",
+                        "",
+                        set_box(sv.user_agent.clone(), true, true, 300.0),
+                        Some("set.read-only"),
+                        true,
+                    ),
+                ]),
+                set_panel(vec![set_row(
+                    app,
+                    "t.proxy",
+                    "t.proxy-credentials-encrypted-with-dpapi",
+                    set_box(app.tr("t.none-direct-connection"), false, false, 220.0),
+                    Some("set.proxy-gap"),
+                    true,
+                )]),
+            ],
+            14.0,
+        ),
+        2 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "t.check-free-disk-space-before-start",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.disk-gap"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.detect-file-change-on-server",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.verify-sha-256-after-assembly",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.mark-zone-identifier-motw",
+                        "",
+                        set_tgl(
+                            sv.mark_web_files,
+                            true,
+                            Msg::SetToggle("mark_web_files", !sv.mark_web_files),
+                        ),
+                        Some("set.motw"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.resume-support-check",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        true,
+                    ),
+                ]),
+                set_panel(vec![set_row(
+                    app,
+                    "t.default-folder",
+                    "",
+                    set_box(sv.folder.clone(), true, true, 300.0),
+                    Some("set.read-only"),
+                    true,
+                )]),
+            ],
+            14.0,
+        ),
+        3 => {
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let n = sv.categories.len();
+            for (i, (name, folder, ext)) in sv.categories.iter().enumerate() {
+                rows.push(set_row(
+                    app,
+                    name,
+                    &ltr_run(&format!("{folder} · {ext}")),
+                    btn_off(app.tr("t.edit")),
+                    None,
+                    i + 1 == n,
+                ));
+            }
+            if n == 0 {
+                rows.push(set_row(
+                    app,
+                    "t.categories",
+                    "set.no-categories",
+                    set_box("—".into(), false, true, 90.0),
+                    None,
+                    true,
+                ));
+            }
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(rows),
+                    set_panel(vec![
+                        set_row(
+                            app,
+                            "t.scan-completed-downloads-automatically",
+                            "",
+                            set_tgl(
+                                sv.auto_virus_scan,
+                                true,
+                                Msg::SetToggle("auto_virus_scan", !sv.auto_virus_scan),
+                            ),
+                            None,
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.antivirus-command",
+                            "",
+                            Element::from(
+                                text_input("", &app.set_text)
+                                    .on_input(Msg::TextChanged)
+                                    .on_submit(Msg::SetText("virus_cmd"))
+                                    .padding([6, 10])
+                                    .size(11.0)
+                                    .width(Length::Fixed(300.0)),
+                            ),
+                            Some("set.virus-cmd-hint"),
+                            true,
+                        ),
+                    ]),
+                ],
+                14.0,
+            )
+        }
+        4 => {
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let n = sv.queues.len();
+            for (i, (name, conc, fin)) in sv.queues.iter().enumerate() {
+                rows.push(set_row(
+                    app,
+                    name,
+                    &format!("{conc} · {}", ltr_run(fin)),
+                    chip(fin.clone(), None),
+                    None,
+                    i + 1 == n,
+                ));
+            }
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(rows),
+                    set_panel(vec![
+                        set_row(
+                            app,
+                            "t.restart-failed-files",
+                            "",
+                            set_box("—".into(), false, true, 90.0),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.backoff-ladder",
+                            "",
+                            set_box(
+                                "1 \u{2192} 2 \u{2192} 4 \u{2192} 8 \u{2192} 16 \u{2192} 30 s"
+                                    .into(),
+                                false,
+                                true,
+                                200.0,
+                            ),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.when-queue-completes",
+                            "",
+                            set_box(
+                                sv.queues.first().map(|q| q.2.clone()).unwrap_or_default(),
+                                true,
+                                false,
+                                150.0,
+                            ),
+                            Some("set.queue-finish"),
+                            true,
+                        ),
+                    ]),
+                ],
+                14.0,
+            )
+        }
         _ => col_of(vec![set_head(app, h2, sub)], 14.0),
     }
 }
