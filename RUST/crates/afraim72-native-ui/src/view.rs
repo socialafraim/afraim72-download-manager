@@ -1801,7 +1801,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
 
 fn field(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(app.tr(key), 11.5, TXT2))
+        Container::new(bold(app.tr(key), 11.0, TXT2))
             .width(Length::Fill)
             .align_x(if app.rtl() { Alignment::End } else { Alignment::Start }),
     )
@@ -1902,19 +1902,19 @@ fn chain_icon() -> Element<'static, Msg> {
     let ring = || {
         Element::from(
             Container::new(txt_c("", 1.0, ACC))
-                .width(Length::Fixed(8.0))
-                .height(Length::Fixed(11.0))
+                .width(Length::Fixed(13.0))
+                .height(Length::Fixed(17.0))
                 .style(|_t: &Theme| container::Style {
                     background: None,
-                    border: iced::border::rounded(4).width(1.5).color(ACC),
+                    border: iced::border::rounded(6.5).width(2.0).color(ACC),
                     ..Default::default()
                 }),
         )
     };
     let bar = Element::from(
         Container::new(txt_c("", 1.0, ACC))
-            .width(Length::Fixed(5.0))
-            .height(Length::Fixed(1.5))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(2.0))
             .style(|_t: &Theme| container::Style {
                 background: Some(ACC.into()),
                 ..Default::default()
@@ -1967,18 +1967,18 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
 fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     let mark = Element::from(
         canvas::Canvas::new(Glyph { kind: 3 })
-            .width(Length::Fixed(18.0))
-            .height(Length::Fixed(18.0)),
+            .width(Length::Fixed(22.0))
+            .height(Length::Fixed(22.0)),
     );
     let tile = Element::from(
         Container::new(mark)
-            .width(Length::Fixed(34.0))
-            .height(Length::Fixed(34.0))
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(c(0xE8, 0xF0, 0xFD).into()),
-                border: iced::border::rounded(R_MD),
+                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                border: iced::border::rounded(13),
                 ..Default::default()
             }),
     );
@@ -2052,7 +2052,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
 
     let body = col_of(
         vec![
-            txt_c(app.tr("torrent.add.path_label"), 11.5, TXT2),
+            bold(app.tr("torrent.add.path_label"), 11.0, TXT2),
             area,
             row_of(order(app.rtl(), vec![choose, micro]), 12.0),
         ],
@@ -2102,13 +2102,13 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             vec![
                 Element::from(
                     Container::new(chain_icon())
-                        .width(Length::Fixed(30.0))
-                        .height(Length::Fixed(30.0))
+                        .width(Length::Fixed(46.0))
+                        .height(Length::Fixed(46.0))
                         .align_x(Alignment::Center)
                         .align_y(Alignment::Center)
                         .style(|_t: &Theme| container::Style {
-                            background: Some(c(0xE8, 0xF0, 0xFD).into()),
-                            border: iced::border::rounded(R_MD),
+                            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                            border: iced::border::rounded(13),
                             ..Default::default()
                         }),
                 ),
@@ -2169,7 +2169,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             Element::from(
                 Container::new(txt_c(
                     app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
-                    10.5,
+                    11.5,
                     TXT3,
                 ))
                 .padding([8, 10])
@@ -2253,7 +2253,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
 
     Element::from(
         Container::new(col_of(vec![header, body, footer], 16.0))
-            .width(Length::Fixed(600.0))
+            .width(Length::Fixed(780.0))
             .padding(20)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
