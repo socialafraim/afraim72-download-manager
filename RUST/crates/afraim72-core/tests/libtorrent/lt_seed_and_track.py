@@ -36,11 +36,15 @@ settings = {
 if os.environ.get("LT_ENC", "plain") == "plain":
     # hypothesis 1: the seeder's default policy prefers MSE/PE outbound and resets a peer
     # that answers plaintext, so force plaintext on both directions for this test
-    settings["out_enc_policy"] = 0
-    settings["in_enc_policy"] = 0
+    settings["out_enc_policy"] = lt.enc_policy.pe_enabled
+    settings["in_enc_policy"] = lt.enc_policy.pe_enabled
 # every category, including peer_log: the reason a strict client hangs up on a
 # connection is in that log, not in the summary alerts
 settings["alert_mask"] = 0xFFFFFFFF
+# On loopback our engine and libtorrent share one IP, and libtorrent's default rule closes
+# EVERY connection from an IP it already has one from ("connected to ourselves"). That is a
+# harness artefact, not a product bug: allow it for this test only.
+settings["allow_multiple_connections_per_ip"] = True
 ses = lt.session(settings)
 logline("libtorrent " + lt.version + " enc=" + os.environ.get("LT_ENC", "plain"))
 

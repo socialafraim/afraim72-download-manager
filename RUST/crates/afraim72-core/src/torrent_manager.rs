@@ -1978,10 +1978,16 @@ fn download_pieces_multi(
     // (libtorrent 2.1.3 reports DUPLICATE_PEER and drops both), so the same peer must not
     // be dialled twice in one run. Trackers and the DHT can report the same address, and a
     // retry re-dials the same list.
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    // The key is the socket address, not the string: a tracker hands back "ip:port" while the
+    // PEX pool carries the same peer in another spelling, and a string dedupe would let both
+    // through.
+    let mut seen: std::collections::HashSet<std::net::SocketAddr> = std::collections::HashSet::new();
     let peers: Vec<torrent_wire::PeerHint> = peers
         .iter()
-        .filter(|hint| seen.insert(hint.addr.as_str()))
+        .filter(|hint| match hint.addr.parse::<std::net::SocketAddr>() {
+            Ok(addr) => seen.insert(addr),
+            Err(_) => true,
+        })
         .cloned()
         .collect();
     for hint in &peers {

@@ -498,6 +498,9 @@ pub fn connect_peer(
 ) -> Result<(PeerStream, [u8; 8]), String> {
     if transport == PeerTransport::PreferUtp {
         if let Ok(addr) = peer.parse::<std::net::SocketAddr>() {
+            if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+                eprintln!("[dial] utp peer={peer} thread={:?}", std::thread::current().name());
+            }
             match crate::torrent_utp::connect(addr, timeout_ms) {
                 Ok(mut session) => {
                     session.set_io_timeout_ms(timeout_ms);
@@ -561,6 +564,15 @@ pub fn connect_and_handshake_with(
     timeout_ms: u64,
     crypto: PeerCrypto,
 ) -> Result<(PeerStream, [u8; 8]), String> {
+    // AFRAIM72_TORRENT_DIAL_LOG=1: one line per dial, with the peer key and the thread that
+    // dialled. Two lines for one peer in one run is the double-dial bug, and the thread name
+    // says which path made the second one.
+    if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+        eprintln!(
+            "[dial] tcp peer={peer} thread={:?}",
+            std::thread::current().name()
+        );
+    }
     let infohash_bytes = hex::decode(infohash_hex).map_err(|e| format!("bad infohash: {e}"))?;
     if infohash_bytes.len() != 20 {
         return Err(format!(
