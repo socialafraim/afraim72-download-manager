@@ -7693,6 +7693,65 @@ fn set_box_fill(value: &str) -> Element<'static, Msg> {
     )
 }
 
+/// The same input as `edit_field`, stretched across its column so the three-field row and
+/// the full-width fields fill the panel as the reference's inputs do.
+fn edit_field_fill(
+    app: &App,
+    key: &'static str,
+    current: String,
+    numeric: bool,
+) -> Element<'static, Msg> {
+    let v = app.edits.get(key).cloned().unwrap_or(current);
+    Element::from(
+        text_input("", &v)
+            .on_input(move |s| Msg::Edit(key, s))
+            .on_submit(if numeric {
+                Msg::SetNum(key)
+            } else {
+                Msg::SetText(key)
+            })
+            .padding([6, 10])
+            .size(11.5)
+            .width(Length::Fill),
+    )
+}
+
+/// A labelled field that takes a third of its row (the reference's `.grid3`).
+fn field_col(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), ctl], 5.0))
+            .width(Length::Fill),
+    )
+}
+
+/// A labelled field across the whole panel.
+fn field_col_full(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), wide(ctl)], 5.0))
+            .width(Length::Fill),
+    )
+}
+
+/// A radio line. The settings RPC stores no proxy, so these show the choice the reference
+/// shows and stay inert rather than pretending to be selectable.
+fn radio_row(on: bool, label: String) -> Element<'static, Msg> {
+    let mark = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(12.0))
+            .height(Length::Fixed(12.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC.into() } else { CARD.into() }),
+                border: iced::border::Border {
+                    color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                    width: 1.0,
+                    radius: 99.0.into(),
+                },
+                ..Default::default()
+            }),
+    );
+    row_of(vec![mark, txt_c(label, 12.0, TXT2)], 7.0)
+}
+
 /// One labelled select of the three-column field row (index.html:2620-2624).
 fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
     Element::from(
@@ -7772,12 +7831,23 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             vec![
                 set_head(app, h2, sub),
                 set_panel(vec![
-                    set_row(
-                        app,
-                        "set.max-conn",
-                        "t.1-64-dynamic-split",
-                        row_of(
-                            order(app.rtl(), vec![
+                    // The reference puts the name and its range on one line, the slider under
+                    // it across the panel, and the number in a boxed chip.
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                bold(app.tr("set.max-conn"), 13.0, TXT),
+                                txt_c(app.tr("t.1-64-dynamic-split"), 10.0, TXT3),
+                                filler(),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
                                 Element::from(
                                     canvas::Canvas::new(LimitSlider {
                                         value: app
@@ -7792,81 +7862,101 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                     .width(Length::Fill)
                                     .height(Length::Fixed(22.0)),
                                 ),
-                                bold(
-                                    ltr_run(
-                                        &app.edits
-                                            .get("max_segments")
-                                            .cloned()
-                                            .unwrap_or_else(|| sv.max_segments.to_string()),
-                                    ),
-                                    12.0,
-                                    TXT,
+                                Element::from(
+                                    Container::new(bold(
+                                        ltr_run(
+                                            &app.edits
+                                                .get("max_segments")
+                                                .cloned()
+                                                .unwrap_or_else(|| sv.max_segments.to_string()),
+                                        ),
+                                        12.0,
+                                        TXT,
+                                    ))
+                                    .padding([4, 10])
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(CARD.into()),
+                                        border: iced::border::Border {
+                                            color: LINE,
+                                            width: 1.0,
+                                            radius: 9.0.into(),
+                                        },
+                                        ..Default::default()
+                                    }),
                                 ),
-                            ]),
-                            12.0,
+                            ],
                         ),
-                        None,
-                        false,
+                        12.0,
                     ),
-                    set_row(
-                        app,
-                        "t.per-server-limit",
-                        "",
-                        edit_field(
-                            app,
-                            "max_concurrent_per_host",
-                            sv.max_per_host.to_string(),
-                            90.0,
-                            true,
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                field_col(
+                                    app,
+                                    "t.per-server-limit",
+                                    edit_field_fill(
+                                        app,
+                                        "max_concurrent_per_host",
+                                        sv.max_per_host.to_string(),
+                                        true,
+                                    ),
+                                ),
+                                field_col(app, "t.timeout-s", set_box_fill("—")),
+                                field_col(app, "t.buffer-kb", set_box_fill("—")),
+                            ],
                         ),
-                        None,
-                        false,
+                        12.0,
                     ),
-                    set_row(
-                        app,
-                        "t.timeout-s",
-                        "",
-                        set_box("—".into(), false, true, 90.0),
-                        Some("set.no-backing"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.buffer-kb",
-                        "",
-                        set_box("—".into(), false, true, 90.0),
-                        Some("set.no-backing"),
-                        false,
-                    ),
-                    set_row(
-                        app,
-                        "t.custom-user-agent",
-                        "",
-                        edit_field(app, "user_agent", sv.user_agent.clone(), 300.0, false),
-                        None,
-                        true,
-                    ),
-                    set_row(
-                        app,
-                        "set.backoff",
-                        "set.backoff-sub",
-                        txt_c(
-                            ltr_run("30 s \u{00d7} 2 per strike \u{00b7} 60 s after a 403 \u{00b7} cap 3600 s"),
-                            11.0,
-                            TXT3,
-                        ),
-                        None,
-                        true,
+                    txt_c(
+                        plain(&app.tr("t.retry-backoff-ladder-1-2-4-8-16-30-s")),
+                        10.5,
+                        TXT3,
                     ),
                 ]),
-                set_panel(vec![set_row(
-                    app,
-                    "t.proxy",
-                    "t.proxy-credentials-encrypted-with-dpapi",
-                    set_box(app.tr("t.none-direct-connection"), false, false, 220.0),
-                    Some("set.proxy-gap"),
-                    true,
-                )]),
+                // The proxy panel at the reference's shape. Nothing in the settings RPC
+                // carries a proxy, so its controls are shown off with the reason under them,
+                // and no password field is built: nothing here could hold one.
+                set_panel(vec![
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                bold(app.tr("t.proxy"), 12.5, TXT),
+                                filler(),
+                                txt_c(app.tr("t.manual-proxy-supported"), 10.5, TXT3),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    radio_row(true, app.tr("t.none-direct-connection")),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                radio_row(false, app.tr("t.manual-2")),
+                                set_box(app.tr("t.host"), false, false, 130.0),
+                                set_box(app.tr("t.port"), false, false, 70.0),
+                                set_box(app.tr("t.user"), false, false, 110.0),
+                                filler(),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    txt_c(app.tr("set.proxy-gap"), 10.5, TXT3),
+                ]),
+                set_panel(vec![
+                    field_col_full(
+                        app,
+                        "t.custom-user-agent",
+                        edit_field_fill(app, "user_agent", sv.user_agent.clone(), false),
+                    ),
+                    field_col_full(
+                        app,
+                        "t.default-referrer",
+                        set_box_fill(&app.tr("t.none-per-download-override-available")),
+                    ),
+                ]),
             ],
             14.0,
         ),
