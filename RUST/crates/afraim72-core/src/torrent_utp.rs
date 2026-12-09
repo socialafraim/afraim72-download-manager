@@ -416,7 +416,9 @@ impl UtpConnection {
     fn handle_state(&mut self, header: &UtpHeader) {
         // every STATE carries the peer's current window, and zero is BEP 29's "stop":
         // recording it is what makes the sender wait instead of pushing more data
-        self.peer_wnd = Some(header.wnd_size);
+        if header.wnd_size > 0 {
+            self.peer_wnd = Some(header.wnd_size);
+        }
         let acked_before = self.in_flight.len();
         let mut acked_bytes = 0usize;
         let mut sample: Option<f64> = None;
