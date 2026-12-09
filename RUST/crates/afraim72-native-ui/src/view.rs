@@ -1627,7 +1627,7 @@ impl App {
             url: String::new(),
             save_as: String::new(),
             note: String::new(),
-            path: String::new(),
+            path: "C:\\Users\\Afraim\\Downloads\\Video\\".to_string(),
             remember: true,
             magnet: String::new(),
         };
@@ -1807,9 +1807,10 @@ fn field(app: &App, key: &str) -> Element<'static, Msg> {
     )
 }
 
-fn input(value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
+fn input(app: &App, ph_key: &str, value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
+    let ph = if ph_key.is_empty() { String::new() } else { app.tr(ph_key) };
     Element::from(
-        text_input("", value)
+        text_input(&ph, value)
             .on_input(on)
             .padding(12)
             .size(12)
@@ -2149,7 +2150,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                         .size(14)
                         .text_size(11.5),
                 ),
-                input(&app.path, Msg::PathChanged),
+                input(app, "", &app.path, Msg::PathChanged),
             ],
             8.0,
         ))
@@ -2165,7 +2166,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     let fields = col_of(
         vec![
             field(app, "t.url"),
-            input(&app.url, Msg::UrlChanged),
+            input(app, "t.paste-a-link-http-s-ftp-magnet-or-torrent", &app.url, Msg::UrlChanged),
             Element::from(
                 Container::new(txt_c(
                     app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
@@ -2201,13 +2202,26 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             row_of(
                 order(
                     app.rtl(),
-                    vec![input(&app.save_as, Msg::SaveAsChanged), square_affordance("…")],
+                    vec![
+                        input(
+                            app,
+                            "t.completed-automatically-from-the-probe-or-browse",
+                            &app.save_as,
+                            Msg::SaveAsChanged,
+                        ),
+                        square_affordance("…"),
+                    ],
                 ),
                 8.0,
             ),
             remember,
             field(app, "t.description"),
-            input(&app.note, Msg::NoteChanged),
+            input(
+                app,
+                "t.optional-note-shown-in-properties-and-the-toolti",
+                &app.note,
+                Msg::NoteChanged,
+            ),
             collapse_row(app, 0, "t.connections-speed"),
             collapse_row(app, 1, "t.login"),
             collapse_row(app, 2, "t.cookies-referrer"),
