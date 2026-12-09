@@ -249,7 +249,9 @@ else:
     sys.exit(2)
 while True:
     for alert in ses.pop_alerts():
-        print("ALERT", alert.message(), flush=True)
+        # stderr reaches the job log even when the test panics before reading stdout, so a
+        # peer the real client refused leaves its reason behind instead of dying in a pipe
+        print("ALERT", alert.message(), file=sys.stderr, flush=True)
     time.sleep(0.5)
 "#
 }
@@ -326,6 +328,42 @@ sys.exit(3)
 "#
 }
 
+/// A minimal HTTP/1.1 server that honours `Range` and answers 206 with a Content-Range
+/// header, which is what BEP 19 requires of a web seed. Python's `-m http.server`
+/// ignores Range and answers 200 with the whole document, so it is not a web seed at
+/// all — using it here proved nothing about our side.
+const RANGE_SERVER: &str = r#"
+import sys, socketserver
+from http.server import BaseHTTPRequestHandler
+port = int(sys.argv[1])
+data = open(sys.argv[2], "rb").read()
+size = len(data)
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def do_GET(self):
+        spec = self.headers.get("Range", "")
+        if not spec.startswith("bytes="):
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        first, _, last = spec[len("bytes="):].partition("-")
+        start = int(first)
+        end = min(int(last) if last else size - 1, size - 1)
+        part = data[start:end + 1]
+        self.send_response(206)
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(len(part)))
+        self.end_headers()
+        self.wfile.write(part)
+    def log_message(self, *args):
+        pass
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", port), Handler) as server:
+    server.serve_forever()
+"#;
+
 fn read_all(path: &Path) -> Vec<u8> {
     let mut f =
         std::fs::File::open(path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
@@ -389,7 +427,7 @@ fn our_engine_leeching_from_libtorrent_over_tcp() {
         ],
     );
     let version = seeder.wait_for("LIBTORRENT", Duration::from_secs(30));
-    seeder.wait_for("INFOHASH", Duration::from_secs(30));
+    let their_infohash = seeder.wait_for("INFOHASH", Duration::from_secs(30));
     seeder.wait_for("SEEDING", Duration::from_secs(90));
     println!("[evidence] {version} is seeding {name} on {listen}");
 
@@ -397,6 +435,19 @@ fn our_engine_leeching_from_libtorrent_over_tcp() {
     let id = manager
         .add_from_bytes(&torrent, grab_dir.to_str().unwrap())
         .expect("our engine accepts the torrent");
+    // The handshake we send names an infohash; if it is not the one the real client is
+    // seeding, the client drops the connection and our read looks like a broken frame.
+    let ours = manager.details(&id).expect("job listed").infohash;
+    let theirs = their_infohash
+        .trim()
+        .trim_start_matches("INFOHASH")
+        .trim()
+        .to_string();
+    println!("[evidence] infohash: our engine {ours}, the real client {theirs}");
+    assert_eq!(
+        ours, theirs,
+        "the handshake we send must name the torrent the real client is seeding"
+    );
     wait_state(&manager, &id, "Completed", WAIT);
 
     let got = read_all(&grab_dir.join(name));
@@ -489,25 +540,24 @@ fn our_engine_leeches_from_a_real_http_web_seed() {
     let name = "interop-webseed.bin";
     std::fs::write(serve_dir.join(name), &data).expect("payload");
 
-    // A real HTTP server (python's http.server), not our own loopback fixture.
+    // A real HTTP server that honours Range (BEP 19 requires it of a web seed), not our
+    // own loopback fixture and not python's `-m http.server`, which ignores Range.
     let port = {
         let l = TcpListener::bind("127.0.0.1:0").expect("pick a port");
         l.local_addr().expect("addr").port()
     };
+    let server = dir.join("range_server.py");
+    std::fs::write(&server, RANGE_SERVER).expect("write the range server");
     let mut http = Command::new("python3")
         .args([
-            "-m",
-            "http.server",
+            server.to_str().unwrap(),
             &port.to_string(),
-            "--bind",
-            "127.0.0.1",
-            "--directory",
-            serve_dir.to_str().unwrap(),
+            serve_dir.join(name).to_str().unwrap(),
         ])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("python3 -m http.server must run on the runner");
+        .expect("python3 must run on the runner");
     let deadline = Instant::now() + Duration::from_secs(20);
     while TcpStream::connect(("127.0.0.1", port)).is_err() {
         assert!(
@@ -516,7 +566,9 @@ fn our_engine_leeches_from_a_real_http_web_seed() {
         );
         std::thread::sleep(Duration::from_millis(100));
     }
-    println!("[evidence] python3 -m http.server is serving {name} on 127.0.0.1:{port}");
+    println!(
+        "[evidence] a Range-capable python3 HTTP server is serving {name} on 127.0.0.1:{port}"
+    );
 
     let root = format!("http://127.0.0.1:{port}/");
     let torrent = build_torrent_with_web_seed(name, &data, &root);

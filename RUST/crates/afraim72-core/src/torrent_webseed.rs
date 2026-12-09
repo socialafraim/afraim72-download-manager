@@ -136,6 +136,30 @@ fn http_range(url: &str, off: u64, len: u64, user_agent: &str) -> Result<Vec<u8>
     if !(200..300).contains(&status) {
         return Err(format!("web seed got HTTP {status} for {url}"));
     }
+    // BEP 19 web seeds must answer a range request with a partial response. A server
+    // that ignores Range answers 200 with the whole document from offset 0, and slicing
+    // the first `len` bytes out of that yields a piece that fails SHA-1 — which reads
+    // like corruption when the real reason is a root that does not speak Range at all.
+    // Name the reason here instead of letting the hash check mislead the next reader.
+    let content_range = resp
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .map(str::to_string);
+    match content_range.as_deref() {
+        Some(value) if value.starts_with(&format!("bytes {off}-")) => {}
+        Some(value) => {
+            return Err(format!(
+                "web seed {url} answered Content-Range {value}, asked for bytes {off}-{end}"
+            ));
+        }
+        None => {
+            return Err(format!(
+                "web seed {url} does not support HTTP range requests (HTTP {status} with no Content-Range for bytes {off}-{end}); BEP 19 web seeds must"
+            ));
+        }
+    }
     let mut buf = Vec::with_capacity(len as usize);
     resp.take(len)
         .read_to_end(&mut buf)
@@ -532,6 +556,43 @@ mod tests {
         assert!(
             err.contains("SHA-1") && err.contains("refused"),
             "got: {err}"
+        );
+    }
+
+    /// A root that ignores `Range` (HTTP 200 with the whole document) is not a BEP 19 web
+    /// seed. The failure has to name that instead of surfacing as a SHA-1 mismatch, which
+    /// sends the next reader chasing corruption that is not there.
+    #[test]
+    fn a_web_seed_that_ignores_range_is_reported_as_such() {
+        let (meta, a, _b) = two_file_meta("Root Dir");
+        let body = a.clone();
+        let port = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(mut s) = stream else { return };
+                    let body = body.clone();
+                    std::thread::spawn(move || {
+                        let mut buf = [0u8; 4096];
+                        let _ = s.read(&mut buf);
+                        let head = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = s.write_all(head.as_bytes());
+                        let _ = s.write_all(&body);
+                    });
+                }
+            });
+            addr.port()
+        };
+        let base = format!("http://127.0.0.1:{port}");
+        let cancel = AtomicBool::new(false);
+        let err = fetch_piece(&base, &meta, 1, "afraim72-test", &cancel).unwrap_err();
+        assert!(
+            err.contains("does not support HTTP range requests"),
+            "the reason must be the missing Range support, not a hash mismatch: {err}"
         );
     }
 

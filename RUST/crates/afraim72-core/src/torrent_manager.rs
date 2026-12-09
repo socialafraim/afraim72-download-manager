@@ -2480,7 +2480,7 @@ fn serve_seed_connection(
     // field is all ones with the spare trailing bits of the last byte left zero.
     let pieces = meta.pieces.len();
     let mut field = vec![0xFFu8; pieces.div_ceil(8)];
-    if pieces % 8 != 0 {
+    if !pieces.is_multiple_of(8) {
         let spare = (1u8 << (8 - pieces % 8)) - 1;
         if let Some(last) = field.last_mut() {
             *last &= !spare;
@@ -3374,7 +3374,7 @@ mod tests {
                 "piece {piece} is missing from the bitfield"
             );
         }
-        if pieces % 8 != 0 {
+        if !pieces.is_multiple_of(8) {
             let spare = (1u8 << (8 - pieces % 8)) - 1;
             assert_eq!(
                 first[first.len() - 1] & spare,
