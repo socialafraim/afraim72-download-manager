@@ -6288,13 +6288,12 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                     .height(Length::Fixed(22.0)),
                                 ),
                                 bold(
-                                    ltr_run(&format!(
-                                        "{}",
-                                        app.edits
+                                    ltr_run(
+                                        &app.edits
                                             .get("max_segments")
                                             .cloned()
-                                            .unwrap_or_else(|| sv.max_segments.to_string())
-                                    )),
+                                            .unwrap_or_else(|| sv.max_segments.to_string()),
+                                    ),
                                     12.0,
                                     TXT,
                                 ),
@@ -7089,7 +7088,7 @@ mod parity_tests {
 
     #[test]
     fn language_order_is_english_then_arabic_then_alphabetical() {
-        let mut v = vec![
+        let mut v = [
             ("ar".to_string(), "Arabic".to_string()),
             ("fr".to_string(), "French".to_string()),
             ("zh".to_string(), "Chinese".to_string()),
@@ -7114,7 +7113,7 @@ mod parity_tests {
             ("Show".to_string(), "https://e.test/f.xml".to_string(), true)
         );
         assert_eq!(rows[1].0, "");
-        assert_eq!(rows[1].2, false);
+        assert!(!rows[1].2);
         assert!(rss_rows(&serde_json::json!({})).is_empty());
     }
 }
