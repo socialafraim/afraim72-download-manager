@@ -1247,15 +1247,21 @@ fn ring_or(value: f32, label: String) -> Element<'static, Msg> {
 // ---------------------------------------------------------------------------
 
 fn brand_mark() -> Element<'static, Msg> {
+    brand_mark_sized(26.0, 15.0)
+}
+
+/// The app's logo, one element at any size: the title bar draws it at 26, the Mini Monitor
+/// at the 18 the page gives `.mh .m`. Two copies of a logo drift apart; one does not.
+fn brand_mark_sized(size: f32, glyph: f32) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c("A", 15.0, Color::WHITE))
-            .width(Length::Fixed(26.0))
-            .height(Length::Fixed(26.0))
+        Container::new(txt_c("A", glyph, Color::WHITE))
+            .width(Length::Fixed(size))
+            .height(Length::Fixed(size))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
-            .style(|_t: &Theme| container::Style {
+            .style(move |_t: &Theme| container::Style {
                 background: Some(ACC.into()),
-                border: iced::border::rounded(8),
+                border: iced::border::rounded(size * 0.31),
                 ..Default::default()
             }),
     )
@@ -2280,6 +2286,16 @@ impl App {
             menu: false,
             spd_hist: Vec::new(),
         };
+        // The offline fixture reports no rate, so the panel's graph would only ever show its
+        // baseline. AFRAIM72_MINI hands the harness the reference markup's own figures
+        // (18.2 MB/s, 67%, ETA 01:42) with a 40-sample ramp so the line itself can be seen
+        // and paired. Nothing here is reached unless the flag is set.
+        if std::env::var("AFRAIM72_MINI").is_ok() {
+            let peak = 19_084_083f64;
+            app.spd_hist = (0..40)
+                .map(|i| (peak * (0.42 + 0.58 * (i as f64 / 39.0))).round() as u64)
+                .collect();
+        }
         if app.scene {
             // The harness scene: the reference dialog's own sample values, so the pair can
             // be compared 1:1. Nothing here is reached unless AFRAIM72_SCENE is set.
@@ -5758,7 +5774,7 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
     let name = active
         .map(|i| i.name.clone())
         .unwrap_or_else(|| "—".to_string());
-    let progress = active.map(|i| i.progress as f32).unwrap_or(0.0);
+    let progress = active.map(|i| i.progress).unwrap_or(0.0);
     // The same figure the hero shows, from the same rule: MB/s to one decimal, 0.0 when
     // nothing is transferring. A dash would be a second way of saying the same thing.
     let bps = active.map(|i| i.speed_bps).unwrap_or(0);
@@ -5789,21 +5805,7 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                fixed(
-                    Element::from(
-                        Container::new(txt_c("A", 11.0, Color::WHITE))
-                            .width(Length::Fixed(18.0))
-                            .height(Length::Fixed(18.0))
-                            .align_x(Alignment::Center)
-                            .align_y(Alignment::Center)
-                            .style(|_t: &Theme| container::Style {
-                                background: Some(ACC.into()),
-                                border: iced::border::rounded(6),
-                                ..Default::default()
-                            }),
-                    ),
-                    18.0,
-                ),
+                fixed(brand_mark_sized(18.0, 11.0), 18.0),
                 gap(8.0),
                 wide(Element::from(
                     Container::new(bold(name, 11.5, TXT))

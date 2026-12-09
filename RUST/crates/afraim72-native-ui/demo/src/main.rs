@@ -24,6 +24,25 @@ impl view::Source for Fixture {
     }
 
     fn items(&self) -> Vec<view::Item> {
+        if std::env::var("AFRAIM72_MINI").is_ok() {
+            // 18.2 MB/s with 67% done and 01:42 left (102.4 s of payload absorbs the f32 rounding): the arithmetic is the engine's
+            // (size - done) / rate, so the size is derived from the two figures shown.
+            let rate = 19_084_083f64;
+            let size = (102.4 * rate / 0.33).round() as i64;
+            return vec![view::Item {
+                id: "1".into(),
+                name: "documents_0.bin".into(),
+                host: "cdn.example.com".into(),
+                size,
+                state: "Downloading".into(),
+                progress: 0.67,
+                speed_bps: 19_084_083,
+                parts: 8,
+                resumable: true,
+                queue: "Main".into(),
+                limit_bps: 0,
+            }];
+        }
         vec![
             view::Item {
                 id: "3".into(),
@@ -94,8 +113,14 @@ impl view::Source for Fixture {
     }
 
     fn speed_bps(&self) -> u64 {
-        // The fixture engine is offline, so the honest figure is zero.
-        0
+        // AFRAIM72_MINI carries the reference markup's own figure so the Mini Monitor's
+        // graph has something to plot; otherwise the fixture engine is offline and the
+        // honest figure is zero.
+        if std::env::var("AFRAIM72_MINI").is_ok() {
+            19_084_083
+        } else {
+            0
+        }
     }
 
     fn torrents(&self) -> Vec<view::TorrentRow> {
