@@ -383,6 +383,10 @@ pub enum Msg {
     MiniMon(bool),
     MenuPick(u8),
     OpenStats,
+    LangSub(bool),
+    ClearDone,
+    RetryFailed,
+    CheckUpdates,
 }
 
 pub struct App {
@@ -438,6 +442,8 @@ pub struct App {
     /// The Mini Monitor panel, and the app menu it is opened from (index.html #minimon).
     minimon: bool,
     menu: bool,
+    /// The app menu's Language submenu, expanded in place (index.html .langroot.open).
+    langsub: bool,
     /// The engine's answer to statsGet, kept while the Statistics dialog is open.
     stats: Option<serde_json::Value>,
     /// The rates this app itself sampled, oldest first: the panel's graph plots these and
@@ -2310,6 +2316,7 @@ impl App {
             sched_note: String::new(),
             minimon: false,
             menu: false,
+            langsub: false,
             stats: None,
             spd_hist: Vec::new(),
         };
@@ -2417,6 +2424,12 @@ impl App {
             }
             _ => {}
         }
+        // A screenshot harness needs the app menu open without a click, and its Language
+        // submenu expanded when the capture is of that state.
+        if std::env::var("AFRAIM72_MENU").is_ok() {
+            app.menu = true;
+            app.langsub = std::env::var("AFRAIM72_LANGSUB").is_ok();
+        }
         (app, Task::none())
     }
 }
@@ -2472,6 +2485,65 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.screen = Screen::Settings;
             app.set_page = page;
             app.menu = false;
+        }
+        Msg::LangSub(on) => app.langsub = on,
+        Msg::ClearDone => {
+            // The engine's own remove, one item at a time, and never with its files: the
+            // reference's Clear completed takes the finished rows out of the list.
+            let ids: Vec<String> = app
+                .items
+                .iter()
+                .filter(|i| i.state.eq_ignore_ascii_case("completed"))
+                .map(|i| i.id.clone())
+                .collect();
+            for id in ids {
+                let _ = app
+                    .src
+                    .rpc("remove", serde_json::json!({ "id": id, "withFiles": false }));
+            }
+            app.refresh();
+            app.menu = false;
+        }
+        Msg::RetryFailed => {
+            let ids: Vec<String> = app
+                .items
+                .iter()
+                .filter(|i| {
+                    let st = i.state.to_ascii_lowercase();
+                    st.contains("fail") || st.contains("error")
+                })
+                .map(|i| i.id.clone())
+                .collect();
+            for id in ids {
+                let _ = app.src.rpc("retry", serde_json::json!({ "id": id }));
+            }
+            app.refresh();
+            app.menu = false;
+        }
+        Msg::CheckUpdates => {
+            app.menu = false;
+            // updateCheck is the application's own update path (browser_api.rs:2614): the
+            // versions below are the engine's answer, printed as it sends them.
+            match app.src.rpc("updateCheck", serde_json::json!({})) {
+                Ok(v) => {
+                    let field = |k: &str| {
+                        v.get(k)
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("\u{2014}")
+                            .to_string()
+                    };
+                    app.notice = Some((
+                        false,
+                        format!(
+                            "{} \u{2014} {} \u{2192} {}",
+                            app.tr("t.check-for-updates"),
+                            field("current"),
+                            field("latest")
+                        ),
+                    ));
+                }
+                Err(e) => app.notice = Some((true, e)),
+            }
         }
         Msg::DetailsTab(tab) => app.details_tab = tab,
         Msg::MagnetChanged(v) => app.magnet = v,
@@ -2747,19 +2819,25 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::TrimToChanged(v) => app.trim_to = v,
-        Msg::AddUrl => app.dialog = Some(Dialog::Url),
+        Msg::AddUrl => {
+            app.dialog = Some(Dialog::Url);
+            app.menu = false;
+        }
         Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
+            app.menu = false;
             if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
                 app.notice = Some((true, e));
             }
         }
         Msg::PauseAll => {
+            app.menu = false;
             for i in &app.items {
                 let _ = app.src.set_paused(&i.id, true);
             }
             app.refresh();
         }
         Msg::ResumeAll => {
+            app.menu = false;
             for i in &app.items {
                 let _ = app.src.set_paused(&i.id, false);
             }
@@ -2809,6 +2887,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::Scheduler => {
+            app.menu = false;
             app.dialog = Some(Dialog::Scheduler);
             sched_load(app);
         }
@@ -6001,51 +6080,151 @@ fn minimon_layer(app: &App) -> Element<'static, Msg> {
 }
 
 // ---------------------------------------------------------------------------
-// The app menu the title bar's square opens (index.html .menu, View group)
+// The app menu the title bar's square opens (index.html:1387 #appMenu)
 // ---------------------------------------------------------------------------
 
-fn menu_item(app: &App, key: &str, on: bool, msg: Msg) -> Element<'static, Msg> {
-    let mark = if on { "✓" } else { " " };
-    let row = row_of(
-        order(
-            app.rtl(),
-            vec![
-                fixed(txt_c(mark.to_string(), 11.0, ACC), 12.0),
-                gap(8.0),
-                wide(txt_c(app.tr(key), 12.0, TXT)),
-            ],
-        ),
-        0.0,
-    );
-    Element::from(
-        mouse_area(Element::from(
-            Container::new(row)
-                .width(Length::Fill)
-                .padding([7, 8])
-                .style(|_t: &Theme| container::Style {
-                    background: Some(CARD.into()),
-                    border: iced::border::rounded(8),
-                    ..Default::default()
-                }),
-        ))
-        .on_press(msg),
+/// One line of the app menu (index.html .appmenu .di): the label at 12.5px, the shortcut
+/// pushed to the far end at 10.5px in the muted ink, radius 8, padding 7px 10px. A line with
+/// no action is painted in the muted ink and does nothing.
+fn menu_text(
+    app: &App,
+    label: String,
+    shortcut: Option<String>,
+    msg: Option<Msg>,
+) -> Element<'static, Msg> {
+    let live = msg.is_some();
+    let mut parts: Vec<Element<'static, Msg>> =
+        vec![wide(txt_c(label, 12.5, if live { TXT } else { TXT3 }))];
+    if let Some(s) = shortcut {
+        parts.push(txt_c(s, 10.5, TXT3));
+    }
+    let row = row_of(order(app.rtl(), parts), 8.0);
+    let card = Container::new(row)
+        .width(Length::Fill)
+        .padding([7, 10])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(8),
+            ..Default::default()
+        });
+    match msg {
+        Some(m) => Element::from(mouse_area(Element::from(card)).on_press(m)),
+        None => Element::from(card),
+    }
+}
+
+fn menu_line(
+    app: &App,
+    key: &str,
+    shortcut: Option<&str>,
+    msg: Option<Msg>,
+) -> Element<'static, Msg> {
+    menu_text(
+        app,
+        app.tr(key).to_string(),
+        shortcut.map(|s| app.tr(s).to_string()),
+        msg,
     )
 }
 
+/// index.html carries a menu item's shortcut inside its own label as
+/// `<span class="sc">Ctrl+M</span>`. The catalogue string is split at that span so the label
+/// keeps the reference's words and the shortcut can sit at the far end, as .sc does.
+fn menu_rich(app: &App, key: &str, msg: Option<Msg>) -> Element<'static, Msg> {
+    const OPEN: &str = "<span class=\"sc\">";
+    let raw = app.tr(key).to_string();
+    let (label, sc) = match raw.find(OPEN) {
+        Some(i) => {
+            let rest = &raw[i + OPEN.len()..];
+            let end = rest.find("</span>").unwrap_or(rest.len());
+            (
+                raw[..i].trim_end().to_string(),
+                Some(rest[..end].to_string()),
+            )
+        }
+        None => (raw, None),
+    };
+    menu_text(app, label, sc, msg)
+}
+
+/// A group header (index.html .appmenu .grp): micro caps, 7px above and 3px below.
+fn menu_group(app: &App, key: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(micro(app.tr(key)))
+            .width(Length::Fill)
+            .padding(iced::Padding {
+                top: 7.0,
+                right: 10.0,
+                bottom: 3.0,
+                left: 10.0,
+            }),
+    )
+}
+
+/// The separator between groups (index.html .appmenu .sep).
+fn menu_rule() -> Element<'static, Msg> {
+    Element::from(Container::new(hline()).padding(iced::Padding {
+        top: 6.0,
+        right: 4.0,
+        bottom: 6.0,
+        left: 4.0,
+    }))
+}
+
 fn menu_layer(app: &App) -> Element<'static, Msg> {
-    let items = col_of(
-        vec![
-            Element::from(
-                Container::new(micro(app.tr("t.view")))
-                    .width(Length::Fill)
-                    .padding([4, 8]),
-            ),
-            menu_item(app, "t.mini-monitor", app.minimon, Msg::MiniMon(!app.minimon)),
-            menu_item(app, "t.themes", false, Msg::MenuPick(0)),
-            menu_item(app, "t.statistics", false, Msg::OpenStats),
-        ],
-        2.0,
-    );
+    let mut items: Vec<Element<'static, Msg>> = vec![
+        menu_group(app, "t.tasks"),
+        menu_rich(app, "t.add-url-ctrl-m", Some(Msg::AddUrl)),
+        menu_line(app, "t.add-torrent-magnet", None, Some(Msg::AddTorrent)),
+        menu_line(app, "t.grab-video-from-page", None, Some(Msg::AddVideo)),
+        menu_rich(app, "t.scheduler-ctrl-q", Some(Msg::Scheduler)),
+        menu_rule(),
+        menu_group(app, "t.downloads"),
+        menu_line(app, "t.resume-all", None, Some(Msg::ResumeAll)),
+        menu_line(app, "t.pause-all", None, Some(Msg::PauseAll)),
+        menu_line(app, "t.clear-completed", None, Some(Msg::ClearDone)),
+        menu_line(app, "t.retry-failed", None, Some(Msg::RetryFailed)),
+        menu_rule(),
+        menu_group(app, "t.view"),
+        menu_line(app, "t.mini-monitor", None, Some(Msg::MiniMon(!app.minimon))),
+        menu_line(app, "t.statistics", None, Some(Msg::OpenStats)),
+        menu_line(app, "t.themes", None, Some(Msg::MenuPick(7))),
+        menu_rich(app, "t.looks-10-modes", Some(Msg::MenuPick(7))),
+        menu_line(app, "t.language-2", None, Some(Msg::LangSub(!app.langsub))),
+    ];
+    if app.langsub {
+        // index.html .langsub: the same list the Language page offers, indented under the
+        // Language line, with the pack in use marked and the page itself at the foot.
+        let mut sub: Vec<Element<'static, Msg>> = vec![menu_group(app, "t.language")];
+        for l in app.catalog.menu() {
+            // The name only: a coverage figure after an Arabic name reorders under bidi, and
+            // the Language page is where coverage is read.
+            let on = l.code == app.lang;
+            let label = if on {
+                format!("\u{2713}  {}", l.native)
+            } else {
+                l.native.clone()
+            };
+            sub.push(menu_text(app, label, None, Some(Msg::Lang(l.code.clone()))));
+        }
+        sub.push(menu_rule());
+        sub.push(menu_line(app, "t.all-languages-packs", None, Some(Msg::MenuPick(6))));
+        items.push(Element::from(Container::new(col_of(sub, 2.0)).padding(
+            iced::Padding {
+                top: 0.0,
+                right: 4.0,
+                bottom: 4.0,
+                left: 12.0,
+            },
+        )));
+    }
+    items.push(menu_rule());
+
+    items.push(menu_group(app, "t.help"));
+    items.push(menu_line(app, "t.check-for-updates", None, Some(Msg::CheckUpdates)));
+
+    // index.html .appmenu: 264px wide, radius 14, padding 8, top 58, and the menu sits on the
+    // side the reading direction starts from.
     let mut pad = iced::Padding::ZERO;
     pad.top = 56.0;
     if app.rtl() {
@@ -6055,12 +6234,16 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
     }
     Element::from(
         Container::new(
-            Container::new(items)
-                .width(Length::Fixed(190.0))
+            Container::new(Element::from(
+                // index.html .appmenu: overflow-y auto under max-height calc(100vh - 130px).
+                scrollable(Element::from(col_of(items, 0.0))).height(Length::Fill),
+            ))
+                .width(Length::Fixed(264.0))
+                .max_height(620.0)
                 .padding(8)
                 .style(|_t: &Theme| container::Style {
                     background: Some(CARD.into()),
-                    border: iced::border::rounded(12).width(1.0).color(LINE),
+                    border: iced::border::rounded(14).width(1.0).color(LINE),
                     shadow: card_shadow(),
                     ..Default::default()
                 }),
