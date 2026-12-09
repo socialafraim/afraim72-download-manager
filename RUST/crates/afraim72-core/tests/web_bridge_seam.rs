@@ -24,17 +24,15 @@ fn the_live_bridge_exposes_the_entry_point_the_screen_wiring_calls() {
         web.display()
     );
 
+    // A machine without node cannot run this seam test, and passing quietly is exactly how
+    // the dead seam survived two rounds of staged review. So: no node, no green.
     let probe = Command::new("node").arg("--version").output();
     let node_works = matches!(&probe, Ok(out) if out.status.success());
-    if !node_works {
-        // A machine without node cannot run this seam test. Say so out loud rather than
-        // passing quietly: a silent skip is what let the dead seam live for two rounds.
-        eprintln!(
-            "web_bridge_seam: node is not available here ({:?}); the live seam was NOT checked",
-            probe.err().map(|e| e.to_string())
-        );
-        return;
-    }
+    assert!(
+        node_works,
+        "node is required to check the live bridge seam and is not available here: {:?}",
+        probe.err().map(|e| e.to_string())
+    );
 
     let out = Command::new("node")
         .arg(&harness)

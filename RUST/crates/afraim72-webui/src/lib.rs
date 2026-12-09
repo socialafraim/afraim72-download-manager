@@ -501,8 +501,7 @@ pub fn serve(opts: Options) -> Result<ServeHandle, String> {
     let Options {
         hidden,
         tray,
-        // the field stays in Options because the shell sets it; this loop never reads it
-        own_tray: _,
+        own_tray,
         port,
         data_dir,
         web_dir,
@@ -510,6 +509,11 @@ pub fn serve(opts: Options) -> Result<ServeHandle, String> {
         exit_on_request,
     } = opts;
     std::fs::create_dir_all(&data_dir).ok();
+
+    // `own_tray` is read by the Windows-only tray block below; on every other target it is
+    // deliberately unused, and clippy says so ("unused variable").
+    #[cfg(not(windows))]
+    let _ = own_tray;
 
     let events = Arc::new(AppEvents::default());
     // R6-1: the real Windows tray — spawned AFTER the event bus exists so the

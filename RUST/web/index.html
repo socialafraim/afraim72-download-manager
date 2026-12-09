@@ -713,12 +713,12 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
 .conn-table{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
 .ct-head,.ct-row{display:grid;grid-template-columns:44px 1fr 150px;gap:10px;align-items:center;padding:0 12px}
 .ct-head{height:32px;background:var(--surface3);border-bottom:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--txt3);letter-spacing:.06em}
-.ct-body{max-height:196px;overflow-y:auto}
+.ct-body{max-height:186px;overflow-y:auto} /* 6 rows of 31px: whole rows only, no half row at the edge */
 .ct-row{height:31px;border-bottom:1px solid var(--line);font-size:12px;animation:fade-up .35s var(--ease) both}
 .ct-row:last-child{border-bottom:0}
 .ct-row .n{color:var(--txt3);font-weight:700;font-size:11px}
 .ct-row .kb{font-family:var(--mono);font-size:11.5px;color:var(--txt);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate} /* v2.10-R3 [G5] */
-.ct-row .inf{font-size:11.5px;color:var(--txt2);display:flex;align-items:center;gap:7px}
+.ct-row .inf{font-size:11.5px;color:var(--txt2);display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden} /* the grid's 1fr column must be allowed to shrink, or a long label clips the panel edge */
 .ct-row .inf .mini{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:0 0 auto;animation:dot-pulse 2s ease-in-out infinite}
 .ct-row.done .kb{color:var(--goodInk)}
 .ct-row.done .inf{color:var(--goodInk)}
@@ -2267,7 +2267,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <div class="ph"><b style="font-size:12.5px">Run log — this session</b><span class="countchips" id="stLogChips" style="display:inline-flex;gap:5px"><button class="chip on" data-stlog="all" style="height:20px;padding:0 9px;font-size:10px">All</button><button class="chip" data-stlog="dl" style="height:20px;padding:0 9px;font-size:10px">Downloads</button><button class="chip" data-stlog="bt" style="height:20px;padding:0 9px;font-size:10px">Torrents</button><button class="chip" data-stlog="sys" style="height:20px;padding:0 9px;font-size:10px">System</button></span></div>
               <div class="conn-table" id="stLogWrap">
                 <div class="ct-head"><span>Time</span><span>Event</span><span>Channel</span></div>
-                <div class="ct-body" id="stLog" style="max-height:104px"></div>
+                <div class="ct-body" id="stLog" style="max-height:93px"></div><!-- 3 rows of 31px: the newest row is never cut -->
               </div>
             </div>
           </div>
