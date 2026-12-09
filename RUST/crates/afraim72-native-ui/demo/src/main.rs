@@ -27,24 +27,58 @@ impl view::Source for Fixture {
         vec![
             view::Item {
                 id: "1".into(),
-                name: "ubuntu-24.04-desktop-amd64.iso".into(),
-                size: 5_368_709_120,
+                name: "documents_0.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104_857_600,
                 state: "Downloading".into(),
-                progress: 0.42,
+                progress: 0.10,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
             },
             view::Item {
                 id: "2".into(),
                 name: "رسالة-المشروع-النهائي.pdf".into(),
-                size: 18_432_000,
+                host: "cdn.example.com".into(),
+                size: 104_857_600,
                 state: "Paused".into(),
-                progress: 0.07,
+                progress: 0.10,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
             },
             view::Item {
                 id: "3".into(),
-                name: "windows11-installer.iso".into(),
-                size: 6_200_000_000,
+                name: "video_2.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104_857_600,
                 state: "Completed".into(),
                 progress: 1.0,
+                speed_bps: 0,
+                parts: 1,
+                resumable: false,
+            },
+            view::Item {
+                id: "4".into(),
+                name: "unspecified_3.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104_857_600,
+                state: "Queued".into(),
+                progress: 0.10,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
+            },
+            view::Item {
+                id: "5".into(),
+                name: "fixture.bin".into(),
+                host: "—".into(),
+                size: 33_554_432,
+                state: "Seeding".into(),
+                progress: 0.50,
+                speed_bps: 0,
+                parts: 2,
+                resumable: false,
             },
         ]
     }
@@ -74,6 +108,18 @@ impl view::Source for Fixture {
             seed_ratio: Some(1.5),
             seed_minutes: Some(30),
         })
+    }
+
+    fn engine_online(&self) -> bool {
+        false
+    }
+
+    fn categories(&self) -> Vec<(String, u64)> {
+        vec![
+            ("Unspecified".into(), 2),
+            ("Documents".into(), 1),
+            ("Music".into(), 1),
+        ]
     }
 
     fn settings(&self) -> view::SettingsView {

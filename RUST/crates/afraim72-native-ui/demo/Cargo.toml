@@ -11,5 +11,5 @@ publish = false
 # compiles and renders, the layout and the text layer are real; the engine wiring is what
 # the builder's CI proves.
 [dependencies]
-iced = { version = "0.14", features = ["advanced-shaping", "tokio"] }
+iced = { version = "0.14", features = ["advanced-shaping", "tokio", "canvas"] }
 serde_json = "1"

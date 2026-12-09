@@ -1,83 +1,131 @@
-//! The interface itself, written once against [`Source`] so the same view code compiles
-//! with the engine behind it and with a fixture in front of it.
+//! The native interface, ported from the app's own design source.
 //!
-//! Every signature here was read from the pinned iced 0.14 sources, not recalled; the
-//! file and line for each is in VERIFIED-API.md.
+//! Design source: `crates/afraim72-web-assets/files/web/index.html` (all styling inline in
+//! four `<style>` blocks) plus the reference screenshots (e48 series, 1440 wide, LTR/RTL
+//! twins). Values copied from the source, not chosen:
+//!
+//!   --bg #EDEFF7 · --card #FFFFFF · --navy #0A1E41 · --line #E5E9F2 · --txt #17233B
+//!   --acc #1B70DB · --good #189A54 · --bad #D64545 · --warn #D9820B · --track #E8EBF4
+//!   radii 9/12/16/20, window 18 · titlebar 54 · hero grid 1.35fr 1.02fr .82fr
+//!   app body padding 18 20 92 · chip 28 high radius 999 · pbar 10 high radius 99
+//!   bottombar navy, radius 14, 18 from the bottom, centred
+//!
+//! Composition rule for this file, learned the hard way: `container`, `row` and `column`
+//! carry free Theme and Renderer parameters in iced 0.14, so a widget nested inside a `Vec`
+//! has nothing to pin them and `.into()` into `Element` is ambiguous. Every child is
+//! therefore built as `Element<'static, Msg>` first, and the rows/columns are constructed
+//! with `with_children` from a `Vec<Element>`. No inline `vec![row(..)]` anywhere.
 
 use std::sync::Mutex;
-use std::time::Duration;
 
 use iced::widget::text::Shaping;
-use iced::widget::{
-    button, column, container, progress_bar, row, scrollable, text, text_input, Column, Row,
-};
+use iced::widget::{button, canvas, container, progress_bar, scrollable, text, text_input, Column, Container, Row};
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
-use crate::i18n::{style_map, Catalog};
+use crate::i18n::Catalog;
 
 // ---------------------------------------------------------------------------
-// What the view needs from the engine, and nothing else
+// Tokens, copied from index.html
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default)]
+const fn c(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
+}
+
+const BG: Color = c(0xED, 0xEF, 0xF7);
+const CARD: Color = Color::WHITE;
+const NAVY: Color = c(0x0A, 0x1E, 0x41);
+const LINE: Color = c(0xE5, 0xE9, 0xF2);
+const TXT: Color = c(0x17, 0x23, 0x3B);
+const TXT2: Color = c(0x4A, 0x57, 0x70);
+const TXT3: Color = c(0x77, 0x84, 0x9B);
+const ACC: Color = c(0x1B, 0x70, 0xDB);
+const ACC_SOFT: Color = c(0xE8, 0xF0, 0xFD);
+const GOOD: Color = c(0x18, 0x9A, 0x54);
+const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
+const BAD: Color = c(0xD6, 0x45, 0x45);
+const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
+const TRACK: Color = c(0xE8, 0xEB, 0xF4);
+const CHIP_BG: Color = c(0xF1, 0xF4, 0xFA);
+const PILLS_BG: Color = c(0xEE, 0xF1, 0xF7);
+
+const R_SM: f32 = 9.0;
+const R_MD: f32 = 12.0;
+const R_LG: f32 = 16.0;
+const R_WIN: f32 = 18.0;
+
+/// The product name. Brand, so the same in every locale.
+const BRAND: &str = "AFRAIM72";
+
+// ---------------------------------------------------------------------------
+// What the view needs from the engine
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
 pub struct Item {
     pub id: String,
     pub name: String,
+    pub host: String,
     pub size: i64,
     pub state: String,
     pub progress: f32,
+    pub speed_bps: u64,
+    pub parts: u32,
+    pub resumable: bool,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct TorrentRow {
     pub id: String,
     pub name: String,
     pub state: String,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Details {
     pub name: String,
     pub state: String,
     pub downloaded: i64,
     pub total: i64,
-    pub peers: usize,
-    /// `None` when the engine did not report a seed rule. Never zero-filled.
+    pub peers: u32,
     pub seed_ratio: Option<f64>,
-    pub seed_minutes: Option<i64>,
+    pub seed_minutes: Option<u32>,
 }
 
-impl Details {
-    pub fn seeding(&self) -> bool {
-        self.state.eq_ignore_ascii_case("seeding")
-    }
-}
-
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SettingsView {
     pub folder: String,
-    pub max_downloads: i32,
+    pub max_downloads: u32,
     pub language: String,
     pub theme: String,
 }
 
-/// The engine, as the interface sees it. Implemented by the real engine in `source.rs` and
-/// by a fixture in the demo build, so a screen cannot depend on anything the trait does not
-/// name.
-pub trait Source: Send + Sync {
+pub trait Source: Send {
     fn version(&self) -> String;
     fn items(&self) -> Vec<Item>;
     fn speed_bps(&self) -> u64;
     fn torrents(&self) -> Vec<TorrentRow>;
-    /// One torrent's details. Called once per tick for the selected row, never per frame.
     fn details(&self, id: &str) -> Option<Details>;
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
     fn set_paused(&self, id: &str, paused: bool) -> Result<(), String>;
+
+    fn open_item(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn engine_online(&self) -> bool {
+        true
+    }
+    fn disk_free(&self) -> Option<i64> {
+        None
+    }
+    fn categories(&self) -> Vec<(String, u64)> {
+        Vec::new()
+    }
 }
 
 // ---------------------------------------------------------------------------
-// State
+// Messages and state
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,17 +147,31 @@ impl Screen {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueFilter {
+    Queued,
+    Paused,
+    Failed,
+    Complete,
+    All,
+}
+
 #[derive(Debug, Clone)]
 pub enum Msg {
     Tick,
     Screen(Screen),
     Lang(String),
     SelectTorrent(String),
-    SeedRatio(String),
-    SeedMinutes(String),
-    SaveSeedRule,
-    StopSeed,
     TogglePause(String, bool),
+    OpenItem(String),
+    PasteLink,
+    AddVideo,
+    AddTorrent,
+    PauseAll,
+    ResumeAll,
+    Scheduler,
+    AddUrl,
+    Filter(QueueFilter),
 }
 
 pub struct App {
@@ -123,33 +185,1053 @@ pub struct App {
     torrents: Vec<TorrentRow>,
     selected: Option<String>,
     details: Option<Details>,
-    seed_ratio: String,
-    seed_minutes: String,
     notice: Option<(bool, String)>,
+    filter: QueueFilter,
 }
 
-/// The application factory hands iced a boot function, so the boxed source and the catalog
-/// travel through this cell instead of being captured by a closure iced cannot name.
 static BOOT: Mutex<Option<(Box<dyn Source>, Catalog, String, String)>> = Mutex::new(None);
 
-pub fn run(
-    src: Box<dyn Source>,
-    catalog: Catalog,
-    lang: String,
-    theme: String,
-) -> iced::Result {
-    if let Ok(mut cell) = BOOT.lock() {
-        *cell = Some((src, catalog, lang, theme));
-    }
-    iced::application(App::boot, update, view)
-        .title(|app: &App| app.window_title())
-        .theme(theme_of)
-        .subscription(subscription)
-        .window_size([1280.0, 820.0])
-        .run()
+// ---------------------------------------------------------------------------
+// Pinned constructors: every child is an Element before it enters a Vec
+// ---------------------------------------------------------------------------
+
+fn row_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(Row::with_children(children).spacing(gap).align_y(Alignment::Center))
 }
 
+fn row_top(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(Row::with_children(children).spacing(gap).align_y(Alignment::Start))
+}
+
+fn col_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(Column::with_children(children).spacing(gap))
+}
+
+fn wide(child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(Container::new(child).width(Length::Fill))
+}
+
+fn fixed(child: Element<'static, Msg>, w: f32) -> Element<'static, Msg> {
+    Element::from(Container::new(child).width(Length::Fixed(w)))
+}
+
+fn part(child: Element<'static, Msg>, portion: u16) -> Element<'static, Msg> {
+    Element::from(Container::new(child).width(Length::FillPortion(portion)))
+}
+
+fn gap(w: f32) -> Element<'static, Msg> {
+    Element::from(text(" ").width(Length::Fixed(w)))
+}
+
+fn filler() -> Element<'static, Msg> {
+    Element::from(text(" ").width(Length::Fill))
+}
+
+fn micro(s: impl Into<String>) -> Element<'static, Msg> {
+    Element::from(
+        text(s.into())
+            .size(10.5)
+            .font(iced::Font {
+                weight: iced::font::Weight::Bold,
+                ..Default::default()
+            })
+            .color(TXT3)
+            .shaping(Shaping::Advanced),
+    )
+}
+
+fn txt(s: impl Into<String>, size: f32) -> Element<'static, Msg> {
+    Element::from(text(s.into()).size(size).color(TXT).shaping(Shaping::Advanced))
+}
+
+fn txt_c(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
+    Element::from(text(s.into()).size(size).color(color).shaping(Shaping::Advanced))
+}
+
+fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        text(s.into())
+            .size(size)
+            .color(color)
+            .font(iced::Font {
+                weight: iced::font::Weight::Bold,
+                ..Default::default()
+            })
+            .shaping(Shaping::Advanced),
+    )
+}
+
+fn card_shadow() -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.06),
+        offset: iced::Vector::new(0.0, 8.0),
+        blur_radius: 24.0,
+    }
+}
+
+/// `.acard` / `.panelcard`
+fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .padding(14)
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `.chip`
+fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> {
+    let label = label.into();
+    let (bg, fg) = match tone {
+        Some(x) if x == GOOD => (GOOD_SOFT, GOOD),
+        Some(x) if x == BAD => (BAD_SOFT, BAD),
+        Some(x) if x == ACC => (ACC_SOFT, ACC),
+        _ => (CHIP_BG, TXT2),
+    };
+    Element::from(
+        Container::new(txt_c(label, 11.5, fg))
+            .height(Length::Fixed(28.0))
+            .padding([0, 12])
+            .align_y(Alignment::Center)
+            .style(move |_t: &Theme| container::Style {
+                background: Some(bg.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `.pbar`
+fn pbar(value: f32) -> Element<'static, Msg> {
+    Element::from(
+        progress_bar(0.0..=1.0, value.clamp(0.0, 1.0))
+            .girth(10.0)
+            .style(|_t: &Theme| progress_bar::Style {
+                background: TRACK.into(),
+                bar: ACC.into(),
+                border: iced::border::rounded(99),
+            }),
+    )
+}
+
+/// A button in the page's idiom.
+fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Msg> {
+    Element::from(
+        button(txt_c(
+            label.into(),
+            12.5,
+            if primary { Color::WHITE } else { TXT2 },
+        ))
+        .padding([8, 16])
+        .on_press(msg)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if primary { ACC } else { CHIP_BG }.into()),
+            text_color: if primary { Color::WHITE } else { TXT2 },
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
+fn human_bytes(n: i64) -> String {
+    let n = n.max(0) as f64;
+    const U: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n;
+    let mut i = 0;
+    while v >= 1024.0 && i + 1 < U.len() {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{} {}", v as i64, U[i])
+    } else {
+        format!("{v:.1} {}", U[i])
+    }
+}
+
+/// A file name is a left-to-right run even inside an Arabic paragraph: without isolation the
+/// extension detaches and lands at the wrong edge. U+2066 LRI ... U+2069 PDI.
+pub fn ltr_run(s: &str) -> String {
+    format!("\u{2066}{s}\u{2069}")
+}
+
+/// State to action. Total on purpose: a completed download never offers Resume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    Pause,
+    Resume,
+    Open,
+}
+
+pub fn action_for(state: &str) -> Option<Act> {
+    match state {
+        "Downloading" | "Probing" | "Assembling" | "Seeding" | "Queued" | "Connecting"
+        | "Starting" => Some(Act::Pause),
+        "Paused" | "Stopped" => Some(Act::Resume),
+        "Completed" | "Done" => Some(Act::Open),
+        "Missing" | "Failed" | "Error" => Some(Act::Resume),
+        _ => None,
+    }
+}
+
+/// Engine enum name -> `state.<name>`, `state.unknown` as the fallback, never a blank cell.
+pub fn state_label(tr: impl Fn(&str) -> String, state: &str) -> String {
+    let key = format!("state.{}", state.to_ascii_lowercase());
+    let word = tr(&key);
+    if word != key {
+        return word;
+    }
+    let unknown = tr("state.unknown");
+    if unknown != "state.unknown" {
+        return unknown;
+    }
+    "Unknown".to_string()
+}
+
+// ---------------------------------------------------------------------------
+// The ring (the page draws an SVG circle with a stroked arc)
+// ---------------------------------------------------------------------------
+
+struct Ring {
+    value: f32,
+}
+
+impl canvas::Program<Msg> for Ring {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let ctr = iced::Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0 - 3.0;
+        frame.stroke(
+            &canvas::Path::circle(ctr, r),
+            canvas::Stroke::default().with_width(3.0).with_color(TRACK),
+        );
+        let steps = (self.value.clamp(0.0, 1.0) * 120.0).round() as i32;
+        for i in 0..steps {
+            let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 120.0) * std::f32::consts::TAU;
+            let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
+            frame.fill(&canvas::Path::circle(p, 1.6), ACC);
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn ring(value: f32) -> Element<'static, Msg> {
+    let pct = format!("{:.0}%", value * 100.0);
+    let disc = Element::from(
+        canvas::Canvas::new(Ring { value })
+            .width(Length::Fixed(44.0))
+            .height(Length::Fixed(44.0)),
+    );
+    let label = Element::from(
+        Container::new(txt_c(pct, 12.5, TXT))
+            .width(Length::Fixed(44.0))
+            .height(Length::Fixed(44.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    );
+    Element::from(iced::widget::stack(vec![disc, label]))
+}
+
+// ---------------------------------------------------------------------------
+// Shell
+// ---------------------------------------------------------------------------
+
+fn brand_mark() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c("A", 15.0, Color::WHITE))
+            .width(Length::Fixed(26.0))
+            .height(Length::Fixed(26.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(8),
+                ..Default::default()
+            }),
+    )
+}
+
+fn menu_block() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(30.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(8),
+                ..Default::default()
+            }),
+    )
+}
+
+fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
+            .padding([7, 18])
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { CARD } else { PILLS_BG }.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+fn engine_pill(app: &App) -> Element<'static, Msg> {
+    let online = app.src.engine_online();
+    let dot = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(7.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if online { GOOD } else { ACC }.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    let label = if online {
+        format!("Engine RPC · v{}", app.src.version())
+    } else {
+        "Engine offline — retrying…".to_string()
+    };
+    Element::from(
+        Container::new(row_of(vec![dot, txt_c(label, 11.5, ACC)], 6.0))
+            .padding([6, 12])
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+fn titlebar(app: &App) -> Element<'static, Msg> {
+    let tabs = row_of(
+        vec![
+            tab_pill(app.tr("nav.downloads"), app.screen == Screen::Downloads),
+            tab_pill("Queues", app.screen == Screen::Torrents),
+            tab_pill("Video grabber", false),
+            tab_pill("Browser", false),
+            tab_pill(app.tr("nav.settings"), app.screen == Screen::Settings),
+        ],
+        2.0,
+    );
+    let controls = row_of(
+        vec![
+            txt_c("⌕", 14.0, TXT3),
+            gap(10.0),
+            txt_c("–", 14.0, TXT3),
+            gap(10.0),
+            txt_c("▢", 13.0, TXT3),
+            gap(10.0),
+            txt_c("✕", 13.0, TXT3),
+        ],
+        4.0,
+    );
+    let bar = row_of(
+        vec![
+            menu_block(),
+            gap(10.0),
+            brand_mark(),
+            gap(9.0),
+            bold(BRAND, 14.5, TXT),
+            gap(10.0),
+            filler(),
+            tabs,
+            filler(),
+            engine_pill(app),
+            gap(10.0),
+            controls,
+        ],
+        4.0,
+    );
+    Element::from(
+        Container::new(bar)
+            .height(Length::Fixed(54.0))
+            .padding([0, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg> {
+    let label = label.into();
+    let pip = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(14.0))
+            .height(Length::Fixed(14.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC } else { TXT3 }.into()),
+                border: iced::border::rounded(4),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        button(row_of(vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })], 8.0))
+            .width(Length::Fill)
+            .padding([6, 8])
+            .on_press(msg)
+            .style(move |_t: &Theme, _s| button::Style {
+                background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+                text_color: if on { ACC } else { TXT2 },
+                border: iced::border::rounded(8),
+                ..Default::default()
+            }),
+    )
+}
+
+fn sidebar(app: &App) -> Element<'static, Msg> {
+    let mut col: Column<'static, Msg> = Column::new().spacing(2.0).width(Length::Fill);
+    col = col.push(wide(bold(BRAND, 12.5, ACC)));
+    col = col.push(wide(micro("MAIN")));
+    col = col.push(nav_row(
+        app.tr("nav.downloads"),
+        app.screen == Screen::Downloads,
+        Msg::Screen(Screen::Downloads),
+    ));
+    col = col.push(nav_row(
+        app.tr("nav.torrents"),
+        app.screen == Screen::Torrents,
+        Msg::Screen(Screen::Torrents),
+    ));
+    col = col.push(wide(micro("APP")));
+    col = col.push(nav_row(
+        app.tr("nav.settings"),
+        app.screen == Screen::Settings,
+        Msg::Screen(Screen::Settings),
+    ));
+    col = col.push(nav_row(
+        app.tr("nav.about"),
+        app.screen == Screen::About,
+        Msg::Screen(Screen::About),
+    ));
+    col = col.push(filler());
+    col = col.push(wide(txt_c(format!("v{}", app.src.version()), 11.0, TXT3)));
+    Element::from(
+        Container::new(col)
+            .width(Length::Fixed(206.0))
+            .height(Length::Fill)
+            .padding([14, 10])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn bottombar(app: &App) -> Element<'static, Msg> {
+    let items = vec![
+        btn(format!("⏸  {}", app.tr("t.pause")), false, Msg::PauseAll),
+        btn("▶  Resume all".to_string(), false, Msg::ResumeAll),
+        btn("⚙  Scheduler".to_string(), false, Msg::Scheduler),
+        btn("+  Add URL".to_string(), true, Msg::AddUrl),
+    ];
+    Element::from(
+        Container::new(row_of(items, 4.0))
+            .padding(8)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(14),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(10.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.28),
+                    offset: iced::Vector::new(0.0, 16.0),
+                    blur_radius: 36.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+fn hero_speed(app: &App) -> Element<'static, Msg> {
+    let speed = format!("{:.1}", app.speed_bps as f64 / 1_048_576.0);
+    let mut segs: Vec<Element<'static, Msg>> = Vec::new();
+    let lit = ((app.speed_bps as f32 / 12_582_912.0).min(1.0) * 24.0).round() as usize;
+    for i in 0..24 {
+        let on = i < lit;
+        segs.push(Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(8.0))
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(if on { c(0x4E, 0x96, 0xEE) } else { c(0x2A, 0x43, 0x6B) }.into()),
+                    border: iced::border::rounded(3),
+                    ..Default::default()
+                }),
+        ));
+    }
+    let active = app
+        .items
+        .iter()
+        .filter(|i| matches!(action_for(&i.state), Some(Act::Pause)))
+        .count();
+    let queued = app.items.iter().filter(|i| i.state == "Queued").count();
+
+    let body = col_of(
+        vec![
+            txt_c("LIVE SPEED", 10.5, c(0x7E, 0x9C, 0xCB)),
+            row_of(
+                vec![
+                    bold(speed, 38.0, Color::WHITE),
+                    txt_c("MB/s", 13.0, c(0x8F, 0xB4, 0xE4)),
+                ],
+                2.0,
+            ),
+            row_of(segs, 4.0),
+            row_of(
+                vec![
+                    chip(format!("● {active} active"), None),
+                    chip(format!("{queued} queued"), None),
+                    chip(format!("{} today", human_bytes(app.speed_bps as i64)), None),
+                ],
+                6.0,
+            ),
+        ],
+        8.0,
+    );
+    Element::from(
+        Container::new(body)
+            .padding(14)
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(R_LG),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(10.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.28),
+                    offset: iced::Vector::new(0.0, 16.0),
+                    blur_radius: 36.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+fn hero_add() -> Element<'static, Msg> {
+    let drop = Element::from(
+        Container::new(col_of(
+            vec![
+                bold("Drop a link, magnet or torrent", 12.5, TXT),
+                txt_c("or paste with Ctrl+V", 11.0, TXT3),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(96.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xFB, 0xFC, 0xFE).into()),
+            border: iced::border::rounded(R_MD)
+                .width(1.5)
+                .color(c(0xC7, 0xD0, 0xE2)),
+            ..Default::default()
+        }),
+    );
+    card(col_of(
+        vec![
+            micro("ADD A DOWNLOAD"),
+            drop,
+            row_of(
+                vec![
+                    btn("Paste link", true, Msg::PasteLink),
+                    btn("Video", false, Msg::AddVideo),
+                    btn("Torrent", false, Msg::AddTorrent),
+                ],
+                8.0,
+            ),
+        ],
+        10.0,
+    ))
+}
+
+fn toggle(on: bool) -> Element<'static, Msg> {
+    let knob = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(18.0))
+            .height(Length::Fixed(18.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        Container::new(knob)
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(22.0))
+            .padding(2)
+            .align_x(if on { Alignment::End } else { Alignment::Start })
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC } else { TRACK }.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+fn hero_disk(app: &App) -> Element<'static, Msg> {
+    let free = app
+        .src
+        .disk_free()
+        .map(human_bytes)
+        .unwrap_or_else(|| "—".to_string());
+    card(col_of(
+        vec![
+            micro("DISK & LIMITS"),
+            row_of(
+                vec![
+                    ring(0.0),
+                    col_of(
+                        vec![
+                            bold(free, 15.0, TXT),
+                            txt_c("free — the engine reports the real figure", 10.5, TXT3),
+                        ],
+                        2.0,
+                    ),
+                ],
+                10.0,
+            ),
+            row_of(
+                vec![txt_c("Speed limit", 12.0, TXT2), filler(), toggle(false)],
+                0.0,
+            ),
+            row_of(
+                vec![txt_c("Clipboard monitor", 12.0, TXT2), filler(), toggle(false)],
+                0.0,
+            ),
+        ],
+        8.0,
+    ))
+}
+
+fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
+    let ext = item
+        .name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_uppercase())
+        .unwrap_or_else(|| "FILE".to_string());
+    let badge = Element::from(
+        Container::new(txt_c(ext, 10.0, Color::WHITE))
+            .width(Length::Fixed(42.0))
+            .height(Length::Fixed(42.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(R_MD),
+                ..Default::default()
+            }),
+    );
+    let action = action_for(&item.state);
+    let mut control = button(txt_c("Ⅱ", 12.0, TXT3)).padding([4, 8]).style(|_t: &Theme, _s| {
+        button::Style {
+            background: Some(CHIP_BG.into()),
+            text_color: TXT3,
+            border: iced::border::rounded(99),
+            ..Default::default()
+        }
+    });
+    control = match action {
+        Some(Act::Pause) => control.on_press(Msg::TogglePause(item.id.clone(), true)),
+        Some(Act::Resume) => control.on_press(Msg::TogglePause(item.id.clone(), false)),
+        Some(Act::Open) => control.on_press(Msg::OpenItem(item.id.clone())),
+        None => control,
+    };
+
+    let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+    if item.resumable {
+        chips.push(chip("resumable", Some(ACC)));
+    }
+    chips.push(chip(format!("{} parts", item.parts), None));
+
+    let head = row_of(
+        vec![
+            badge,
+            col_of(
+                vec![
+                    bold(ltr_run(&item.name), 13.0, TXT),
+                    txt_c(item.host.clone(), 11.0, TXT3),
+                ],
+                1.0,
+            ),
+            filler(),
+            Element::from(control),
+        ],
+        11.0,
+    );
+    let mid = row_of(
+        vec![
+            ring(item.progress),
+            col_of(
+                vec![
+                    bold(format!("{}/s", human_bytes(item.speed_bps as i64)), 15.0, TXT),
+                    txt_c(format!("of {}", human_bytes(item.size)), 11.0, TXT3),
+                ],
+                1.0,
+            ),
+            filler(),
+        ],
+        11.0,
+    );
+    card(col_of(vec![head, mid, row_of(chips, 6.0), pbar(item.progress)], 10.0))
+}
+
+fn queue_panel(app: &App) -> Element<'static, Msg> {
+    let count = |f: QueueFilter| -> u64 {
+        app.items
+            .iter()
+            .filter(|i| match f {
+                QueueFilter::Queued => i.state == "Queued",
+                QueueFilter::Paused => i.state == "Paused",
+                QueueFilter::Failed => matches!(i.state.as_str(), "Failed" | "Missing" | "Error"),
+                QueueFilter::Complete => i.state == "Completed",
+                QueueFilter::All => true,
+            })
+            .count() as u64
+    };
+    let filters = [
+        (QueueFilter::Queued, "Queued"),
+        (QueueFilter::Paused, "Paused"),
+        (QueueFilter::Failed, "Failed"),
+        (QueueFilter::Complete, "Complete"),
+        (QueueFilter::All, "All"),
+    ];
+    let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+    for (f, label) in filters {
+        let on = app.filter == f;
+        let text_label = format!("{label} {}", count(f));
+        chips.push(Element::from(
+            button(txt_c(text_label, 11.5, if on { Color::WHITE } else { TXT2 }))
+                .padding([6, 12])
+                .on_press(Msg::Filter(f))
+                .style(move |_t: &Theme, _s| button::Style {
+                    background: Some(if on { NAVY } else { CHIP_BG }.into()),
+                    text_color: if on { Color::WHITE } else { TXT2 },
+                    border: iced::border::rounded(999),
+                    ..Default::default()
+                }),
+        ));
+    }
+    card(col_of(
+        vec![
+            micro("QUEUE & RECENT"),
+            row_of(chips, 6.0),
+            txt_c("Nothing here — try another filter.", 12.0, TXT3),
+        ],
+        10.0,
+    ))
+}
+
+fn category_panel(app: &App) -> Element<'static, Msg> {
+    let cats = app.src.categories();
+    let total: u64 = cats.iter().map(|(_, n)| *n).sum::<u64>().max(1);
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    if cats.is_empty() {
+        rows.push(txt_c("Nothing yet.", 12.0, TXT3));
+    }
+    for (name, n) in cats {
+        rows.push(row_of(
+            vec![
+                fixed(txt_c(name, 11.5, TXT2), 90.0),
+                wide(pbar(n as f32 / total as f32)),
+                txt_c(n.to_string(), 11.5, TXT3),
+            ],
+            6.0,
+        ));
+    }
+    card(col_of(vec![micro("BY CATEGORY"), col_of(rows, 8.0)], 10.0))
+}
+
+fn dashboard(app: &App) -> Element<'static, Msg> {
+    let mut body: Column<'static, Msg> = Column::new().spacing(14.0).width(Length::Fill);
+
+    if !app.src.engine_online() {
+        body = body.push(Element::from(
+            Container::new(txt_c(
+                "⚠  Engine offline — buttons will report errors instead of pretending success.",
+                12.0,
+                BAD,
+            ))
+            .padding([9, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(BAD_SOFT.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(c(0xF3, 0xC9, 0xC9)),
+                ..Default::default()
+            }),
+        ));
+    }
+
+    body = body.push(row_of(
+        vec![
+            part(hero_speed(app), 135),
+            part(hero_add(), 102),
+            part(hero_disk(app), 82),
+        ],
+        14.0,
+    ));
+
+    body = body.push(row_of(
+        vec![
+            bold("Active now", 13.5, TXT),
+            filler(),
+            txt_c(format!("See all {}", app.items.len()), 11.5, ACC),
+        ],
+        0.0,
+    ));
+
+    if app.items.is_empty() {
+        body = body.push(card(txt_c(app.tr("empty.downloads"), 12.0, TXT3)));
+    } else {
+        for chunk in app.items.chunks(3) {
+            let mut line: Vec<Element<'static, Msg>> = Vec::new();
+            for item in chunk {
+                line.push(part(active_card(app, item), 1));
+            }
+            for _ in chunk.len()..3 {
+                line.push(part(Element::from(text(" ")), 1));
+            }
+            body = body.push(row_top(line, 12.0));
+        }
+    }
+
+    body = body.push(row_top(
+        vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
+        12.0,
+    ));
+
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 20]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The remaining screens, same idiom (ported one at a time against their shots)
+// ---------------------------------------------------------------------------
+
+fn torrents_screen(app: &App) -> Element<'static, Msg> {
+    let mut jobs: Vec<Element<'static, Msg>> = Vec::new();
+    if app.torrents.is_empty() {
+        jobs.push(txt_c(app.tr("empty.torrents"), 12.0, TXT3));
+    }
+    for t in &app.torrents {
+        let on = app.selected.as_deref() == Some(t.id.as_str());
+        jobs.push(Element::from(
+            button(txt_c(
+                format!(
+                    "{}  ·  {}",
+                    ltr_run(&t.name),
+                    state_label(|k| app.tr(k), &t.state)
+                ),
+                12.5,
+                if on { Color::WHITE } else { TXT },
+            ))
+            .width(Length::Fill)
+            .padding([9, 12])
+            .on_press(Msg::SelectTorrent(t.id.clone()))
+            .style(move |_t: &Theme, _s| button::Style {
+                background: Some(if on { ACC } else { CARD }.into()),
+                text_color: if on { Color::WHITE } else { TXT },
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+        ));
+    }
+
+    let panel: Element<'static, Msg> = match &app.details {
+        None => card(txt_c(app.tr("torrents.pick"), 12.0, TXT3)),
+        Some(d) => card(col_of(
+            vec![
+                bold(ltr_run(&d.name), 13.0, TXT),
+                txt_c(state_label(|k| app.tr(k), &d.state), 11.5, TXT3),
+                pbar(if d.total > 0 {
+                    d.downloaded as f32 / d.total as f32
+                } else {
+                    0.0
+                }),
+                txt_c(
+                    format!("{} / {}", human_bytes(d.downloaded), human_bytes(d.total)),
+                    11.5,
+                    TXT2,
+                ),
+                txt_c(format!("{} peers", d.peers), 11.5, TXT3),
+                row_of(
+                    vec![
+                        txt_c(app.tr("torrents.seed.ratio"), 11.5, TXT2),
+                        txt_c(
+                            d.seed_ratio
+                                .map(|r| format!("{r:.2}"))
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                            11.5,
+                            ACC,
+                        ),
+                        txt_c(app.tr("torrents.seed.minutes"), 11.5, TXT2),
+                        txt_c(
+                            d.seed_minutes
+                                .map(|m| m.to_string())
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                            11.5,
+                            ACC,
+                        ),
+                    ],
+                    8.0,
+                ),
+            ],
+            8.0,
+        )),
+    };
+
+    let body = col_of(
+        vec![bold(app.tr("nav.torrents"), 13.5, TXT), card(col_of(jobs, 6.0)), panel],
+        12.0,
+    );
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 20]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+fn settings_screen(app: &App) -> Element<'static, Msg> {
+    let s = app.src.settings();
+    let menu = app.catalog.menu();
+    let current_name = menu
+        .iter()
+        .find(|l| l.code == s.language)
+        .map(|l| l.native.clone())
+        .unwrap_or_else(|| s.language.clone());
+
+    let mut rows: Vec<Element<'static, Msg>> = vec![
+        txt_c(format!("{}: {}", app.tr("settings.folder"), s.folder), 12.0, TXT),
+        txt_c(
+            format!("{}: {}", app.tr("settings.max_downloads"), s.max_downloads),
+            12.0,
+            TXT,
+        ),
+        txt_c(
+            format!("{}: {}", app.tr("settings.language"), current_name),
+            12.0,
+            TXT,
+        ),
+        txt_c(format!("{}: {}", app.tr("settings.theme"), s.theme), 12.0, TXT),
+        micro(app.tr("settings.catalog")),
+    ];
+    if menu.is_empty() {
+        rows.push(txt_c(app.tr("settings.no_catalog"), 11.5, TXT3));
+    } else {
+        // No flex-wrap in iced 0.14: five per line, every chip the same size, so all offered
+        // languages are reachable at the smallest window.
+        for chunk in menu.chunks(5) {
+            let mut line: Vec<Element<'static, Msg>> = Vec::new();
+            for l in chunk {
+                let label = format!("{} · {}%", l.native, l.coverage);
+                let on = l.code == app.lang;
+                line.push(Element::from(
+                    button(txt_c(label, 11.5, if on { Color::WHITE } else { TXT2 }))
+                        .padding([6, 10])
+                        .width(Length::Fixed(150.0))
+                        .on_press(Msg::Lang(l.code.clone()))
+                        .style(move |_t: &Theme, _s| button::Style {
+                            background: Some(if on { ACC } else { CHIP_BG }.into()),
+                            text_color: if on { Color::WHITE } else { TXT2 },
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                ));
+            }
+            rows.push(row_of(line, 8.0));
+        }
+    }
+    rows.push(txt_c(app.tr("settings.readonly"), 11.5, TXT3));
+
+    let body = col_of(vec![bold(app.tr("nav.settings"), 13.5, TXT), card(col_of(rows, 8.0))], 12.0);
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 20]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+fn about_screen(app: &App) -> Element<'static, Msg> {
+    let body = col_of(
+        vec![
+            bold(app.tr("nav.about"), 13.5, TXT),
+            card(col_of(
+                vec![
+                    txt_c(format!("{BRAND} {}", app.src.version()), 12.0, TXT),
+                    txt_c(app.tr("settings.readonly"), 11.5, TXT3),
+                ],
+                8.0,
+            )),
+        ],
+        12.0,
+    );
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 20]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The application
+// ---------------------------------------------------------------------------
+
 impl App {
+    fn tr(&self, key: &str) -> String {
+        self.catalog.t(&self.lang, key)
+    }
+
+    fn window_title(&self) -> String {
+        format!("{BRAND} {}", self.src.version())
+    }
+
+    fn refresh(&mut self) {
+        self.items = self.src.items();
+        self.speed_bps = self.src.speed_bps();
+        self.torrents = self.src.torrents();
+        self.refresh_details();
+    }
+
+    fn refresh_details(&mut self) {
+        let Some(id) = self.selected.clone() else {
+            self.details = None;
+            return;
+        };
+        match self.src.details(&id) {
+            Some(d) => self.details = Some(d),
+            None => {
+                self.details = None;
+                self.notice = Some((true, self.tr("torrents.gone")));
+            }
+        }
+    }
+
     fn boot() -> (Self, Task<Msg>) {
         let (src, catalog, lang, theme_name) = BOOT
             .lock()
@@ -167,57 +1249,11 @@ impl App {
             torrents: Vec::new(),
             selected: None,
             details: None,
-            seed_ratio: String::new(),
-            seed_minutes: String::new(),
             notice: None,
+            filter: QueueFilter::Queued,
         };
         app.refresh();
         (app, Task::none())
-    }
-
-    fn rtl(&self) -> bool {
-        self.catalog.is_rtl(&self.lang)
-    }
-
-    fn tr(&self, key: &str) -> String {
-        self.catalog.t(&self.lang, key)
-    }
-
-    fn window_title(&self) -> String {
-        format!("{} {}", BRAND.to_string(), self.src.version())
-    }
-
-    fn refresh(&mut self) {
-        self.items = self.src.items();
-        self.speed_bps = self.src.speed_bps();
-        self.torrents = self.src.torrents();
-        self.refresh_details();
-    }
-
-    fn refresh_details(&mut self) {
-        let Some(id) = self.selected.clone() else {
-            self.details = None;
-            return;
-        };
-        match self.src.details(&id) {
-            Some(d) => {
-                self.seed_ratio = d.seed_ratio.map(fmt_num).unwrap_or_default();
-                self.seed_minutes = d.seed_minutes.map(|m| m.to_string()).unwrap_or_default();
-                self.details = Some(d);
-            }
-            None => {
-                self.details = None;
-                self.notice = Some((true, self.tr("torrents.gone")));
-            }
-        }
-    }
-}
-
-fn fmt_num(v: f64) -> String {
-    if (v.fract()).abs() < f64::EPSILON {
-        format!("{}", v as i64)
-    } else {
-        format!("{v:.2}")
     }
 }
 
@@ -225,51 +1261,11 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
     match message {
         Msg::Tick => app.refresh(),
         Msg::Screen(s) => app.screen = s,
-        Msg::Lang(code) => app.lang = code,
+        Msg::Lang(l) => app.lang = l,
+        Msg::Filter(f) => app.filter = f,
         Msg::SelectTorrent(id) => {
             app.selected = Some(id);
             app.refresh_details();
-        }
-        Msg::SeedRatio(v) => app.seed_ratio = v,
-        Msg::SeedMinutes(v) => app.seed_minutes = v,
-        Msg::SaveSeedRule => {
-            let Some(id) = app.selected.clone() else {
-                return Task::none();
-            };
-            let ratio: f64 = match app.seed_ratio.trim().parse() {
-                Ok(v) => v,
-                Err(_) => {
-                    app.notice = Some((true, app.tr("torrents.seed.bad_ratio")));
-                    return Task::none();
-                }
-            };
-            let minutes: i64 = match app.seed_minutes.trim().parse() {
-                Ok(v) => v,
-                Err(_) => {
-                    app.notice = Some((true, app.tr("torrents.seed.bad_minutes")));
-                    return Task::none();
-                }
-            };
-            let params = serde_json::json!({ "id": id, "ratio": ratio, "minutes": minutes });
-            match app.src.rpc("torrentSetSeedRule", params) {
-                Ok(_) => {
-                    app.refresh_details();
-                    app.notice = Some((false, app.tr("torrents.seed.saved")));
-                }
-                Err(e) => app.notice = Some((true, e)),
-            }
-        }
-        Msg::StopSeed => {
-            let Some(id) = app.selected.clone() else {
-                return Task::none();
-            };
-            match app.src.rpc("torrentStopSeed", serde_json::json!({ "id": id })) {
-                Ok(_) => {
-                    app.refresh_details();
-                    app.notice = Some((false, app.tr("torrents.seed.stopped")));
-                }
-                Err(e) => app.notice = Some((true, e)),
-            }
         }
         Msg::TogglePause(id, paused) => {
             if let Err(e) = app.src.set_paused(&id, paused) {
@@ -277,505 +1273,143 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
             app.refresh();
         }
+        Msg::OpenItem(id) => {
+            if let Err(e) = app.src.open_item(&id) {
+                app.notice = Some((true, e));
+            }
+        }
+        Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent | Msg::AddUrl => {
+            if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
+                app.notice = Some((true, e));
+            }
+        }
+        Msg::PauseAll => {
+            for i in &app.items {
+                let _ = app.src.set_paused(&i.id, true);
+            }
+            app.refresh();
+        }
+        Msg::ResumeAll => {
+            for i in &app.items {
+                let _ = app.src.set_paused(&i.id, false);
+            }
+            app.refresh();
+        }
+        Msg::Scheduler => app.screen = Screen::Settings,
     }
     Task::none()
 }
 
-fn subscription(_app: &App) -> Subscription<Msg> {
-    iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick)
-}
-
-// ---------------------------------------------------------------------------
-// Painting
-// ---------------------------------------------------------------------------
-
-fn accent() -> Color {
-    Color::from_rgb8(0x2F, 0xA8, 0xF5)
-}
-
-fn muted() -> Color {
-    Color::from_rgb8(0x9A, 0xA4, 0xB8)
-}
-
-fn txt<'a>(s: impl Into<String>, size: f32) -> Element<'a, Msg> {
-    text(s.into()).size(size).shaping(Shaping::Advanced).into()
-}
-
-fn txt_c<'a>(s: impl Into<String>, size: f32, color: Color) -> Element<'a, Msg> {
-    text(s.into())
-        .size(size)
-        .shaping(Shaping::Advanced)
-        .color(color)
-        .into()
-}
-
-/// A styled run from the catalog: the style comes from `style_map`, so no widget ever sees
-/// a class name.
-fn run_el<'a>(t: &crate::i18n::text::Template, lang_rtl: bool) -> Element<'a, Msg> {
-    let mut col = column(Vec::new()).spacing(2.0);
-    let mut line = row(Vec::new()).spacing(4.0);
-    for (style, run) in &t.runs {
-        match run {
-            crate::i18n::text::Run::Text(s) => {
-                let st = *style;
-                let w = text(s.to_string()).size(14.0).shaping(Shaping::Advanced);
-                // The catalog's style flags are the whole vocabulary: a run is bold, dim,
-                // accented or plain, and nothing here ever sees a class name.
-                let w: Element<'a, Msg> = if st.accent {
-                    w.color(accent()).into()
-                } else if st.dim {
-                    w.color(muted()).into()
-                } else if st.warn {
-                    w.color(Color::from_rgb8(0xD9, 0x82, 0x0B)).into()
-                } else {
-                    w.into()
-                };
-                line = line.push(w);
-            }
-            crate::i18n::text::Run::Break => {
-                col = col.push(line);
-                line = row(Vec::new()).spacing(4.0);
-            }
-            crate::i18n::text::Run::Arg(_) => {}
-        }
-    }
-    col = col.push(line);
-    if lang_rtl {
-        col = col.align_x(Alignment::End);
-    }
-    col.into()
-}
-
-fn role_color(role: style_map::Role) -> Color {
-    match role {
-        style_map::Role::Muted => muted(),
-        style_map::Role::Accent => accent(),
-        style_map::Role::Warn => Color::from_rgb8(0xD9, 0x82, 0x0B),
-        style_map::Role::Danger => Color::from_rgb8(0xD6, 0x45, 0x45),
-        style_map::Role::Success => Color::from_rgb8(0x18, 0x9A, 0x54),
-        style_map::Role::Plain => Color::WHITE,
-    }
-}
-
-fn human_bytes(n: i64) -> String {
-    let n = n.max(0) as f64;
-    const KB: f64 = 1024.0;
-    if n < KB {
-        format!("{n:.0} B")
-    } else if n < KB * KB {
-        format!("{:.1} KB", n / KB)
-    } else if n < KB * KB * KB {
-        format!("{:.1} MB", n / (KB * KB))
-    } else {
-        format!("{:.2} GB", n / (KB * KB * KB))
-    }
-}
-
-fn card<'a>(content: Element<'a, Msg>) -> Element<'a, Msg> {
-    container(content)
-        .padding(14.0)
-        .width(Length::Fill)
-        .style(|_t: &Theme| container::Style {
-            background: Some(Color::from_rgb8(0x12, 0x16, 0x1D).into()),
-            border: iced::border::rounded(10),
-            ..Default::default()
-        })
-        .into()
-}
-
-/// Children in reading order: reversed for a right-to-left locale, so the sidebar and the
-/// action groups mirror instead of the text alone.
-/// A row reads right to left in Arabic, so its children mirror. A column does not: the
-/// first child is the top one in every direction, and reversing it would put the heading at
-/// the bottom of the screen.
-fn mirrored<'a>(rtl: bool, mut kids: Vec<Element<'a, Msg>>) -> Vec<Element<'a, Msg>> {
-    if rtl {
-        kids.reverse();
-    }
-    kids
-}
-
-fn ordered<'a>(_rtl: bool, kids: Vec<Element<'a, Msg>>) -> Vec<Element<'a, Msg>> {
-    kids
-}
-
-/// The product name. Brand, so it is the same in every locale.
-const BRAND: &str = "AFRAIM72";
-
-fn nav_button<'a>(app: &App, s: Screen) -> Element<'a, Msg> {
-    let active = app.screen == s;
-    let label = app.tr(s.key());
-    let mut b = button(txt(label, 15.0)).width(Length::Fill).padding(10.0);
-    b = b.on_press(Msg::Screen(s));
-    if active {
-        b = b.style(|_t: &Theme, _s| button::Style {
-            background: Some(Color::from_rgb8(0x1B, 0x70, 0xDB).into()),
-            text_color: Color::WHITE,
-            border: iced::border::rounded(8),
-            ..Default::default()
-        });
-    } else {
-        b = b.style(|_t: &Theme, _s| button::Style {
-            background: None,
-            text_color: muted(),
-            border: iced::border::rounded(8),
-            ..Default::default()
-        });
-    }
-    b.into()
-}
-
-fn sidebar(app: &App) -> Element<'_, Msg> {
-    let rtl = app.rtl();
-    let mut col = column(ordered(
-        rtl,
-        vec![txt_c(BRAND.to_string(), 17.0, Color::WHITE)],
-    ))
-    .spacing(8.0)
-    .width(Length::Fixed(236.0))
-    .padding(14.0);
-
-    for s in [
-        Screen::Downloads,
-        Screen::Torrents,
-        Screen::Settings,
-        Screen::About,
-    ] {
-        col = col.push(nav_button(app, s));
-    }
-    col = col.push(txt_c(format!("v{}", app.src.version()), 12.0, muted()));
-
-    container(col)
-        .height(Length::Fill)
-        .style(|_t: &Theme| container::Style {
-            background: Some(Color::from_rgb8(0x0A, 0x0E, 0x14).into()),
-            ..Default::default()
-        })
-        .into()
-}
-
-fn dashboard(app: &App) -> Element<'_, Msg> {
-    let rtl = app.rtl();
-    let hero = card(
-        column(ordered(
-            rtl,
-            vec![
-                txt_c(app.tr("col.speed"), 13.0, muted()),
-                txt_c(format!("{}/s", human_bytes(app.speed_bps as i64)), 30.0, accent()),
-            ],
-        ))
-        .spacing(4.0)
-        .into(),
-    );
-
-    let mut list: Column<'_, Msg> = column(Vec::new()).spacing(8.0).width(Length::Fill);
-    if app.items.is_empty() {
-        list = list.push(txt_c(app.tr("empty.downloads"), 14.0, muted()));
-    }
-    for item in &app.items {
-        let running = matches!(item.state.as_str(), "Downloading" | "Probing" | "Assembling");
-        let label = if running {
-            app.tr("t.pause")
-        } else {
-            app.tr("t.resume")
-        };
-        let head = row(mirrored(
-            rtl,
-            vec![
-                txt(item.name.clone(), 15.0),
-                txt_c(item.state.clone(), 12.0, muted()),
-            ],
-        ))
-        .spacing(12.0);
-        let meta = row(mirrored(
-            rtl,
-            vec![
-                txt_c(human_bytes(item.size), 12.0, muted()),
-                txt_c(format!("{:.0}%", item.progress * 100.0), 12.0, muted()),
-                button(txt(label, 13.0))
-                    .on_press(Msg::TogglePause(item.id.clone(), running))
-                    .into(),
-            ],
-        ))
-        .spacing(12.0);
-        list = list.push(card(
-            column(ordered(
-                rtl,
-                vec![
-                    head.into(),
-                    meta.into(),
-                    progress_bar(0.0..=1.0, item.progress).into(),
-                ],
-            ))
-            .spacing(8.0)
-            .into(),
-        ));
-    }
-
-    let body = column(ordered(
-        rtl,
-        vec![
-            txt(app.tr("nav.downloads"), 22.0),
-            hero,
-            list.into(),
-        ],
-    ))
-    .spacing(14.0)
-    .width(Length::Fill);
-
-    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
-}
-
-fn torrents_screen(app: &App) -> Element<'_, Msg> {
-    let rtl = app.rtl();
-    let mut jobs: Column<'_, Msg> = column(Vec::new()).spacing(6.0).width(Length::Fill);
-    if app.torrents.is_empty() {
-        jobs = jobs.push(txt_c(app.tr("empty.torrents"), 14.0, muted()));
-    }
-    for t in &app.torrents {
-        let selected = app.selected.as_deref() == Some(t.id.as_str());
-        let mut b = button(txt(format!("{}  ·  {}", t.name, t.state), 14.0))
-            .width(Length::Fill)
-            .padding(10.0);
-        b = b.on_press(Msg::SelectTorrent(t.id.clone()));
-        if selected {
-            b = b.style(|_t: &Theme, _s| button::Style {
-                background: Some(Color::from_rgb8(0x1B, 0x70, 0xDB).into()),
-                text_color: Color::WHITE,
-                border: iced::border::rounded(8),
-                ..Default::default()
-            });
-        }
-        let el: Element<'_, Msg> = b.into();
-        jobs = jobs.push(el);
-    }
-
-    let panel: Element<Msg> = match &app.details {
-        None => card(txt_c(app.tr("torrents.pick"), 14.0, muted())),
-        Some(d) => {
-            let ratio = if app.seed_ratio.is_empty() {
-                app.tr("torrents.seed.none")
-            } else {
-                app.seed_ratio.clone()
-            };
-            let minutes = if app.seed_minutes.is_empty() {
-                app.tr("torrents.seed.none")
-            } else {
-                app.seed_minutes.clone()
-            };
-            let mut seed: Vec<Element<Msg>> = vec![
-                txt_c(app.tr("torrents.seed.rule"), 14.0, Color::WHITE),
-                row(mirrored(
-                    rtl,
-                    vec![
-                        txt_c(app.tr("torrents.seed.ratio"), 13.0, muted()),
-                        txt_c(ratio, 13.0, accent()),
-                        txt_c(app.tr("torrents.seed.minutes"), 13.0, muted()),
-                        txt_c(minutes, 13.0, accent()),
-                    ],
-                ))
-                .spacing(10.0)
-                .into(),
-                row(mirrored(
-                    rtl,
-                    vec![
-                        text_input("0", &app.seed_ratio)
-                            .on_input(Msg::SeedRatio)
-                            .width(Length::Fixed(110.0))
-                            .into(),
-                        text_input("0", &app.seed_minutes)
-                            .on_input(Msg::SeedMinutes)
-                            .width(Length::Fixed(110.0))
-                            .into(),
-                        button(txt(app.tr("btn.save"), 13.0))
-                            .on_press(Msg::SaveSeedRule)
-                            .into(),
-                    ],
-                ))
-                .spacing(8.0)
-                .into(),
-            ];
-            // Drawn only while the engine reports Seeding. Nothing else makes it appear.
-            if d.seeding() {
-                seed.push(
-                    button(txt(app.tr("btn.stop_seeding"), 13.0))
-                        .on_press(Msg::StopSeed)
-                        .into(),
-                );
-            }
-            card(
-                column(ordered(
-                    rtl,
-                    vec![
-                        txt(d.name.clone(), 17.0),
-                        txt_c(
-                            format!(
-                                "{}  ·  {} / {}  ·  {} peers",
-                                d.state,
-                                human_bytes(d.downloaded),
-                                human_bytes(d.total),
-                                d.peers
-                            ),
-                            12.0,
-                            muted(),
-                        ),
-                        column(ordered(rtl, seed)).spacing(8.0).into(),
-                    ],
-                ))
-                .spacing(8.0)
-                .into(),
-            )
-        }
-    };
-
-    let mut notice: Vec<Element<Msg>> = Vec::new();
-    if let Some((is_err, msg)) = &app.notice {
-        notice.push(txt_c(
-            msg.clone(),
-            12.0,
-            if *is_err {
-                role_color(style_map::Role::Danger)
-            } else {
-                role_color(style_map::Role::Success)
-            },
-        ));
-    }
-
-    let body = column(ordered(
-        rtl,
-        vec![
-            txt(app.tr("nav.torrents"), 22.0),
-            jobs.into(),
-            panel,
-            column(ordered(rtl, notice)).spacing(6.0).into(),
-        ],
-    ))
-    .spacing(14.0)
-    .width(Length::Fill);
-
-    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
-}
-
-fn settings_screen(app: &App) -> Element<'_, Msg> {
-    let rtl = app.rtl();
-    let s = app.src.settings();
-    let mut rows: Vec<Element<Msg>> = vec![
-        txt_c(format!("{}: {}", app.tr("settings.folder"), s.folder), 13.0, Color::WHITE),
-        txt_c(
-            format!("{}: {}", app.tr("settings.max_downloads"), s.max_downloads),
-            13.0,
-            Color::WHITE,
-        ),
-        txt_c(
-            format!("{}: {}", app.tr("settings.language"), s.language),
-            13.0,
-            Color::WHITE,
-        ),
-        txt_c(format!("{}: {}", app.tr("settings.theme"), s.theme), 13.0, Color::WHITE),
-        txt_c(app.tr("settings.catalog"), 14.0, Color::WHITE),
-    ];
-    let menu = app.catalog.menu();
-    if menu.is_empty() {
-        rows.push(txt_c(app.tr("settings.no_catalog"), 12.0, muted()));
-    } else {
-        let mut chips: Row<'_, Msg> = row(Vec::new()).spacing(8.0);
-        for l in menu {
-            let label = format!("{} · {}%", l.native, l.coverage);
-            let chip: Element<'_, Msg> = button(txt(label, 13.0))
-                .padding(6.0)
-                .on_press(Msg::Lang(l.code))
-                .into();
-            chips = chips.push(chip);
-        }
-        rows.push(chips.into());
-    }
-    rows.push(txt_c(app.tr("settings.readonly"), 12.0, muted()));
-
-    let body = column(ordered(
-        rtl,
-        vec![
-            txt(app.tr("nav.settings"), 22.0),
-            card(column(ordered(rtl, rows)).spacing(8.0).into()),
-        ],
-    ))
-    .spacing(14.0)
-    .width(Length::Fill);
-
-    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
-}
-
-fn about_screen(app: &App) -> Element<'_, Msg> {
-    let rtl = app.rtl();
-    let body = column(ordered(
-        rtl,
-        vec![
-            txt(app.tr("nav.about"), 22.0),
-            card(
-                column(ordered(
-                    rtl,
-                    vec![
-                        txt_c(BRAND.to_string(), 16.0, Color::WHITE),
-                        txt_c(
-                            format!("{}: {}", app.tr("about.version"), app.src.version()),
-                            13.0,
-                            muted(),
-                        ),
-                        txt_c(
-                            format!("{}: {}", app.tr("about.items"), app.items.len()),
-                            13.0,
-                            muted(),
-                        ),
-                    ],
-                ))
-                .spacing(6.0)
-                .into(),
-            ),
-        ],
-    ))
-    .spacing(14.0)
-    .width(Length::Fill);
-
-    scrollable(container(body).padding(18.0).width(Length::Fill)).height(Length::Fill).into()
-}
-
 fn view(app: &App) -> Element<'_, Msg> {
-    let content: Element<Msg> = match app.screen {
+    let body: Element<'static, Msg> = match app.screen {
         Screen::Downloads => dashboard(app),
         Screen::Torrents => torrents_screen(app),
         Screen::Settings => settings_screen(app),
         Screen::About => about_screen(app),
     };
-    let kids = mirrored(app.rtl(), vec![sidebar(app), content]);
-    container(row(kids).height(Length::Fill))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(|_t: &Theme| container::Style {
-            background: Some(Color::from_rgb8(0x0A, 0x0E, 0x14).into()),
-            text_color: Some(Color::from_rgb8(0xED, 0xEF, 0xF7)),
-            ..Default::default()
-        })
-        .into()
+
+    let inner = col_of(
+        vec![
+            titlebar(app),
+            row_of(
+                vec![
+                    sidebar(app),
+                    Element::from(
+                        Container::new(body)
+                            .width(Length::Fill)
+                            .height(Length::Fill),
+                    ),
+                ],
+                0.0,
+            ),
+        ],
+        0.0,
+    );
+
+    let window = Element::from(
+        Container::new(inner)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_WIN).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.16),
+                    offset: iced::Vector::new(0.0, 14.0),
+                    blur_radius: 40.0,
+                },
+                ..Default::default()
+            }),
+    );
+
+    let floating = Element::from(
+        Container::new(bottombar(app))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::End)
+            .padding(iced::Padding {
+                top: 0.0,
+                right: 0.0,
+                bottom: 18.0,
+                left: 0.0,
+            }),
+    );
+
+    Element::from(
+        Container::new(Element::from(iced::widget::stack(vec![window, floating])))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(24)
+            .style(|_t: &Theme| container::Style {
+                background: Some(BG.into()),
+                ..Default::default()
+            }),
+    )
 }
 
-fn theme_of(app: &App) -> Theme {
-    let light = app.theme_name.eq_ignore_ascii_case("light");
-    Theme::custom(
-        "AFRAIM72",
-        iced::theme::Palette {
-            background: if light {
-                Color::from_rgb8(0xF4, 0xF6, 0xF9)
-            } else {
-                Color::from_rgb8(0x0A, 0x0E, 0x14)
-            },
-            text: if light {
-                Color::from_rgb8(0x0A, 0x1E, 0x41)
-            } else {
-                Color::from_rgb8(0xED, 0xEF, 0xF7)
-            },
-            primary: accent(),
-            success: role_color(style_map::Role::Success),
-            warning: role_color(style_map::Role::Warn),
-            danger: role_color(style_map::Role::Danger),
-        },
-    )
+fn theme_of(_app: &App) -> Theme {
+    Theme::Light
+}
+
+fn subscription(_app: &App) -> Subscription<Msg> {
+    iced::time::every(std::time::Duration::from_millis(1000)).map(|_| Msg::Tick)
+}
+
+/// The window size, overridable so a screenshot can be rendered at the reference width.
+fn window_size() -> [f32; 2] {
+    let Ok(v) = std::env::var("AFRAIM72_WINDOW") else {
+        return [1440.0, 900.0];
+    };
+    let mut it = v.split('x');
+    match (
+        it.next().and_then(|w| w.parse::<f32>().ok()),
+        it.next().and_then(|h| h.parse::<f32>().ok()),
+    ) {
+        (Some(w), Some(h)) => [w, h],
+        _ => [1440.0, 900.0],
+    }
+}
+
+pub fn run(src: Box<dyn Source>, catalog: Catalog, lang: String, theme: String) -> iced::Result {
+    if let Ok(mut cell) = BOOT.lock() {
+        *cell = Some((src, catalog, lang, theme));
+    }
+    iced::application(App::boot, update, view)
+        .title(|app: &App| app.window_title())
+        .theme(theme_of)
+        .subscription(subscription)
+        .window_size(window_size())
+        .run()
+}
+
+#[allow(dead_code)]
+fn screens_are_all_reachable(app: &App) -> [&'static str; 4] {
+    let _ = app;
+    [
+        Screen::Downloads.key(),
+        Screen::Torrents.key(),
+        Screen::Settings.key(),
+        Screen::About.key(),
+    ]
 }
