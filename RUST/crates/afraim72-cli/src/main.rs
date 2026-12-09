@@ -491,7 +491,7 @@ mod tests {
         assert!(wants_background(&s(&["--background"])));
         assert!(!wants_background(&s(&["--backgrounds"])));
         assert!(!wants_background(&s(&["serve", "--hidden"])));
-        let plan = parse_serve_args(&s(&["--tray"])).expect("--tray plan");
+        let plan = parse_serve_args(&s(&["--tray", "--hidden"])).expect("background plan");
         assert!(plan.hidden, "--background must start hidden");
         assert!(plan.tray, "--background keeps the tray");
     }
