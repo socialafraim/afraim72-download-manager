@@ -622,6 +622,7 @@
       else if (t.closest('[data-open="torrentdetails"]')) setTimeout(refreshTorrentDetails, 80);
       else if (t.closest('[data-open="pairwizard"]')) setTimeout(wirePairWizard, 80);
       else if (t.closest('[data-set="rss"]')) setTimeout(refreshRss, 120);
+      else if (t.closest('[data-open="about"]')) setTimeout(wireTools, 80);
     },
     true
   );
@@ -679,10 +680,60 @@
       });
   }
 
+  /* The About row for the video downloader printed a staged "installed
+   * stable@2026.10.30" whatever the machine actually had. ytDlpStatus is the engine's own
+   * detection — it names the binary it found and its version, or says why nothing is
+   * there. The row is painted from that answer, and when nothing is installed the same
+   * row offers the engine's own checksum-verified install instead of pretending. */
+  function wireTools() {
+    var state = byId("updState-ytdlp");
+    if (!state) return Promise.resolve();
+    var install = byId("updInstall-ytdlp");
+    function paint(s) {
+      var t = (s && s.ytDlp) || {};
+      if (t.available) {
+        state.textContent = (t.version ? t.version + " · " : "") + (t.path || t.source || "");
+        state.title = "source: " + (t.source || "?");
+      } else {
+        state.textContent = "\u063a\u064a\u0631 \u0645\u062b\u0628\u0651\u062a \u2014 " +
+          (t.reason || "yt-dlp is not installed in this environment");
+        state.title = t.reason || "";
+      }
+      if (install) install.style.display = t.available ? "none" : "";
+    }
+    if (install && !install.__a72wired) {
+      install.__a72wired = true;
+      install.addEventListener("click", function () {
+        install.disabled = true;
+        toast("\u062c\u0627\u0631\u064d \u062a\u062b\u0628\u064a\u062a yt-dlp \u0645\u0646 \u0627\u0644\u0625\u0635\u062f\u0627\u0631 \u0627\u0644\u0631\u0633\u0645\u064a\u2026", "ok");
+        call("ytDlpInstall", {})
+          .then(function (r) {
+            toast("\u062a\u0645 \u062a\u062b\u0628\u064a\u062a yt-dlp \u2014 " + ((r && (r.path || r.version)) || "ok"), "ok");
+            return refresh();
+          })
+          .catch(function (e) {
+            toast("\u062a\u0639\u0630\u0651\u0631 \u062a\u062b\u0628\u064a\u062a yt-dlp: " + (e && e.message ? e.message : e), "err");
+          })
+          .then(function () {
+            install.disabled = false;
+          });
+      });
+    }
+    function refresh() {
+      return call("ytDlpStatus", {})
+        .then(paint)
+        .catch(function (e) {
+          state.textContent = "\u062a\u0639\u0630\u0651\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u062d\u0627\u0644\u0629: " + (e && e.message ? e.message : e);
+        });
+    }
+    return refresh();
+  }
+
   function boot() {
     wireStatsReset();
     wireRss();
     wireExtension();
+    wireTools();
     if (A72 && typeof A72.onState === "function") {
       A72.onState(function () {
         /* keep an open Statistics screen live, quietly */
@@ -700,6 +751,7 @@
     torrentDetails: refreshTorrentDetails,
     rss: refreshRss,
     pair: wirePairWizard,
-    extension: wireExtension
+    extension: wireExtension,
+    tools: wireTools
   };
 })();

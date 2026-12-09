@@ -167,6 +167,19 @@ function replyFor(method) {
   if (method === 'torrentRecheck') {
     return { state: 'Checking' };
   }
+  if (method === 'ytDlpStatus') {
+    /* the engine's own detection on a machine without the binary */
+    return {
+      ytDlp: {
+        name: 'yt-dlp', available: false, source: 'absent', path: null, version: null,
+        reason: 'yt-dlp is not installed in this environment'
+      },
+      ffmpeg: { name: 'ffmpeg', available: false, source: 'absent', path: null, version: null, reason: 'ffmpeg is not installed in this environment' }
+    };
+  }
+  if (method === 'ytDlpInstall') {
+    return { name: 'yt-dlp', path: 'C:\\Users\\x\\AppData\\Roaming\\Afraim72\\bin\\yt-dlp.exe', version: '2026.10.30' };
+  }
   return {};
 }
 global.fetch = function (url, options) {
@@ -310,6 +323,38 @@ function finish() {
       picker.fire('change');
       return new Promise(function (resolve) { setTimeoutReal(resolve, 60); });
     }).then(function () {
+      /* ---- 7. the About row for yt-dlp is the engine's detection, not a staged chip ---- */
+      const state = element('#updState-ytdlp');
+      const shown = String(state.textContent);
+      if (/2026\.10\.30/.test(shown)) {
+        fail('the About row still shows the staged yt-dlp version 2026.10.30; the engine said it is not installed. row read: ' + JSON.stringify(shown));
+      }
+      if (shown.indexOf('not installed') === -1) {
+        fail('the About row does not carry the engine\'s own reason; row read: ' + JSON.stringify(shown));
+      }
+      const install = element('#updInstall-ytdlp');
+      if (!install) fail('the yt-dlp row drew no install control, so a machine without the binary has no way to get it');
+      if (install.style.display === 'none') {
+        fail('the install control stays hidden although the engine reported yt-dlp absent');
+      }
+      if (!window.a72Screens || typeof window.a72Screens.tools !== 'function') {
+        fail('the wiring exposes no tools entry point, so the About row cannot be refreshed from the engine');
+      }
+      return window.a72Screens.tools().then(function () {
+        const again = String(element('#updState-ytdlp').textContent);
+        if (again.indexOf('not installed') === -1) {
+          fail('refreshing the About row lost the engine\'s answer; row read: ' + JSON.stringify(again));
+        }
+        install.click();
+        return new Promise(function (resolve) { setTimeoutReal(resolve, 60); });
+      });
+    }).then(function () {
+      const installed = calls.filter(function (c) { return c.body && c.body.method === 'ytDlpInstall'; })[0];
+      if (!installed) {
+        fail('the yt-dlp install control never reached POST /rpc ytDlpInstall; fetch saw ' +
+          JSON.stringify(calls.map(function (c) { return c.body && c.body.method; })));
+      }
+    }).then(function () {
       const pick = calls.filter(function (c) { return c.body && c.body.method === 'torrentSetFilesPriority'; })[0];
       if (!pick) {
         fail('choosing a priority never reached POST /rpc torrentSetFilesPriority; fetch saw ' +
@@ -327,7 +372,8 @@ function finish() {
         String(about.textContent).replace(/[^0-9.]/g, '') +
         ', a row pause and remove acted on that row id ' + uuid +
         ', the Recheck button reached torrentRecheck for ' + '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b' +
-        ', and the content picker offered the -1..2 scale and sent skip as priority -1 for file 0');
+        ', the content picker offered the -1..2 scale and sent skip as priority -1 for file 0' +
+        ', and the About row carried the engine\'s own yt-dlp answer and its install control reached ytDlpInstall');
     });
   });
 }
