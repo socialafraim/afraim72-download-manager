@@ -359,6 +359,9 @@ pub enum Msg {
     SetLanguage(String),
     QueueFinish(usize),
     TextChanged(String),
+    RssUrl(String),
+    RssAdd,
+    RssRefresh,
 }
 
 pub struct App {
@@ -400,6 +403,9 @@ pub struct App {
     grab_tab: u8,
     magnet: String,
     details_tab: DetailsTab,
+    rss_url: String,
+    rss_feeds: Vec<(String, String, bool)>,
+    rss_note: String,
 }
 
 /// What the binary hands the view before the window opens: the engine adapter, the
@@ -2243,6 +2249,9 @@ impl App {
             grab_tab: 0,
             magnet: String::new(),
             details_tab: DetailsTab::Files,
+            rss_url: String::new(),
+            rss_feeds: Vec::new(),
+            rss_note: String::new(),
         };
         if app.scene {
             // The harness scene: the reference dialog's own sample values, so the pair can
@@ -2384,6 +2393,29 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
+            if p == 9 {
+                rss_reload(app);
+            }
+        }
+        Msg::RssUrl(v) => app.rss_url = v,
+        Msg::RssRefresh => match app.src.rpc("rssRefresh", serde_json::json!({})) {
+            Ok(_) => rss_reload(app),
+            Err(e) => app.rss_note = e,
+        },
+        Msg::RssAdd => {
+            let url = app.rss_url.trim().to_string();
+            if url.is_empty() {
+                app.rss_note = app.tr("set.rss-need-url").to_string();
+            } else {
+                match app.src.rpc("rssAdd", serde_json::json!({ "url": url })) {
+                    Ok(_) => {
+                        app.rss_url = String::new();
+                        app.rss_note = String::new();
+                        rss_reload(app);
+                    }
+                    Err(e) => app.rss_note = e,
+                }
+            }
         }
         Msg::TextChanged(v) => app.set_text = v,
         Msg::CatDelete(i) => {
@@ -2436,25 +2468,11 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         Msg::CatSave => {
             if let Some(mut arr) = settings_array(app, "categories") {
-                let exts: Vec<String> = app.cat_buf[2]
-                    .split_whitespace()
-                    .map(|s| s.to_string())
-                    .collect();
+                let base = app.cat_edit.and_then(|i| arr.get(i)).cloned();
+                let merged = cat_merge(base.as_ref(), &app.cat_buf);
                 match app.cat_edit {
-                    Some(i) if i < arr.len() => {
-                        if let Some(mut merged) = arr[i].as_object().cloned() {
-                            merged.insert("name".into(), serde_json::json!(app.cat_buf[0].trim()));
-                            merged
-                                .insert("folder".into(), serde_json::json!(app.cat_buf[1].trim()));
-                            merged.insert("extensions".into(), serde_json::json!(exts));
-                            arr[i] = serde_json::Value::Object(merged);
-                        }
-                    }
-                    Some(_) => arr.push(serde_json::json!({
-                        "name": app.cat_buf[0].trim(),
-                        "folder": app.cat_buf[1].trim(),
-                        "extensions": exts,
-                    })),
+                    Some(i) if i < arr.len() => arr[i] = merged,
+                    Some(_) => arr.push(merged),
                     None => {}
                 }
                 app.cat_edit = None;
@@ -5975,6 +5993,65 @@ fn set_row(
     }
 }
 
+/// A category's edited fields merged over whatever the row already held, so a
+/// field this editor does not show (an `enabled` flag, say) survives a save.
+fn cat_merge(base: Option<&serde_json::Value>, buf: &[String; 3]) -> serde_json::Value {
+    let exts: Vec<String> = buf[2].split_whitespace().map(|s| s.to_string()).collect();
+    let mut obj = base
+        .and_then(|b| b.as_object().cloned())
+        .unwrap_or_default();
+    obj.insert("name".into(), serde_json::json!(buf[0].trim()));
+    obj.insert("folder".into(), serde_json::json!(buf[1].trim()));
+    obj.insert("extensions".into(), serde_json::json!(exts));
+    serde_json::Value::Object(obj)
+}
+
+/// The engine's rssList reply as (name, url, enabled) rows.
+fn rss_rows(v: &serde_json::Value) -> Vec<(String, String, bool)> {
+    let str_of = |f: &serde_json::Value, k: &str| -> String {
+        f.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
+    v.get("feeds")
+        .and_then(|f| f.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|f| {
+                    (
+                        str_of(f, "name"),
+                        str_of(f, "url"),
+                        f.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Ask the engine for its feed list. An unreachable engine empties the list and
+/// keeps its own error text for the page to show.
+fn rss_reload(app: &mut App) {
+    match app.src.rpc("rssList", serde_json::json!({})) {
+        Ok(v) => {
+            app.rss_feeds = rss_rows(&v);
+            app.rss_note = String::new();
+        }
+        Err(e) => {
+            app.rss_feeds.clear();
+            app.rss_note = e;
+        }
+    }
+}
+
+/// The catalogue's fixed order: English, then Arabic, then the rest by their
+/// English name.
+fn lang_rank(code: &str, name: &str) -> (u8, String) {
+    match code {
+        "en" => (0, String::new()),
+        "ar" => (1, String::new()),
+        _ => (2, name.to_lowercase()),
+    }
+}
+
 /// A category's row turns into three fields while it is being edited; nothing
 /// is written until Save, so a half-typed folder never reaches the engine.
 fn cat_editor(app: &App) -> Element<'static, Msg> {
@@ -6513,32 +6590,77 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             )
         }
         6 => {
-            let menu = app.catalog.menu();
-            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let mut menu = app.catalog.menu();
+            menu.sort_by_key(|l| lang_rank(&l.code, &l.name));
             let n = menu.len();
+            let cell = |w: f32, e: Element<'static, Msg>| -> Element<'static, Msg> {
+                Element::from(Container::new(e).width(Length::Fixed(w)))
+            };
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let head_row = row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        cell(300.0, txt_c(app.tr("set.col-language"), 10.0, TXT3)),
+                        cell(190.0, txt_c(app.tr("set.col-native"), 10.0, TXT3)),
+                        cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, TXT3)),
+                        cell(80.0, txt_c(app.tr("set.col-status"), 10.0, TXT3)),
+                        filler(),
+                    ],
+                ),
+                14.0,
+            );
+            rows.push(Element::from(
+                Container::new(head_row).padding([6, 0]).width(Length::Fill),
+            ));
+            rows.push(hline());
             for (i, l) in menu.iter().enumerate() {
                 let on = l.code == app.lang;
-                rows.push(set_row(
-                    app,
-                    &format!("{} · {}", l.native, l.code.to_uppercase()),
-                    &ltr_run(&format!("{}%", l.coverage)),
-                    if on {
-                        chip(app.tr("set.in-use"), Some(ACC))
-                    } else {
-                        Element::from(
-                            button(txt_c(app.tr("set.use"), 11.0, TXT2))
-                                .padding([5, 10])
-                                .on_press(Msg::SetLanguage(l.code.clone()))
-                                .style(|_t: &Theme, _s| button::Style {
-                                    background: Some(CHIP_BG.into()),
-                                    border: iced::border::rounded(9),
-                                    ..Default::default()
-                                }),
-                        )
-                    },
-                    None,
-                    i + 1 == n,
-                ));
+                let name = row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            chip(l.code.to_uppercase(), None),
+                            bold(l.name.clone(), 12.5, TXT),
+                            filler(),
+                        ],
+                    ),
+                    8.0,
+                );
+                let status: Element<'static, Msg> = if on {
+                    chip(app.tr("set.in-use"), Some(ACC))
+                } else {
+                    Element::from(
+                        button(txt_c(app.tr("set.use"), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::SetLanguage(l.code.clone()))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    )
+                };
+                let line = row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            cell(300.0, name),
+                            cell(190.0, txt_c(l.native.clone(), 12.0, TXT2)),
+                            cell(90.0, txt_c(ltr_run(&format!("{}%", l.coverage)), 12.0, TXT2)),
+                            cell(80.0, status),
+                            filler(),
+                        ],
+                    ),
+                    14.0,
+                );
+                let line = Element::from(
+                    Container::new(line).padding([9, 0]).width(Length::Fill),
+                );
+                rows.push(line);
+                if i + 1 < n {
+                    rows.push(hline());
+                }
             }
             if n == 0 {
                 rows.push(set_row(app, "t.language", "settings.no_catalog",
@@ -6563,7 +6685,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
                         Some("set.path-hint"), false),
                     set_row(app, "set.ffmpeg", "",
-                        set_box("—".into(), false, true, 90.0), Some("set.ffmpeg-gap"), true),
+                        set_box("—".into(), false, true, 90.0), Some("set.ffmpeg-gap"), false),
+                    set_row(app, "set.pd-overrides", "",
+                        btn_off(app.tr("set.docs")), Some("set.pd-overrides-gap"), true),
                 ]),
                 set_panel(vec![
                     set_row(app, "set.maintenance", "",
@@ -6572,6 +6696,228 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             ],
             14.0,
         ),
+        7 => {
+            let rgb = |r: u8, g: u8, b: u8| Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+            let theme = |label: &'static str, dot: Color| -> Element<'static, Msg> {
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            Element::from(
+                                Container::new(txt_c("", 1.0, dot))
+                                    .width(Length::Fixed(12.0))
+                                    .height(Length::Fixed(12.0))
+                                    .style(move |_t: &Theme| container::Style {
+                                        background: Some(dot.into()),
+                                        border: iced::border::rounded(6),
+                                        ..Default::default()
+                                    }),
+                            ),
+                            txt_c(label, 10.5, TXT2),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fixed(92.0))
+                    .padding([9, 8])
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(10),
+                        ..Default::default()
+                    }),
+                )
+            };
+            let look = |label: &'static str| -> Element<'static, Msg> {
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            Element::from(
+                                Container::new(txt_c("Aa 12:34", 9.5, TXT3))
+                                    .padding([3, 6])
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(Color::WHITE.into()),
+                                        border: iced::border::rounded(6),
+                                        ..Default::default()
+                                    }),
+                            ),
+                            txt_c(label, 10.5, TXT2),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fixed(92.0))
+                    .padding([9, 8])
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(10),
+                        ..Default::default()
+                    }),
+                )
+            };
+            let grid = |tiles: Vec<Element<'static, Msg>>| -> Element<'static, Msg> {
+                let mut lines: Vec<Element<'static, Msg>> = Vec::new();
+                let mut line: Vec<Element<'static, Msg>> = Vec::new();
+                for t in tiles {
+                    line.push(t);
+                    if line.len() == 7 {
+                        lines.push(row_of(std::mem::take(&mut line), 8.0));
+                    }
+                }
+                if !line.is_empty() {
+                    lines.push(row_of(line, 8.0));
+                }
+                col_of(lines, 8.0)
+            };
+            let themes = vec![
+                theme("Ocean", rgb(0x25, 0x63, 0xEB)),
+                theme("Emerald", rgb(0x10, 0xB9, 0x81)),
+                theme("Teal", rgb(0x14, 0xB8, 0xA6)),
+                theme("Violet", rgb(0x8B, 0x5C, 0xF6)),
+                theme("Amber", rgb(0xF5, 0x9E, 0x0B)),
+                theme("Indigo", rgb(0x4F, 0x46, 0xE5)),
+                theme("Graphite", rgb(0x64, 0x74, 0x8B)),
+                theme("Navy dark", rgb(0x0B, 0x1F, 0x3A)),
+                theme("Teal dark", rgb(0x05, 0x2E, 0x2A)),
+                theme("Violet dark", rgb(0x2A, 0x1B, 0x4A)),
+                theme("Cyan dark", rgb(0x06, 0x36, 0x3C)),
+                theme("Amber dark", rgb(0x3A, 0x2A, 0x06)),
+                theme("Indigo dark", rgb(0x1B, 0x1B, 0x4A)),
+                theme("Slate dark", rgb(0x1E, 0x29, 0x3B)),
+            ];
+            let looks = vec![
+                look("Flat"),
+                look("Soft"),
+                look("Paper"),
+                look("Ivory"),
+                look("Slate"),
+                look("Glass"),
+                look("3D"),
+                look("Clay"),
+                look("Neon"),
+                look("Carbon"),
+            ];
+            let mut theme_rows = vec![row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("set.themes"), 12.5, TXT),
+                        filler(),
+                        txt_c(app.tr("set.themes-gap"), 10.5, TXT3),
+                    ],
+                ),
+                8.0,
+            )];
+            theme_rows.push(grid(themes));
+            let mut look_rows = vec![row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("set.looks"), 12.5, TXT),
+                        filler(),
+                        txt_c(app.tr("set.looks-gap"), 10.5, TXT3),
+                    ],
+                ),
+                8.0,
+            )];
+            look_rows.push(grid(looks));
+            look_rows.push(txt_c(
+                format!("{}: {}", app.tr("set.theme-now"), sv.theme),
+                10.5,
+                TXT3,
+            ));
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(theme_rows),
+                    set_panel(look_rows),
+                ],
+                14.0,
+            )
+        }
+        9 => {
+            let n = app.rss_feeds.len();
+            let mut rows: Vec<Element<'static, Msg>> = vec![set_row(
+                app,
+                "set.rss-feeds",
+                "",
+                btn(app.tr("set.rss-check"), false, Msg::RssRefresh),
+                None,
+                n == 0 && app.rss_note.is_empty(),
+            )];
+            for (i, (name, url, on)) in app.rss_feeds.iter().enumerate() {
+                rows.push(set_row(
+                    app,
+                    name,
+                    url,
+                    if *on {
+                        chip(app.tr("set.rss-on"), Some(GOOD))
+                    } else {
+                        chip(app.tr("set.rss-off"), None)
+                    },
+                    None,
+                    i + 1 == n && app.rss_note.is_empty(),
+                ));
+            }
+            if n == 0 {
+                rows.push(set_row(
+                    app,
+                    "set.rss-none",
+                    "",
+                    set_box("—".into(), false, true, 60.0),
+                    None,
+                    app.rss_note.is_empty(),
+                ));
+            }
+            if !app.rss_note.is_empty() {
+                rows.push(set_row(
+                    app,
+                    "set.rss-unreach",
+                    "",
+                    chip("—", Some(BAD)),
+                    None,
+                    true,
+                ));
+            }
+            let add = col_of(
+                vec![
+                    txt_c(app.tr("set.rss-hint"), 10.5, TXT3),
+                    row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        Element::from(
+                            text_input("", &app.rss_url)
+                                .on_input(Msg::RssUrl)
+                                .on_submit(Msg::RssAdd)
+                                .padding([5, 8])
+                                .size(11.0)
+                                .width(Length::Fixed(300.0)),
+                        ),
+                        btn(app.tr("set.rss-add"), true, Msg::RssAdd),
+                        filler(),
+                    ],
+                ),
+                8.0,
+                    ),
+                ],
+                4.0,
+            );
+            rows.push(Element::from(
+                Container::new(add).padding([9, 0]).width(Length::Fill),
+            ));
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(rows),
+                    set_panel(vec![set_row(
+                        app,
+                        "set.rss-rules",
+                        "",
+                        btn_off(app.tr("set.rss-add-rule")),
+                        Some("set.rss-rules-gap"),
+                        true,
+                    )]),
+                ],
+                14.0,
+            )
+        }
         _ => col_of(vec![set_head(app, h2, sub)], 14.0),
     }
 }
@@ -6625,7 +6971,7 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
     // says so by its colour rather than pretending to open an empty page.
     let mut nav_items: Vec<Element<'static, Msg>> = Vec::new();
     for (i, (label, _)) in SET_PAGES.iter().enumerate() {
-        nav_items.push(set_nav(app, i as u8, label, i == 0));
+        nav_items.push(set_nav(app, i as u8, label, true));
     }
     let nav = Element::from(
         Container::new(col_of(nav_items, 3.0))
@@ -6692,5 +7038,64 @@ mod slider_tests {
         // past either end the value stops at the bound instead of wrapping
         assert_eq!(at(false, -40.0), 1);
         assert_eq!(at(true, w + 40.0), 1);
+    }
+}
+
+#[cfg(test)]
+mod parity_tests {
+    use super::*;
+
+    #[test]
+    fn cat_merge_keeps_fields_the_editor_does_not_show() {
+        let base = serde_json::json!({ "name": "Video", "folder": "/v", "enabled": true });
+        let buf = [
+            "  Video  ".to_string(),
+            " /movies ".to_string(),
+            "mp4  mkv".to_string(),
+        ];
+        let out = cat_merge(Some(&base), &buf);
+        assert_eq!(out["name"], "Video");
+        assert_eq!(out["folder"], "/movies");
+        assert_eq!(out["extensions"], serde_json::json!(["mp4", "mkv"]));
+        assert_eq!(out["enabled"], true);
+    }
+
+    #[test]
+    fn cat_merge_from_nothing_is_a_fresh_row() {
+        let buf = ["Docs".to_string(), "/d".to_string(), "".to_string()];
+        let out = cat_merge(None, &buf);
+        assert_eq!(out["name"], "Docs");
+        assert_eq!(out["extensions"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn language_order_is_english_then_arabic_then_alphabetical() {
+        let mut v = vec![
+            ("ar".to_string(), "Arabic".to_string()),
+            ("fr".to_string(), "French".to_string()),
+            ("zh".to_string(), "Chinese".to_string()),
+            ("en".to_string(), "English".to_string()),
+            ("de".to_string(), "German".to_string()),
+        ];
+        v.sort_by_key(|(c, n)| lang_rank(c, n));
+        let codes: Vec<&str> = v.iter().map(|(c, _)| c.as_str()).collect();
+        assert_eq!(codes, vec!["en", "ar", "zh", "fr", "de"]);
+    }
+
+    #[test]
+    fn rss_rows_reads_the_engine_reply() {
+        let v = serde_json::json!({ "feeds": [
+            { "name": "Show", "url": "https://e.test/f.xml", "enabled": true },
+            { "url": "https://e.test/g.xml" }
+        ]});
+        let rows = rss_rows(&v);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0],
+            ("Show".to_string(), "https://e.test/f.xml".to_string(), true)
+        );
+        assert_eq!(rows[1].0, "");
+        assert_eq!(rows[1].2, false);
+        assert!(rss_rows(&serde_json::json!({})).is_empty());
     }
 }
