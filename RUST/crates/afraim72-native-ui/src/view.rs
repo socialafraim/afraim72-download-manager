@@ -1830,7 +1830,18 @@ impl App {
             "1" => app.dialog = Some(Dialog::Url),
             "2" => app.dialog = Some(Dialog::Torrent),
             "3" => app.dialog = Some(Dialog::Content),
-            "4" => app.dialog = Some(Dialog::Details),
+            "4" => {
+                app.dialog = Some(Dialog::Details);
+                app.details_tab = match std::env::var("AFRAIM72_TD_TAB")
+                    .unwrap_or_default()
+                    .as_str()
+                {
+                    "trackers" => DetailsTab::Trackers,
+                    "peers" => DetailsTab::Peers,
+                    "torrent" => DetailsTab::Torrent,
+                    _ => DetailsTab::Files,
+                };
+            }
             _ => {}
         }
         (app, Task::none())
@@ -3259,6 +3270,14 @@ fn subscription(_app: &App) -> Subscription<Msg> {
 /// The height a screen may paint in: the window, less the page padding (24 top and
 /// bottom), the title bar (54) and the command bar row (46).
 fn content_height() -> f32 {
+    // The harness can pin this to a small number: content must then stop exactly at that
+    // line with the bar still at the bottom, which is how the clip is proved rather than
+    // described.
+    if let Ok(v) = std::env::var("AFRAIM72_CLIP_TEST") {
+        if let Ok(h) = v.parse::<f32>() {
+            return h;
+        }
+    }
     let [_, h] = window_size();
     (h - 24.0 * 2.0 - 54.0 - 46.0).max(0.0)
 }

@@ -113,8 +113,9 @@ impl view::Source for Fixture {
 
     fn engine_online(&self) -> bool {
         // The fixture is the stand-in for a running engine, so the pair shows the screen
-        // the reference shows. The real adapter answers from whether the engine booted.
-        true
+        // the reference shows. AFRAIM72_OFFLINE=1 keeps the error path in the harness:
+        // the warning banner is shipped UI, so it must stay rendered and covered.
+        std::env::var("AFRAIM72_OFFLINE").is_err()
     }
 
     fn categories(&self) -> Vec<(String, u64)> {
