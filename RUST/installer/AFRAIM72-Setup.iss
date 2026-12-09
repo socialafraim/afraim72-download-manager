@@ -98,6 +98,7 @@ polish.A72Autostart=Uruchamiaj AFRAIM72 automatycznie przy starcie Windows (bie�
 czech.A72Autostart=Spouštět AFRAIM72 automaticky při startu Windows (aktuální uživatel)
 russian.A72Autostart=Запускать AFRAIM72 автоматически при запуске Windows (текущий пользователь)
 turkish.A72Autostart=AFRAIM72'yi Windows başladığında otomatik çalıştır (geçerli kullanıcı)
+arabic.A72Autostart=تشغيل AFRAIM72 تلقائيًا عند بدء Windows (المستخدم الحالي)
 english.A72NativeHost=Register the browser native messaging host
 english.A72NativeHostStatus=Registering the browser native messaging host
 german.A72NativeHostStatus=Nativen Messaging-Host des Browsers registrieren
@@ -109,6 +110,7 @@ polish.A72NativeHostStatus=Rejestrowanie natywnego hosta komunikatów przegląda
 czech.A72NativeHostStatus=Registrace nativního hostitele zpráv prohlížeče
 russian.A72NativeHostStatus=Регистрация собственного хоста обмена сообщениями браузера
 turkish.A72NativeHostStatus=Tarayıcının yerel mesajlaşma ana bilgisayarı kaydediliyor
+arabic.A72NativeHostStatus=جارٍ تسجيل مضيف المراسلة الأصلي للمتصفح
 german.A72NativeHost=Nativen Messaging-Host des Browsers registrieren
 french.A72NativeHost=Enregistrer l'hôte de messagerie native du navigateur
 spanish.A72NativeHost=Registrar el host de mensajería nativa del navegador
@@ -118,6 +120,7 @@ polish.A72NativeHost=Zarejestruj natywny host komunikatów przeglądarki
 czech.A72NativeHost=Zaregistrovat nativního hostitele zpráv prohlížeče
 russian.A72NativeHost=Зарегистрировать собственный хост обмена сообщениями браузера
 turkish.A72NativeHost=Tarayıcının yerel mesajlaşma ana bilgisayarını kaydet
+arabic.A72NativeHost=تسجيل مضيف المراسلة الأصلي للمتصفح
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
