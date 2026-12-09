@@ -6214,10 +6214,25 @@ fn month_calendar(boot_at: &str, uptime: u64) -> Option<Cal> {
     })
 }
 
+/// A cell's figure sits at the line's start, which is the right edge inside RTL.
+fn lead(app: &App, child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .width(Length::Fill)
+            .align_x(if app.rtl() { Alignment::End } else { Alignment::Start }),
+    )
+}
+
 /// `.sess` — one cell of the session bar: the figure over its label.
 fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
     Element::from(
-        Container::new(col_of(vec![bold(value, 14.0, ACC_INK), micro(app.tr(key))], 2.0))
+        Container::new(col_of(
+            vec![
+                lead(app, bold(value, 14.0, ACC_INK)),
+                lead(app, micro(app.tr(key))),
+            ],
+            2.0,
+        ))
             .width(Length::Fill)
             .padding([8, 10])
             .style(|_t: &Theme| container::Style {
@@ -6228,18 +6243,102 @@ fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
     )
 }
 
-/// One `#stCats` row: the engine's own state key, its bar, its count.
-fn state_row(app: &App, key: &str, n: u64, max: u64) -> Element<'static, Msg> {
+/// One `#stCats` row: the category's name, its bar, its count.
+fn cat_row(app: &App, name: &str, n: u64, max: u64) -> Element<'static, Msg> {
     row_of(
         order(
             app.rtl(),
             vec![
-                fixed(txt_c(ltr_run(key), 11.5, TXT2), 88.0),
+                fixed(
+                    txt_c(name_for(app, NameSpace::Category, name), 11.5, TXT2),
+                    88.0,
+                ),
                 wide(pbar(n as f32 / max as f32)),
                 fixed(txt_c(n.to_string(), 11.5, ACC_INK), 28.0),
             ],
         ),
         8.0,
+    )
+}
+
+/// `.statcard` — a value over its label, with the chip that says where the value would come
+/// from. The value is passed in so the dash is the caller's, never a number this view made up.
+fn stat_card(
+    app: &App,
+    value: String,
+    label_key: &str,
+    chip_key: &str,
+) -> Element<'static, Msg> {
+    let label = row_of(
+        order(
+            app.rtl(),
+            vec![
+                micro(app.tr(label_key)),
+                chip_xs(app.tr(chip_key), 18.0, 9.5, app.rtl()),
+            ],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(col_of(
+            vec![lead(app, bold(value, 18.0, ACC_INK)), lead(app, label)],
+            2.0,
+        ))
+            .width(Length::Fill)
+            .padding([10, 12])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// A chip at the size the cards and the mini rows use (`.chip` with its inline override).
+fn chip_xs(label: String, height: f32, size: f32, rtl: bool) -> Element<'static, Msg> {
+    // Inside RTL the cards and the mini rows keep their chips LTR-isolated (index.html:351-352).
+    let label = if rtl { ltr_run(&label) } else { label };
+    Element::from(
+        Container::new(txt_c(label, size, TXT2))
+            .height(Length::Fixed(height))
+            .padding([0, 8])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CHIP_BG.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `.minirow` — a 92px label, the track, the value and its chip. The bar is at zero because
+/// the engine sends neither the disk nor the quota figure, which is why the value is a dash.
+fn mini_row(app: &App, label_key: &str, chip_key: &str, top: f32) -> Element<'static, Msg> {
+    let bar = Element::from(
+        progress_bar(0.0..=1.0, 0.0)
+            .girth(8.0)
+            .style(|_t: &Theme| progress_bar::Style {
+                background: TRACK.into(),
+                bar: ACC.into(),
+                border: iced::border::rounded(99),
+            }),
+    );
+    Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    // 92px is the markup width, but at the page's .14em tracking the
+                    // label needs a little more room to stay on one line.
+                    fixed(micro(app.tr(label_key)), 112.0),
+                    wide(bar),
+                    bold("—".to_string(), 12.0, TXT),
+                    chip_xs(app.tr(chip_key), 16.0, 9.0, app.rtl()),
+                ],
+            ),
+            10.0,
+        ))
+        .padding([top, 0.0]),
     )
 }
 
@@ -6429,19 +6528,28 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
     let field = |k: &str| stats.and_then(|v| v.get(k).cloned());
     let bytes = field("sessionReceivedBytes").and_then(|v| v.as_u64());
     let rate = field("speedBps").and_then(|v| v.as_u64());
-    let by = field("itemsByState")
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-    let n_of = |k: &str| by.get(k).and_then(|n| n.as_u64()).unwrap_or(0);
-    // index.html:2271 `#stActive` reads "active / queued": downloading + probing +
-    // assembling over the queue, not one summed figure.
-    let active = n_of("downloading") + n_of("probing") + n_of("assembling");
+    let n_of = |k: &str| {
+        field("itemsByState")
+            .and_then(|v| v.get(k).and_then(|n| n.as_u64()))
+            .unwrap_or(0)
+    };
+    // bridge-real.js:1739 — `#stActive` is "downloading / queued", those two counters and
+    // nothing else.
+    let active = n_of("downloading");
     let queued = n_of("queued");
     let live = stats.is_some();
+    // bridge-real.js:1747 — h:mm:ss, the hours only when there are hours.
     let run = field("bootAt")
         .and_then(|v| v.as_str().map(str::to_string))
         .and_then(|s| uptime_secs(&s))
-        .map(|s| format!("{:02}:{:02}", s / 3600, (s % 3600) / 60))
+        .map(|s| {
+            let (h, m, sec) = (s / 3600, (s % 3600) / 60, s % 60);
+            if h > 0 {
+                format!("{h}:{m:02}:{sec:02}")
+            } else {
+                format!("{m:02}:{sec:02}")
+            }
+        })
         .unwrap_or_else(|| "—".to_string());
     // The dash is the page's own convention: it prints one wherever the engine carries no
     // figure, and says so in the footnote rather than filling the gap.
@@ -6493,8 +6601,21 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         0.0,
     );
 
-    // v2.18.4 removed the all-time cards and the disk/quota rows from the shipped dialog:
-    // statsGet sends no such field, so they could only ever read a dash. index.html:2251.
+    // `.statgrid` — the three all-time cards (web-assets index.html:1457). statsGet carries
+    // none of these fields, so the value is the page's dash and the card says where the
+    // number would come from; the shipped app paints the same dash.
+    let cards = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(stat_card(app, dash.clone(), "t.all-time-downloaded", "t.from-the-engine")),
+                wide(stat_card(app, dash.clone(), "t.all-time-uploaded", "t.from-the-engine")),
+                wide(stat_card(app, dash.clone(), "t.completed-items", "t.from-the-engine")),
+            ],
+        ),
+        10.0,
+    );
+
     let session = row_of(
         order(
             app.rtl(),
@@ -6545,6 +6666,8 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                     .width(Length::Fill)
                     .height(Length::Fixed(44.0)),
             ),
+            mini_row(app, "t.disk-downloads", "t.from-the-engine", 7.0),
+            mini_row(app, "t.queue-quota", "t.90-safe", 5.0),
         ],
         7.0,
     );
@@ -6559,46 +6682,37 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             }),
     );
 
-    // `#stCats`: the page's own state order, the states the engine actually reported, each
-    // bar scaled to the largest count and the sum in the head.
-    let states = [
-        "downloading",
-        "queued",
-        "paused",
-        "completed",
-        "failed",
-        "missing",
-        "probing",
-        "assembling",
-    ];
-    let max = states.iter().map(|k| n_of(k)).max().unwrap_or(0).max(1);
+    // `#stCats` under a "By category" head (web-assets index.html:1476), fed from the
+    // categories the interface itself carries, each bar scaled to the largest count.
+    let cats = app.src.categories();
+    let total: u64 = cats.iter().map(|(_, n)| *n).sum();
+    let max = cats.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
     let mut rows: Vec<Element<'static, Msg>> = Vec::new();
-    for k in states {
-        let n = n_of(k);
-        if n > 0 {
-            rows.push(state_row(app, k, n, max));
-        }
+    for (name, n) in &cats {
+        rows.push(cat_row(app, name, *n, max));
     }
-    let sum: u64 = by.values().filter_map(|v| v.as_u64()).sum();
-    // The page writes the catalogue's own "no categories from the engine yet" line into an
-    // empty `#stCats` (index.html:4290 renderStCats); the same words, without its markup.
     if rows.is_empty() {
         rows.push(txt_c(plain(&app.tr("t.empty-cats")), 10.5, TXT3));
     }
-    let by_state = stats_panel(
+    let by_cat = stats_panel(
         app,
-        "t.by-state",
+        "t.by-category",
         txt_c(
-            if live { sum.to_string() } else { dash.clone() },
+            if cats.is_empty() {
+                dash.clone()
+            } else {
+                total.to_string()
+            },
             11.0,
             TXT3,
         ),
         rows,
     );
+
     let month = month_panel(app, stats, bytes, &dash);
 
-    // `#stLogChips`: the page's own filter chips, 20px tall at 10px, the selected one in
-    // navy (index.html:2276 and .chip.on at :415).
+    // The run log's filter chips: 20px tall at 10px, the selected one in navy
+    // (web-assets index.html:1479 and .chip.on).
     let chips = row_of(
         order(
             app.rtl(),
@@ -6611,6 +6725,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         ),
         5.0,
     );
+
     // `#stLogWrap .ct-head` — three columns, 62px / 1fr / 190px (index.html:1150).
     let log_head = row_of(
         order(
@@ -6670,8 +6785,9 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
     let body = Element::from(
         Container::new(col_of(
             vec![
+                cards,
                 session,
-                duo(curve_card, by_state),
+                duo(curve_card, by_cat),
                 duo(month, runlog),
                 txt_c(
                     app.tr("t.every-number-on-this-screen-comes-from-the-engin"),
@@ -6681,8 +6797,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             ],
             9.0,
         ))
-        .width(Length::Fill)
-        .height(Length::Fill),
+        .width(Length::Fill),
     );
 
     let footer = row_of(
@@ -6708,7 +6823,6 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(vec![head, hline(), body, hline(), footer], 12.0))
             .width(Length::Fixed(1000.0))
-            .height(Length::Fixed(648.0))
             .padding(16)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
