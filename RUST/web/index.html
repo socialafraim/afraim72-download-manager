@@ -3527,6 +3527,16 @@ function runProbe(){
   clearTimeout(probeTimer);
   p.className="probe";
   p.innerHTML = `<span class="scan"></span><span>Probing <b style="font-family:var(--mono);font-size:10px">${esc(url.slice(0,42))}…</b></span>`;
+  /* The staged result below is design-preview data. In the app bridge-real replaces
+     window.runProbe with the real engine probe; if it ever is not there, say so
+     instead of showing a size, an ETag and a resumable flag nobody measured. */
+  if(!document.body.classList.contains("shot")){
+    probeTimer = setTimeout(()=>{
+      p.className = "probe";
+      p.innerHTML = '<b style="color:var(--bad)">✗ No engine probe in this build</b><span>nothing measured — the probe answers come from the engine</span>';
+    }, 0);
+    return;
+  }
   probeTimer = setTimeout(()=>{
     p.classList.add("done");
     p.innerHTML = `<b>✓ Ready</b><code>Accept-Ranges: bytes</code><code>ETag "a72f9c…"</code><span>19.79 MB · MP4 · <b>resumable</b></span>`;
