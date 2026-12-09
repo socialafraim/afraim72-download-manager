@@ -38,9 +38,9 @@ use crate::torrent_wire;
 use sha1::{Digest as _, Sha1};
 use std::collections::HashMap;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -93,6 +93,12 @@ pub struct TorrentJobState {
     pub trackers: Vec<TrackerState>,
     pub peers_known: usize,
     pub last_activity: Option<String>,
+    /// Connections the seeding listener turned away because one of its limits was reached,
+    /// and the reason for the most recent one. A refusal is a fact about the run and is
+    /// reported rather than swallowed: a peer that is dropped silently is indistinguishable
+    /// from a peer that never arrived.
+    pub seed_refused: u64,
+    pub seed_last_refusal: Option<String>,
 }
 
 struct JobInner {
@@ -126,6 +132,10 @@ struct JobInner {
     announce_interval: Option<i64>,
     cancel: Arc<AtomicBool>,
     seed_cancel: Arc<AtomicBool>,
+    /// How many connections the seeding listener refused for exceeding a limit, and why the
+    /// last one was refused.
+    seed_refused: u64,
+    seed_last_refusal: Option<String>,
     generation: u64,
     listen_port: Option<u16>,
     events: Option<Arc<AppEvents>>,
@@ -483,6 +493,8 @@ pub struct TorrentManager {
     dht_node: Arc<Mutex<Option<crate::torrent_dht::DhtServer>>>,
     /// Whether that node is allowed to start (`AFRAIM72_TORRENT_DHT_SERVE` sets the default).
     dht_serve: Arc<Mutex<bool>>,
+    /// The connection limits every seeding listener this manager starts enforces.
+    seed_limits: Mutex<SeedLimits>,
 }
 
 impl TorrentManager {
@@ -496,7 +508,18 @@ impl TorrentManager {
             crypto: Mutex::new(crate::torrent_wire::PeerCrypto::from_env()),
             dht_node: Arc::new(Mutex::new(None)),
             dht_serve: Arc::new(Mutex::new(crate::torrent_dht::serving_enabled_from_env())),
+            seed_limits: Mutex::new(SeedLimits::from_env()),
         }
+    }
+
+    /// Sets the connection limits for seeding listeners this manager starts from now on.
+    /// A listener already running keeps the limits it started with.
+    pub fn set_seed_limits(&self, limits: SeedLimits) {
+        *lock_ok(&self.seed_limits) = limits;
+    }
+
+    pub fn seed_limits(&self) -> SeedLimits {
+        *lock_ok(&self.seed_limits)
     }
 
     /// Turns the DHT serving node on or off. Off refuses to start one; an already running
@@ -615,6 +638,8 @@ impl TorrentManager {
             seed_cancel: Arc::new(AtomicBool::new(false)),
             generation: 0,
             listen_port: None,
+            seed_refused: 0,
+            seed_last_refusal: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = inner.name.clone();
@@ -670,6 +695,8 @@ impl TorrentManager {
             seed_cancel: Arc::new(AtomicBool::new(false)),
             generation: 0,
             listen_port: None,
+            seed_refused: 0,
+            seed_last_refusal: None,
             events: lock_ok(&self.events).clone(),
         };
         let display = meta.name.clone();
@@ -1173,6 +1200,7 @@ impl TorrentManager {
         // encrypt is refused when this says require, and an encrypted one is refused when it
         // says off
         let crypto = self.crypto_policy();
+        let admission = SeedAdmission::new(self.seed_limits());
         std::thread::Builder::new()
             .name(format!("torrent-seed-{id}"))
             .spawn(move || {
@@ -1185,6 +1213,7 @@ impl TorrentManager {
                     uploaded,
                     gen,
                     crypto,
+                    admission,
                 )
             })
             .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
@@ -1250,6 +1279,8 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
         trackers: g.trackers.clone(),
         peers_known: g.peers_known,
         last_activity: g.last_activity.clone(),
+        seed_refused: g.seed_refused,
+        seed_last_refusal: g.seed_last_refusal.clone(),
     }
 }
 
@@ -2276,6 +2307,164 @@ fn download_pieces_multi(
     Err(format!("all peers failed; last error: {last_error}"))
 }
 
+/// How many seeding connections one job's listener carries at once.
+///
+/// A seeder is a public door: anything on the network can open connections to it, and every
+/// accepted connection becomes a thread that lives for the length of that peer's session. With
+/// no limit, a loop of connects is enough to grow the thread count without bound and stop the
+/// program. libtorrent answers the same pressure with `connections_limit` plus
+/// `allow_multiple_connections_per_ip`; these are the same two limits, applied at accept time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeedLimits {
+    /// Connections served at once by one seeding job. Always in force: a seeder with no total
+    /// limit is a seeder any single host can stop.
+    pub total: usize,
+    /// Connections served at once from one address. Deliberately above one: two peers behind
+    /// the same NAT, or a client opening a second connection while the first finishes, are
+    /// ordinary traffic, and libtorrent's own `allow_multiple_connections_per_ip = false`
+    /// would refuse them.
+    pub per_address: usize,
+}
+
+impl Default for SeedLimits {
+    /// The total starts where libtorrent's `connections_limit` starts, at 200. The per-address
+    /// limit starts at 16: far above what a well-behaved peer needs (libtorrent asks for one or
+    /// two connections per torrent) and far below the total, so one host cannot take the whole
+    /// listener while a swarm behind one address is still served.
+    fn default() -> Self {
+        SeedLimits {
+            total: 200,
+            per_address: 16,
+        }
+    }
+}
+
+impl SeedLimits {
+    /// The limits the app runs with, overridable from the environment so a user or a build can
+    /// raise them without a code change. Zero is never a limit: it would close the door on
+    /// everyone, so it falls back to the default instead of being honoured.
+    pub fn from_env() -> SeedLimits {
+        let default = SeedLimits::default();
+        SeedLimits {
+            total: positive_env("AFRAIM72_SEED_MAX_CONNECTIONS").unwrap_or(default.total),
+            per_address: positive_env("AFRAIM72_SEED_MAX_CONNECTIONS_PER_ADDRESS")
+                .unwrap_or(default.per_address),
+        }
+    }
+}
+
+fn positive_env(name: &str) -> Option<usize> {
+    std::env::var(name)
+        .ok()?
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|n| *n > 0)
+}
+
+/// Why a connection was turned away, carried as a value so the reason reaches the log and the
+/// job state instead of the connection just disappearing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SeedRefusal {
+    Total {
+        limit: usize,
+    },
+    PerAddress {
+        limit: usize,
+        open: usize,
+        address: IpAddr,
+    },
+}
+
+impl std::fmt::Display for SeedRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SeedRefusal::Total { limit } => write!(
+                f,
+                "this seeding job already serves its total of {limit} connections"
+            ),
+            SeedRefusal::PerAddress {
+                limit,
+                open,
+                address,
+            } => write!(
+                f,
+                "{open} connections are already open from {address}; the per-address limit is {limit}"
+            ),
+        }
+    }
+}
+
+/// Admission control for one seeding listener: how many connections it is serving, in total
+/// and per address, against the limits it was created with.
+struct SeedAdmission {
+    limits: SeedLimits,
+    total: AtomicUsize,
+    per_address: Mutex<HashMap<IpAddr, usize>>,
+}
+
+impl SeedAdmission {
+    fn new(limits: SeedLimits) -> Arc<SeedAdmission> {
+        Arc::new(SeedAdmission {
+            limits,
+            total: AtomicUsize::new(0),
+            per_address: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// Takes a slot for `peer`, or says why it cannot have one. The slot comes back when the
+    /// permit is dropped, so a peer that disconnects frees it for the next one.
+    fn admit(self: &Arc<Self>, peer: SocketAddr) -> Result<SeedPermit, SeedRefusal> {
+        let address = peer.ip();
+        let mut open = lock_ok(&self.per_address);
+        let here = open.get(&address).copied().unwrap_or(0);
+        if here >= self.limits.per_address {
+            return Err(SeedRefusal::PerAddress {
+                limit: self.limits.per_address,
+                open: here,
+                address,
+            });
+        }
+        if self.total.load(Ordering::SeqCst) >= self.limits.total {
+            return Err(SeedRefusal::Total {
+                limit: self.limits.total,
+            });
+        }
+        open.insert(address, here + 1);
+        self.total.fetch_add(1, Ordering::SeqCst);
+        Ok(SeedPermit {
+            gate: Arc::clone(self),
+            address,
+        })
+    }
+
+    /// How many connections the gate is serving right now (tests read it; the job state
+    /// carries the same number through the snapshot for the app).
+    #[cfg(test)]
+    fn open(&self) -> usize {
+        self.total.load(Ordering::SeqCst)
+    }
+}
+
+/// One admitted connection's slot; dropping it releases the slot.
+struct SeedPermit {
+    gate: Arc<SeedAdmission>,
+    address: IpAddr,
+}
+
+impl Drop for SeedPermit {
+    fn drop(&mut self) {
+        self.gate.total.fetch_sub(1, Ordering::SeqCst);
+        let mut open = lock_ok(&self.gate.per_address);
+        match open.get_mut(&self.address) {
+            Some(n) if *n > 1 => *n -= 1,
+            _ => {
+                open.remove(&self.address);
+            }
+        }
+    }
+}
+
 /// Where a seeding job's verified bytes live: either the single-file layout
 /// (original path, one `File::open` + seek) or the multi-file torrent root, whose
 /// pieces are read across the layout's files via `torrent_files` (R5-TR-A-E).
@@ -2296,25 +2485,59 @@ fn seed_thread(
     uploaded: Arc<AtomicU64>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
+    admission: Arc<SeedAdmission>,
 ) {
     let _ = listener.set_nonblocking(true);
+    // the peer threads carry the listener's port in their name, which is how a run can be
+    // asked how many connections it is actually serving without guessing from memory
+    let listen_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     let mut last_announce = Instant::now();
     loop {
         if cancel.load(Ordering::SeqCst) {
             return;
         }
-        match listener.accept() {
-            Ok((stream, _addr)) => {
-                let meta = meta.clone();
-                let source = match &source {
-                    SeedSource::SingleFile(p) => SeedSource::SingleFile(p.clone()),
-                    SeedSource::MultiRoot(p) => SeedSource::MultiRoot(p.clone()),
-                };
-                let uploaded = uploaded.clone();
-                std::thread::spawn(move || {
-                    serve_seed_connection(stream, &meta, &source, &uploaded, crypto)
-                });
-            }
+        let outcome = listener.accept();
+        // only pause when there was nothing to accept: sleeping after every connection made
+        // the listener take about six connections a second, which is a queue, not a limit
+        let accepted = outcome.is_ok();
+        match outcome {
+            Ok((stream, addr)) => match admission.admit(addr) {
+                Ok(permit) => {
+                    let meta = meta.clone();
+                    let source = match &source {
+                        SeedSource::SingleFile(p) => SeedSource::SingleFile(p.clone()),
+                        SeedSource::MultiRoot(p) => SeedSource::MultiRoot(p.clone()),
+                    };
+                    let uploaded = uploaded.clone();
+                    let spawned = std::thread::Builder::new()
+                        .name(format!("seedpeer-{listen_port}"))
+                        .spawn(move || {
+                            let _permit = permit;
+                            serve_seed_connection(stream, &meta, &source, &uploaded, crypto)
+                        });
+                    if spawned.is_err() {
+                        let mut g = lock_ok(&job);
+                        g.seed_refused += 1;
+                        g.seed_last_refusal =
+                            Some("the peer thread could not be started".to_string());
+                    }
+                }
+                Err(refusal) => {
+                    // admission first: a connection that cannot be served is closed here,
+                    // with its reason recorded, instead of spawning a thread to find that out
+                    let reason = refusal.to_string();
+                    eprintln!("[seed] refused {addr}: {reason}");
+                    {
+                        let mut g = lock_ok(&job);
+                        g.seed_refused += 1;
+                        g.seed_last_refusal = Some(reason);
+                    }
+                    // close it now: a refused peer learns immediately instead of waiting for
+                    // a handshake that will never come
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                    drop(stream);
+                }
+            },
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(_) => return, // listener is dead: stop seeding instead of pretending
         }
@@ -2324,7 +2547,9 @@ fn seed_thread(
             let port = { lock_ok(&job).listen_port.unwrap_or(0) };
             announce_round(&job, "", 0, port, 5000, gen);
         }
-        std::thread::sleep(Duration::from_millis(150));
+        if !accepted {
+            std::thread::sleep(Duration::from_millis(150));
+        }
     }
 }
 
@@ -4232,6 +4457,143 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(format!("{}.stop", path.display()));
         path
+    }
+
+    /// How many peer threads one seeding listener really has, read from the OS: the question
+    /// is how many threads the program carries, not what our own counter claims.
+    fn seed_peer_threads(port: u16) -> usize {
+        let want = format!("seedpeer-{port}");
+        std::fs::read_dir("/proc/self/task")
+            .map(|dir| {
+                dir.flatten()
+                    .filter(|entry| {
+                        std::fs::read_to_string(entry.path().join("comm"))
+                            .map(|name| name.trim_end() == want)
+                            .unwrap_or(false)
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// The gate on its own: both limits hold, and a slot that goes away comes back.
+    #[test]
+    fn the_seed_admission_gate_refuses_by_address_and_by_total_and_frees_its_slots() {
+        let gate = SeedAdmission::new(SeedLimits {
+            total: 5,
+            per_address: 2,
+        });
+        let first: SocketAddr = "10.0.0.1:1000".parse().expect("address");
+        let second: SocketAddr = "10.0.0.2:1000".parse().expect("address");
+        let mut held = Vec::new();
+        for _ in 0..2 {
+            held.push(
+                gate.admit(first)
+                    .ok()
+                    .expect("two connections from one address are ordinary traffic"),
+            );
+        }
+        assert_eq!(
+            gate.admit(first).err(),
+            Some(SeedRefusal::PerAddress {
+                limit: 2,
+                open: 2,
+                address: first.ip(),
+            }),
+            "the third connection from one address must be refused by address, not by total"
+        );
+        held.push(gate.admit(second).ok().expect("another address"));
+        held.push(gate.admit(second).ok().expect("another address again"));
+        held.push(
+            gate.admit("10.0.0.3:1".parse().expect("address"))
+                .ok()
+                .expect("fifth"),
+        );
+        assert_eq!(
+            gate.admit("10.0.0.4:1".parse().expect("address")).err(),
+            Some(SeedRefusal::Total { limit: 5 }),
+            "the total is in force even from a fresh address"
+        );
+        assert_eq!(gate.open(), 5);
+        held.pop();
+        assert_eq!(gate.open(), 4, "a permit that goes away frees its slot");
+        assert!(
+            gate.admit("10.0.0.4:1".parse().expect("address")).is_ok(),
+            "the freed slot must be usable again"
+        );
+    }
+
+    /// A seeder is a public door: before this, every accepted connection became a thread that
+    /// lived for that peer's session, so a loop of connects grew the thread count without
+    /// bound and any host could stop the program. Now the limit is enforced at accept time,
+    /// the excess is closed immediately, and the refusal says why.
+    #[test]
+    fn a_seeding_listener_refuses_connections_past_its_limits_and_says_why() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let share = temp_test_dir("seed-limits");
+        std::fs::write(share.join("fixture.bin"), &fx.payload).expect("payload on disk");
+        let mgr = TorrentManager::new(4);
+        mgr.set_seed_limits(SeedLimits {
+            total: 6,
+            per_address: 3,
+        });
+        let id = mgr
+            .add_from_bytes(&fx.doc, share.to_str().expect("share dir"))
+            .expect("job added");
+        let port = mgr.seed(&id).expect("our engine seeds");
+
+        // the cheap attack: a loop of connects against three slots
+        let mut held = Vec::new();
+        for attempt in 0..24 {
+            let stream = TcpStream::connect(("127.0.0.1", port))
+                .unwrap_or_else(|e| panic!("connect {attempt} failed before any limit: {e}"));
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
+            held.push(stream);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        // count while the admitted peers are still connected: the sockets below are dropped
+        // by the read loop, and a thread whose peer has gone is supposed to leave with it
+        let threads_while_connected = seed_peer_threads(port);
+
+        let mut open = 0;
+        let mut closed = 0;
+        for mut stream in held {
+            let mut one = [0u8; 1];
+            match stream.read(&mut one) {
+                Ok(0) => closed += 1,
+                Ok(n) => panic!("a seeding connection sent {n} bytes before any handshake"),
+                // the read timed out: still connected, waiting for our handshake
+                Err(_) => open += 1,
+            }
+        }
+        assert_eq!(
+            open, 3,
+            "the per-address limit is 3, so exactly 3 of the 24 stay connected"
+        );
+        assert_eq!(closed, 21, "the other 21 are closed, not parked");
+
+        let state = mgr.details(&id).expect("job details");
+        assert_eq!(
+            state.seed_refused, 21,
+            "every refusal is counted: {state:?}"
+        );
+        let reason = state.seed_last_refusal.clone().unwrap_or_default();
+        assert!(
+            reason.contains("per-address limit is 3"),
+            "the refusal must carry its reason, got {reason:?}"
+        );
+        assert_eq!(
+            threads_while_connected, 3,
+            "the thread count followed the connection count instead of the limit"
+        );
+        // and the threads leave with their peers: a limit that never releases a slot would
+        // turn into a seeder that stops serving after its first three peers
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(
+            seed_peer_threads(port),
+            0,
+            "the peer threads must end when their peers do"
+        );
     }
 
     #[test]

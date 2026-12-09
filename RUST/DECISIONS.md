@@ -193,3 +193,21 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   (`6d f8 …`, not the `13` of a plaintext handshake), the transfer completes byte-exact, and
   the two refusal runs fail with libtorrent's own record saying it was forced / plaintext-only.
   Anyone looking for the flag again should know it was checked and set aside for a reason.
+- **A seeder is a public door: it carries limits, and a refusal says why.** Every accepted
+  connection on the seeding listener used to become a thread that lived for the length of that
+  peer's session, so a loop of connects grew the thread count without bound and could stop the
+  program; the same loop also slept 150 ms after every accept, so the listener took about six
+  connections a second and queued the rest. Admission is now decided at accept time against
+  two limits: a total that is always in force (default 200, the same number libtorrent's
+  `connections_limit` starts from) and a per-address limit (default 16). The excess is closed
+  immediately, with the reason recorded in the job state (`seed_refused`, `seed_last_refusal`)
+  and on stderr, so a refused peer is never silent. The per-address limit is deliberately not
+  1: two peers behind one NAT, or a client opening a second connection while the first
+  finishes, are ordinary traffic, and libtorrent's `allow_multiple_connections_per_ip = false`
+  refuses exactly those. Both numbers are overridable with `AFRAIM72_SEED_MAX_CONNECTIONS` and
+  `AFRAIM72_SEED_MAX_CONNECTIONS_PER_ADDRESS`, and zero is never honoured, because a limit of
+  zero is a closed door dressed as a setting. The proof is
+  `a_seeding_listener_refuses_connections_past_its_limits_and_says_why`: 24 connections in a
+  loop against 3 slots leaves exactly 3 connected and 21 closed with the reason, the thread
+  count read from `/proc/self/task` stays at 3 instead of following the connection count, and
+  the threads leave when their peers do.
