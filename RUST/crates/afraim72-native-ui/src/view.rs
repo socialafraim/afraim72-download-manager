@@ -452,27 +452,6 @@ impl Default for ShellPrefs {
 /// second is invisible, and this needs no stream machinery the demo could not compile.
 static SHELL_EVENTS: Mutex<Option<std::sync::mpsc::Receiver<ShellEvent>>> = Mutex::new(None);
 
-/// What the window asks the Windows shell to do. The engine stores `start_with_windows`;
-/// only the shell can change the registry entry that makes it true.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShellRequest {
-    SetAutostart(bool),
-}
-
-static SHELL_REQUESTS: Mutex<Option<std::sync::mpsc::Sender<ShellRequest>>> = Mutex::new(None);
-
-/// True when a shell took the request. With no shell the toggle must not look applied, so
-/// the caller puts the stored setting back.
-fn request_autostart(on: bool) -> bool {
-    match SHELL_REQUESTS.lock() {
-        Ok(g) => match g.as_ref() {
-            Some(tx) => tx.send(ShellRequest::SetAutostart(on)).is_ok(),
-            None => false,
-        },
-        Err(_) => false,
-    }
-}
-
 impl ShellEvent {
     /// A name for logs, and the reason the four variants are referenced by the code that
     /// consumes them even in a build that has no shell to send any.
@@ -2626,21 +2605,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 .src
                 .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
             {
-                Ok(_) => {
-                    if key == "start_with_windows" && !request_autostart(on) {
-                        // No shell took the request, so the registry never changed: put the
-                        // engine's setting back rather than let the row show a change that
-                        // did not happen.
-                        let undo = serde_json::json!({ key: !on });
-                        if let Err(e) = app
-                            .src
-                            .rpc("settingsWrite", serde_json::json!({ "patch": undo }))
-                        {
-                            app.notice = Some((true, e));
-                        }
-                    }
-                    app.refresh()
-                }
+                Ok(_) => app.refresh(),
                 Err(e) => app.notice = Some((true, e)),
             }
         }
@@ -5809,16 +5774,12 @@ pub fn run(
     theme: String,
     prefs: ShellPrefs,
     events: std::sync::mpsc::Receiver<ShellEvent>,
-    requests: std::sync::mpsc::Sender<ShellRequest>,
 ) -> iced::Result {
     if let Ok(mut cell) = BOOT.lock() {
         *cell = Some((src, catalog, lang, theme, prefs));
     }
     if let Ok(mut cell) = SHELL_EVENTS.lock() {
         *cell = Some(events);
-    }
-    if let Ok(mut cell) = SHELL_REQUESTS.lock() {
-        *cell = Some(requests);
     }
     let mut app = iced::application(App::boot, update, view)
         .title(|app: &App| app.window_title())

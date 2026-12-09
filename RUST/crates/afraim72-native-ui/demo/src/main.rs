@@ -228,9 +228,6 @@ fn main() -> iced::Result {
         view::ShellEvent::ClipboardUrl(String::new()),
     ];
     let (_shell_tx, shell_rx) = std::sync::mpsc::channel();
-    // The receiver is dropped on purpose: the demo has no shell, so every request the
-    // window makes is refused and the settings row shows that instead of pretending.
-    let (req_tx, _req_rx) = std::sync::mpsc::channel();
     view::run(
         Box::new(Fixture),
         catalog,
@@ -238,6 +235,5 @@ fn main() -> iced::Result {
         "dark".into(),
         view::ShellPrefs::default(),
         shell_rx,
-        req_tx,
     )
 }

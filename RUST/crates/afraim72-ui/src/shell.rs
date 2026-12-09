@@ -68,30 +68,6 @@ pub fn run() -> i32 {
     // when the window is done with it, not a moment later.
     drop(tx);
 
-    // 3c. The two things the window cannot do itself are the shell's: touch the registry.
-    //     A request is answered on its own thread, so a slow or blocked registry write can
-    //     never stall the UI thread, and a refusal is said on the tray as well as stderr:
-    //     the settings row would otherwise show a change that did not happen.
-    let (req_tx, req_rx) = std::sync::mpsc::channel::<afraim72_native_ui::ShellRequest>();
-    std::thread::spawn(move || {
-        for req in req_rx {
-            let afraim72_native_ui::ShellRequest::SetAutostart(on) = req;
-            match crate::autostart::set_enabled(on) {
-                Ok(()) => eprintln!(
-                    "afraim72: start with Windows {}",
-                    if on { "enabled" } else { "disabled" }
-                ),
-                Err(e) => {
-                    eprintln!("afraim72: the Run key was not written: {e}");
-                    crate::tray::notify(
-                        "AFRAIM72",
-                        &format!("لم يُكتب إعداد البدء مع Windows: {e}"),
-                    );
-                }
-            }
-        }
-    });
-
     // 4. The engine, in this process.
     let torrents = Arc::new(TorrentManager::new(16));
     let (engine, boot_error) = match DownloadEngine::new(data_dir.clone(), events.clone()) {
@@ -101,16 +77,12 @@ pub fn run() -> i32 {
     torrents.set_events(events);
 
     // 5. What the engine remembers about language and theme, then the window.
-    let (lang, theme, start_with_windows) = match &engine {
+    let (lang, theme) = match &engine {
         Some(e) => {
             let g = e.lock().unwrap();
-            (
-                g.settings.language.clone(),
-                g.settings.theme.clone(),
-                g.settings.start_with_windows,
-            )
+            (g.settings.language.clone(), g.settings.theme.clone())
         }
-        None => ("en".to_string(), "dark".to_string(), false),
+        None => ("en".to_string(), "dark".to_string()),
     };
     let lang = std::env::var("AFRAIM72_UI_LANG")
         .ok()
@@ -145,21 +117,7 @@ pub fn run() -> i32 {
         crate::tray::notify("AFRAIM72", &format!("المحرك لم يبدأ: {err}"));
     }
 
-    // The registry follows the engine's stored setting, once, at boot: the setting is the
-    // one source of truth and HKCU is what has to match it. The shell never writes the
-    // setting back; it owns the registry, the engine owns the boolean.
-    match crate::autostart::set_enabled(start_with_windows) {
-        Ok(()) => eprintln!(
-            "afraim72: start with Windows is {} (matched to the stored setting)",
-            if start_with_windows { "on" } else { "off" }
-        ),
-        Err(e) => {
-            eprintln!("afraim72: the Run key was not matched to the stored setting: {e}");
-            crate::tray::notify("AFRAIM72", &format!("لم يُطابق إعداد البدء مع Windows: {e}"));
-        }
-    }
-
-    let result = run_window(engine, torrents, catalog, lang, theme, prefs, rx, req_tx);
+    let result = run_window(engine, torrents, catalog, lang, theme, prefs, rx);
 
     // 6. Put the icon away and persist what the shell owns.
     crate::tray::remove();
