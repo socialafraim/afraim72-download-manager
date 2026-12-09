@@ -125,6 +125,17 @@ pub struct SettingsView {
     pub folder: String,
     pub start_with_windows: bool,
     pub clipboard_monitor: bool,
+    pub max_segments: u32,
+    pub max_per_host: u32,
+    pub user_agent: String,
+    pub mark_web_files: bool,
+    pub auto_virus_scan: bool,
+    pub virus_cmd: String,
+    pub min_free_mb: u64,
+    /// name, folder, and the extensions joined with spaces, as the engine has them.
+    pub categories: Vec<(String, String, String)>,
+    /// name, concurrency, and the queue's own finish action.
+    pub queues: Vec<(String, u32, String)>,
     pub max_downloads: u32,
     pub language: String,
     pub theme: String,
@@ -330,6 +341,8 @@ pub enum Msg {
     Filter(QueueFilter),
     SetPage(u8),
     SetToggle(&'static str, bool),
+    SetText(&'static str),
+    TextChanged(String),
 }
 
 pub struct App {
@@ -359,6 +372,7 @@ pub struct App {
     pd_tab: u8,
     pd_limit_mb: u32,
     set_page: u8,
+    set_text: String,
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -2177,6 +2191,7 @@ impl App {
             pd_tab: 0,
             pd_limit_mb: 10,
             set_page: 0,
+            set_text: String::new(),
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -2322,7 +2337,21 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::TrimFromChanged(v) => app.trim_from = v,
         Msg::PickFormat(i) => app.video_picked = i,
         Msg::GrabTab(t) => app.grab_tab = t,
-        Msg::SetPage(p) => app.set_page = p,
+        Msg::SetPage(p) => {
+            app.set_page = p;
+            app.set_text = String::new();
+        }
+        Msg::TextChanged(v) => app.set_text = v,
+        Msg::SetText(key) => {
+            let patch = serde_json::json!({ key: app.set_text.clone() });
+            match app
+                .src
+                .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+            {
+                Ok(_) => app.refresh(),
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
         Msg::SetToggle(key, on) => {
             // The engine's own answer decides: an unlisted key comes back as its
             // "unknown settings keys" error and that is what the footer shows.
