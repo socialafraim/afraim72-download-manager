@@ -902,12 +902,10 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
                 ],
                 10.0,
             ),
-            filler(),
             row_of(
                 vec![txt_c(app.tr("t.speed-limit"), 12.0, TXT2), filler(), toggle(false)],
                 0.0,
             ),
-            filler(),
             row_of(
                 vec![txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2), filler(), toggle(false)],
                 0.0,
