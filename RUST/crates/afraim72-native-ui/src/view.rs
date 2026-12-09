@@ -21,7 +21,7 @@ use std::sync::Mutex;
 use iced::widget::text::Shaping;
 use iced::widget::{
     button, canvas, checkbox, container, mouse_area, progress_bar, scrollable, text, text_input,
-    Column, Container, Row,
+    Column, Container, Row, Stack,
 };
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
@@ -5324,6 +5324,20 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         }),
     );
 
+    // The player clients are named by the engine as ids (`tv_embedded`, `android_vr`). The
+    // reference prints the id itself in its scene; the screen shows a readable name and keeps
+    // the id for the code.
+    let client = |id: &str, ok: bool| -> Element<'static, Msg> {
+        let name = match id {
+            "tv_embedded" => "TV",
+            "android_vr" => "Android VR",
+            other => other,
+        };
+        chip(
+            format!("{} {}", name, if ok { "✓" } else { "—" }),
+            if ok { Some(GOOD) } else { None },
+        )
+    };
     let ladder = col_of(
         vec![
             micro(app.tr("t.attempt-ladder-player-clients")),
@@ -5332,9 +5346,9 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     if app.scene {
                         vec![
-                            chip("anonymous ✓", Some(GOOD)),
-                            chip("tv_embedded ✓", Some(GOOD)),
-                            chip("android_vr —", None),
+                            client("anonymous", true),
+                            client("tv_embedded", true),
+                            client("android_vr", false),
                             chip(app.tr("t.cookies-age-gate"), Some(ACC)),
                         ]
                     } else {
@@ -9477,53 +9491,64 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             // 12px at its top-right corner (index.html:856-860 and 2658-2672). A look is the
             // same tile without the dot, and ivory, slate, clay and carbon are gradients too
             // (index.html:645-654).
+            // Both marks are absolute in the same 30px surface and overlap vertically, so
+            // they are stacked layers here rather than a column: the dot at right:7 top:7
+            // (12px, index.html:2658) and the "Aa" at left:7 bottom:4, 11px/800, line-height
+            // 1 (index.html:860).
             let swatch = move |from: Color,
                                to: Color,
                                ink: Color,
                                dot: Option<Color>|
                   -> Element<'static, Msg> {
-                let mut inner: Vec<Element<'static, Msg>> = Vec::new();
-                match dot {
-                    Some(d) => inner.push(row_of(
-                        order(
-                            false,
-                            vec![
-                                filler(),
-                                Element::from(
-                                    Container::new(text(" "))
-                                        .width(Length::Fixed(12.0))
-                                        .height(Length::Fixed(12.0))
-                                        .style(move |_t: &Theme| container::Style {
-                                            background: Some(d.into()),
-                                            border: iced::border::rounded(6),
-                                            ..Default::default()
-                                        }),
-                                ),
-                            ],
-                        ),
-                        0.0,
-                    )),
-                    None => inner.push(Element::from(
-                        Container::new(text(" ")).height(Length::Fixed(12.0)),
-                    )),
+                let mut layers: Vec<Element<'static, Msg>> = Vec::new();
+                if let Some(d) = dot {
+                    layers.push(Element::from(
+                        Container::new(
+                            Container::new(text(" "))
+                                .width(Length::Fixed(12.0))
+                                .height(Length::Fixed(12.0))
+                                .style(move |_t: &Theme| container::Style {
+                                    background: Some(d.into()),
+                                    border: iced::border::rounded(6),
+                                    ..Default::default()
+                                }),
+                        )
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .padding([7, 7])
+                        .align_x(Alignment::End)
+                        .align_y(Alignment::Start),
+                    ));
                 }
-                inner.push(row_of(
-                    order(false, vec![bold("Aa", 11.0, ink), filler()]),
-                    0.0,
+                layers.push(Element::from(
+                    Container::new(bold("Aa", 11.0, ink))
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .padding(iced::Padding {
+                            top: 0.0,
+                            right: 0.0,
+                            bottom: 2.0,
+                            left: 7.0,
+                        })
+                        .align_x(Alignment::Start)
+                        .align_y(Alignment::End),
                 ));
                 let bg = iced::gradient::Linear::new(135.0_f32.to_radians())
                     .add_stop(0.0, from)
                     .add_stop(1.0, to);
                 Element::from(
-                    Container::new(col_of(inner, 0.0))
-                        .width(Length::Fill)
-                        .height(Length::Fixed(30.0))
-                        .padding([2, 7])
-                        .style(move |_t: &Theme| container::Style {
-                            background: Some(bg.into()),
-                            border: iced::border::rounded(8),
-                            ..Default::default()
-                        }),
+                    Container::new(
+                        Stack::with_children(layers)
+                            .width(Length::Fill)
+                            .height(Length::Fill),
+                    )
+                    .width(Length::Fill)
+                    .height(Length::Fixed(30.0))
+                    .style(move |_t: &Theme| container::Style {
+                        background: Some(bg.into()),
+                        border: iced::border::rounded(8),
+                        ..Default::default()
+                    }),
                 )
             };
             let tile = move |label: String,
@@ -9533,35 +9558,43 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                              dot: Option<Color>,
                              on: bool|
                   -> Element<'static, Msg> {
+                // .thchip.on is border 1px accText plus box-shadow 0 0 0 3px accSoft
+                // (index.html:855), and a shadow does not take layout space. iced paints
+                // inside the layout box, so the ring is a 3px wrapper border and the grid
+                // gaps drop from the reference's 9 to 3, keeping its 115px pitch (106
+                // column + 9 gap) and its row pitch.
                 Element::from(
-                    Container::new(col_of(
-                        vec![
-                            swatch(from, to, ink, dot),
-                            Element::from(
-                                Container::new(txt_c(label, 11.0, TXT2))
-                                    .width(Length::Fill)
-                                    .align_x(Alignment::Center),
-                            ),
-                        ],
-                        7.0,
-                    ))
-                    .width(Length::Fixed(106.0))
-                    .padding(9)
+                    Container::new(
+                        Container::new(col_of(
+                            vec![
+                                swatch(from, to, ink, dot),
+                                Element::from(
+                                    Container::new(txt_c(label, 11.0, TXT2))
+                                        .width(Length::Fill)
+                                        .align_x(Alignment::Center),
+                                ),
+                            ],
+                            7.0,
+                        ))
+                        .width(Length::Fill)
+                        .padding(9)
+                        .style(move |_t: &Theme| container::Style {
+                            background: Some(CARD.into()),
+                            border: iced::border::Border {
+                                color: if on { ACC } else { LINE },
+                                width: if on { 1.5 } else { 1.0 },
+                                radius: 12.0.into(),
+                            },
+                            ..Default::default()
+                        }),
+                    )
+                    .width(Length::Fixed(108.0))
+                    .padding(3)
                     .style(move |_t: &Theme| container::Style {
-                        background: Some(CARD.into()),
                         border: iced::border::Border {
-                            color: if on { ACC } else { LINE },
-                            width: if on { 1.5 } else { 1.0 },
-                            radius: 12.0.into(),
-                        },
-                        shadow: if on {
-                            iced::Shadow {
-                                color: Color::from_rgba(0x1B as f32 / 255.0, 0x70 as f32 / 255.0, 0xDB as f32 / 255.0, 0.18),
-                                offset: iced::Vector::new(0.0, 0.0),
-                                blur_radius: 0.0,
-                            }
-                        } else {
-                            iced::Shadow::default()
+                            color: if on { ACC_SOFT } else { Color::TRANSPARENT },
+                            width: 3.0,
+                            radius: 15.0.into(),
                         },
                         ..Default::default()
                     }),
@@ -9573,13 +9606,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 for t in tiles {
                     line.push(t);
                     if line.len() == 7 {
-                        lines.push(row_of(std::mem::take(&mut line), 8.0));
+                        lines.push(row_of(std::mem::take(&mut line), 3.0));
                     }
                 }
                 if !line.is_empty() {
-                    lines.push(row_of(line, 8.0));
+                    lines.push(row_of(line, 3.0));
                 }
-                col_of(lines, 9.0)
+                col_of(lines, 3.0)
             };
             // Theme swatches: (name, gradient start, gradient end, ink, accent dot).
             let themes: Vec<Element<'static, Msg>> = vec![
