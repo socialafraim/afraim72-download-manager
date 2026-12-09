@@ -1280,7 +1280,8 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         // (settings_rpc below). Domain errors ride -32000 like the torrent methods.
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
-        | "videoDownload" | "bridgeRegenerate" | "feedbackSend" => {
+        | "videoDownload" | "bridgeRegenerate" | "feedbackSend" | "settingsExport"
+        | "settingsImport" => {
             let r = settings_rpc(method, &params, engine).map_err(|e| (-32000, e));
             if r.is_ok() {
                 mark_sync_dirty(ctx, method, &params);
@@ -1423,7 +1424,7 @@ fn mark_sync_dirty(ctx: &BridgeCtx, method: &str, params: &serde_json::Value) {
                 ctx.sync.dirty(id);
             }
         }
-        "settingsWrite" => {
+        "settingsWrite" | "settingsImport" => {
             ctx.sync.dirty("settings");
         }
         "updateCheck" => {
@@ -2300,6 +2301,23 @@ pub fn settings_rpc(
                 .ok_or_else(|| "settingsWrite needs a 'patch' object".to_string())?;
             apply_settings_patch(patch, engine)
         }
+        // R7-8: settings backup/restore — one integrity-checked file. Export writes
+        // exactly the whitelisted keys; import re-applies through apply_settings_patch,
+        // the same path settingsWrite uses, so an unknown key is refused by name.
+        "settingsExport" => {
+            let path = params.get("path").and_then(|v| v.as_str());
+            crate::settings_backup::export_to_file(path, engine)
+        }
+        "settingsImport" => {
+            let path = params
+                .get("path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "settingsImport needs a 'path'".to_string())?;
+            let text =
+                std::fs::read_to_string(crate::paths::to_extended(std::path::Path::new(path)))
+                    .map_err(|e| format!("cannot read the backup file {path:?}: {e}"))?;
+            crate::settings_backup::restore_from_text(&text, engine)
+        }
         "schedulerGet" => {
             let e = engine.lock().unwrap();
             Ok(serde_json::json!({
@@ -2880,22 +2898,27 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// categories = [{name, folder, extensions, site_pattern}], queues =
 /// [{name, max_concurrent, speed_limit_kbps, on_finish, enabled}], scheduler =
 /// {windows: [{start_hm, end_hm, days, speed_limit_kbps}]}, saved_sites = [string].
-fn apply_settings_patch(
+/// R7-8: the whitelist lives at module level so the settings backup module can name
+/// the same list — an export that picked keys from anywhere else would be a second,
+/// drifting definition of "what a settings write may touch".
+pub(crate) const SETTINGS_WHITELIST: [&str; 10] = [
+    "downloads_dir",
+    "user_agent",
+    "speed_limit_enabled",
+    "speed_limit_bps",
+    "categories",
+    "queues",
+    "scheduler",
+    "saved_sites",
+    "language",
+    "start_with_windows",
+];
+
+pub(crate) fn apply_settings_patch(
     patch: &serde_json::Value,
     engine: &Arc<Mutex<DownloadEngine>>,
 ) -> Result<serde_json::Value, String> {
-    const WHITELIST: [&str; 10] = [
-        "downloads_dir",
-        "user_agent",
-        "speed_limit_enabled",
-        "speed_limit_bps",
-        "categories",
-        "queues",
-        "scheduler",
-        "saved_sites",
-        "language",
-        "start_with_windows",
-    ];
+    use crate::browser_api::SETTINGS_WHITELIST as WHITELIST;
     let obj = patch
         .as_object()
         .ok_or_else(|| "settings patch must be a JSON object".to_string())?;

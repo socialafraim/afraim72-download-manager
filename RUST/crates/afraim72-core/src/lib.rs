@@ -50,6 +50,7 @@ pub mod segment_pump;
 pub mod segment_request;
 pub mod server_digest;
 pub mod settings;
+pub mod settings_backup;
 pub mod sparse_file;
 pub mod store;
 pub mod strings;
