@@ -4243,10 +4243,30 @@ mod tests {
         let mut query = b"d1:ad2:id20:".to_vec();
         query.extend_from_slice(&[7u8; 20]);
         query.extend_from_slice(b"e1:q4:ping1:t2:aa1:y1:qe");
-        let sock = std::net::UdpSocket::bind("127.0.0.1:0").expect("client socket");
+        // A wildcard bind listens on every interface, so a client reaches it on loopback.
+        // Linux happens to accept a connect to 0.0.0.0; Windows refuses it with
+        // WSAEADDRNOTAVAIL, so the address is named here instead of assumed.
+        let target = if addr.ip().is_unspecified() {
+            match addr {
+                std::net::SocketAddr::V4(v4) => {
+                    std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, v4.port()))
+                }
+                std::net::SocketAddr::V6(v6) => {
+                    std::net::SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, v6.port()))
+                }
+            }
+        } else {
+            addr
+        };
+        let bind = if target.is_ipv4() {
+            "127.0.0.1:0"
+        } else {
+            "[::1]:0"
+        };
+        let sock = std::net::UdpSocket::bind(bind).expect("client socket");
         sock.set_read_timeout(Some(Duration::from_millis(3000)))
             .expect("timeout");
-        sock.connect(addr).expect("connect to the node");
+        sock.connect(target).expect("connect to the node");
         // UDP has no retry: the node's serve loop takes one datagram per idle timeout, so a
         // loaded machine can miss a single ping. Ask a few times before calling it dead.
         let mut last = String::new();
@@ -4460,20 +4480,22 @@ mod tests {
     }
 
     /// How many peer threads one seeding listener really has, read from the OS: the question
-    /// is how many threads the program carries, not what our own counter claims.
-    fn seed_peer_threads(port: u16) -> usize {
+    /// is how many threads the program carries, not what our own counter claims. `None` where
+    /// the OS keeps no per-thread view at a path like `/proc/self/task` (Windows does not):
+    /// the count is evidence this platform cannot produce, and the caller says so instead of
+    /// reading a zero and calling it a thread count.
+    fn seed_peer_threads(port: u16) -> Option<usize> {
         let want = format!("seedpeer-{port}");
-        std::fs::read_dir("/proc/self/task")
-            .map(|dir| {
-                dir.flatten()
-                    .filter(|entry| {
-                        std::fs::read_to_string(entry.path().join("comm"))
-                            .map(|name| name.trim_end() == want)
-                            .unwrap_or(false)
-                    })
-                    .count()
-            })
-            .unwrap_or(0)
+        let dir = std::fs::read_dir("/proc/self/task").ok()?;
+        Some(
+            dir.flatten()
+                .filter(|entry| {
+                    std::fs::read_to_string(entry.path().join("comm"))
+                        .map(|name| name.trim_end() == want)
+                        .unwrap_or(false)
+                })
+                .count(),
+        )
     }
 
     /// The gate on its own: both limits hold, and a slot that goes away comes back.
@@ -4580,18 +4602,27 @@ mod tests {
             reason.contains("per-address limit is 3"),
             "the refusal must carry its reason, got {reason:?}"
         );
-        assert_eq!(
-            threads_while_connected, 3,
-            "the thread count followed the connection count instead of the limit"
-        );
+        match threads_while_connected {
+            Some(count) => assert_eq!(
+                count, 3,
+                "the thread count followed the connection count instead of the limit"
+            ),
+            None => eprintln!(
+                "not asserted on this platform: it has no /proc/self/task, so the per-peer \
+                 thread count is not observable. The refusal count above is the evidence that \
+                 holds here, and it was asserted."
+            ),
+        }
         // and the threads leave with their peers: a limit that never releases a slot would
         // turn into a seeder that stops serving after its first three peers
         std::thread::sleep(Duration::from_millis(600));
-        assert_eq!(
-            seed_peer_threads(port),
-            0,
-            "the peer threads must end when their peers do"
-        );
+        match seed_peer_threads(port) {
+            Some(count) => assert_eq!(count, 0, "the peer threads must end when their peers do"),
+            None => eprintln!(
+                "not asserted on this platform: it has no /proc/self/task, so a peer thread \
+                 leaving with its peer is not observable here."
+            ),
+        }
     }
 
     #[test]
