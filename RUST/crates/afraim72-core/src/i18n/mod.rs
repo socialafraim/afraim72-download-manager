@@ -30,6 +30,7 @@
 //! metadata when present and from the built-in RTL list otherwise, so a locale file can
 //! declare `"_dir": "rtl"` and the layout follows.
 
+pub mod assets;
 pub mod style_map;
 pub mod text;
 
@@ -95,8 +96,7 @@ impl Catalog {
         if let Ok(subs) = std::fs::read_dir(dir.join("locales")) {
             for path in subs.filter_map(|e| e.ok().map(|e| e.path())) {
                 let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-                if path.extension().and_then(|x| x.to_str()) == Some("json")
-                    && !stem.contains('.')
+                if path.extension().and_then(|x| x.to_str()) == Some("json") && !stem.contains('.')
                 {
                     paths.push(path);
                 }
@@ -140,9 +140,7 @@ impl Catalog {
         // Anything else in the folder that is not a language code (`keys`, `MANIFEST`,
         // `allow-english`, the `*.source` sidecars) is build metadata, not strings.
         let plausible_locale = (2..=12).contains(&name.len())
-            && name
-                .chars()
-                .all(|c| c.is_ascii_alphabetic() || c == '-');
+            && name.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
         if !plausible_locale {
             return;
         }
@@ -159,7 +157,11 @@ impl Catalog {
                     };
                     self.offered.push(LocaleInfo {
                         code: code.to_string(),
-                        name: e.get("name").and_then(|n| n.as_str()).unwrap_or(code).to_string(),
+                        name: e
+                            .get("name")
+                            .and_then(|n| n.as_str())
+                            .unwrap_or(code)
+                            .to_string(),
                         native: e
                             .get("native")
                             .and_then(|n| n.as_str())
@@ -182,9 +184,7 @@ impl Catalog {
 
         // Shape C: a whole-bundle file, { "ar": {...}, "he": {...} }.
         let looks_like_bundle = obj.len() > 1
-            && obj
-                .iter()
-                .all(|(k, val)| k.len() <= 12 && val.is_object())
+            && obj.iter().all(|(k, val)| k.len() <= 12 && val.is_object())
             && !obj.contains_key("strings");
         if looks_like_bundle && name == "catalog" {
             for (lang, val) in obj {
@@ -201,7 +201,11 @@ impl Catalog {
             .and_then(|s| s.as_object())
             .unwrap_or(obj);
         if let Some(d) = map.get("_dir").and_then(|d| d.as_str()) {
-            let dir = if d.eq_ignore_ascii_case("rtl") { Dir::Rtl } else { Dir::Ltr };
+            let dir = if d.eq_ignore_ascii_case("rtl") {
+                Dir::Rtl
+            } else {
+                Dir::Ltr
+            };
             self.dirs.insert(name.to_string(), dir);
         }
         self.absorb_map(name, map, origin);
@@ -446,27 +450,41 @@ mod tests {
     }
 }
 
-    /// The real packaged asset, when the build has one: `AFRAIM72_DATA_DIR` pointing at a
-    /// tree whose `lang/` holds the v7 catalog. Skips (does not fail) when absent, so a
-    /// plain `cargo test` on a machine without the asset is still green.
-    #[test]
-    fn the_v7_asset_answers_in_arabic_and_french() {
-        let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
-            return;
-        };
-        let c = Catalog::load(&Path::new(&dir).join("lang"));
-        if !c.is_loaded("ar") {
-            return;
-        }
-        assert_eq!(c.drift("en"), Vec::<String>::new(), "en must carry every native key");
-        assert_eq!(c.drift("ar"), Vec::<String>::new(), "ar must carry every native key");
-        let ar = c.t("ar", "nav.downloads");
-        assert_ne!(ar, "nav.downloads", "arabic must resolve the key");
-        assert!(ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)), "arabic text: {ar}");
-        let fr = c.t("fr", "nav.torrents");
-        assert_ne!(fr, "nav.torrents", "french must resolve the key");
-        assert!(!c.is_rtl("fr"), "french is left to right");
-        assert!(c.is_rtl("ar"), "arabic is right to left");
-        assert!(c.menu().iter().any(|l| l.code == "ar"), "arabic is offered in the menu");
-        println!("{}", c.drift_line(&["en", "ar", "fr"]));
+/// The real packaged asset, when the build has one: `AFRAIM72_DATA_DIR` pointing at a
+/// tree whose `lang/` holds the v7 catalog. Skips (does not fail) when absent, so a
+/// plain `cargo test` on a machine without the asset is still green.
+#[test]
+fn the_v7_asset_answers_in_arabic_and_french() {
+    let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
+        return;
+    };
+    let c = Catalog::load(&Path::new(&dir).join("lang"));
+    if !c.is_loaded("ar") {
+        return;
     }
+    assert_eq!(
+        c.drift("en"),
+        Vec::<String>::new(),
+        "en must carry every native key"
+    );
+    assert_eq!(
+        c.drift("ar"),
+        Vec::<String>::new(),
+        "ar must carry every native key"
+    );
+    let ar = c.t("ar", "nav.downloads");
+    assert_ne!(ar, "nav.downloads", "arabic must resolve the key");
+    assert!(
+        ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)),
+        "arabic text: {ar}"
+    );
+    let fr = c.t("fr", "nav.torrents");
+    assert_ne!(fr, "nav.torrents", "french must resolve the key");
+    assert!(!c.is_rtl("fr"), "french is left to right");
+    assert!(c.is_rtl("ar"), "arabic is right to left");
+    assert!(
+        c.menu().iter().any(|l| l.code == "ar"),
+        "arabic is offered in the menu"
+    );
+    println!("{}", c.drift_line(&["en", "ar", "fr"]));
+}

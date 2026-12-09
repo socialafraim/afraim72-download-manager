@@ -1,0 +1,20 @@
+{
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
+  "t.carbon": "the colour name is carbon in Czech too",
+  "t.connector": "Connector is the product name of the browser add-on; the rest is numbers",
+  "t.connector-2-5-chrome-edge-firefox": "the product names stay as they are: Connector, Chrome, Edge, Firefox",
+  "t.engine": "Czech uses engine as the loanword Engine, the same word",
+  "t.engine-2": "the same loanword, the rest is the state and the path",
+  "t.host": "host is the Czech word for it in a network address",
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "t.indigo": "the colour name is indigo in Czech too",
+  "t.info": "info is the Czech word too",
+  "t.neon": "the colour name is neon in Czech too",
+  "t.port": "port is the Czech word for it",
+  "t.proxy": "proxy is the Czech word for it",
+  "t.torrent": "torrent is the Czech word for it",
+  "t.torrent-magnet": "torrent and magnet are the Czech words too",
+  "t.tracker": "tracker is the Czech word for it",
+  "t.video": "video is the Czech word too",
+  "t.video-3": "video is the Czech word too; the rest is a number"
+}

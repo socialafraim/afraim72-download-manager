@@ -171,9 +171,9 @@ impl Template {
     }
 
     pub fn is_plain(&self) -> bool {
-        self.runs.iter().all(|(s, r)| {
-            *s == Style::default() && matches!(r, Run::Text(_))
-        })
+        self.runs
+            .iter()
+            .all(|(s, r)| *s == Style::default() && matches!(r, Run::Text(_)))
     }
 }
 
@@ -236,6 +236,9 @@ mod tests {
 
     #[test]
     fn a_brace_that_is_not_a_placeholder_stays_text() {
-        assert_eq!(Template::parse("{not an arg}").render_plain(&[]), "{not an arg}");
+        assert_eq!(
+            Template::parse("{not an arg}").render_plain(&[]),
+            "{not an arg}"
+        );
     }
 }
