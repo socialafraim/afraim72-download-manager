@@ -4037,10 +4037,30 @@ mod tests {
                 );
                 true
             }
-            _ => {
+            // AFRAIM72_REQUIRE_LIBTORRENT=1 (CI sets it, the same way AFRAIM72_REQUIRE_FFMPEG
+            // works for the thumbnail test): a proof that quietly skips is not a proof, so a
+            // missing counterpart is a failure here, never a green skip.
+            Ok(out) if std::env::var_os("AFRAIM72_REQUIRE_LIBTORRENT").is_some() => panic!(
+                "AFRAIM72_REQUIRE_LIBTORRENT is set but `python3 -c import libtorrent` failed; \
+                 the counterpart proof cannot run and must not skip silently: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            Err(e) if std::env::var_os("AFRAIM72_REQUIRE_LIBTORRENT").is_some() => panic!(
+                "AFRAIM72_REQUIRE_LIBTORRENT is set but python3 could not be run: {e}"
+            ),
+            Ok(out) => {
                 println!(
-                    "SKIP: python3 with libtorrent is not installed here, so the counterpart \
-                     proof cannot run; install it with `pip install libtorrent`"
+                    "SKIP: python3 with libtorrent is not installed here ({}), so the \
+                     counterpart proof cannot run; install it with `pip install libtorrent`. \
+                     This is the only allowed skip, and it is printed, never silent.",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                );
+                false
+            }
+            Err(e) => {
+                println!(
+                    "SKIP: python3 is not runnable here ({e}), so the libtorrent counterpart \
+                     proof cannot run; this skip is printed, never silent"
                 );
                 false
             }
@@ -4219,6 +4239,76 @@ mod tests {
         assert_eq!(
             super::usable_dht_peer(&own, Some(own)),
             Err("our own serving endpoint")
+        );
+    }
+
+    // ── uTP on the wire, with the transport named in the log ──────────────────
+
+    #[test]
+    fn libtorrent_answers_us_over_utp_and_the_stream_says_so() {
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let save = temp_test_dir("lt-utp-source");
+        let ours = temp_test_dir("lt-utp-ours");
+        let log = harness_log("utp-on-the-wire");
+        let torrent_path = ours.join("fixture.torrent");
+        let _ = std::fs::remove_file(&torrent_path);
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_seed_and_track.py"))
+            .arg(&save)
+            .arg(&torrent_path)
+            .arg(&log)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let ready = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("READY ")))
+            .expect("the libtorrent seeder reports READY");
+        let parts: Vec<&str> = ready.split_whitespace().collect();
+        let bt_port: u16 = parts[1].parse().expect("bt port");
+
+        let fx = build_fixture("fixture.bin", &[]);
+        std::fs::write(save.join("fixture.bin"), &fx.payload).expect("payload for libtorrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+        let seeding = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("SEEDING ")))
+            .expect("the libtorrent seeder holds the torrent");
+        println!("libtorrent side: {seeding}");
+
+        let peer = format!("127.0.0.1:{bt_port}");
+        let attempt = crate::torrent_wire::connect_peer(
+            &peer,
+            &fx.meta.infohash,
+            &crate::torrent_wire::local_peer_id(),
+            5000,
+            crate::torrent_wire::PeerCrypto::Off,
+            crate::torrent_wire::PeerTransport::PreferUtp,
+        );
+        let outcome = match attempt {
+            Ok((stream, _)) => {
+                let transport = if stream.is_utp() { "utp" } else { "tcp" };
+                println!("[utp-proof] connected to libtorrent over {transport}");
+                Ok(transport.to_string())
+            }
+            Err(e) => Err(e),
+        };
+        let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
+        let _ = child.wait();
+        for line in lines.by_ref() {
+            if let Ok(line) = line {
+                println!("{line}");
+            }
+        }
+        let transport = outcome.expect("our engine connects to libtorrent");
+        assert_eq!(
+            transport, "utp",
+            "the stream must be uTP, not the TCP fallback: the transport is named, not inferred"
         );
     }
 }
