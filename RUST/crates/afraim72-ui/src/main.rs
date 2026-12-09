@@ -19,6 +19,7 @@
 //!   * the single-instance activation watcher waits on a named event and posts
 //!     `ShellEvent::Show`;
 //!   * the clipboard watcher polls and posts `ShellEvent::ClipboardUrl`.
+//!
 //! All three talk to the window over one `std::sync::mpsc` channel that the iced
 //! application receives as a subscription. The shell never blocks on the window and the
 //! window never reaches into the shell's threads.
