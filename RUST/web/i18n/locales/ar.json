@@ -984,6 +984,8 @@
   "t.started": "{0} — بدأ",
   "t.starts-the-app-if-closed-always-allow-once": "يشغّل التطبيق إن كان مغلقًا — «اسمح دائمًا» مرة واحدة",
   "t.startup-tray-and-capture-behavior": "سلوك بدء التشغيل وشريط المهام والالتقاط",
+  "t.state-failed": "فشل",
+  "t.state-missing-files-deleted": "مفقود — حُذفت الملفات",
   "t.static-from-the-source": "ثابت — من المصدر",
   "t.static-literal-from-the-link": "ثابت — حرفيًا من الرابط",
   "t.static-source-data-only": "بيانات المصدر الساكنة فقط",

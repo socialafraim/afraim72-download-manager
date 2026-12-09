@@ -984,6 +984,8 @@
   "t.started": "{0} — démarré",
   "t.starts-the-app-if-closed-always-allow-once": "Lance l'application si elle est fermée — « Toujours autoriser » une fois",
   "t.startup-tray-and-capture-behavior": "Comportement au démarrage, dans la zone de notification et de capture",
+  "t.state-failed": "Échec",
+  "t.state-missing-files-deleted": "Introuvable — fichiers supprimés",
   "t.static-from-the-source": "statique — depuis la source",
   "t.static-literal-from-the-link": "statique — littéralement depuis le lien",
   "t.static-source-data-only": "données de source statiques uniquement",

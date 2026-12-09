@@ -984,6 +984,8 @@
   "t.started": "{0} — started",
   "t.starts-the-app-if-closed-always-allow-once": "Starts the app if closed — “Always allow” once",
   "t.startup-tray-and-capture-behavior": "Startup, tray and capture behavior",
+  "t.state-failed": "Failed",
+  "t.state-missing-files-deleted": "Missing — files deleted",
   "t.static-from-the-source": "static — from the source",
   "t.static-literal-from-the-link": "static — literal from the link",
   "t.static-source-data-only": "static source data only",

@@ -10460,6 +10460,26 @@
       }
     ]
   },
+  "t.state-failed": {
+    "en": "Failed",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 791,
+        "kind": "js"
+      }
+    ]
+  },
+  "t.state-missing-files-deleted": {
+    "en": "Missing — files deleted",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "line": 791,
+        "kind": "js"
+      }
+    ]
+  },
   "t.static-from-the-source": {
     "en": "static — from the source",
     "sites": [

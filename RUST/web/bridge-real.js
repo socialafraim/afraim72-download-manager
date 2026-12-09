@@ -790,12 +790,12 @@ function probePageLinks(){
 /* statChip — NaN-safe + honest engine error text */
 window.statChip = function(it){
   if (!it) return "";
-  if (it.status==="downloading") return '<span class="chip static s-acc qstat"><span class="dot pulse" style="width:6px;height:6px"></span>Downloading</span>';
-  if (it.status==="paused"){ var pct = it.size>0 ? Math.round(it.done/it.size*100)+"%" : ""; return '<span class="chip static s-warn qstat">Paused'+(pct?" "+pct:" — size unknown")+'</span>'; }
-  if (it.status==="queued") return '<span class="chip static qstat">Queued</span>';
-  if (it.status==="missing") return '<span class="chip static s-bad qstat">Missing — files deleted</span>';
-  if (it.status==="failed") return '<span class="chip static s-bad qstat">'+esc(it.err||"Failed")+'</span>';
-  if (it.status==="complete") return '<span class="chip static s-good qstat">Complete</span>';
+  if (it.status==="downloading") return '<span class="chip static s-acc qstat">'+T("t.downloading")+'</span>';
+  if (it.status==="paused"){ var pct = it.size>0 ? Math.round(it.done/it.size*100)+"%" : ""; return '<span class="chip static s-warn qstat">'+T("t.msg-4655f1")+(pct?" "+pct:" — "+T("t.size-unknown"))+'</span>'; }
+  if (it.status==="queued") return '<span class="chip static qstat">'+T("t.queued-2")+'</span>';
+  if (it.status==="missing") return '<span class="chip static s-bad qstat">'+T("t.state-missing-files-deleted")+'</span>';
+  if (it.status==="failed") return '<span class="chip static s-bad qstat">'+esc(it.err||T("t.state-failed"))+'</span>';
+  if (it.status==="complete") return '<span class="chip static s-good qstat">'+T("t.complete")+'</span>';
   return '<span class="chip static qstat">'+esc(String(it.engineState||it.status))+'</span>';
 };
 /* updateCounts — honest counts only */
