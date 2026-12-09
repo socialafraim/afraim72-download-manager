@@ -7243,8 +7243,8 @@ mod tests {
                         // one GET ever arrives, the deadline passes, and the test fails
                         // honestly with a high-water mark of 1. A longer sleep is not a fix:
                         // it only moves the window the start latency has to beat.
-                        let deadline = std::time::Instant::now()
-                            + std::time::Duration::from_millis(3000);
+                        let deadline =
+                            std::time::Instant::now() + std::time::Duration::from_millis(3000);
                         while i3.load(Ordering::SeqCst) < hold_until
                             && std::time::Instant::now() < deadline
                         {

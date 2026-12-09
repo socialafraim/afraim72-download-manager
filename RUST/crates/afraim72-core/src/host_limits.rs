@@ -246,6 +246,7 @@ pub fn backoff_secs(base: u64, strikes: u32) -> u64 {
 ///   server stating a future date gets the schedule and we may retry sooner than it asked;
 /// - a hint of 0 teaches nothing either: honouring it would make the penalty zero seconds
 ///   and let any response cancel the ladder this limiter exists to enforce.
+///
 /// Everything is capped at the absolute 3600s hour.
 pub fn retry_after_secs(err: &str) -> Option<u64> {
     let lower = err.to_ascii_lowercase();

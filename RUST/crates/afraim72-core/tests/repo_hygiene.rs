@@ -56,7 +56,9 @@ fn the_workspace_the_installer_and_the_portable_zip_share_one_version() {
 
     let steps = read(&root.join("crates/afraim72-tools/src/build_steps.rs"));
     assert!(
-        steps.contains(&format!("pub const PORTABLE_VERSION: &str = \"{version}\";")),
+        steps.contains(&format!(
+            "pub const PORTABLE_VERSION: &str = \"{version}\";"
+        )),
         "the portable zip name must use the same version"
     );
 
