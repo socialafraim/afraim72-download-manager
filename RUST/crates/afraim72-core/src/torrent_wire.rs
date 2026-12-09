@@ -37,9 +37,38 @@ pub const EXT_HANDSHAKE_ID: u8 = 0;
 /// the receive window reads that id from their handshake reply.
 pub const UT_PEX_OUR_EXT_ID: u8 = 2;
 
+/// One peer the swarm told us about, with the one capability BEP 11 carries per peer: the
+/// `added.f` bit 0x01 that says it accepts uTP. Trackers and the DHT report a bare address, so
+/// those arrive as [`PeerHint::tcp`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerHint {
+    pub addr: String,
+    /// `added.f` bit 0x01 — the peer advertises uTP (BEP 29).
+    pub supports_utp: bool,
+}
+
+impl PeerHint {
+    /// A peer we know only by address (tracker, DHT, or a test fixture).
+    pub fn tcp(addr: impl Into<String>) -> PeerHint {
+        PeerHint {
+            addr: addr.into(),
+            supports_utp: false,
+        }
+    }
+
+    /// A peer that advertised uTP in its PEX entry.
+    pub fn with_utp(addr: impl Into<String>) -> PeerHint {
+        PeerHint {
+            addr: addr.into(),
+            supports_utp: true,
+        }
+    }
+}
+
 /// R7-5 (BEP-11): where PEX-discovered peers land — the manager's per-job pool. The
-/// worker merges this pool into its next announce round's peer list (deduped, capped).
-pub type PexSink = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+/// worker merges this pool into its next announce round's peer list (deduped, capped), and
+/// keeps each peer's uTP flag so the session can pick a transport.
+pub type PexSink = std::sync::Arc<std::sync::Mutex<Vec<PeerHint>>>;
 
 /// R7-5 (BEP-11): the per-job cap on PEX-discovered peers — a bounded pool, not an
 /// unbounded collector (the same anti-flood discipline as PexCollector's cap).
@@ -125,8 +154,8 @@ pub fn handle_extended_frame(
     body: &[u8],
     peer_pex_id: &mut Option<u8>,
     sink: Option<&PexSink>,
-) -> Vec<String> {
-    let mut discovered: Vec<String> = Vec::new();
+) -> Vec<PeerHint> {
+    let mut discovered: Vec<PeerHint> = Vec::new();
     if body.len() < 2 || body[0] != EXTENDED_ID {
         return discovered;
     }
@@ -140,14 +169,41 @@ pub fn handle_extended_frame(
     }
     if Some(ext_id) == *peer_pex_id {
         if let Ok(parsed) = parse_ut_pex(&body[2..]) {
-            for addr in parsed.delta.added.iter().chain(parsed.delta.added6.iter()) {
-                discovered.push(addr.to_string());
+            let delta = &parsed.delta;
+            for (index, addr) in delta.added.iter().enumerate() {
+                // added.f carries one flag byte per added peer, in the same order (BEP 11)
+                let utp = delta
+                    .added_f
+                    .get(index)
+                    .map(|flags| flags & crate::torrent_pex::PEX_FLAG_UTP != 0)
+                    .unwrap_or(false);
+                discovered.push(PeerHint {
+                    addr: addr.to_string(),
+                    supports_utp: utp,
+                });
+            }
+            for (index, addr) in delta.added6.iter().enumerate() {
+                let utp = delta
+                    .added6_f
+                    .get(index)
+                    .map(|flags| flags & crate::torrent_pex::PEX_FLAG_UTP != 0)
+                    .unwrap_or(false);
+                discovered.push(PeerHint {
+                    addr: addr.to_string(),
+                    supports_utp: utp,
+                });
             }
             if let Some(pool) = sink {
                 let mut g = pool.lock().unwrap_or_else(|p| p.into_inner());
-                for p in &discovered {
-                    if !g.contains(p) && g.len() < PEX_POOL_CAP {
-                        g.push(p.clone());
+                for hint in &discovered {
+                    let existing = g.iter().position(|known| known.addr == hint.addr);
+                    match existing {
+                        Some(index) => {
+                            // a later delta may be the first to say the peer speaks uTP
+                            g[index].supports_utp |= hint.supports_utp;
+                        }
+                        None if g.len() < PEX_POOL_CAP => g.push(hint.clone()),
+                        None => {}
                     }
                 }
             }
@@ -294,9 +350,13 @@ pub fn connect_and_handshake(
 ) -> Result<(TcpStream, [u8; 8]), String> {
     match connect_and_handshake_with(peer, infohash_hex, peer_id, timeout_ms, PeerCrypto::Off)? {
         (PeerStream::Plain(stream), reserved) => Ok((stream, reserved)),
-        // PeerCrypto::Off never wraps the socket, so this arm is unreachable by construction
+        // PeerCrypto::Off never wraps the socket and never picks uTP, so these two arms are
+        // unreachable by construction
         (PeerStream::Encrypted(_), _) => Err(format!(
             "{peer} was opened encrypted under the plaintext policy"
+        )),
+        (PeerStream::Utp(_), _) => Err(format!(
+            "{peer} was opened over uTP under the TCP-only policy"
         )),
     }
 }
@@ -343,12 +403,14 @@ impl PeerCrypto {
     }
 }
 
-/// A peer connection: the raw socket, or the MSE stream wrapped around it. Every wire loop
-/// in this module and in the manager reads and writes through this type, so an encrypted
-/// session and a plaintext one take the same code path.
+/// A peer connection: the raw socket, the MSE stream wrapped around it, or a uTP session.
+/// Every wire loop in this module and in the manager reads and writes through this type, so an
+/// encrypted session, a uTP session and a plaintext one take the same code path.
 pub enum PeerStream {
     Plain(TcpStream),
     Encrypted(Box<crate::torrent_mse::MseStream<TcpStream>>),
+    /// BEP 29 transport: the same BitTorrent wire over uTP instead of TCP.
+    Utp(Box<crate::torrent_utp::UtpConnection>),
 }
 
 impl PeerStream {
@@ -356,20 +418,34 @@ impl PeerStream {
         matches!(self, PeerStream::Encrypted(_))
     }
 
-    /// The socket underneath, for timeout and shutdown control.
-    pub fn tcp(&self) -> &TcpStream {
-        match self {
-            PeerStream::Plain(stream) => stream,
-            PeerStream::Encrypted(mse) => mse.get_ref(),
-        }
+    /// `true` when this session runs over uTP rather than TCP.
+    pub fn is_utp(&self) -> bool {
+        matches!(self, PeerStream::Utp(_))
     }
 
     pub fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
-        self.tcp().set_read_timeout(timeout)
+        match self {
+            PeerStream::Plain(stream) => stream.set_read_timeout(timeout),
+            PeerStream::Encrypted(mse) => mse.get_ref().set_read_timeout(timeout),
+            // the uTP session stores the timeout its Read waits with
+            PeerStream::Utp(_) => Ok(()),
+        }
     }
 
     pub fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
-        self.tcp().set_write_timeout(timeout)
+        match self {
+            PeerStream::Plain(stream) => stream.set_write_timeout(timeout),
+            PeerStream::Encrypted(mse) => mse.get_ref().set_write_timeout(timeout),
+            PeerStream::Utp(_) => Ok(()),
+        }
+    }
+
+    /// Sets the timeout a uTP session's reads and writes wait with (a no-op for TCP, whose
+    /// timeouts are socket options set through `set_read_timeout`).
+    pub fn set_utp_timeout_ms(&mut self, timeout_ms: u64) {
+        if let PeerStream::Utp(session) = self {
+            session.set_io_timeout_ms(timeout_ms);
+        }
     }
 }
 
@@ -378,6 +454,7 @@ impl std::io::Read for PeerStream {
         match self {
             PeerStream::Plain(stream) => stream.read(buf),
             PeerStream::Encrypted(mse) => mse.read(buf),
+            PeerStream::Utp(session) => session.read(buf),
         }
     }
 }
@@ -387,14 +464,25 @@ impl std::io::Write for PeerStream {
         match self {
             PeerStream::Plain(stream) => stream.write(buf),
             PeerStream::Encrypted(mse) => mse.write(buf),
+            PeerStream::Utp(session) => session.write(buf),
         }
     }
     fn flush(&mut self) -> std::io::Result<()> {
         match self {
             PeerStream::Plain(stream) => stream.flush(),
             PeerStream::Encrypted(mse) => mse.flush(),
+            PeerStream::Utp(session) => session.flush(),
         }
     }
+}
+
+/// Which transport a session may open (BEP 29 peers accept uTP; the rest need TCP).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerTransport {
+    /// TCP only — what every tracker/DHT peer and every fixture speaks.
+    Tcp,
+    /// uTP first when the peer advertised it, TCP when the uTP attempt fails.
+    PreferUtp,
 }
 
 /// The 68-byte handshake exchange over an established transport, encrypted or not.
@@ -473,6 +561,58 @@ pub fn connect_and_handshake_with(
     let mut stream = open_tcp(peer, timeout_ms)?;
     let reserved = exchange_handshake(&mut stream, peer, infohash_hex, peer_id)?;
     Ok((PeerStream::Plain(stream), reserved))
+}
+
+/// The session's transport policy from `AFRAIM72_TORRENT_UTP`: `off` (or `0`) forces TCP for
+/// every peer; anything else, including unset, lets a peer whose PEX entry advertised uTP be
+/// tried over uTP first. The flag is the peer's, not ours — a peer that did not advertise uTP
+/// is never opened over it, whatever this returns.
+pub fn utp_transport_policy() -> PeerTransport {
+    match std::env::var("AFRAIM72_TORRENT_UTP") {
+        Ok(raw) => {
+            let v = raw.trim().to_ascii_lowercase();
+            if v == "off" || v == "0" || v == "none" {
+                PeerTransport::Tcp
+            } else {
+                PeerTransport::PreferUtp
+            }
+        }
+        Err(_) => PeerTransport::PreferUtp,
+    }
+}
+
+/// Opens a session under an explicit transport policy: a peer that advertised uTP is tried over
+/// uTP first, and falls back to TCP when the uTP attempt fails (a peer behind a NAT that maps
+/// UDP but does not answer, or one that advertised the flag and lost the socket). The returned
+/// stream reports which transport it actually used through [`PeerStream::is_utp`].
+pub fn connect_peer(
+    peer: &str,
+    infohash_hex: &str,
+    peer_id: &[u8; 20],
+    timeout_ms: u64,
+    crypto: PeerCrypto,
+    transport: PeerTransport,
+) -> Result<(PeerStream, [u8; 8]), String> {
+    if transport == PeerTransport::PreferUtp {
+        if let Ok(addr) = peer.parse::<std::net::SocketAddr>() {
+            match crate::torrent_utp::connect(addr, timeout_ms) {
+                Ok(mut session) => {
+                    session.set_io_timeout_ms(timeout_ms);
+                    match exchange_handshake(&mut session, peer, infohash_hex, peer_id) {
+                        Ok(reserved) => return Ok((PeerStream::Utp(Box::new(session)), reserved)),
+                        Err(error) => {
+                            // the uTP session opened but the peer is not a BitTorrent peer on it
+                            return Err(format!("{peer} over uTP: {error}"));
+                        }
+                    }
+                }
+                Err(_utp_error) => {
+                    // fall through to TCP: the flag says the peer CAN speak uTP, not that it must
+                }
+            }
+        }
+    }
+    connect_and_handshake_with(peer, infohash_hex, peer_id, timeout_ms, crypto)
 }
 
 /// Fetches the info-dict bytes from one peer via the extension handshake + ut_metadata
@@ -768,6 +908,33 @@ pub fn download_pieces_with_crypto(
     pex_sink: Option<&PexSink>,
     crypto: PeerCrypto,
 ) -> Result<std::path::PathBuf, String> {
+    let hints: Vec<PeerHint> = peers.iter().map(PeerHint::tcp).collect();
+    download_pieces_with_transport(
+        meta,
+        &hints,
+        out_dir,
+        on_piece,
+        cancel,
+        pex_sink,
+        crypto,
+        PeerTransport::Tcp,
+    )
+}
+
+/// `download_pieces` over peers that carry their own transport capability: a peer whose PEX
+/// entry advertised uTP is reached over uTP (BEP 29) when the policy allows it, TCP otherwise.
+/// Pieces, verification and the PEX sink are unchanged — only the socket underneath differs.
+#[allow(clippy::too_many_arguments)]
+pub fn download_pieces_with_transport(
+    meta: &TorrentMeta,
+    peers: &[PeerHint],
+    out_dir: &std::path::Path,
+    on_piece: &dyn Fn(u32),
+    cancel: &Arc<AtomicBool>,
+    pex_sink: Option<&PexSink>,
+    crypto: PeerCrypto,
+    transport: PeerTransport,
+) -> Result<std::path::PathBuf, String> {
     if meta.files.len() != 1 {
         return Err("download_pieces handles single-file torrents only".into());
     }
@@ -781,18 +948,31 @@ pub fn download_pieces_with_crypto(
     let mut pieces_buf = vec![0u8; meta.total_size.max(0) as usize];
     let peer_id = local_peer_id();
     let mut last_error = String::from("no peer attempted");
-    for peer in peers {
+    for hint in peers {
+        let peer = &hint.addr;
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled by user".into());
         }
-        let mut stream =
-            match connect_and_handshake_with(peer, &meta.infohash, &peer_id, 10000, crypto) {
-                Ok((s, _)) => s,
-                Err(e) => {
-                    last_error = e;
-                    continue;
-                }
-            };
+        // a peer that did not advertise uTP is never tried over it
+        let peer_transport = if hint.supports_utp {
+            transport
+        } else {
+            PeerTransport::Tcp
+        };
+        let mut stream = match connect_peer(
+            peer,
+            &meta.infohash,
+            &peer_id,
+            10000,
+            crypto,
+            peer_transport,
+        ) {
+            Ok((s, _)) => s,
+            Err(e) => {
+                last_error = e;
+                continue;
+            }
+        };
         let _ = write_all_stream(&mut stream, &interested_message());
         // R7-5 (BEP-11): the peer's ut_pex id (learned from their extended handshake,
         // if they speak extensions) and the flag that gates OUR handshake reply —

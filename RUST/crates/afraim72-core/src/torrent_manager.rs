@@ -123,7 +123,7 @@ struct JobInner {
     sequential: bool,
     /// R7-5 (BEP-11): PEX-discovered peers, shared live with the download threads
     /// (the wire pushes into this pool; the worker merges it into the next round).
-    pex_peers: Arc<Mutex<Vec<String>>>,
+    pex_peers: Arc<Mutex<Vec<torrent_wire::PeerHint>>>,
     state: String,
     error: Option<String>,
     pieces_done: usize,
@@ -1727,23 +1727,29 @@ fn download_phase(
                 }
             }
         }
-        let peer_strs: Vec<String> = peers.iter().map(|p| p.to_string()).collect();
         // R7-5 (BEP-11): the PEX pool merges into the next round's peer list — deduped,
         // the tracker/DHT peers keep precedence, the pool is bounded by PEX_POOL_CAP.
-        let peer_strs = {
+        // R8 (BEP 29): each peer keeps the uTP flag its PEX entry carried, so the session
+        // below can open the peers that advertised uTP over uTP and the rest over TCP.
+        let peer_hints: Vec<torrent_wire::PeerHint> = {
             let pex = lock_ok(job)
                 .pex_peers
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .clone();
-            let mut merged = peer_strs;
-            for p in pex {
-                if !merged.contains(&p) {
-                    merged.push(p);
+            let mut merged: Vec<torrent_wire::PeerHint> = peers
+                .iter()
+                .map(|p| torrent_wire::PeerHint::tcp(p.to_string()))
+                .collect();
+            for hint in pex {
+                match merged.iter_mut().find(|known| known.addr == hint.addr) {
+                    Some(known) => known.supports_utp |= hint.supports_utp,
+                    None => merged.push(hint),
                 }
             }
             merged
         };
+        let peer_strs: Vec<String> = peer_hints.iter().map(|h| h.addr.clone()).collect();
         {
             let mut g = lock_ok(job);
             if g.generation == gen {
@@ -1831,27 +1837,32 @@ fn download_phase(
         // R7-5 (BEP-11): the shared PEX pool — the wire pushes discoveries here while
         // the worker reads them for the next round's merge and the details count.
         let pex_pool = { lock_ok(job).pex_peers.clone() };
+        // R8 (BEP 29): uTP is used only for peers whose PEX entry advertised it;
+        // AFRAIM72_TORRENT_UTP=off forces every session onto TCP.
+        let transport = torrent_wire::utp_transport_policy();
         let result = if multi {
             let priorities = { lock_ok(job).file_priorities.clone() };
             download_pieces_multi(
                 &meta,
-                &peer_strs,
+                &peer_hints,
                 &folder,
                 &priorities,
                 &on_piece_multi,
                 cancel,
                 Some(&pex_pool),
                 crypto,
+                transport,
             )
         } else {
-            torrent_wire::download_pieces_with_crypto(
+            torrent_wire::download_pieces_with_transport(
                 &meta,
-                &peer_strs,
+                &peer_hints,
                 &folder,
                 &on_piece,
                 cancel,
                 Some(&pex_pool),
                 crypto,
+                transport,
             )
         };
         let mut g = lock_ok(job);
@@ -2008,13 +2019,14 @@ fn piece_size(index: usize, piece_len: usize, total: usize) -> usize {
 #[allow(clippy::too_many_arguments)]
 fn download_pieces_multi(
     meta: &TorrentMeta,
-    peers: &[String],
+    peers: &[torrent_wire::PeerHint],
     out_dir: &std::path::Path,
     priorities: &std::sync::Arc<std::sync::Mutex<Vec<i32>>>,
     on_piece: &dyn Fn(u32),
     cancel: &Arc<AtomicBool>,
     pex_sink: Option<&torrent_wire::PexSink>,
     crypto: torrent_wire::PeerCrypto,
+    transport: torrent_wire::PeerTransport,
 ) -> Result<std::path::PathBuf, String> {
     // R5-TR-A-F (challenges C3/C4 + owner fix list): the torrent ROOT is built with the
     // SAME refusal-based policy as every file path (safe_join — the old sanitize()
@@ -2049,16 +2061,23 @@ fn download_pieces_multi(
     let mut pieces_buf = vec![0u8; total];
     let peer_id = torrent_wire::local_peer_id();
     let mut last_error = String::from("no peer attempted");
-    for peer in peers {
+    for hint in peers {
+        let peer = &hint.addr;
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled by user".into());
         }
-        let mut stream = match torrent_wire::connect_and_handshake_with(
+        let peer_transport = if hint.supports_utp {
+            transport
+        } else {
+            torrent_wire::PeerTransport::Tcp
+        };
+        let mut stream = match torrent_wire::connect_peer(
             peer,
             &meta.infohash,
             &peer_id,
             10000,
             crypto,
+            peer_transport,
         ) {
             Ok((s, _)) => s,
             Err(e) => {
@@ -3401,13 +3420,16 @@ mod tests {
         let noop = |_: u32| {};
         let root = download_pieces_multi(
             &fx.meta,
-            &[format!("127.0.0.1:{port}")],
+            &[crate::torrent_wire::PeerHint::tcp(format!(
+                "127.0.0.1:{port}"
+            ))],
             &leech_dir,
             &Arc::new(Mutex::new(vec![2, 2])),
             &noop,
             &cancel,
             None,
             crate::torrent_wire::PeerCrypto::Off,
+            crate::torrent_wire::PeerTransport::Tcp,
         )
         .expect("leech download from our multi seeder succeeds");
         assert_eq!(
@@ -3578,6 +3600,7 @@ mod tests {
             &cancel,
             None,
             crate::torrent_wire::PeerCrypto::Off,
+            crate::torrent_wire::PeerTransport::Tcp,
         )
         .expect_err("the collision must be refused");
         assert!(
@@ -3684,13 +3707,16 @@ mod tests {
         };
         let root = download_pieces_multi(
             &fx.meta,
-            &[format!("127.0.0.1:{port}")],
+            &[crate::torrent_wire::PeerHint::tcp(format!(
+                "127.0.0.1:{port}"
+            ))],
             &leech_dir,
             &priorities,
             &flipper,
             &cancel,
             None,
             crate::torrent_wire::PeerCrypto::Off,
+            crate::torrent_wire::PeerTransport::Tcp,
         )
         .expect("the download completes with only alpha wanted");
         // alpha written byte-exact; beta NEVER created (skipped live, not just unwritten)
@@ -3703,6 +3729,102 @@ mod tests {
             "the live-skipped file is never created"
         );
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    #[test]
+    fn a_download_goes_over_utp_when_the_peer_offers_only_utp() {
+        // R8 (BEP 29): the transport is chosen per peer from its PEX flag. This seeder exists on
+        // UDP only — no TCP socket is bound anywhere in this test — so a download that verifies
+        // every piece proves the session really opened a uTP connection and not a TCP one.
+        use std::io::{Read, Write};
+        let fx = build_fixture("utp.bin", &[]);
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind the uTP peer");
+        let utp_addr = sock.local_addr().unwrap();
+        let bf_bytes = fx.meta.pieces.len().div_ceil(8);
+        let payload = fx.payload.clone();
+        let seeder = std::thread::spawn(move || {
+            let (mut session, _from) = crate::torrent_utp::accept(sock, 5000).expect("uTP accept");
+            session.set_io_timeout_ms(2000);
+            let mut hs = [0u8; 68];
+            session.read_exact(&mut hs).expect("handshake");
+            let mut reply = Vec::new();
+            reply.push(19u8);
+            reply.extend_from_slice(b"BitTorrent protocol");
+            reply.extend_from_slice(&[0u8; 8]);
+            reply.extend_from_slice(&hs[28..48]);
+            reply.extend_from_slice(b"a72utppeer1234567890");
+            session.write_all(&reply).expect("handshake reply");
+            let mut bitfield = ((1 + bf_bytes) as u32).to_be_bytes().to_vec();
+            bitfield.push(5u8); // BITFIELD
+            bitfield.extend(std::iter::repeat_n(0xFFu8, bf_bytes));
+            session.write_all(&bitfield).expect("bitfield");
+            session.write_all(&[0, 0, 0, 1, 1]).expect("unchoke");
+            let mut served = 0usize;
+            loop {
+                let mut len_buf = [0u8; 4];
+                if session.read_exact(&mut len_buf).is_err() {
+                    return served;
+                }
+                let len = u32::from_be_bytes(len_buf) as usize;
+                if len == 0 {
+                    continue;
+                }
+                let mut body = vec![0u8; len];
+                if session.read_exact(&mut body).is_err() {
+                    return served;
+                }
+                if body[0] == 6 && body.len() == 13 {
+                    let index = u32::from_be_bytes([body[1], body[2], body[3], body[4]]);
+                    let begin = u32::from_be_bytes([body[5], body[6], body[7], body[8]]);
+                    let want = u32::from_be_bytes([body[9], body[10], body[11], body[12]]) as usize;
+                    let piece_len = fx.meta.piece_length as usize;
+                    let start = (index as usize) * piece_len + begin as usize;
+                    let end = (start + want).min(payload.len());
+                    if start >= payload.len() {
+                        return served;
+                    }
+                    let mut msg = Vec::new();
+                    msg.extend_from_slice(&((9 + (end - start)) as u32).to_be_bytes());
+                    msg.push(7u8); // PIECE
+                    msg.extend_from_slice(&index.to_be_bytes());
+                    msg.extend_from_slice(&begin.to_be_bytes());
+                    msg.extend_from_slice(&payload[start..end]);
+                    if session.write_all(&msg).is_err() {
+                        return served;
+                    }
+                    served += 1;
+                }
+                // every other message (the leech's bitfield/keep-alive) is skipped honestly
+            }
+        });
+        let leech_dir = temp_test_dir("utp-leech");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let noop = |_: u32| {};
+        let path = crate::torrent_wire::download_pieces_with_transport(
+            &fx.meta,
+            &[crate::torrent_wire::PeerHint::with_utp(
+                utp_addr.to_string(),
+            )],
+            &leech_dir,
+            &noop,
+            &cancel,
+            None,
+            crate::torrent_wire::PeerCrypto::Off,
+            crate::torrent_wire::PeerTransport::PreferUtp,
+        )
+        .expect("the download completes over uTP");
+        assert_eq!(
+            std::fs::read(&path).expect("the downloaded file"),
+            fx.payload,
+            "the file arrives byte-exact over the uTP session"
+        );
+        let served = seeder.join().expect("the seeder thread finishes");
+        assert!(
+            served >= fx.meta.pieces.len(),
+            "the seeder served {served} pieces of {}",
+            fx.meta.pieces.len()
+        );
         let _ = std::fs::remove_dir_all(&leech_dir);
     }
 
@@ -3756,7 +3878,8 @@ mod tests {
                     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 9, 8, 7)), 4321),
                     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(11, 10, 9, 8)), 1234),
                 ],
-                added_f: vec![0, 0],
+                // the first peer advertises uTP (added.f bit 0x01), the second does not
+                added_f: vec![0x01, 0],
                 dropped: vec![],
                 added6: vec![],
                 added6_f: vec![],
@@ -3821,10 +3944,16 @@ mod tests {
         )
         .expect("the download completes");
         let pool = sink.lock().unwrap().clone();
+        let found = |addr: &str| pool.iter().find(|hint| hint.addr == addr).cloned();
+        let utp_peer = found("10.9.8.7:4321").expect("the uTP peer lands in the pool");
+        let tcp_peer = found("11.10.9.8:1234").expect("the plain peer lands in the pool");
         assert!(
-            pool.contains(&"10.9.8.7:4321".to_string())
-                && pool.contains(&"11.10.9.8:1234".to_string()),
-            "the ut_pex-discovered peers land in the pool: {pool:?}"
+            utp_peer.supports_utp,
+            "added.f bit 0x01 reaches the pool as a uTP capability: {pool:?}"
+        );
+        assert!(
+            !tcp_peer.supports_utp,
+            "a peer whose added.f is 0 is not marked uTP: {pool:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&leech_dir);

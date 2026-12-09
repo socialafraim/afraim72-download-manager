@@ -142,9 +142,14 @@ Anything that behaves differently or could not be ported, with reason.
     for the refresh walk. Every reply feeds the table and every iterative lookup seeds its
     closest-set from it. `DhtClient::refresh` walks the stale buckets; `DhtClient::serve_once`
     answers `ping`/`find_node`/`get_peers` (with a per-endpoint write token) and
-    `announce_peer`, so the node can serve others. It is still not run as a long-lived background
-    node: the engine's magnet path drives it on demand, and announced peers are not stored
-    beyond the reply (there is no peer store, so a served `get_peers` returns nodes only).
+    `announce_peer`, so the node can serve others. `PeerStore` holds what other nodes announce
+    (bounded per info hash and in how many info hashes it tracks, expiring after the TTL), so a
+    served `get_peers` answers with real peers in `values` and not only a token; the 6-byte
+    compact form is IPv4 only, so an IPv6 peer is left out of an answer rather than written in a
+    form this node does not speak. `torrent_dht::spawn_node` runs the whole thing on its own
+    thread with a stop handle and a served-query count. The engine's magnet path still drives its
+    own client on demand and does not start a serving node of its own, and one socket has one
+    reader, so serving and looking up need two nodes.
     ut_metadata replies carry the raw `info` dictionary only, so `wrap_info` rebuilds a metainfo
     wrapper with the magnet's first `tr=` value; a magnet with no tracker still has no announce URL.
     The shell's `a72://` handler strips the authority before resolving a file; the first visual
@@ -185,13 +190,25 @@ Anything that behaves differently or could not be ported, with reason.
 
 50. uTP (`torrent_utp.rs`) is the BEP 29 transport with LEDBAT: the 20-byte header, SYN/SYNACK,
     windowed DATA with `ST_STATE` acknowledgements, retransmission on a timeout, FIN and RESET,
-    and a congestion window that LEDBAT moves by the measured queueing delay. It is a working
-    transport, **not yet a peer transport in the download path**: `download_pieces` still opens
-    TCP only, because choosing uTP per peer needs the peer-flags plumbing (`added.f` bit 0x01
-    already arrives through PEX, but the session code does not yet carry it). Loopback-tested
-    only: a 5 KB transfer with no retransmissions, a deliberately dropped segment that is
-    retransmitted once and delivered, a silent peer that is a connect timeout, and a FIN the peer
-    acknowledges.
+    and a congestion window that LEDBAT moves by the measured queueing delay. It is a peer
+    transport in the download path: the PEX entry's `added.f` bit 0x01 is carried from the delta
+    into the per-job pool as `torrent_wire::PeerHint`, the session opens such a peer over uTP
+    first (`PeerTransport::PreferUtp`) and falls back to TCP when the uTP attempt fails, and
+    `AFRAIM72_TORRENT_UTP=off` forces every peer onto TCP. A peer that did not advertise the flag
+    is never tried over uTP. A session is full duplex at the application level (data that arrives
+    while `send` waits for acknowledgements is acknowledged and buffered for the reader, capped at
+    `MAX_PENDING_BYTES`), which is what lets a seeder send its bitfield while the leecher sends
+    `interested`. Still missing: no keep-alive, no selective acknowledgement, no path-MTU
+    discovery, and a session has no timer thread — retransmission happens inside `send`/`recv`, so
+    a peer that goes silent only fails when the application next waits on the stream. Loopback and
+    in-process only: no live uTP peer has ever been contacted, and the end-to-end proof is a
+    verified download from a UDP-only loopback seeder.
+
+51. Transport selection is per peer, and the flag it uses is only as good as the source that
+    carried it: trackers and the DHT report a bare address, so their peers arrive as
+    `PeerHint::tcp` and are always opened over TCP, even when they would accept uTP. Only a PEX
+    entry can raise a peer to uTP. There is no uTP listener either — the node opens uTP sessions
+    and never accepts an inbound one — so the flag is honoured in one direction only.
 
 ## Process-wide gaps (not per module)
 

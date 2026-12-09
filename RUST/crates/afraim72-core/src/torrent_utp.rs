@@ -34,6 +34,10 @@ pub const HEADER_BYTES: usize = 20;
 /// Payload carried by one DATA segment (a conservative 1400 bytes, below any path MTU that
 /// matters once the 20-byte uTP and 8-byte UDP headers are added).
 pub const UTP_MSS: usize = 1400;
+/// How much received data one session may hold for its reader. A sender that keeps writing while
+/// its peer writes has its data buffered here (see [`UtpConnection::send`]); past this cap the
+/// receiver stops acknowledging, which closes the peer's window instead of growing our memory.
+pub const MAX_PENDING_BYTES: usize = 1 << 20;
 
 /// ST_DATA: payload.
 pub const ST_DATA: u8 = 0;
@@ -279,6 +283,15 @@ pub struct UtpConnection {
     peer_wnd: u32,
     started: Instant,
     retransmits: u32,
+    /// The timeout the `Read`/`Write` implementations use, so a uTP session can stand in for a
+    /// socket anywhere the wire code reads or writes one.
+    io_timeout_ms: u64,
+    /// `true` once the peer sent a FIN.
+    peer_closed: bool,
+    /// Bytes received past the end of a short `Read` buffer. uTP delivers whole segments, so a
+    /// 4-byte read of a 40-byte segment must keep the other 36 for the next read instead of
+    /// dropping them — without this the BitTorrent length-prefix reads would lose data.
+    pending: Vec<u8>,
 }
 
 impl UtpConnection {
@@ -292,12 +305,22 @@ impl UtpConnection {
     }
 
     /// Retransmissions this session performed (a measured number, not an estimate).
+    /// `true` once the peer has sent a FIN.
+    pub fn is_closed(&self) -> bool {
+        self.peer_closed
+    }
+
     pub fn retransmits(&self) -> u32 {
         self.retransmits
     }
 
     pub fn peer(&self) -> SocketAddr {
         self.peer
+    }
+
+    /// Sets the timeout the `Read`/`Write` implementations wait with.
+    pub fn set_io_timeout_ms(&mut self, timeout_ms: u64) {
+        self.io_timeout_ms = timeout_ms.max(1);
     }
 
     fn timestamp_micros(&self) -> u32 {
@@ -461,7 +484,7 @@ impl UtpConnection {
     /// Waits for one packet and handles it. Returns `false` when nothing arrived in time.
     fn pump_acks(&mut self, wait: Duration) -> Result<bool, String> {
         match self.recv_packet(wait)? {
-            Some((header, _payload)) => {
+            Some((header, payload)) => {
                 match header.packet_type {
                     ST_STATE => self.handle_state(&header),
                     ST_RESET => {
@@ -469,6 +492,20 @@ impl UtpConnection {
                     }
                     ST_FIN => {
                         self.ack_nr = header.seq_nr;
+                        self.peer_closed = true;
+                        self.send_state()?;
+                    }
+                    ST_DATA => {
+                        // data that arrives while we are sending is acknowledged and buffered
+                        // for the reader: two peers may write at the same time (a seeder sends
+                        // its bitfield while the leecher sends `interested`), and a sender that
+                        // ignored inbound data would stall until the RTO on both ends
+                        if header.seq_nr == self.ack_nr.wrapping_add(1)
+                            && self.pending.len() + payload.len() <= MAX_PENDING_BYTES
+                        {
+                            self.ack_nr = header.seq_nr;
+                            self.pending.extend_from_slice(&payload);
+                        }
                         self.send_state()?;
                     }
                     _ => {}
@@ -505,7 +542,17 @@ impl UtpConnection {
     }
 
     /// Receives one DATA payload, acknowledging it. `Ok(0)` means the peer closed the stream.
+    /// Data buffered while sending is returned first.
     pub fn recv(&mut self, buffer: &mut [u8], timeout_ms: u64) -> Result<usize, String> {
+        if !self.pending.is_empty() {
+            let take = self.pending.len().min(buffer.len());
+            buffer[..take].copy_from_slice(&self.pending[..take]);
+            self.pending.drain(..take);
+            return Ok(take);
+        }
+        if self.peer_closed {
+            return Ok(0);
+        }
         let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
         loop {
             let remaining = deadline
@@ -593,6 +640,9 @@ pub fn connect_on(
         peer_wnd: 0,
         started: Instant::now(),
         retransmits: 0,
+        io_timeout_ms: 10_000,
+        peer_closed: false,
+        pending: Vec::new(),
     };
     let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
     let mut attempts = 0u32;
@@ -695,6 +745,9 @@ pub fn accept(sock: UdpSocket, timeout_ms: u64) -> Result<(UtpConnection, Socket
             peer_wnd: header.wnd_size,
             started,
             retransmits: 0,
+            io_timeout_ms: 10_000,
+            peer_closed: false,
+            pending: Vec::new(),
             sock,
             peer: from,
         };
@@ -706,6 +759,41 @@ pub fn accept(sock: UdpSocket, timeout_ms: u64) -> Result<(UtpConnection, Socket
         connection.send_packet(&synack, &[])?;
         connection.seq_nr = connection.seq_nr.wrapping_add(1);
         return Ok((connection, from));
+    }
+}
+
+impl io::Read for UtpConnection {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if !self.pending.is_empty() {
+            let take = self.pending.len().min(buf.len());
+            buf[..take].copy_from_slice(&self.pending[..take]);
+            self.pending.drain(..take);
+            return Ok(take);
+        }
+        let timeout = self.io_timeout_ms;
+        // one segment fits in MSS bytes, so this never truncates a payload
+        let mut scratch = [0u8; UTP_MSS];
+        let got = self
+            .recv(&mut scratch, timeout)
+            .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error))?;
+        let take = got.min(buf.len());
+        buf[..take].copy_from_slice(&scratch[..take]);
+        self.pending.extend_from_slice(&scratch[take..got]);
+        Ok(take)
+    }
+}
+
+impl io::Write for UtpConnection {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let timeout = self.io_timeout_ms;
+        self.send(buf, timeout)
+            .map_err(io::Error::other)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -864,6 +952,45 @@ mod tests {
         );
         server.join().unwrap();
     }
+    #[test]
+    fn a_simultaneous_write_from_both_ends_is_buffered_not_lost() {
+        // BEP 29 sessions are full duplex: a seeder sends its bitfield while the leecher sends
+        // `interested`, and neither reads before it writes. The data each side receives while
+        // it is still sending is acknowledged and buffered for its reader, never dropped — the
+        // BitTorrent wire would otherwise stall until both RTOs expired.
+        let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut session, _from) = accept(listener, 3000).expect("accept");
+            let out = vec![0xAAu8; 900];
+            session.send(&out, 3000).expect("the server writes first");
+            let mut got = vec![0u8; 900];
+            let mut filled = 0usize;
+            while filled < got.len() {
+                let n = session.recv(&mut got[filled..], 3000).expect("server read");
+                assert!(n > 0, "a closed stream would lose the client's bytes");
+                filled += n;
+            }
+            got
+        });
+        let mut client = connect(addr, 3000).expect("connect");
+        let out = vec![0x55u8; 900];
+        client.send(&out, 3000).expect("the client writes first");
+        let mut got = vec![0u8; 900];
+        let mut filled = 0usize;
+        while filled < got.len() {
+            let n = client.recv(&mut got[filled..], 3000).expect("client read");
+            assert!(n > 0);
+            filled += n;
+        }
+        assert_eq!(got, vec![0xAAu8; 900], "the client reads every byte");
+        assert_eq!(
+            server.join().expect("the server thread finishes"),
+            vec![0x55u8; 900],
+            "the server reads every byte the client wrote while it was sending"
+        );
+    }
+
     #[test]
     fn a_close_is_a_fin_the_peer_acknowledges() {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();

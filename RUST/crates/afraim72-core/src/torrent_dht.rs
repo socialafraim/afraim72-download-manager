@@ -8,8 +8,10 @@
 //! buckets of `k` nodes, indexed by the first bit an id differs from ours) that every reply feeds
 //! and every lookup seeds from. [`DhtClient::refresh`] walks the stale buckets and
 //! [`DhtClient::serve_once`] answers `ping`/`find_node`/`get_peers`/`announce_peer` from the
-//! table, so the node can serve others as well as ask; the engine's magnet path still drives it
-//! on demand rather than running it as a background node (DIFFERENCES #45). The bootstrap
+//! table, so the node can serve others as well as ask, and [`spawn_node`] runs that service on
+//! its own thread with a bounded [`PeerStore`] behind it, so a served `get_peers` answers with
+//! real peers instead of only a token. The engine's magnet path still drives its own client on
+//! demand; it does not yet run a serving node of its own (DIFFERENCES #45). The bootstrap
 //! routers can be overridden with
 //! `AFRAIM72_DHT_BOOTSTRAP` (comma-separated `host:port`), which is how the gate points the
 //! production path at a loopback node.
@@ -22,7 +24,10 @@
 
 use crate::torrent_meta::{parse, BValue};
 use sha1::{Digest as _, Sha1};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Routers used when the caller passes no hints; `AFRAIM72_DHT_BOOTSTRAP` overrides them.
@@ -53,6 +58,8 @@ enum Enc<'a> {
     Int(i64),
     Bytes(&'a [u8]),
     Dict(Vec<(&'a str, Enc<'a>)>),
+    /// A bencoded list — what a `get_peers` answer carries its compact peers in.
+    List(Vec<Enc<'a>>),
 }
 
 fn write_value(value: &Enc, out: &mut Vec<u8>) {
@@ -74,6 +81,13 @@ fn write_value(value: &Enc, out: &mut Vec<u8>) {
             for (key, value) in sorted {
                 write_value(&Enc::Bytes(key.as_bytes()), out);
                 write_value(value, out);
+            }
+            out.push(b'e');
+        }
+        Enc::List(items) => {
+            out.push(b'l');
+            for item in items {
+                write_value(item, out);
             }
             out.push(b'e');
         }
@@ -880,6 +894,88 @@ pub struct ServedQuery {
     pub reason: Option<String>,
 }
 
+/// How many peers one info hash may keep in the store (BEP 5 asks nodes to bound it).
+pub const PEER_STORE_CAP_PER_HASH: usize = 64;
+/// How many distinct info hashes the store tracks before it refuses new ones.
+pub const PEER_STORE_MAX_HASHES: usize = 256;
+/// How long a stored peer stays usable — the DHT's own re-announce window, not forever.
+pub const PEER_STORE_TTL_SECS: u64 = 1800;
+
+/// One peer that announced itself for an info hash through `announce_peer`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoredPeer {
+    pub addr: SocketAddr,
+    pub stored_at: Instant,
+}
+
+/// The peers this node was told about: bounded per info hash, bounded in how many info hashes
+/// it tracks, and expiring — a store that grew without limit would be a memory leak an
+/// anonymous network can drive. A served `get_peers` answers from here, so the node returns
+/// real peers instead of an empty answer and a token.
+#[derive(Debug, Default)]
+pub struct PeerStore {
+    hashes: HashMap<[u8; 20], Vec<StoredPeer>>,
+}
+
+impl PeerStore {
+    pub fn new() -> PeerStore {
+        PeerStore::default()
+    }
+
+    /// Records `addr` as a peer for `infohash`. `false` when the store is full of other info
+    /// hashes (the announce is refused, not silently dropped and not grown past the cap).
+    pub fn announce(&mut self, infohash: [u8; 20], addr: SocketAddr, now: Instant) -> bool {
+        let ttl = Duration::from_secs(PEER_STORE_TTL_SECS);
+        let entry = match self.hashes.get_mut(&infohash) {
+            Some(entry) => entry,
+            None => {
+                if self.hashes.len() >= PEER_STORE_MAX_HASHES {
+                    return false;
+                }
+                self.hashes.entry(infohash).or_default()
+            }
+        };
+        entry.retain(|peer| now.duration_since(peer.stored_at) < ttl);
+        match entry.iter().position(|peer| peer.addr == addr) {
+            // a re-announce refreshes the lease
+            Some(index) => entry[index].stored_at = now,
+            None if entry.len() < PEER_STORE_CAP_PER_HASH => entry.push(StoredPeer {
+                addr,
+                stored_at: now,
+            }),
+            None => {
+                // the hash's list is full: drop the oldest lease to make room for the new peer
+                entry.sort_by_key(|peer| peer.stored_at);
+                entry[0] = StoredPeer {
+                    addr,
+                    stored_at: now,
+                };
+            }
+        }
+        true
+    }
+
+    /// The unexpired peers stored for `infohash` (pruning what has expired on the way).
+    pub fn peers(&mut self, infohash: &[u8; 20], now: Instant) -> Vec<SocketAddr> {
+        let ttl = Duration::from_secs(PEER_STORE_TTL_SECS);
+        let Some(entry) = self.hashes.get_mut(infohash) else {
+            return Vec::new();
+        };
+        entry.retain(|peer| now.duration_since(peer.stored_at) < ttl);
+        entry.iter().map(|peer| peer.addr).collect()
+    }
+
+    /// How many info hashes the store tracks.
+    pub fn hash_count(&self) -> usize {
+        self.hashes.len()
+    }
+
+    /// How many peers it holds, across every info hash.
+    pub fn peer_count(&self) -> usize {
+        self.hashes.values().map(|entry| entry.len()).sum()
+    }
+}
+
 /// Encodes `nodes` in the compact 26-byte form (20-byte id, IPv4, port).
 pub fn compact_nodes(entries: &[NodeEntry]) -> Vec<u8> {
     let mut out = Vec::with_capacity(entries.len() * 26);
@@ -912,11 +1008,37 @@ fn bencode_reply(
     tid: &[u8],
     node_id: &[u8; 20],
     nodes: Option<&[u8]>,
+    values: &[SocketAddr],
     token: Option<&[u8]>,
 ) -> Vec<u8> {
+    // the 6-byte compact peer form; an IPv6 peer would need BEP 32's 18-byte form, which this
+    // node does not speak, so it is left out of the answer rather than written wrongly
+    let compact: Vec<[u8; 6]> = values
+        .iter()
+        .filter_map(|addr| match addr.ip() {
+            IpAddr::V4(v4) => {
+                let mut out = [0u8; 6];
+                out[..4].copy_from_slice(&v4.octets());
+                out[4..].copy_from_slice(&addr.port().to_be_bytes());
+                Some(out)
+            }
+            IpAddr::V6(_) => None,
+        })
+        .collect();
     let mut entries: Vec<(&str, Enc)> = vec![("id", Enc::Bytes(node_id))];
     if let Some(nodes) = nodes {
         entries.push(("nodes", Enc::Bytes(nodes)));
+    }
+    if !compact.is_empty() {
+        entries.push((
+            "values",
+            Enc::List(
+                compact
+                    .iter()
+                    .map(|peer| Enc::Bytes(peer.as_slice()))
+                    .collect(),
+            ),
+        ));
     }
     if let Some(token) = token {
         entries.push(("token", Enc::Bytes(token)));
@@ -931,6 +1053,83 @@ fn bencode_reply(
     out
 }
 
+/// A DHT node serving queries on its own thread: the background form of
+/// [`DhtClient::serve_once`]. The node keeps its routing table, its peer store and its socket
+/// for as long as the handle lives, answers every query it receives, and stops on
+/// [`DhtServer::stop`] or on drop. It consumes the client it was built from (one reader per
+/// socket — a second thread reading the same socket would steal the replies to the caller's own
+/// lookups), so a program that both serves and looks up runs two nodes, or serves from one and
+/// looks up from another.
+pub struct DhtServer {
+    addr: SocketAddr,
+    node_id: [u8; 20],
+    stop: Arc<AtomicBool>,
+    served: Arc<AtomicU64>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Starts `client` as a background node. `idle_timeout_ms` is how long each `serve_once` waits
+/// for a datagram, which is also the worst-case latency of [`DhtServer::stop`].
+pub fn spawn_node(mut client: DhtClient, idle_timeout_ms: u64) -> Result<DhtServer, String> {
+    let addr = client.node.local_addr()?;
+    let node_id = client.node_id();
+    let stop = Arc::new(AtomicBool::new(false));
+    let served = Arc::new(AtomicU64::new(0));
+    let thread_stop = Arc::clone(&stop);
+    let thread_served = Arc::clone(&served);
+    let thread = std::thread::Builder::new()
+        .name("afraim72-dht".to_string())
+        .spawn(move || {
+            while !thread_stop.load(Ordering::SeqCst) {
+                if client.serve_once(idle_timeout_ms).is_some() {
+                    thread_served.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        })
+        .map_err(|error| format!("could not start the DHT node thread: {error}"))?;
+    Ok(DhtServer {
+        addr,
+        node_id,
+        stop,
+        served,
+        thread: Some(thread),
+    })
+}
+
+impl DhtServer {
+    /// The socket the node answers on — the address a peer would put in its routing table.
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    pub fn node_id(&self) -> [u8; 20] {
+        self.node_id
+    }
+
+    /// How many queries the node has served since it started (a measured count).
+    pub fn served_queries(&self) -> u64 {
+        self.served.load(Ordering::SeqCst)
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.thread.is_some() && !self.stop.load(Ordering::SeqCst)
+    }
+
+    /// Stops the node and waits for its thread, so no socket outlives the handle.
+    pub fn stop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for DhtServer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 /// The peer-discovery client: sends `get_peers` round after round, collects compact peers until
 /// the count or the deadline is reached, remembers the latest announce token, and reports the
 /// last refused step through [`DhtClient::last_error`] instead of failing silently.
@@ -942,6 +1141,8 @@ pub struct DhtClient {
     /// The Kademlia routing table: every node that has answered us, bucketed by its XOR
     /// distance from our id. Lookups seed from it and every reply feeds it.
     table: RoutingTable,
+    /// The peers other nodes announced to us, served back through `get_peers`.
+    peers: PeerStore,
 }
 
 impl DhtClient {
@@ -951,6 +1152,7 @@ impl DhtClient {
         DhtClient {
             node,
             table,
+            peers: PeerStore::new(),
             // R4-TR6F-E: the counter used to start at 1 — every client on earth enumerated
             // the same transaction ids, which is what made the forged-reply attack of
             // R4-TR6-C D7 possible. The start is now unpredictable (see fresh_transaction_seed).
@@ -1124,10 +1326,61 @@ impl DhtClient {
             .map(|target| compact_nodes(&self.table.closest(&target, self.table.k())))
             .unwrap_or_default();
         let token = token_for(&self.node.id, &from);
+        let now = Instant::now();
         let reply = match method.as_str() {
-            "ping" | "announce_peer" => bencode_reply(&tid, &self.node.id, None, None),
-            "find_node" => bencode_reply(&tid, &self.node.id, Some(&nodes), None),
-            "get_peers" => bencode_reply(&tid, &self.node.id, Some(&nodes), Some(&token)),
+            "ping" => bencode_reply(&tid, &self.node.id, None, &[], None),
+            "announce_peer" => {
+                let Some(hash) = target else {
+                    return Some(refused(
+                        "announce_peer",
+                        "announce_peer without a 20-byte info_hash".to_string(),
+                    ));
+                };
+                let args = value.dict_get("a");
+                let implied_port = args
+                    .and_then(|a| a.dict_get("implied_port"))
+                    .and_then(|v| v.as_int())
+                    .unwrap_or(0)
+                    != 0;
+                let declared_port = args
+                    .and_then(|a| a.dict_get("port"))
+                    .and_then(|v| v.as_int())
+                    .unwrap_or(0);
+                // BEP 5: implied_port=1 means "use the port this datagram came from"
+                let port = if implied_port {
+                    from.port()
+                } else {
+                    u16::try_from(declared_port).unwrap_or(0)
+                };
+                if port == 0 {
+                    return Some(refused(
+                        "announce_peer",
+                        format!("announce_peer carried no usable port (port={declared_port})"),
+                    ));
+                }
+                let stored = self
+                    .peers
+                    .announce(hash, SocketAddr::new(from.ip(), port), now);
+                if !stored {
+                    return Some(refused(
+                        "announce_peer",
+                        format!(
+                            "the peer store is full ({PEER_STORE_MAX_HASHES} info hashes) and \
+                             holds no entry for this one"
+                        ),
+                    ));
+                }
+                bencode_reply(&tid, &self.node.id, None, &[], Some(&token))
+            }
+            "find_node" => bencode_reply(&tid, &self.node.id, Some(&nodes), &[], None),
+            "get_peers" => {
+                // a served get_peers returns the peers this node holds, and the token either
+                // way so the asker can announce itself back to us
+                let values = target
+                    .map(|hash| self.peers.peers(&hash, now))
+                    .unwrap_or_default();
+                bencode_reply(&tid, &self.node.id, Some(&nodes), &values, Some(&token))
+            }
             other => {
                 return Some(refused(
                     other,
@@ -1144,6 +1397,11 @@ impl DhtClient {
             answered: true,
             reason: None,
         })
+    }
+
+    /// The peers other nodes announced to this one — what a served `get_peers` answers with.
+    pub fn peer_store(&self) -> &PeerStore {
+        &self.peers
     }
 
     /// Asks the DHT who has `infohash` (40 hex or 32 base32 characters) and returns up to
@@ -2635,6 +2893,119 @@ mod tests {
                 "the table holds {endpoint}"
             );
         }
+    }
+
+    #[test]
+    fn a_peer_store_is_bounded_and_expires() {
+        // The store is what makes a served get_peers useful, so its bounds are pinned: a
+        // re-announce refreshes instead of duplicating, the per-hash list is capped, a full
+        // store refuses a NEW info hash rather than growing, and a lease expires.
+        let now = Instant::now();
+        let hash = [0x42u8; 20];
+        let first: SocketAddr = "127.0.0.1:1000".parse().unwrap();
+        let mut store = PeerStore::new();
+        assert!(store.announce(hash, first, now));
+        assert_eq!(store.peers(&hash, now), vec![first]);
+        assert!(store.announce(hash, first, now + Duration::from_secs(1)));
+        assert_eq!(store.peer_count(), 1, "a re-announce never duplicates");
+        for step in 0..(PEER_STORE_CAP_PER_HASH as u16 + 10) {
+            let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 2000 + step);
+            assert!(store.announce(
+                hash,
+                addr,
+                now + Duration::from_millis(u64::from(step) + 10)
+            ));
+        }
+        assert_eq!(
+            store.peers(&hash, now + Duration::from_secs(2)).len(),
+            PEER_STORE_CAP_PER_HASH,
+            "one info hash never holds more than the cap"
+        );
+        assert!(
+            store
+                .peers(&hash, now + Duration::from_secs(PEER_STORE_TTL_SECS + 60))
+                .is_empty(),
+            "every lease expires after the TTL"
+        );
+        // a store full of other hashes refuses a new one instead of growing past its bound
+        let mut full = PeerStore::new();
+        for index in 0..PEER_STORE_MAX_HASHES {
+            let mut other = [0u8; 20];
+            other[..8].copy_from_slice(&(index as u64).to_be_bytes());
+            assert!(full.announce(other, first, now));
+        }
+        assert_eq!(full.hash_count(), PEER_STORE_MAX_HASHES);
+        assert!(
+            !full.announce([0xFFu8; 20], first, now),
+            "a full store refuses a new info hash"
+        );
+        assert!(
+            full.announce([0u8; 20], first, now),
+            "and still serves the ones it holds"
+        );
+    }
+
+    #[test]
+    fn a_background_node_serves_get_peers_with_the_peers_it_stored() {
+        // DIFFERENCES #45: the node used to answer on demand only and keep no peers. Here it
+        // runs on its own thread: one socket announces itself, a second one asks who has the
+        // info hash, and the answer carries the stored peer in `values`.
+        let router = spawn_fake_router();
+        let client = DhtClient::from_hints(&[router.to_string()], 3000).expect("bootstrap");
+        let mut server = spawn_node(client, 100).expect("the background node starts");
+        assert!(server.is_running());
+        let node_addr = server.addr();
+        let infohash = [0x77u8; 20];
+        let mut buffer = [0u8; 4096];
+
+        let announcer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        announcer
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        announcer
+            .send_to(
+                &announce_peer(1, &[0x11u8; 20], &infohash, 6881, b"token-1"),
+                node_addr,
+            )
+            .unwrap();
+        let (size, from) = announcer.recv_from(&mut buffer).unwrap();
+        assert_eq!(from.port(), node_addr.port());
+        let reply = parse(&buffer[..size]).unwrap();
+        assert_eq!(
+            reply.dict_get("y").and_then(|v| v.as_bytes()),
+            Some(&b"r"[..]),
+            "the announce is answered"
+        );
+
+        let seeker = UdpSocket::bind("127.0.0.1:0").unwrap();
+        seeker
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        seeker
+            .send_to(&get_peers(2, &[0x33u8; 20], &infohash), node_addr)
+            .unwrap();
+        let (size, _) = seeker.recv_from(&mut buffer).unwrap();
+        let reply = parse(&buffer[..size]).unwrap();
+        let values = reply
+            .dict_get("r")
+            .and_then(|r| r.dict_get("values"))
+            .and_then(|v| v.as_list())
+            .expect("a get_peers answer carries the stored peers in values");
+        let port = 6881u16.to_be_bytes();
+        let wanted = [127u8, 0, 0, 1, port[0], port[1]];
+        assert!(
+            values
+                .iter()
+                .any(|value| value.as_bytes() == Some(wanted.as_slice())),
+            "the announced peer comes back in values: {values:?}"
+        );
+        assert!(
+            server.served_queries() >= 2,
+            "the node counted its served queries: {}",
+            server.served_queries()
+        );
+        server.stop();
+        assert!(!server.is_running(), "stop joins the node thread");
     }
 
     #[test]
