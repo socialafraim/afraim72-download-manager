@@ -985,7 +985,7 @@
   "t.set-sub-security": "الأمان والأدوات — DPAPI · محرك الفيديو",
   "t.settings": "الإعدادات",
   "t.settings-10-pages": "الإعدادات — 10 صفحات",
-  "t.settings-are-not-saved-yet-this-build-does-not-w": "<span class=\"dot\" style=\"width:6px;height:6px;background:var(--txt3)\"></span>لم يُوصَل حفظ الإعدادات بعد — التغييرات في هذه الشاشة لا تُكتب في المحرك · Settings are not saved yet: this build does not write them to the engine",
+  "t.settings-are-not-saved-yet-this-build-does-not-w": "<span class=\"dot\" style=\"width:6px;height:6px;background:var(--txt3)\"></span>لم يُوصَل حفظ الإعدادات بعد — التغييرات في هذه الشاشة لا تُكتب في المحرك",
   "t.settings-reset-to-defaults": "أُعيدت الإعدادات إلى الافتراضية",
   "t.settings-saved": "حُفظت الإعدادات",
   "t.setup-1-bin": "setup-1.bin",
