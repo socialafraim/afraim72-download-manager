@@ -143,10 +143,15 @@ Anything that behaves differently or could not be ported, with reason.
     `src/Afraim72.Wpf/Web` copy it used to serve are gone. wry's IPC surface is
     `window.ipc.postMessage`: an injected script (`SHELL_JS`) exposes `window.__a72shell` to the
     page and the native replies are dispatched back as events, so the kit's own bridge keeps
-    working unchanged. Only the RPCs the dashboard, queue and torrent screens need are wired to the
-    real engine; the rest answer `{"error": "… does not implement {method}"}` instead of an invented
-    success. The window has since been built, opened and captured in the visual QA rounds, so the
-    earlier "built but not opened" caveat no longer applies.
+    working unchanged. The shell answers exactly the commands it implements, the match arms in
+    `desktop.rs` from `dialog.openFiles` to `autostart.set`, and every other name comes back
+    `{"ok": false, "error": "unknown native command: …"}`, never an invented success. CI builds
+    this crate on Windows (`windows-build`), and the kit itself was captured at commit `401eea5`:
+    ten images in `docs/screenshots/`, each with its size and SHA-256 in
+    `docs/screenshots/SCREENSHOTS-MANIFEST.md`. They are headless-Chrome renders of the kit, not
+    screenshots of the wry window; the two RTL images prove the layout direction only, because no
+    language carries translated strings in this build. Opening the window on a real Windows desktop
+    is still the G3 gate.
 
 44. Shell services: single instance is a real Win32 named mutex
     (`Local\AFRAIM72.Desktop.SingleInstance`) plus a named event

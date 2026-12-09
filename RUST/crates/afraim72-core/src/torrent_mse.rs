@@ -65,6 +65,11 @@ pub const VC: [u8; 8] = [0u8; 8];
 /// The spec's padding cap: `PadA`/`PadB` are 0..=512 random bytes.
 pub const MAX_PADDING: usize = 512;
 
+/// Cap on the peer's MSE initial payload (the `len(IA)` field). The wire field is 16 bits,
+/// which would let a peer make us reserve 64 KiB per handshake; the payload is a crypto
+/// provider list and a key, so the same small bound as the padding is plenty.
+pub const MAX_INITIAL_PAYLOAD: usize = 4096;
+
 /// Size of one DH public key / shared secret in bytes.
 pub const DH_BYTES: usize = 96;
 
@@ -744,8 +749,14 @@ pub fn accept_with<S: Read + Write>(
     recv.apply(&mut pad);
     let mut ia_len_bytes = read_fixed(&mut stream, 2)?;
     recv.apply(&mut ia_len_bytes);
-    // the field is 16 bits, so the initial payload is bounded by the wire format itself
+    // the field is 16 bits, which allows 64 KiB; a peer that declares that much would make
+    // us reserve it per handshake, so the payload keeps a small cap of its own
     let ia_len = u16::from_be_bytes([ia_len_bytes[0], ia_len_bytes[1]]) as usize;
+    if ia_len > MAX_INITIAL_PAYLOAD {
+        return Err(format!(
+            "the peer's MSE initial payload is {ia_len} bytes, above the {MAX_INITIAL_PAYLOAD}-byte cap"
+        ));
+    }
     let mut pending = read_fixed(&mut stream, ia_len)?;
     recv.apply(&mut pending);
 
@@ -1380,5 +1391,35 @@ mod tests {
         )
         .expect_err("past the limit the handshake is not MSE");
         assert!(error.contains("628"), "{error}");
+    }
+
+    #[test]
+    fn the_acceptor_refuses_an_initial_payload_above_the_cap() {
+        // len(IA) is 16 bits, so a peer can declare 64 KiB and make us reserve it before a
+        // single byte of BitTorrent data arrives. The field carries a crypto provider list,
+        // not a payload, so it keeps the small cap.
+        let mut step3 = hexbytes(TR_STEP3);
+        // step3 is SHA1("req1" || S) 20 + obfuscated infohash 20 + pad_len 2 + len(IA) 2 + 17
+        // and both length fields are keyA keystream ciphertext whose plaintext is zero in
+        // the reference transcript, so flipping the ciphertext sets the plaintext
+        step3[42] ^= 0xFF;
+        step3[43] ^= 0xFF;
+        let mut input = hexbytes(TR_PUBLIC_A);
+        input.extend_from_slice(&TR_PAD_A);
+        input.extend_from_slice(&step3);
+        let private: [u8; DH_PRIVATE_BYTES] = hexbytes(TR_PRIVATE_B).try_into().expect("20 bytes");
+        let error = accept_with(
+            Scripted::new(input),
+            &[TEST_INFOHASH],
+            CRYPTO_PROVIDE_ALL,
+            DhKeyPair::from_private(private),
+            &TR_PAD_B,
+        )
+        .expect_err("a 64 KiB initial payload declaration must be refused");
+        assert!(error.contains("initial payload"), "{error}");
+        assert!(
+            error.contains(&MAX_INITIAL_PAYLOAD.to_string()),
+            "the refusal must name the cap: {error}"
+        );
     }
 }

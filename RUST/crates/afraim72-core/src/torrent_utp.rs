@@ -279,8 +279,10 @@ pub struct UtpConnection {
     ledbat: Ledbat,
     /// Segments sent but not yet acknowledged, oldest first.
     in_flight: Vec<SentSegment>,
-    /// The last window the peer advertised, in bytes.
-    peer_wnd: u32,
+    /// The last window the peer advertised, in bytes; `None` until a packet carries one.
+    /// BEP 29 makes an explicit zero mean "stop", so it cannot share a value with
+    /// "nothing advertised yet".
+    peer_wnd: Option<u32>,
     started: Instant,
     retransmits: u32,
     /// The timeout the `Read`/`Write` implementations use, so a uTP session can stand in for a
@@ -317,11 +319,11 @@ impl UtpConnection {
     /// window the peer advertised. The peer's window is flow control — ignoring it is how a
     /// uTP sender overruns a receiver that is slower than the path.
     pub fn effective_window(&self) -> f64 {
-        if self.peer_wnd == 0 {
+        match self.peer_wnd {
             // nothing advertised yet (a bare SYN): the path limit is all we know
-            self.ledbat.cwnd()
-        } else {
-            self.ledbat.cwnd().min(self.peer_wnd as f64)
+            None => self.ledbat.cwnd(),
+            // an explicit zero is BEP 29's "stop": no room at all until the peer reopens
+            Some(window) => self.ledbat.cwnd().min(window as f64),
         }
     }
 
@@ -412,9 +414,9 @@ impl UtpConnection {
     /// Handles a STATE packet: acknowledges everything up to `ack_nr` and feeds LEDBAT the
     /// delay the acknowledgement measures.
     fn handle_state(&mut self, header: &UtpHeader) {
-        if header.wnd_size > 0 {
-            self.peer_wnd = header.wnd_size;
-        }
+        // every STATE carries the peer's current window, and zero is BEP 29's "stop":
+        // recording it is what makes the sender wait instead of pushing more data
+        self.peer_wnd = Some(header.wnd_size);
         let acked_before = self.in_flight.len();
         let mut acked_bytes = 0usize;
         let mut sample: Option<f64> = None;
@@ -659,7 +661,7 @@ pub fn connect_on(
         ack_nr: 0,
         ledbat: Ledbat::new(),
         in_flight: Vec::new(),
-        peer_wnd: 0,
+        peer_wnd: None,
         started: Instant::now(),
         retransmits: 0,
         io_timeout_ms: 10_000,
@@ -764,7 +766,7 @@ pub fn accept(sock: UdpSocket, timeout_ms: u64) -> Result<(UtpConnection, Socket
             ack_nr: header.seq_nr,
             ledbat: Ledbat::new(),
             in_flight: Vec::new(),
-            peer_wnd: header.wnd_size,
+            peer_wnd: Some(header.wnd_size),
             started,
             retransmits: 0,
             io_timeout_ms: 10_000,
@@ -935,7 +937,7 @@ mod tests {
             "the congestion window alone would allow more than one segment"
         );
         // the peer says it can take one segment: flow control, not congestion control
-        client.peer_wnd = UTP_MSS as u32;
+        client.peer_wnd = Some(UTP_MSS as u32);
         let payload = vec![0u8; UTP_MSS * 8];
         let error = client
             .send(&payload, 300)
@@ -944,6 +946,38 @@ mod tests {
         assert!(
             client.in_flight_bytes() <= UTP_MSS,
             "the sender put {} bytes in flight against a {UTP_MSS} byte window",
+            client.in_flight_bytes()
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_peer_that_advertises_a_zero_window_stops_the_sender() {
+        // BEP 29: wnd_size 0 means "stop". Read as "nothing advertised yet" it left the
+        // sender running at the congestion window, pushing data at a peer that had asked
+        // it to wait.
+        let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let server_addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (session, _peer) = accept(listener, 5000).expect("the SYN is accepted");
+            std::thread::sleep(Duration::from_millis(1200));
+            drop(session);
+        });
+        let mut client = connect(server_addr, 5000).expect("the SYNACK arrives");
+        client.peer_wnd = Some(0);
+        assert_eq!(
+            client.effective_window(),
+            0.0,
+            "an explicit zero window must leave no room to send"
+        );
+        let payload = vec![0u8; UTP_MSS * 4];
+        let error = client
+            .send(&payload, 300)
+            .expect_err("a zero window must stall the sender");
+        assert!(error.contains("did not finish"), "{error}");
+        assert!(
+            client.in_flight_bytes() <= UTP_MSS,
+            "the sender put {} bytes in flight against a stopped window",
             client.in_flight_bytes()
         );
         server.join().unwrap();
@@ -959,6 +993,11 @@ mod tests {
             drop(session);
         });
         let client = connect(server_addr, 5000).expect("the SYNACK arrives");
+        assert_eq!(
+            client.peer_wnd,
+            Some(MAX_PENDING_BYTES as u32),
+            "the SYNACK from the acceptor must carry its receive_window()"
+        );
         assert_eq!(
             client.receive_window(),
             MAX_PENDING_BYTES as u32,
@@ -993,15 +1032,25 @@ mod tests {
             let (size, from) = socket.recv_from(&mut buffer).unwrap();
             let syn = UtpHeader::decode(&buffer[..size]).unwrap();
             assert_eq!(syn.packet_type, ST_SYN);
+            // BEP 29: the SYN carries the sender's receive window on the wire
+            assert_eq!(
+                syn.wnd_size, MAX_PENDING_BYTES as u32,
+                "the SYN must advertise receive_window(), not a placeholder zero"
+            );
             let mut synack = UtpHeader::new(ST_SYN, 0x4242);
             synack.seq_nr = 7;
             synack.ack_nr = syn.seq_nr;
+            synack.wnd_size = 65535;
             socket.send_to(&synack.encode(), from).unwrap();
             // the client's own STATE ack for the SYNACK arrives first; skip it
             let mut dropped = UtpHeader::new(ST_STATE, 0);
             while dropped.packet_type != ST_DATA {
                 let (size, _) = socket.recv_from(&mut buffer).unwrap();
                 dropped = UtpHeader::decode(&buffer[..size]).unwrap();
+                assert_eq!(
+                    dropped.wnd_size, MAX_PENDING_BYTES as u32,
+                    "every uTP header we send must carry receive_window()"
+                );
             }
             // first DATA: dropped on purpose
             // the retransmission: acknowledge it
@@ -1078,6 +1127,7 @@ mod tests {
             let mut synack = UtpHeader::new(ST_SYN, 0x7777);
             synack.seq_nr = 9;
             synack.ack_nr = syn.seq_nr;
+            synack.wnd_size = 65535;
             socket.send_to(&synack.encode(), from).unwrap();
             // the client's STATE for the SYNACK, then its FIN
             let mut fin = UtpHeader::new(ST_STATE, 0);

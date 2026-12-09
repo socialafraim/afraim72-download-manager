@@ -63,7 +63,7 @@
 | T-024 | ملف تالف للإعدادات يرجع للافتراضي | unit | settings::corrupt_settings_is_logged_and_defaults_used | defaults | مطابق | cargo test | PASS | 2026-12-04 | ORCH |
 | T-025 | أرشيف مكرر الاسم | unit | safe_zip_extractor::a_duplicate_entry_name_yields_exactly_one_copy | نسخة واحدة (المقاس: الأخيرة) | مطابق | cargo test | PASS | 2026-12-04 | ORCH |
 | T-026 | يدوي: تثبيت الإكستنشن في Chrome/Firefox الحقيقيين | manual | مطلوب متصفح GUI | — | SKIP — البيئة بلا متصفح | — | SKIP (سبب بيئي) | 2026-12-04 | — |
-| T-027 | الأسطح المكتبية tao/wry | platform | cargo build -p afraim72-ui على Windows/GTK | — | SKIP — prepared-not-verified (Section 25) | — | SKIP (سبب بيئي) | 2026-12-04 | — |
+| T-027 | الأسطح المكتبية tao/wry | platform | cargo build -p afraim72-ui على Windows/GTK | — | SKIP — prepared-not-verified (Section 25): الكريت يُبنى على Windows في CI، وفتح النافذة على سطح مكتب حقيقي غير مسجَّل | لقطات كِت الواجهة موجودة عند `401eea5` في `docs/screenshots/` (عشر صور + `SCREENSHOTS-MANIFEST.md` بأحجامها وSHA-256) — رندر headless للكِت لا للنافذة، ولقطتا RTL تُثبتان الاتجاه فقط ولا تُثبتان نصًا عربيًا | SKIP (سبب بيئي) | 2026-12-04 | — |
 | T-028 | yt-dlp/FFmpeg فعليان | integration | يتطلبان الثنائيات | — | SKIP — مختبران بـfixtures | — | SKIP (سبب بيئي) | 2026-12-04 | — |
 | T-029 | ترقية أدوات من داخل البرنامج | integration | يتطلب الشبكة+الثنائيات | — | SKIP (قياسات الجولات السابقة في السجلات: 12.5s/72.8s) | — | SKIP | 2026-12-04 | — |
 | T-030 | تورنت حي على الإنترنت (sintel) | e2e-live | محرك wire/DHT | — | SKIP — live torrent manager بند مفتوح (D6/§3-2) | — | SKIP (سبب مشروع) | 2026-12-04 | — |

@@ -1394,6 +1394,7 @@ table.tk tr:hover td{background:#F4F7FC}
         <div class="di" data-open="set-appearance">Looks… <span class="sc">10 modes</span></div>
         <div class="di langroot" id="langMenuRoot">Language ▸
           <div class="langsub" id="langSub">
+            <div class="grp micro">Direction only · no translated text yet</div>
             <div class="ci-l on" data-lang="en">English</div>
             <div class="ci-l" data-lang="ar">العربية — Arabic</div>
             <div class="ci-l" data-lang="fr">Français</div>
@@ -2624,21 +2625,21 @@ table.tk tr:hover td{background:#F4F7FC}
 
             <!-- Language -->
             <div class="setpage" data-setpage="language">
-              <h2>Language</h2><div class="sub">8 packs · live switch without restart · full RTL for Arabic</div>
+              <h2>Language</h2><div class="sub">8 languages · the switch flips direction only (RTL for Arabic) · no translated strings in this build, they land with the i18n phase</div>
               <div class="panel" style="padding:8px 6px">
                 <table class="lang-table" id="langTable">
                   <tr><th style="padding-left:14px">Language</th><th>Native</th><th>Version</th><th>Updated</th><th>Status</th></tr>
                   <tr class="on"><td style="padding-left:14px"><span class="flag" style="background:#1259BE">EN</span>English</td><td>English</td><td>1.0.0</td><td>—</td><td><span class="chip static s-good" style="padding:2px 9px">Default</span></td></tr>
                   <tr><td style="padding-left:14px"><span class="flag" style="background:#0E7C66">AR</span>Arabic</td><td dir="rtl">العربية</td><td>1.0.0</td><td>2026-10-12</td><td><span class="chip static" style="padding:2px 9px">RTL ✓</span></td></tr>
-                  <tr><td style="padding-left:14px"><span class="flag" style="background:#7C3AED">FR</span>French</td><td>Français</td><td>1.0.0</td><td>2026-10-20</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
-                  <tr><td style="padding-left:14px"><span class="flag" style="background:#B45309">ES</span>Spanish</td><td>Español</td><td>1.0.0</td><td>2026-10-20</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
-                  <tr><td style="padding-left:14px"><span class="flag" style="background:#334155">DE</span>German</td><td>Deutsch</td><td>1.0.0</td><td>2026-10-22</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
-                  <tr><td style="padding-left:14px"><span class="flag" style="background:#1B70DB">PT</span>Portuguese</td><td>Português</td><td>1.0.0</td><td>2026-10-25</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
-                  <tr><td style="padding-left:14px"><span class="flag" style="background:#B91C1C">TR</span>Turkish</td><td>Türkçe</td><td>1.0.0</td><td>2026-10-25</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
-                  <tr><td style="padding-left:14px"><span class="flag" style="background:#0F172A">RU</span>Russian</td><td>Русский</td><td>1.0.0</td><td>2026-10-28</td><td><span class="chip static" style="padding:2px 9px">Ready</span></td></tr>
+                  <tr><td style="padding-left:14px"><span class="flag" style="background:#7C3AED">FR</span>French</td><td>Français</td><td>1.0.0</td><td>2026-10-20</td><td><span class="chip static" style="padding:2px 9px">No strings yet</span></td></tr>
+                  <tr><td style="padding-left:14px"><span class="flag" style="background:#B45309">ES</span>Spanish</td><td>Español</td><td>1.0.0</td><td>2026-10-20</td><td><span class="chip static" style="padding:2px 9px">No strings yet</span></td></tr>
+                  <tr><td style="padding-left:14px"><span class="flag" style="background:#334155">DE</span>German</td><td>Deutsch</td><td>1.0.0</td><td>2026-10-22</td><td><span class="chip static" style="padding:2px 9px">No strings yet</span></td></tr>
+                  <tr><td style="padding-left:14px"><span class="flag" style="background:#1B70DB">PT</span>Portuguese</td><td>Português</td><td>1.0.0</td><td>2026-10-25</td><td><span class="chip static" style="padding:2px 9px">No strings yet</span></td></tr>
+                  <tr><td style="padding-left:14px"><span class="flag" style="background:#B91C1C">TR</span>Turkish</td><td>Türkçe</td><td>1.0.0</td><td>2026-10-25</td><td><span class="chip static" style="padding:2px 9px">No strings yet</span></td></tr>
+                  <tr><td style="padding-left:14px"><span class="flag" style="background:#0F172A">RU</span>Russian</td><td>Русский</td><td>1.0.0</td><td>2026-10-28</td><td><span class="chip static" style="padding:2px 9px">No strings yet</span></td></tr>
                 </table>
               </div>
-              <div class="dropzone" data-toast="Imported community pack: italiano.zip ✓ (drop-in install)">⬇ Import community language pack (.zip) — drop here or click</div>
+              <div class="dropzone" data-toast="Community packs are not installed by this build yet: they land with the i18n phase" data-toast-kind="n">⬇ Import community language pack (.zip) — drop here or click</div>
               <div class="panel" style="gap:9px">
                 <div class="ph"><b style="font-size:12.5px">Community packs — download &amp; install</b><span>updated by translators worldwide</span></div>
                 <p class="lang-note">Download the <b>.zip</b> pack and drop the extracted files into the <b>“Languages”</b> subfolder located in the AFRAIM72 root folder (<span class="mono">“C:\Program Files\AFRAIM72\Languages\”</span> by default) — or just drag the .zip anywhere into this window.</p>
@@ -3450,7 +3451,7 @@ function hideCctx(){ const m=$("#cctx"); if(m) m.style.display="none"; }
 function switchSet(page){
   $$("#setNav button").forEach(b=>b.classList.toggle("on", b.dataset.set===page));
   $$(".setpage").forEach(p=>p.classList.toggle("on", p.dataset.setpage===page));
-  const sub = {general:"General — startup, tray, clipboard",connection:"Connection — concurrency, proxy, headers",downloads:"Downloads — integrity, staging, disk checks",categories:"Categories — folders and extensions",queues:"Queues & scheduler — defaults",browser:"Browser integration — Connector 2.5",language:"Language — 8 packs · live switch · RTL",appearance:"Appearance — themes · mini-monitor · RTL",security:"Security & tools — DPAPI · video engine",rss:"RSS — feeds · auto-rules · episode filter"}[page];
+  const sub = {general:"General — startup, tray, clipboard",connection:"Connection — concurrency, proxy, headers",downloads:"Downloads — integrity, staging, disk checks",categories:"Categories — folders and extensions",queues:"Queues & scheduler — defaults",browser:"Browser integration — Connector 2.5",language:"Language — direction only, no translated text yet",appearance:"Appearance — themes · mini-monitor · RTL",security:"Security & tools — DPAPI · video engine",rss:"RSS — feeds · auto-rules · episode filter"}[page];
   $("#setSub").textContent = sub || "";
 }
 
@@ -3483,7 +3484,7 @@ function showCtxAt(x,y){
 function toast(msg, kind){
   const t = document.createElement("div");
   t.className = "toast"+(kind?" "+kind:"");
-  t.innerHTML = `<span class="tick">${ic("check")}</span><span>${esc(msg)}</span>`; /* v2.10-R3: §K-C9 mirror sync — esc() hardening now live in the prototype too */
+  t.innerHTML = (kind==="n" ? "" : `<span class="tick">${ic("check")}</span>`)+`<span>${esc(msg)}</span>`; /* v2.19.1: kind "n" is a neutral notice, so it carries no success tick */
   $("#toasts").appendChild(t);
   setTimeout(()=>{ t.classList.add("out"); setTimeout(()=>t.remove(),300); }, 3200);
 }
@@ -3657,7 +3658,15 @@ function applyLanguage(code, silent){
   });
   $$("#langSub [data-lang]").forEach(el=>el.classList.toggle("on", el.dataset.lang===code));
   persist("lang", code);
-  if(!silent) toast(conf.rtl ? conf.name+" applied — the interface flipped to RTL live" : conf.name+" applied — live, no restart needed","g");
+  /* v2.19.1: the switch moves the direction and nothing else. No language carries translated
+   * strings in this build, so the confirmation says that instead of claiming a live change;
+   * the i18n phase replaces this block wholesale. */
+  if(!silent){
+    const label = conf.name.split(" — ")[0];
+    if(code==="en") toast("English: the interface is already English","n");
+    else if(conf.rtl) toast(label+": layout flipped to RTL, no translated text yet","n");
+    else toast(label+": no translated text in this build yet","n");
+  }
 }
 function applyTheme(name, silent){
   const conf = THEMES[name]; if(!conf) return;
@@ -3870,7 +3879,7 @@ document.addEventListener("click", e=>{
   const dop = t.closest(".del-opt");
   if(dop && dop.closest("#dlg-delete")){ const r=dop.querySelector('input[type=radio]'); if(r){ r.checked=true; } return; }
   const toastBtn = t.closest("[data-toast]");
-  if(toastBtn){ toast(toastBtn.dataset.toast); if(toastBtn.closest("#cctx")) hideCctx(); return; }
+  if(toastBtn){ toast(toastBtn.dataset.toast, toastBtn.dataset.toastKind||""); if(toastBtn.closest("#cctx")) hideCctx(); return; }
 
   /* mock download button — click behaves like right-click */
   if(t.closest("#ctxTarget")){ e.preventDefault(); const sent=$("#ctxSent"); if(sent) sent.style.display="none"; showCctx(true); return; }

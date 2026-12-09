@@ -1809,7 +1809,6 @@ mod tests {
     struct Script {
         input: Vec<u8>,
         at: usize,
-        #[allow(dead_code)]
         written: Vec<u8>,
     }
 
@@ -1855,6 +1854,30 @@ mod tests {
         out
     }
 
+    /// The extended ids the client actually put on the wire, in the order it wrote them.
+    fn written_ext_ids(written: &[u8]) -> Vec<u8> {
+        let mut ids = Vec::new();
+        let mut at = 0usize;
+        while at + 4 <= written.len() {
+            let len = u32::from_be_bytes([
+                written[at],
+                written[at + 1],
+                written[at + 2],
+                written[at + 3],
+            ]) as usize;
+            at += 4;
+            if len == 0 || at + len > written.len() {
+                break;
+            }
+            let body = &written[at..at + len];
+            if body.len() >= 2 && body[0] == EXTENDED_ID {
+                ids.push(body[1]);
+            }
+            at += len;
+        }
+        ids
+    }
+
     #[test]
     fn a_one_byte_message_does_not_panic_the_metadata_fetch() {
         // [len=1][20] is a legal frame that carries no extension id; indexing body[1] on it
@@ -1894,6 +1917,17 @@ mod tests {
         let error = fetch_metadata_over(&mut script, "peer", 800)
             .expect_err("a piece outside the declared size is a protocol violation");
         assert!(error.contains("outside the"), "{error}");
+        // the peer declared ut_metadata id 1, so every request sent to it must carry 1:
+        // a regression to the hardcoded 3 leaves the peer unable to match our requests
+        let ids = written_ext_ids(&script.written);
+        assert!(
+            ids.contains(&1),
+            "the client never wrote a request under the peer's declared id 1: {ids:?}"
+        );
+        assert!(
+            !ids.contains(&OUR_UT_METADATA_ID),
+            "the client wrote a request under its own id {OUR_UT_METADATA_ID}: {ids:?}"
+        );
     }
 
     #[test]
