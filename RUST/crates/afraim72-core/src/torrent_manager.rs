@@ -505,10 +505,12 @@ pub struct TorrentManager {
     /// Whether that node is allowed to start (`AFRAIM72_TORRENT_DHT_SERVE` sets the default).
     dht_serve: Arc<Mutex<bool>>,
     /// The connection limits every seeding listener this manager starts enforces.
-    seed_limits: Mutex<SeedLimits>,
+    seed_limits: Arc<Mutex<SeedLimits>>,
     /// When seeding stops on its own. Shared with the seed threads so a change reaches a
     /// seed that is already running.
     seeding_rules: Arc<Mutex<SeedingRules>>,
+    /// Whether a finished download starts serving on its own (`AFRAIM72_AUTO_SEED`).
+    auto_seed: Arc<AtomicBool>,
     /// The local-discovery socket this manager owns: `Some` while it is running (BEP 14).
     lsd: LsdServe,
 }
@@ -524,7 +526,8 @@ impl TorrentManager {
             crypto: Mutex::new(crate::torrent_wire::PeerCrypto::from_env()),
             dht_node: Arc::new(Mutex::new(None)),
             dht_serve: Arc::new(Mutex::new(crate::torrent_dht::serving_enabled_from_env())),
-            seed_limits: Mutex::new(SeedLimits::from_env()),
+            seed_limits: Arc::new(Mutex::new(SeedLimits::from_env())),
+            auto_seed: Arc::new(AtomicBool::new(auto_seed_from_env())),
             seeding_rules: Arc::new(Mutex::new(SeedingRules::from_env())),
             lsd: Arc::new(Mutex::new(None)),
         }
@@ -599,6 +602,17 @@ impl TorrentManager {
     /// The limits a running seed is obeying right now.
     pub fn seeding_rules(&self) -> SeedingRules {
         *lock_ok(&self.seeding_rules)
+    }
+
+    /// Whether a finished download starts seeding without being asked. Off unless
+    /// `AFRAIM72_AUTO_SEED` says otherwise: "Completed" is what the app and the tests read
+    /// as "the download is done", and a job that quietly turns into a seed changes that.
+    pub fn set_auto_seed(&self, on: bool) {
+        self.auto_seed.store(on, Ordering::SeqCst);
+    }
+
+    pub fn auto_seed(&self) -> bool {
+        self.auto_seed.load(Ordering::SeqCst)
     }
 
     /// Turns the DHT serving node on or off. Off refuses to start one; an already running
@@ -1185,145 +1199,20 @@ impl TorrentManager {
             g.generation += 1;
             (meta, g.generation)
         };
-        let source: SeedSource = if is_multi_file_layout(&meta) {
-            // R5-TR-A-E multi-file seed: verify from the layout on disk.
-            // R5-TR-A-F (challenges C3/C4/N2): the root candidate uses the SAME
-            // refusal-based safe_join policy as the download flush, built PURELY.
-            let root = {
-                let g = lock_ok(&job);
-                match g.file_path.clone().filter(|p| p.exists()) {
-                    Some(p) => p,
-                    None => {
-                        let candidate = safe_join(&g.folder, &meta.name)?;
-                        if candidate.exists() {
-                            candidate
-                        } else {
-                            return Err(format!(
-                                "torrent job {id}: no file on disk at {} to seed",
-                                candidate.display()
-                            ));
-                        }
-                    }
-                }
-            };
-            let check = check_pieces_on_disk_multi(&meta, &root)?;
-            if let Some(k) = check.first_bad {
-                let a = k as i64 * meta.piece_length as i64;
-                let b = ((k + 1) as i64 * meta.piece_length as i64).min(meta.total_size);
-                return Err(format!(
-                    "torrent job {id}: piece {k} failed SHA-1 verification (bytes {a}..{b}); refusing to seed data that does not match the torrent"
-                ));
-            }
-            SeedSource::MultiRoot(root)
-        } else {
-            let path = {
-                let g = lock_ok(&job);
-                match g.file_path.clone().filter(|p| p.exists()) {
-                    Some(p) => p,
-                    None => {
-                        let candidate = g.folder.join(
-                            crate::download_names::sanitize(&meta.files[0].name)
-                                .unwrap_or_else(|| "download.bin".into()),
-                        );
-                        if candidate.exists() {
-                            candidate
-                        } else {
-                            return Err(format!(
-                                "torrent job {id}: no file on disk at {} to seed",
-                                candidate.display()
-                            ));
-                        }
-                    }
-                }
-            };
-            let data = std::fs::read(&path)
-                .map_err(|e| format!("torrent job {id}: cannot read {}: {e}", path.display()))?;
-            if data.len() as i64 > meta.total_size {
-                return Err(format!(
-                    "torrent job {id}: file at {} is {} bytes but the torrent totals {} bytes; refusing to seed",
-                    path.display(),
-                    data.len(),
-                    meta.total_size
-                ));
-            }
-            let check = check_pieces_on_disk(&meta, &data)?;
-            if let Some(k) = check.first_bad {
-                let a = k as i64 * meta.piece_length as i64;
-                let b = ((k + 1) as i64 * meta.piece_length as i64).min(meta.total_size);
-                return Err(format!(
-                    "torrent job {id}: piece {k} failed SHA-1 verification (bytes {a}..{b}); refusing to seed data that does not match the torrent"
-                ));
-            }
-            SeedSource::SingleFile(path)
-        };
-        let listener = TcpListener::bind("0.0.0.0:0")
-            .map_err(|e| format!("torrent job {id}: cannot bind a seeding listener: {e}"))?;
-        let port = listener
-            .local_addr()
-            .map_err(|e| format!("torrent job {id}: cannot read the seeding port: {e}"))?
-            .port();
-        let seed_cancel = Arc::new(AtomicBool::new(false));
-        {
-            let mut g = lock_ok(&job);
-            if g.generation != gen {
-                seed_cancel.store(true, Ordering::SeqCst);
-                return Err(format!(
-                    "torrent job {id} changed while preparing the seed; try again"
-                ));
-            }
-            g.seed_cancel = seed_cancel.clone();
-            g.listen_port = Some(port);
-            g.state = ST_SEEDING.to_string();
-            g.error = None;
-            g.last_activity = Some(now_rfc3339());
-            g.seed_started = Some(Instant::now());
-            g.seed_stop_reason = None;
-        }
-        // fresh announce as a seed: left = 0, real port, real uploaded counter
-        announce_round(&job, "started", 0, port, 5000, gen);
-        // BEP 14: say we are here, now and every five minutes, so a peer on the same network
-        // finds us with no tracker and no DHT in the way. The announcer lives exactly as long
-        // as this seed does.
-        if let Some(lsd) = lock_ok(&self.lsd).clone() {
-            let announcer = Arc::clone(&lsd);
-            let infohash = meta.infohash.clone();
-            let stop = seed_cancel.clone();
-            let _ = std::thread::Builder::new()
-                .name(format!("torrent-lsd-{id}"))
-                .spawn(move || {
-                    crate::torrent_lsd::announce_forever(announcer, port, infohash, stop)
-                });
-        }
-        let uploaded = { lock_ok(&job).uploaded_bytes.clone() };
-        let seed_job = job.clone();
-        // the seeding side answers with the policy the run started with: a peer that cannot
-        // encrypt is refused when this says require, and an encrypted one is refused when it
-        // says off
+        let source = seed_source_for(&job, id, &meta)?;
         let crypto = self.crypto_policy();
-        let admission = SeedAdmission::new(self.seed_limits());
-        let rules = Arc::clone(&self.seeding_rules);
-        std::thread::Builder::new()
-            .name(format!("torrent-seed-{id}"))
-            .spawn(move || {
-                seed_thread(
-                    seed_job,
-                    listener,
-                    meta,
-                    source,
-                    seed_cancel,
-                    uploaded,
-                    gen,
-                    crypto,
-                    admission,
-                    rules,
-                )
-            })
-            .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
-        self.publish(AppEvent::ItemStateChanged {
-            id: id.to_string(),
-            state: ST_SEEDING.to_string(),
-        });
-        Ok(port)
+        let limits = self.seed_limits();
+        start_seed_run(
+            &job,
+            id,
+            meta,
+            source,
+            gen,
+            crypto,
+            &Arc::clone(&self.lsd),
+            limits,
+            &Arc::clone(&self.seeding_rules),
+        )
     }
 
     // ───────────────────────── internals ─────────────────────────
@@ -1350,9 +1239,16 @@ impl TorrentManager {
         self.ensure_lsd();
         let dht: DhtServe = (Arc::clone(&self.dht_node), Arc::clone(&self.dht_serve));
         let lsd = Arc::clone(&self.lsd);
+        let seed_ctx = SeedCtx {
+            crypto,
+            lsd: Arc::clone(&self.lsd),
+            limits: Arc::clone(&self.seed_limits),
+            rules: Arc::clone(&self.seeding_rules),
+            auto: self.auto_seed.load(Ordering::SeqCst),
+        };
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
-            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht, lsd));
+            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht, lsd, seed_ctx));
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -1583,6 +1479,7 @@ fn job_thread(
     crypto: crate::torrent_wire::PeerCrypto,
     dht: DhtServe,
     lsd: LsdServe,
+    seed_ctx: SeedCtx,
 ) {
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
@@ -1603,6 +1500,50 @@ fn job_thread(
         if let Some(meta) = meta {
             download_phase(&job, meta, &cancel, gen, "started", crypto, &dht, &lsd)
         }
+    }
+    // The download is over one way or another. If it finished and automatic seeding is on,
+    // the job keeps serving without anyone asking - the same verified bytes, the same
+    // limits, the same rules.
+    maybe_auto_seed(&job, gen, &seed_ctx);
+}
+
+/// Starts seeding after a download that really finished. Anything else - cancelled,
+/// failed, still running - is left exactly as it is.
+fn maybe_auto_seed(job: &Arc<Mutex<JobInner>>, gen: u64, ctx: &SeedCtx) {
+    if !ctx.auto {
+        return;
+    }
+    let (id, meta, state) = {
+        let g = lock_ok(job);
+        (g.id.clone(), g.meta.clone(), g.state.clone())
+    };
+    if state != ST_COMPLETED {
+        return;
+    }
+    let Some(meta) = meta else { return };
+    let source = match seed_source_for(job, &id, &meta) {
+        Ok(s) => s,
+        Err(e) => {
+            // the bytes on disk did not verify, or the layout moved: say so instead of
+            // pretending the job is serving
+            let mut g = lock_ok(job);
+            if g.generation == gen {
+                g.seed_stop_reason = Some(format!("automatic seeding did not start: {e}"));
+            }
+            eprintln!("[seed] automatic seeding did not start for {id}: {e}");
+            return;
+        }
+    };
+    let gen_now = { lock_ok(job).generation };
+    let limits = *lock_ok(&ctx.limits);
+    if let Err(e) = start_seed_run(
+        job, &id, meta, source, gen_now, ctx.crypto, &ctx.lsd, limits, &ctx.rules,
+    ) {
+        let mut g = lock_ok(job);
+        if g.generation == gen_now {
+            g.seed_stop_reason = Some(format!("automatic seeding did not start: {e}"));
+        }
+        eprintln!("[seed] automatic seeding did not start for {id}: {e}");
     }
 }
 
@@ -2575,6 +2516,18 @@ impl SeedingRules {
     }
 }
 
+/// Automatic seeding is off unless it is asked for: `AFRAIM72_AUTO_SEED=1`.
+fn auto_seed_from_env() -> bool {
+    matches!(
+        std::env::var("AFRAIM72_AUTO_SEED")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+            .as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
 fn positive_env(name: &str) -> Option<usize> {
     std::env::var(name)
         .ok()?
@@ -2693,6 +2646,193 @@ impl Drop for SeedPermit {
 enum SeedSource {
     SingleFile(PathBuf),
     MultiRoot(PathBuf),
+}
+
+/// Where a job's verified bytes are: one file, or a multi-file root. Every piece is
+/// checked against the torrent hashes before the path is returned - a seed serves what
+/// it can prove, whether a person asked for it or the download just finished.
+fn seed_source_for(
+    job: &Arc<Mutex<JobInner>>,
+    id: &str,
+    meta: &TorrentMeta,
+) -> Result<SeedSource, String> {
+    let source: SeedSource = if is_multi_file_layout(meta) {
+        // R5-TR-A-E multi-file seed: verify from the layout on disk.
+        // R5-TR-A-F (challenges C3/C4/N2): the root candidate uses the SAME
+        // refusal-based safe_join policy as the download flush, built PURELY.
+        let root = {
+            let g = lock_ok(job);
+            match g.file_path.clone().filter(|p| p.exists()) {
+                Some(p) => p,
+                None => {
+                    let candidate = safe_join(&g.folder, &meta.name)?;
+                    if candidate.exists() {
+                        candidate
+                    } else {
+                        return Err(format!(
+                            "torrent job {id}: no file on disk at {} to seed",
+                            candidate.display()
+                        ));
+                    }
+                }
+            }
+        };
+        let check = check_pieces_on_disk_multi(meta, &root)?;
+        if let Some(k) = check.first_bad {
+            let a = k as i64 * meta.piece_length as i64;
+            let b = ((k + 1) as i64 * meta.piece_length as i64).min(meta.total_size);
+            return Err(format!(
+                    "torrent job {id}: piece {k} failed SHA-1 verification (bytes {a}..{b}); refusing to seed data that does not match the torrent"
+                ));
+        }
+        SeedSource::MultiRoot(root)
+    } else {
+        let path = {
+            let g = lock_ok(job);
+            match g.file_path.clone().filter(|p| p.exists()) {
+                Some(p) => p,
+                None => {
+                    let candidate = g.folder.join(
+                        crate::download_names::sanitize(&meta.files[0].name)
+                            .unwrap_or_else(|| "download.bin".into()),
+                    );
+                    if candidate.exists() {
+                        candidate
+                    } else {
+                        return Err(format!(
+                            "torrent job {id}: no file on disk at {} to seed",
+                            candidate.display()
+                        ));
+                    }
+                }
+            }
+        };
+        let data = std::fs::read(&path)
+            .map_err(|e| format!("torrent job {id}: cannot read {}: {e}", path.display()))?;
+        if data.len() as i64 > meta.total_size {
+            return Err(format!(
+                    "torrent job {id}: file at {} is {} bytes but the torrent totals {} bytes; refusing to seed",
+                    path.display(),
+                    data.len(),
+                    meta.total_size
+                ));
+        }
+        let check = check_pieces_on_disk(meta, &data)?;
+        if let Some(k) = check.first_bad {
+            let a = k as i64 * meta.piece_length as i64;
+            let b = ((k + 1) as i64 * meta.piece_length as i64).min(meta.total_size);
+            return Err(format!(
+                    "torrent job {id}: piece {k} failed SHA-1 verification (bytes {a}..{b}); refusing to seed data that does not match the torrent"
+                ));
+        }
+        SeedSource::SingleFile(path)
+    };
+
+    Ok(source)
+}
+
+/// Everything a job thread needs to start a seed on its own: the same policy objects the
+/// manager's explicit `seed()` uses, so an automatic seed is not a different kind of seed.
+#[derive(Clone)]
+struct SeedCtx {
+    crypto: crate::torrent_wire::PeerCrypto,
+    lsd: LsdServe,
+    limits: Arc<Mutex<SeedLimits>>,
+    rules: Arc<Mutex<SeedingRules>>,
+    auto: bool,
+}
+
+fn publish_to_job(job: &Arc<Mutex<JobInner>>, ev: AppEvent) {
+    let evs = lock_ok(job).events.clone();
+    if let Some(e) = evs {
+        e.publish(ev);
+    }
+}
+
+/// Starts the seeding listener for a job whose data has already been verified: state,
+/// a fresh announce, the BEP 14 announcer, and the seed thread with the limits it must
+/// obey. Both the explicit `seed()` and automatic seeding go through here, so a seed
+/// started either way is the same seed.
+#[allow(clippy::too_many_arguments)]
+fn start_seed_run(
+    job: &Arc<Mutex<JobInner>>,
+    id: &str,
+    meta: TorrentMeta,
+    source: SeedSource,
+    gen: u64,
+    crypto: crate::torrent_wire::PeerCrypto,
+    lsd: &LsdServe,
+    limits: SeedLimits,
+    rules: &Arc<Mutex<SeedingRules>>,
+) -> Result<u16, String> {
+    let listener = TcpListener::bind("0.0.0.0:0")
+        .map_err(|e| format!("torrent job {id}: cannot bind a seeding listener: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("torrent job {id}: cannot read the seeding port: {e}"))?
+        .port();
+    let seed_cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut g = lock_ok(job);
+        if g.generation != gen {
+            seed_cancel.store(true, Ordering::SeqCst);
+            return Err(format!(
+                "torrent job {id} changed while preparing the seed; try again"
+            ));
+        }
+        g.seed_cancel = seed_cancel.clone();
+        g.listen_port = Some(port);
+        g.state = ST_SEEDING.to_string();
+        g.error = None;
+        g.last_activity = Some(now_rfc3339());
+        g.seed_started = Some(Instant::now());
+        g.seed_stop_reason = None;
+    }
+    // fresh announce as a seed: left = 0, real port, real uploaded counter
+    announce_round(job, "started", 0, port, 5000, gen);
+    // BEP 14: say we are here, now and every five minutes, so a peer on the same network
+    // finds us with no tracker and no DHT in the way. The announcer lives exactly as long
+    // as this seed does.
+    if let Some(lsd) = lock_ok(lsd).clone() {
+        let announcer = Arc::clone(&lsd);
+        let infohash = meta.infohash.clone();
+        let stop = seed_cancel.clone();
+        let _ = std::thread::Builder::new()
+            .name(format!("torrent-lsd-{id}"))
+            .spawn(move || crate::torrent_lsd::announce_forever(announcer, port, infohash, stop));
+    }
+    let uploaded = { lock_ok(job).uploaded_bytes.clone() };
+    let seed_job = job.clone();
+    // the seeding side answers with the policy the run started with: a peer that cannot
+    // encrypt is refused when this says require, and an encrypted one is refused when it
+    // says off
+    let admission = SeedAdmission::new(limits);
+    let rules = Arc::clone(rules);
+    std::thread::Builder::new()
+        .name(format!("torrent-seed-{id}"))
+        .spawn(move || {
+            seed_thread(
+                seed_job,
+                listener,
+                meta,
+                source,
+                seed_cancel,
+                uploaded,
+                gen,
+                crypto,
+                admission,
+                rules,
+            )
+        })
+        .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
+    publish_to_job(
+        job,
+        AppEvent::ItemStateChanged {
+            id: id.to_string(),
+            state: ST_SEEDING.to_string(),
+        },
+    );
+    Ok(port)
 }
 
 /// Seeding loop: accept leech connections and serve verified pieces; re-announce
@@ -4029,6 +4169,128 @@ mod tests {
         assert_eq!(s.state, "Seeding", "nothing was supposed to stop it");
         assert_eq!(s.seed_stop_reason, None, "no invented reason");
         assert!(s.seed_seconds >= 1, "the seed clock is running");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A download that finishes keeps serving on its own when automatic seeding is on,
+    /// and what it serves is the bytes it just verified: a real leech takes the whole
+    /// torrent from the automatic seed.
+    #[test]
+    fn automatic_seeding_serves_a_real_leech_after_the_download() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let seeder = start_loop_seeder(&fx, Duration::ZERO);
+        let tracker = start_loop_tracker(
+            vec![seeder.addr.parse::<SocketAddr>().expect("seeder addr")],
+            1,
+            0,
+            60,
+        );
+        let mut meta = fx.meta.clone();
+        meta.trackers = vec![tracker.url.clone()];
+        let dir = temp_test_dir("auto-seed");
+        let mgr = TorrentManager::new(8);
+        mgr.set_auto_seed(true);
+        let id = mgr
+            .add_from_meta(meta, dir.to_str().expect("dir"))
+            .expect("accepted");
+        let seeding = wait_for(&mgr, &id, 30, |s| {
+            s.state == "Seeding" || s.state == "Failed"
+        });
+        assert_eq!(
+            seeding.state, "Seeding",
+            "the finished download should have started seeding on its own: {:?}",
+            seeding.error
+        );
+        // asking to seed a job that is already seeding hands back its live port
+        let port = mgr.seed(&id).expect("the automatic seed is running");
+        let leech_dir = temp_test_dir("auto-seed-leech");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let noop = |_: u32| {};
+        let path = crate::torrent_wire::download_pieces(
+            &fx.meta,
+            &[format!("127.0.0.1:{port}")],
+            &leech_dir,
+            &noop,
+            &cancel,
+        )
+        .expect("a leech downloads from the automatic seed");
+        assert_eq!(
+            std::fs::read(&path).expect("leech file"),
+            fx.payload,
+            "the automatic seed serves the verified bytes"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    /// The same automatic seed obeys the seeding rules: with a one-second limit it stops
+    /// itself and says why.
+    #[test]
+    fn an_automatic_seed_obeys_the_time_limit() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let seeder = start_loop_seeder(&fx, Duration::ZERO);
+        let tracker = start_loop_tracker(
+            vec![seeder.addr.parse::<SocketAddr>().expect("seeder addr")],
+            1,
+            0,
+            60,
+        );
+        let mut meta = fx.meta.clone();
+        meta.trackers = vec![tracker.url.clone()];
+        let dir = temp_test_dir("auto-seed-limit");
+        let mgr = TorrentManager::new(8);
+        mgr.set_auto_seed(true);
+        mgr.set_seeding_rules(SeedingRules {
+            ratio: None,
+            time_limit_secs: Some(1),
+        });
+        let id = mgr
+            .add_from_meta(meta, dir.to_str().expect("dir"))
+            .expect("accepted");
+        let stopped = wait_for(&mgr, &id, 40, |s| {
+            s.state == "Completed" && s.seed_stop_reason.is_some()
+        });
+        let reason = stopped
+            .seed_stop_reason
+            .clone()
+            .expect("the automatic seed stopped on its own");
+        assert!(
+            reason.contains("time limit"),
+            "reason must name the limit: {reason}"
+        );
+        assert!(stopped.seed_seconds >= 1, "a real seed ran first");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Automatic seeding is off unless it is asked for: a finished download stays
+    /// finished, and nothing claims it seeded.
+    #[test]
+    fn automatic_seeding_stays_off_by_default() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let seeder = start_loop_seeder(&fx, Duration::ZERO);
+        let tracker = start_loop_tracker(
+            vec![seeder.addr.parse::<SocketAddr>().expect("seeder addr")],
+            1,
+            0,
+            60,
+        );
+        let mut meta = fx.meta.clone();
+        meta.trackers = vec![tracker.url.clone()];
+        let dir = temp_test_dir("auto-seed-off");
+        let mgr = TorrentManager::new(8);
+        assert!(!mgr.auto_seed(), "the default is off");
+        let id = mgr
+            .add_from_meta(meta, dir.to_str().expect("dir"))
+            .expect("accepted");
+        let done = wait_for(&mgr, &id, 30, |s| {
+            s.state == "Completed" || s.state == "Failed"
+        });
+        assert_eq!(done.state, "Completed", "honest error: {:?}", done.error);
+        std::thread::sleep(Duration::from_millis(500));
+        let s = mgr.details(&id).expect("job listed");
+        assert_eq!(s.state, "Completed", "no seed started behind our back");
+        assert_eq!(s.seed_seconds, 0, "nothing was seeded");
+        assert_eq!(s.seed_stop_reason, None, "no invented reason");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
