@@ -400,6 +400,18 @@ fn hero_chip(child: Element<'static, Msg>) -> Element<'static, Msg> {
     )
 }
 
+fn hline() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fixed(1.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(LINE.into()),
+                ..Default::default()
+            }),
+    )
+}
+
 fn dot() -> Element<'static, Msg> {
     Element::from(
         Container::new(text(" "))
@@ -932,34 +944,47 @@ fn toggle(on: bool) -> Element<'static, Msg> {
 }
 
 fn hero_disk(app: &App) -> Element<'static, Msg> {
-    let free = app
-        .src
-        .disk_free()
-        .map(human_bytes)
-        .unwrap_or_else(|| "—".to_string());
+    let reading = app.src.disk_free();
+    let free = reading.map(human_bytes).unwrap_or_else(|| "—".to_string());
+    let caption = if reading.is_some() {
+        app.tr("stat.free_real")
+    } else {
+        "—".to_string()
+    };
     card(col_of(
         vec![
             micro(app.tr("t.disk-limits")),
             filler(),
             row_of(
-                vec![
-                    ring_or(0.0, "—".to_string()),
-                    col_of(
-                        vec![
-                            bold(free, 15.0, TXT),
-                            txt_c(app.tr("stat.free_real"), 10.5, TXT3),
-                        ],
-                        2.0,
-                    ),
-                ],
+                order(
+                    app.rtl(),
+                    vec![
+                        ring_or(0.0, "—".to_string()),
+                        col_of(
+                            vec![
+                                bold(free, 15.0, TXT),
+                                // with no reading the reference prints a dash, not the caption
+                                txt_c(caption, 10.5, TXT3),
+                            ],
+                            2.0,
+                        ),
+                    ],
+                ),
                 10.0,
             ),
             row_of(
-                vec![txt_c(app.tr("t.speed-limit"), 12.0, TXT2), filler(), toggle(false)],
+                order(
+                    app.rtl(),
+                    vec![txt_c(app.tr("t.speed-limit"), 12.0, TXT2), filler(), toggle(false)],
+                ),
                 0.0,
             ),
+            hline(),
             row_of(
-                vec![txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2), filler(), toggle(false)],
+                order(
+                    app.rtl(),
+                    vec![txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2), filler(), toggle(false)],
+                ),
                 0.0,
             ),
         ],
