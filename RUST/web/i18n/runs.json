@@ -1,9 +1,9 @@
 {
  "source": "catalog.build.json",
- "keys": 1268,
+ "keys": 1272,
  "summary": {
-  "keys": 1268,
-  "plain": 1101,
+  "keys": 1272,
+  "plain": 1105,
   "single_run": 7,
   "multi_run": 160,
   "with_placeholder": 119,
@@ -45,6 +45,54 @@
     }
    ],
    "plain": "Version",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.disk_note": {
+   "runs": [
+    {
+     "t": "Disk space is read live from the engine before the download starts",
+     "s": []
+    }
+   ],
+   "plain": "Disk space is read live from the engine before the download starts",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.login_note": {
+   "runs": [
+    {
+     "t": "Stored encrypted with Windows DPAPI — never written to logs",
+     "s": []
+    }
+   ],
+   "plain": "Stored encrypted with Windows DPAPI — never written to logs",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.remember_path": {
+   "runs": [
+    {
+     "t": "Remember this path for \"{category}\" category",
+     "s": []
+    }
+   ],
+   "plain": "Remember this path for \"{category}\" category",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "add.size_note": {
+   "runs": [
+    {
+     "t": "Size and type come from the real probe",
+     "s": []
+    }
+   ],
+   "plain": "Size and type come from the real probe",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
