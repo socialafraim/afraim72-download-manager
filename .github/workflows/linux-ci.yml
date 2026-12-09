@@ -1,0 +1,86 @@
+name: linux-ci
+
+# The two Windows workflows never run the cfg(not(windows)) tests: about 67 core tests
+# are invisible to CI without this job. It also runs fmt and clippy on the platform the
+# Linux build actually targets.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Same reason as windows-check in windows-desktop.yml, on the platform that owns the
+  # cfg(not(windows)) tests: a compile verdict that only arrives after fmt and a red test
+  # suite is a verdict nobody reads. check and clippy first, fmt last, no tests.
+  linux-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+
+      - name: Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST -> target
+
+      - name: cargo check (all targets)
+        run: set -o pipefail; cargo check --workspace --all-targets 2>&1 | tee /tmp/check.log
+
+      - name: Clippy (warnings are errors)
+        run: set -o pipefail; cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
+
+      # Formatting is a style complaint, not a compile verdict: it runs last so it can
+      # never hide a broken build the way it did when it was the first step of the gate.
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+
+      - name: Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST -> target
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (warnings are errors)
+        run: set -o pipefail; cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
+
+      - name: cargo test (this is where the cfg(not(windows)) tests run)
+        run: set -o pipefail; cargo test --workspace 2>&1 | tee /tmp/test.log
