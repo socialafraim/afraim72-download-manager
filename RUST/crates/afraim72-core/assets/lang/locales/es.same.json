@@ -18,5 +18,6 @@
   "t.torrents": "Torrent is a protocol name",
   "t.torrents-2": "Torrent is a protocol name; the badge is a number",
   "t.tracker": "Tracker is the Spanish word",
-  "t.trackers": "Tracker is the Spanish word"
+  "t.trackers": "Tracker is the Spanish word",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Spanish"
 }

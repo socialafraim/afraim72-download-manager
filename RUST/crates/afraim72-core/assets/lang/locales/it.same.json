@@ -27,5 +27,6 @@
   "t.torrent-magnet": "Torrent and Magnet are protocol names",
   "t.tracker": "Tracker is the Italian word",
   "t.video": "Video is the Italian word",
-  "t.video-3": "Video is the Italian word; the badge is a number"
+  "t.video-3": "Video is the Italian word; the badge is a number",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Italian"
 }

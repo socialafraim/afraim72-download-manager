@@ -13345,6 +13345,60 @@
     "en": "Chinese (Simplified)",
     "sites": []
   },
+  "torrent.add.choose_files": {
+    "en": "Choose files…",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.dht": {
+    "en": "DHT",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.dht_peers": {
+    "en": "DHT · peers (real count)",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.engine_line": {
+    "en": "BitTorrent engine · AFRAIM72 BT engine · DHT",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.files_empty": {
+    "en": "The file list appears here once the engine has retrieved the real metadata — no sample rows are drawn before that.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.magnet_hint": {
+    "en": "Paste a magnet URI — the engine reads the real metadata",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.metadata_note": {
+    "en": "Metadata (name · size · files · trackers) comes from the engine after you add one",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.path_label": {
+    "en": "Magnet or .torrent path",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.add.real_manager": {
+    "en": "Real torrent manager — metadata arrives from trackers/DHT when peers answer; nothing is simulated",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "torrents.gone": {
     "en": "That torrent job is no longer in the list.",
     "sites": [

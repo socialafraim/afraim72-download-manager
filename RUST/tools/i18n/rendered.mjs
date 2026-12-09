@@ -142,7 +142,9 @@ function dump(url) {
 const unescapeHtml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 const languages = JSON.parse(fs.readFileSync(path.join(I18N, 'languages.json'), 'utf8')).map((l) => l.code);
-const targets = only.length ? only : ['ar', 'fr'];
+// default: every offered language, so the gate in CI covers all of them, not a hand-picked pair
+const registryAll = JSON.parse(fs.readFileSync(path.join(I18N, 'languages.json'), 'utf8'));
+const targets = only.length ? only : registryAll.filter((l) => l.offered && l.code !== 'en').map((l) => l.code);
 
 const harnessHtml = HARNESS.replace('__SCREENS__', JSON.stringify(screens()));
 const server = await serve(harnessHtml);
@@ -188,23 +190,25 @@ const results = {};
 for (const lang of targets) results[lang] = await run(lang);
 server.close();
 
+// Each language is counted against its OWN rendered strings, not another language's: the first
+// language listed used to be the baseline for all of them, so one language's extra or missing
+// string failed the next one's count (nl,cs,sv and pl,tr failed that way while each passed alone).
 const rows = [];
 for (const s of screens()) {
   const enTexts = new Set((Array.isArray(en[s.id]) ? en[s.id] : []).filter((t) => typeof t === 'string'));
-  const row = { screen: s.id, rendered: 0, translated: 0, allowed: 0, untranslated: [], blank: {}, blankKeys: [] };
-  for (const lang of targets) { row[lang] = 0; row.blank[lang] = 0; }
-  const localeTexts = results[targets[0]] && results[targets[0]][s.id];
-  if (!Array.isArray(localeTexts)) { rows.push({ ...row, error: (results[targets[0]] || {}).error || 'screen missing' }); continue; }
-  for (const t of new Set(localeTexts)) {
-    if (isData(t)) { row.allowed++; continue; }
-    row.rendered++;
-    let anyTranslated = false;
-    const identical = enTexts.has(t);
-    for (const lang of targets) {
-      if (!identical || sameTexts[lang].has(t)) { row[lang]++; anyTranslated = true; }
+  const row = { screen: s.id, rendered: 0, allowed: 0, untranslated: [], blank: {}, blankKeys: [], total: {} };
+  for (const lang of targets) { row[lang] = 0; row.total[lang] = 0; row.blank[lang] = 0; }
+  for (const lang of targets) {
+    const own = (results[lang] || {})[s.id];
+    if (!Array.isArray(own)) { row.error = (results[lang] || {}).error || 'screen missing'; continue; }
+    for (const t of new Set(own.filter((x) => typeof x === 'string'))) {
+      if (isData(t)) { if (lang === targets[0]) row.allowed++; continue; }
+      row.total[lang]++;
+      if (!enTexts.has(t) || sameTexts[lang].has(t)) row[lang]++;
+      else row.untranslated.push(lang + ': ' + t);
     }
-    if (!anyTranslated) row.untranslated.push(t);
   }
+  row.rendered = Math.max(0, ...targets.map((l) => row.total[l]));
   const enCells = new Map(Array.isArray(en[s.id + '__cells']) ? en[s.id + '__cells'] : []);
   for (const lang of targets) {
     const raw = (results[lang] || {})[s.id + '__cells'];
@@ -222,15 +226,15 @@ for (const s of screens()) {
 
 if (asJson) { console.log(JSON.stringify({ rows, en, results }, null, 2)); process.exit(0); }
 const cell = (v) => String(v).padStart(12);
-console.log('screen'.padEnd(24) + 'strings'.padStart(9) + 'allowed'.padStart(9) + targets.map((l) => l.padStart(12)).join('') + '  left in English');
-let tot = { rendered: 0, allowed: 0, left: 0 };
-for (const r of targets) tot[r] = 0;
+console.log('screen'.padEnd(24) + 'allowed'.padStart(9) + targets.map((l) => l.padStart(12)).join('') + '  left in English');
+const tot = { allowed: 0, left: 0, total: {} };
+for (const r of targets) { tot[r] = 0; tot.total[r] = 0; }
 for (const row of rows) {
-  tot.rendered += row.rendered; tot.allowed += row.allowed; tot.left += row.untranslated.length;
-  for (const l of targets) tot[l] += row[l] || 0;
-  console.log(row.screen.padEnd(24) + String(row.rendered).padStart(9) + String(row.allowed).padStart(9) + targets.map((l) => cell((row[l] || 0) + '/' + row.rendered)).join('') + '  ' + row.untranslated.length + (row.error ? '  ERROR ' + row.error : ''));
+  tot.allowed += row.allowed; tot.left += row.untranslated.length;
+  for (const l of targets) { tot[l] += row[l] || 0; tot.total[l] += row.total[l] || 0; }
+  console.log(row.screen.padEnd(24) + String(row.allowed).padStart(9) + targets.map((l) => cell((row[l] || 0) + '/' + row.total[l])).join('') + '  ' + row.untranslated.length + (row.error ? '  ERROR ' + row.error : ''));
 }
-console.log('TOTAL'.padEnd(24) + String(tot.rendered).padStart(9) + String(tot.allowed).padStart(9) + targets.map((l) => cell(tot[l] + '/' + tot.rendered)).join('') + '  ' + tot.left);
+console.log('TOTAL'.padEnd(24) + String(tot.allowed).padStart(9) + targets.map((l) => cell(tot[l] + '/' + tot.total[l])).join('') + '  ' + tot.left);
 const sample = rows.flatMap((r) => r.untranslated).slice(0, 40);
 if (sample.length) { console.log('\nleft in English (sample):'); for (const t of sample) console.log('  ' + t.slice(0, 100)); }
 
@@ -247,8 +251,8 @@ for (const lang of targets) {
   const rec = registry.find((l) => l.code === lang);
   const claim = rec && rec.offered ? (rec.claim || 0) : 0;
   if (!claim) continue;
-  const need = Math.ceil((tot.rendered * claim) / 100);
-  if ((results[lang] || {}).error || tot[lang] < need) shortfalls.push(`${lang}: renders ${tot[lang]}/${tot.rendered}, claims ${claim}% (needs ${need})${(results[lang] || {}).error ? ' [' + results[lang].error + ']' : ''}`);
+  const need = Math.ceil((tot.total[lang] * claim) / 100);
+  if ((results[lang] || {}).error || tot[lang] < need) shortfalls.push(`${lang}: renders ${tot[lang]}/${tot.total[lang]}, claims ${claim}% (needs ${need})${(results[lang] || {}).error ? ' [' + results[lang].error + ']' : ''}`);
 }
 if (shortfalls.length) { console.log('\nbelow claim:'); for (const x of shortfalls) console.log('  ' + x); }
 const failed = blanks.length > 0 || shortfalls.length > 0 || (strict && tot.left > 0);

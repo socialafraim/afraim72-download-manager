@@ -24,5 +24,6 @@
   "t.version": "Version is the Swedish word",
   "t.version-3": "Version is the Swedish word; only the placeholder carries the number",
   "t.video": "Video is the Swedish word",
-  "t.video-3": "Video is the Swedish word; the badge is a number"
+  "t.video-3": "Video is the Swedish word; the badge is a number",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Swedish"
 }

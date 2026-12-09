@@ -17,5 +17,6 @@
   "t.torrent-magnet": "torrent and magnet are the Czech words too",
   "t.tracker": "tracker is the Czech word for it",
   "t.video": "video is the Czech word too",
-  "t.video-3": "video is the Czech word too; the rest is a number"
+  "t.video-3": "video is the Czech word too; the rest is a number",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Czech"
 }

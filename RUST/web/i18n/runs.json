@@ -1,9 +1,9 @@
 {
  "source": "catalog.build.json",
- "keys": 1280,
+ "keys": 1289,
  "summary": {
-  "keys": 1280,
-  "plain": 1113,
+  "keys": 1289,
+  "plain": 1122,
   "single_run": 7,
   "multi_run": 160,
   "with_placeholder": 119,
@@ -17355,6 +17355,114 @@
     }
    ],
    "plain": "Chinese (Simplified)",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.choose_files": {
+   "runs": [
+    {
+     "t": "Choose files…",
+     "s": []
+    }
+   ],
+   "plain": "Choose files…",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.dht": {
+   "runs": [
+    {
+     "t": "DHT",
+     "s": []
+    }
+   ],
+   "plain": "DHT",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.dht_peers": {
+   "runs": [
+    {
+     "t": "DHT · peers (real count)",
+     "s": []
+    }
+   ],
+   "plain": "DHT · peers (real count)",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.engine_line": {
+   "runs": [
+    {
+     "t": "BitTorrent engine · AFRAIM72 BT engine · DHT",
+     "s": []
+    }
+   ],
+   "plain": "BitTorrent engine · AFRAIM72 BT engine · DHT",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.files_empty": {
+   "runs": [
+    {
+     "t": "The file list appears here once the engine has retrieved the real metadata — no sample rows are drawn before that.",
+     "s": []
+    }
+   ],
+   "plain": "The file list appears here once the engine has retrieved the real metadata — no sample rows are drawn before that.",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.magnet_hint": {
+   "runs": [
+    {
+     "t": "Paste a magnet URI — the engine reads the real metadata",
+     "s": []
+    }
+   ],
+   "plain": "Paste a magnet URI — the engine reads the real metadata",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.metadata_note": {
+   "runs": [
+    {
+     "t": "Metadata (name · size · files · trackers) comes from the engine after you add one",
+     "s": []
+    }
+   ],
+   "plain": "Metadata (name · size · files · trackers) comes from the engine after you add one",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.path_label": {
+   "runs": [
+    {
+     "t": "Magnet or .torrent path",
+     "s": []
+    }
+   ],
+   "plain": "Magnet or .torrent path",
+   "placeholders": [],
+   "flags": [],
+   "shape": "plain"
+  },
+  "torrent.add.real_manager": {
+   "runs": [
+    {
+     "t": "Real torrent manager — metadata arrives from trackers/DHT when peers answer; nothing is simulated",
+     "s": []
+    }
+   ],
+   "plain": "Real torrent manager — metadata arrives from trackers/DHT when peers answer; nothing is simulated",
    "placeholders": [],
    "flags": [],
    "shape": "plain"
