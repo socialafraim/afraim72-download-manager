@@ -332,6 +332,18 @@ function finish() {
       if (shown.indexOf('not installed') === -1) {
         fail('the About row does not carry the engine\'s own reason; row read: ' + JSON.stringify(shown));
       }
+      /* rule 6: no version text written into the page — the ffmpeg row and both About
+       * chips are painted from the same engine answer, and the page ships them empty. */
+      const ffRow = String(element('#updState-ffmpeg').textContent);
+      if (ffRow.indexOf('not installed') === -1) {
+        fail('the FFmpeg row does not carry the engine\'s own answer; row read: ' + JSON.stringify(ffRow));
+      }
+      ['#vchip-ytdlp', '#vchip-ffmpeg'].forEach(function (sel) {
+        const chip = String(element(sel).textContent);
+        if (/2026\.10\.30|7\.1\b/.test(chip)) {
+          fail('the About chip ' + sel + ' still carries a written-in version; chip read: ' + JSON.stringify(chip));
+        }
+      });
       const install = element('#updInstall-ytdlp');
       if (!install) fail('the yt-dlp row drew no install control, so a machine without the binary has no way to get it');
       if (install.style.display === 'none') {

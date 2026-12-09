@@ -689,16 +689,26 @@
     var state = byId("updState-ytdlp");
     if (!state) return Promise.resolve();
     var install = byId("updInstall-ytdlp");
+    var ffState = byId("updState-ffmpeg");
+    function paintOne(t, row, chip) {
+      if (!row) return;
+      if (t.available) {
+        row.textContent = (t.version ? t.version + " \u00b7 " : "") + (t.path || t.source || "");
+        row.title = "source: " + (t.source || "?");
+      } else {
+        row.textContent = "\u063a\u064a\u0631 \u0645\u062b\u0628\u0651\u062a \u2014 " +
+          (t.reason || "not installed in this environment");
+        row.title = t.reason || "";
+      }
+      if (chip) {
+        chip.textContent = (t.name || "?") + " " + (t.available ? t.version || "\u2713" : "\u2014");
+        chip.title = t.available ? t.path || "" : t.reason || "";
+      }
+    }
     function paint(s) {
       var t = (s && s.ytDlp) || {};
-      if (t.available) {
-        state.textContent = (t.version ? t.version + " · " : "") + (t.path || t.source || "");
-        state.title = "source: " + (t.source || "?");
-      } else {
-        state.textContent = "\u063a\u064a\u0631 \u0645\u062b\u0628\u0651\u062a \u2014 " +
-          (t.reason || "yt-dlp is not installed in this environment");
-        state.title = t.reason || "";
-      }
+      paintOne(t, state, byId("vchip-ytdlp"));
+      paintOne((s && s.ffmpeg) || {}, ffState, byId("vchip-ffmpeg"));
       if (install) install.style.display = t.available ? "none" : "";
     }
     if (install && !install.__a72wired) {
