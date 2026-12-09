@@ -8,6 +8,11 @@ catalogue key of the sentence that page paints for the gap, so the file can be c
 The key column reads `-` in two cases, and nothing else uses it: the control is not drawn at
 all, or the control is drawn and works, so no sentence stands in for it.
 
+The list was built by sweeping every `set.*` key in `view.rs` to the control that paints it, so
+it covers every disabled control that carries a catalogue sentence. Heading text, sub lines and
+hints (`set.packs`, `set.coverage-gap`, `set.path-hint`, `set.foot`, `set.max-conn`, the state
+words) are not rows: they describe or label a row, they do not stand in for a control.
+
 Rules applied throughout: a control the engine cannot back is shown disabled with one short
 sentence from the catalogue, never hidden and never left as a control that does nothing; a
 value the engine does not send is printed as a dash, never as a plausible number; and a string
@@ -16,25 +21,44 @@ from the reference is never reworded to fit.
 | Page | The reference has, the engine does not | What the native page does | Key |
 | --- | --- | --- | --- |
 | General | A "show balloons" toggle for download finished, queue events and errors. | Shown in the reference's shape, off, with the engine's sentence under the row. | `set.notify-gap` |
+| General | An Event sounds select, with a custom sound per event. | Select shown inert with the engine's sentence under the row. | `set.no-backing` |
+| General | An editable auto-capture extension list (`.mp4,.zip,.iso,.pdf,.exe`). | Field shown inert with the engine's sentence under the row. | `set.no-backing` |
 | Connection | Proxy host, port and user fields the settings RPC can write. The engine stores a proxy, but `settingsWrite` cannot write it. | Panel shown in the reference's shape with its controls inert, and the engine's sentence under it. No password field is built, because nothing here could hold one. | `set.proxy-gap` |
 | Connection | Timeout and Buffer as engine settings. | Both cells show a dash, and one sentence names those two and only those two, so Per-server limit is not tarred with the same brush. | `set.timeout-and-buffer-are-not-settings-the-engine-carries` |
 | Downloads | A free-space floor (`min_free_mb`) the settings RPC cannot write. | Shown with the engine's own sentence, not as an editable field. | `set.disk-gap` |
-| Downloads | An FFmpeg path the settings RPC can write. The engine has the setting; no RPC writes it. | Field shown in the reference's shape, inert, with the engine's sentence under it. | `set.ffmpeg-gap` |
-| Downloads | A staging-cleanup action and a settings reset. No RPC exists for either. | Both shown disabled under the reference's maintenance heading, with the engine's sentence under the pair. | `set.maintenance-gap` |
+| Downloads | Detect file change on server: ETag / Last-Modified, restart or keep partial. | Shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Downloads | Verify SHA-256 after assembly. | Shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Downloads | Mark Zone.Identifier (MOTW) on saved files. | Shown inert with the engine's own sentence, which says what the engine writes instead. | `set.motw` |
+| Downloads | Resume support check: Accept-Ranges, if-range with ETag / Last-Modified. | Shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Downloads | A default folder with a Browse button that opens a folder picker. | The path is the engine's own field; Browse is inert with the engine's sentence, because no folder picker is wired here. The staging path under the field is printed from the catalogue. | `set.no-backing` |
+| Categories | Delete lives inside the edit dialog. | Matches: the row carries Edit only, and Delete inside the dialog asks the catalogue's question first. The engine's delete RPC is real, so this is a working control, not an inert one. | `-` |
+| Queues & scheduler | Restart failed files: an attempts-before-giving-up select. | Select shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Queues & scheduler | Backoff ladder: exponential between attempts, `1 → 2 → 4 → 8 → 16 → 30 s`. | Chips are printed because they are the reference's own ladder text; the row is inert with the engine's sentence under it, since nothing in the settings reply carries an attempt policy. | `set.no-backing` |
+| Queues & scheduler | The row sub tells the plan: "starts with the app", "Periodic - daily 23:00 → 07:30", "Quota 20 GB / month". | Not drawn. The engine's `QueueConfig` is name, `max_concurrent`, `speed_limit_kbps`, `on_finish`, `enabled`: there is no queue type, no schedule window and no quota to read. The row shows the engine's numbers through `set.queue-row`. | `-` |
+| Queues & scheduler | A Scheduled state chip. | Not painted: nothing in the settings reply carries a schedule. Running and Idle come from the engine's live items, and Paused from the engine's own `enabled` flag. | `-` |
+| Queues & scheduler | An Open scheduler button. | Wired to the scheduler dialog, the same one the header's button opens: `schedulerGet` reads the windows and `schedulerSet` writes them, so the engine backs it and it is not inert. | `-` |
 | Language | VERSION and UPDATED columns per pack. | Not drawn. Waits on core's `LocaleInfo` gaining `version` and `updated`; the native crate does not read the locale JSON itself. | `-` |
 | Language | A flag per language row. | Not drawn, deliberately: flags are not the same thing as languages. Recorded for the release note. | `-` |
 | Appearance | Theme swatches that apply live on click. | Swatches are painted in each theme's own colours with real type at the reference's sizes, and the grid carries the engine's sentence. The engine's stored theme is printed under the grid rather than mapped onto a tile. | `set.themes-gap` |
 | Appearance | Look tiles that apply live. | Same treatment, with the engine's sentence under the tiles. | `set.looks-gap` |
-| Appearance | A working Mini Monitor toggle and three selects. | Shown in the reference's shape, off, with the engine's sentence under the row. | `set.no-backing` |
+| Appearance | A Show Mini Monitor toggle: always-on-top overlay. | Toggle shown off and inert with the engine's sentence under the row. | `set.no-backing` |
 | Appearance | Theme and look surfaces are gradients. | Solid light stops: iced's container has no gradient fill in this build. Own commit when the ramps are painted. No sentence: this is a paint difference, not an unbacked control. | `-` |
-| Categories | Delete lives inside the edit dialog. | Matches: the row carries Edit only, and Delete inside the dialog asks the catalogue's question first. The engine's delete RPC is real, so this is a working control, not an inert one. | `-` |
-| Queues & scheduler | The row sub tells the plan: "starts with the app", "Periodic - daily 23:00 to 07:30", "Quota 20 GB / month". | Not drawn. The engine's `QueueConfig` is name, `max_concurrent`, `speed_limit_kbps`, `on_finish`, `enabled`: there is no queue type, no schedule window and no quota to read. The row shows the engine's numbers through `set.queue-row`. | `-` |
-| Queues & scheduler | A Scheduled state chip. | Not painted: nothing in the settings reply carries a schedule. Running and Idle come from the engine's live items, and Paused from the engine's own `enabled` flag. | `-` |
-| Queues & scheduler | An Open scheduler button. | Wired to the scheduler dialog, the same one the header's button opens: `schedulerGet` reads the windows and `schedulerSet` writes them, so the engine backs it and it is not inert. | `-` |
 | Security & tools | Two sample site logins with Test and Remove. | Not painted. The engine stores site logins but no RPC adds, tests or removes one, and the kit's rows are sample logins that are not this user's. The panel carries the engine's sentence instead. | `set.site-logins-gap` |
 | Security & tools | Per-download overrides: headers, user-agent and referrer editable per item. | Row shown with its reference sub and a Docs chip, inert, with the engine's sentence under it: the engine keeps only a description and a speed limit per item. | `set.pd-overrides-gap` |
+| Security & tools | An FFmpeg path the settings RPC can write. The engine has the setting; no RPC writes it. | Field shown in the reference's shape, inert, with the engine's sentence under it. | `set.ffmpeg-gap` |
+| Security & tools | A staging-cleanup action and a settings reset. No RPC exists for either. | Both shown disabled under the reference's maintenance heading, with the engine's sentence under the pair. | `set.maintenance-gap` |
 | Security & tools | A Check GitHub button on yt-dlp and on FFmpeg. | Not painted, and no sentence stands in for them. `updateCheck` is hardwired to the application itself (repo from `AFRAIM72_RELEASE_REPO`, version from `CARGO_PKG_VERSION`); there is no per-tool repository and no installed version for either tool anywhere in core. | `-` |
 | RSS | Three checkboxes: a global 15-minute cadence, dedupe, and silent capture. | Painted disabled with one sentence under the panel. Note: dedupe itself is not missing - it is unconditional, by guid, on every check. | `set.rss-check-gap` |
 | RSS | An auto-rule match editor behind "Add rule". | The add button is shown disabled with the engine's sentence: rules are written by `rssRulesAdd`, and the match editor is not built yet. | `set.rss-rules-gap` |
 | RSS | A last-check line and an x remove button on each feed row. | Not painted: the engine's reply gives the feed's enabled state, not a last-check summary, and no remove RPC is wired here. | `-` |
+| Browser integration | Copy extension and Open folder buttons for the connector package. | Both shown disabled with the engine's sentence: the package is described, and neither action is wired in this build. | `set.no-backing` |
+| Browser integration | Pair a browser, with the six HKCU\\…\\7272 HMAC steps. | The steps are painted as the reference draws them; the button is disabled with the engine's sentence, because no pairing handshake exists here. | `set.no-backing` |
+| Browser integration | Hide for 5 minutes, remembered per video and globally per site. | Toggle shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Browser integration | Adopt completed browser downloads: take over downloads started in the browser. | Toggle shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Browser integration | Signed bridge: port 7272, token, nonce, origin check, local only. | Toggle shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Browser integration | The `afraim72://` protocol launch: starts the app if closed, always or allow once. | Toggle shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Browser integration | Capture torrent magnets from any tab, including open shadow roots. | Toggle shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Browser integration (scheduler dialog) | Per-queue plans: a New queue button in the scheduler. | Shown with the engine's sentence: the engine holds one list of time windows for the whole app, not a plan per queue. | `set.sched-rail-gap` |
+| Browser integration (scheduler dialog) | A one-time run, repeat-every and a retry ladder per window. | Apply is inert and the row carries the engine's sentence: the engine stores time windows only. | `set.sched-repeat-gap` |
+| Browser integration (scheduler dialog) | A data quota for the scheduler. | Field shown with a dash, and the engine's sentence: there is no quota setting to edit. | `set.sched-quota-gap` |
 | Statistics | All-time cards and the disk and quota mini rows, with a "from the engine" chip on each. | Painted with dashes and the chips, because `app.js` and `bridge-real.js` feed none of those ids. The chip is a label, not a gap sentence, so the key column stays `-`. | `-` |
