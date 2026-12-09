@@ -4489,7 +4489,6 @@ mod tests {
         for _ in 0..2 {
             held.push(
                 gate.admit(first)
-                    .ok()
                     .expect("two connections from one address are ordinary traffic"),
             );
         }
@@ -4502,11 +4501,10 @@ mod tests {
             }),
             "the third connection from one address must be refused by address, not by total"
         );
-        held.push(gate.admit(second).ok().expect("another address"));
-        held.push(gate.admit(second).ok().expect("another address again"));
+        held.push(gate.admit(second).expect("another address"));
+        held.push(gate.admit(second).expect("another address again"));
         held.push(
             gate.admit("10.0.0.3:1".parse().expect("address"))
-                .ok()
                 .expect("fifth"),
         );
         assert_eq!(
