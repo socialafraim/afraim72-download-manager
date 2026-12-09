@@ -166,7 +166,7 @@ function deSeed() {
    * borrowing the design preview's numbers. Renderers paint over this. */
   /* dlg-changed is on the list for the same reason: its ETags, dates and partial size are
    * a documentation scene until the engine reports a real change. */
-  ["dlg-progress", "dlg-videoinfo", "dlg-torrent", "dlg-torrentdetails", "dlg-stats", "dlg-scheduler", "dlg-changed"].forEach(function (id) {
+  ["dlg-progress", "dlg-videoinfo", "dlg-torrent", "dlg-torrentdetails", "dlg-stats", "dlg-scheduler", "dlg-changed", "dlg-torrentfiles"].forEach(function (id) {
     var d = document.getElementById(id);
     if (!d) return;
     Array.prototype.forEach.call(d.querySelectorAll(".num, .pct, .v"), function (n) { n.textContent = "—"; });
@@ -210,6 +210,29 @@ function deSeed() {
   Array.prototype.forEach.call(document.querySelectorAll(".ta-info .mono"), function (n) {
     if (/^[0-9a-f]{40}$/i.test((n.textContent || "").trim())) n.textContent = "—";
   });
+  /* the content picker carried the same staged tree: a list of files from a torrent the
+     user never opened. The picker keeps its shape and starts with no rows. */
+  var tfl = document.getElementById("dlg-torrentfiles");
+  if (tfl) {
+    Array.prototype.forEach.call(tfl.querySelectorAll(".check"), function (n) { n.remove(); });
+    Array.prototype.forEach.call(tfl.querySelectorAll("table tr"), function (tr) {
+      if (tr.querySelector("td")) tr.remove();
+    });
+    /* the staged file tree itself: one .tf-row per fake file */
+    Array.prototype.forEach.call(tfl.querySelectorAll(".tf-row"), function (n) { n.remove(); });
+    var sum = tfl.querySelector("#taSumN");
+    if (sum) sum.textContent = isAr() ? "لا ملفات" : "No files";
+    var th = tfl.querySelector(".ph b");
+    if (th) th.textContent = isAr() ? "المحتوى" : "Content";
+    var th2 = tfl.querySelector(".dlg-head .t b");
+    if (th2) th2.textContent = isAr() ? "محتوى التورنت" : "Torrent content";
+    var ths = tfl.querySelector(".dlg-head .t span");
+    if (ths) ths.textContent = isAr() ? "يأتي من torrentDetails — لا يُعرض شيء حتى يصل" : "Comes from torrentDetails — nothing is shown until it arrives";
+    var tchip = tfl.querySelector(".dlg-head .chip");
+    if (tchip) { tchip.className = "chip static"; tchip.textContent = "—"; }
+    var tfoot = tfl.querySelector(".dlg-foot .note") || tfl.querySelector(".dlg-foot span");
+    if (tfoot) tfoot.textContent = isAr() ? "لا تورنت محمّل" : "No torrent loaded";
+  }
 }
 if (!shotMode) { try { deSeed(); } catch (e) { console.log("[A72] deSeed", e && e.message); } }
 
