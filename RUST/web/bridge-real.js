@@ -334,6 +334,16 @@ function adapt(raw){
     var span = Math.max(0, (+s.end||0)-(+s.start||0)+1);
     parts.push({ size: span, frac: span>0 ? Math.min(1, r/span) : 0 });
   }
+  /* a torrent mirror row carries no bytes at all: the swarm's numbers live in the torrent
+     manager and mergeTorrentProgress() puts them on the raw row before this runs */
+  if (raw.is_torrent && typeof raw.downloaded === "number") recv = +raw.downloaded || 0;
+  /* the kit draws one segment per split connection and counts them as "parts"; a torrent
+     has pieces, not splits, so the same bar carries the manager's piece count and the chip
+     says how many pieces are done instead of "0 parts" */
+  if (raw.is_torrent && (+raw.pieces_total||0) > 0) {
+    parts = [];
+    for (var pcs = 0; pcs < (+raw.pieces_total); pcs++) parts.push({ size: 0, frac: pcs < (+raw.pieces_done||0) ? 1 : 0 });
+  }
   var stRaw = String(raw.state==null?"":raw.state);
   var st = stRaw.toLowerCase();
   var status = ({ queued:"queued", probing:"downloading", downloading:"downloading",
@@ -344,7 +354,8 @@ function adapt(raw){
      "resumable" comes from one real inspectItem per item, cached. Until it answers the
      chip is absent; a failed call leaves it absent, never assumed. */
   var idKey = String(raw.id);
-  if (status==="downloading" && !(idKey in probeCache) && !probePending[idKey]) probeResumable(idKey);
+  /* a torrent is not an HTTP transfer: there is no Range to ask about, so no probe */
+  if (status==="downloading" && !raw.is_torrent && !(idKey in probeCache) && !probePending[idKey]) probeResumable(idKey);
   var speed = 0;
   if (status==="downloading" && prevT){
     var pr = prevRecv.get(String(raw.id));
@@ -367,7 +378,13 @@ function adapt(raw){
     err: String(raw.error||""), url: url, folder: String(raw.folder||""), queue: String(raw.queue||"Main"),
     engineState: stRaw || status, isTorrent: !!raw.is_torrent, parts: parts, base: speed,
     resumable: probeCache[String(raw.id)] === true,
-    hashPresent: !!raw.expectedHashPresent
+    hashPresent: !!raw.expectedHashPresent,
+    /* torrent rows only: the manager's own snapshot, absent when it did not answer */
+    peersKnown: raw.is_torrent ? (+raw.peers_known||0) : 0,
+    piecesTotal: raw.is_torrent ? (+raw.pieces_total||0) : 0,
+    piecesDone: raw.is_torrent ? (+raw.pieces_done||0) : 0,
+    sequential: raw.is_torrent ? !!raw.sequential : false,
+    torrentState: raw.is_torrent ? String(raw.torrentState||"") : ""
   };
 }
 
@@ -463,19 +480,49 @@ function fireHooks(){
 }
 
 /* ---------- poller: rpc("state") with GET /api/state fallback ---------- */
+/* A torrent shows in `state` as the engine's mirror row, and that row has no size, no byte
+ * count and no peer count — the bytes belong to the torrent manager. torrentList is the
+ * manager's own snapshot, so every torrent row is filled from the job with the same
+ * infohash. A job the manager does not list leaves the row exactly as it was: an unknown
+ * size stays unknown, and the screen says so instead of drawing a made-up one. */
+function mergeTorrentProgress(d){
+  var items = (d && Array.isArray(d.items)) ? d.items : [];
+  var hasTorrent = items.some(function(i){ return i && i.is_torrent; });
+  if (!hasTorrent) return Promise.resolve(d);
+  return rpc("torrentList").then(function(list){
+    var byHash = {};
+    (Array.isArray(list) ? list : []).forEach(function(j){
+      if (j && j.infohash) byHash[String(j.infohash).toLowerCase()] = j;
+    });
+    items.forEach(function(i){
+      if (!i || !i.is_torrent) return;
+      var j = byHash[String(i.infohash||"").toLowerCase()];
+      if (!j) return;
+      i.torrentState = j.state;
+      i.total_size = +j.total_size || 0;
+      i.downloaded = +j.downloaded_bytes || 0;
+      i.peers_known = +j.peers_known || 0;
+      i.pieces_total = +j.pieces_total || 0;
+      i.pieces_done = +j.pieces_done || 0;
+      i.sequential = !!j.sequential;
+    });
+    return d;
+  }, function(){ return d; });   /* the manager did not answer: the rows keep their own facts */
+}
+
 function pollOnce(){
   if (shotMode) return Promise.resolve();
   var t0 = performance.now();
   return rpc("state").then(function(d){
     latencyMs = performance.now()-t0; live.latencyMs = latencyMs;
-    ingestState(d);
+    return mergeTorrentProgress(d).then(ingestState);
   }, function(err){
     return fetch("/api/state", { cache:"no-store" }).then(function(r){
       if (!r.ok) throw new Error("HTTP "+r.status+" from /api/state");
       return r.json();
     }).then(function(d){
       latencyMs = performance.now()-t0; live.latencyMs = latencyMs;
-      ingestState(d);
+      return mergeTorrentProgress(d).then(ingestState);
     }).catch(function(){ offline(err && err.message ? err.message : err); });
   });
 }
