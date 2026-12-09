@@ -153,6 +153,31 @@ impl view::Source for EngineSource {
                     folder: g.settings.downloads_dir.clone(),
                     start_with_windows: g.settings.start_with_windows,
                     clipboard_monitor: g.settings.clipboard_monitor,
+                    max_segments: g.settings.max_segments.max(0) as u32,
+                    max_per_host: g.settings.max_concurrent_per_host.max(0) as u32,
+                    user_agent: g.settings.user_agent.clone(),
+                    mark_web_files: g.settings.mark_web_files,
+                    auto_virus_scan: g.settings.auto_virus_scan,
+                    virus_cmd: g.settings.virus_cmd.clone().unwrap_or_default(),
+                    min_free_mb: g.settings.min_free_mb,
+                    categories: g
+                        .settings
+                        .categories
+                        .iter()
+                        .map(|c| (c.name.clone(), c.folder.clone(), c.extensions.join(" ")))
+                        .collect(),
+                    queues: g
+                        .settings
+                        .queues
+                        .iter()
+                        .map(|q| {
+                            (
+                                q.name.clone(),
+                                q.max_concurrent.max(0) as u32,
+                                format!("{:?}", q.on_finish),
+                            )
+                        })
+                        .collect(),
                     max_downloads: g.settings.max_downloads.max(0) as u32,
                     language: g.settings.language.clone(),
                     theme: g.settings.theme.clone(),
@@ -162,6 +187,15 @@ impl view::Source for EngineSource {
                 folder: String::new(),
                 start_with_windows: false,
                 clipboard_monitor: false,
+                max_segments: 0,
+                max_per_host: 0,
+                user_agent: String::new(),
+                mark_web_files: false,
+                auto_virus_scan: false,
+                virus_cmd: String::new(),
+                min_free_mb: 0,
+                categories: Vec::new(),
+                queues: Vec::new(),
                 max_downloads: 0,
                 language: String::new(),
                 theme: String::new(),
