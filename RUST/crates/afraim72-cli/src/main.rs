@@ -71,7 +71,7 @@ fn main() {
     // window and no focus steal (CHANGELOG 2.6.0). That is the hidden serve start this tree
     // already has, so the flag maps onto it instead of being refused as an unknown option.
     if wants_background(&args) {
-        match parse_serve_args(&["--tray".to_string()]) {
+        match parse_serve_args(&["--tray".to_string(), "--hidden".to_string()]) {
             Ok(plan) => std::process::exit(serve_launch(&plan)),
             Err(r) => {
                 eprintln!("{}", r.message);
