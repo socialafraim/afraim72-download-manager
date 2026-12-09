@@ -7457,13 +7457,9 @@ fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
 /// The dashed pick-and-drop panel under the General fields (index.html:863, :2499). iced has
 /// no dashed container border, so the box keeps the page's radius, fill, padding and type
 /// with a solid hairline in the same colour.
-fn set_dropzone(app: &App) -> Element<'static, Msg> {
+fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(
-            app.tr("t.drop-zone-drop-links-torrent-or-magnet-files-any"),
-            12.0,
-            TXT2,
-        ))
+        Container::new(txt_c(app.tr(key), 12.0, TXT2))
         .width(Length::Fill)
         .padding(14)
         .align_x(Alignment::Center)
@@ -7532,7 +7528,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         true,
                     ),
                 ]),
-                set_dropzone(app),
+                set_dropzone(app, "t.drop-zone-drop-links-torrent-or-magnet-files-any"),
             ],
             14.0,
         ),
@@ -7963,6 +7959,36 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_head(app, h2, &sub6),
                     txt_c(app.tr("set.coverage-gap"), 10.5, TXT3),
                     set_panel(rows),
+                    // The import drop zone and the sentence that says what dropping does
+                    // (index.html:2646). iced has no toast, so that sentence is the note under
+                    // the box rather than a popup.
+                    set_dropzone(app, "t.import-community-language-pack-zip-drop-here-or"),
+                    txt_c(
+                        app.tr("t.community-packs-are-not-installed-by-this-build"),
+                        10.5,
+                        TXT3,
+                    ),
+                    // The Community packs panel (index.html:2647-2651): a head with the
+                    // not-in-this-build chip and the body sentence. The kit's table of named
+                    // translators is invented sample data and is deliberately not copied.
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.community-packs"), 12.5, TXT),
+                                    filler(),
+                                    chip_xs(app.tr("t.not-in-this-build"), 20.0, 10.0, app.rtl()),
+                                ],
+                            ),
+                            6.0,
+                        ),
+                        txt_c(
+                            app.tr("t.no-community-pack-is-downloaded-or-installed-by"),
+                            11.0,
+                            TXT3,
+                        ),
+                    ]),
                 ],
                 14.0,
             )
