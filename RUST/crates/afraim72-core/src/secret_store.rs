@@ -77,7 +77,7 @@ mod imp {
         // typed password and is wrapped below. Re-wrapping a non-blob loses nothing — it
         // decrypts back to exactly the same string — so unlike the envelope path there is
         // no corrupt record to preserve here.
-        if s.starts_with("a72dpapi:") && Self::unprotect(Some(s)).is_ok() {
+        if s.starts_with("a72dpapi:") && unprotect(Some(s)).is_ok() {
             return Ok(s.to_string());
         }
         let bytes = s.as_bytes();
