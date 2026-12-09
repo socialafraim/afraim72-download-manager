@@ -1062,6 +1062,12 @@ mod tests {
     #[test]
     fn watched_config_round_trips_json_and_refuses_bad_values() {
         let data = scratch("roundtrip");
+        // A watched dir must be an ABSOLUTE path (the loader refuses otherwise), and
+        // "/tmp/w" is not absolute on Windows — Path::is_absolute wants a drive prefix
+        // there, so the fixture was refused on the runner and the round-trip never
+        // happened. The temp dir is absolute on every platform and keeps the test's
+        // intent (one dir entry plus one seen path under it).
+        let w = std::env::temp_dir().join("a72-watched-w");
         let doc = WatchedDoc {
             config: WatchedConfig {
                 enabled: true,
@@ -1069,7 +1075,7 @@ mod tests {
                 stability_secs: 2,
                 extensions: vec![".a72list".into()],
                 dirs: vec![WatchedDir {
-                    path: "/tmp/w".into(),
+                    path: w.to_string_lossy().into_owned(),
                     extensions: vec![".txt".into()],
                     action: ACTION_AUTO_ADD.into(),
                 }],
@@ -1077,7 +1083,7 @@ mod tests {
             state: WatchedState {
                 seen: {
                     let mut s = BTreeSet::new();
-                    s.insert("/tmp/w/old.a72list".into());
+                    s.insert(w.join("old.a72list").to_string_lossy().into_owned());
                     s
                 },
             },

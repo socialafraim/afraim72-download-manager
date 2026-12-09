@@ -4739,8 +4739,13 @@ mod tests {
             "tracker URL verbatim"
         );
         let st = v["result"]["state"].as_str().unwrap_or("");
+        // A single sample cannot insist the transfer is still running: on a fast loopback
+        // swarm the fixture can already be Completed by the time this RPC answers (seen on
+        // Windows, where the whole download finished before the first torrentDetails).
+        // The honest claim here is that the state is one the engine really reports; the
+        // poll below is what proves the transfer actually completed with the right bytes.
         assert!(
-            st == "FetchingMetadata" || st == "Downloading",
+            matches!(st, "FetchingMetadata" | "Downloading" | "Completed"),
             "honest live state, got {st}"
         );
 
