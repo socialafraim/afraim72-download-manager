@@ -29,5 +29,7 @@
   "t.version": "version is the French word too; the dash stands where the engine's number goes",
   "t.version-3": "version is the French word too; the rest is the engine's number",
   "t.violet": "the colour name is violet in French too",
-  "t.hi-hindi": "Hindi is spelled Hindi in this language too"
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
+  "nav.torrents": "the French word for torrents is \"torrents\"; the loanword is the ordinary term",
+  "about.version": "\"version\" is the French word as well"
 }

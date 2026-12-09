@@ -13050,5 +13050,173 @@
     "sites": [
       "native-shell"
     ]
+  },
+  "nav.downloads": {
+    "en": "Downloads",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "nav.torrents": {
+    "en": "Torrents",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "nav.settings": {
+    "en": "Settings",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "nav.about": {
+    "en": "About",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "col.speed": {
+    "en": "Download speed",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "col.progress": {
+    "en": "In progress",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "empty.downloads": {
+    "en": "Nothing in the list. Add a download to see it here.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "empty.torrents": {
+    "en": "No torrent jobs. Add a magnet link or a .torrent file.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrents.pick": {
+    "en": "Pick a torrent job to see its details.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrents.seed.rule": {
+    "en": "Seed rule",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrents.seed.ratio": {
+    "en": "Stop at ratio",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrents.seed.minutes": {
+    "en": "Stop after (minutes)",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrents.seed.none": {
+    "en": "This engine build does not report a seed rule for this job.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "btn.save": {
+    "en": "Save",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "btn.stop_seeding": {
+    "en": "Stop seeding",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.folder": {
+    "en": "Downloads folder",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.max_downloads": {
+    "en": "Maximum downloads at once",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.language": {
+    "en": "Language",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.theme": {
+    "en": "Theme",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.readonly": {
+    "en": "These are the engine's own settings, read here. Editing them lands with the settings screen.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.no_catalog": {
+    "en": "No language catalog is installed yet, so only English is offered.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "settings.catalog": {
+    "en": "Installed languages",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "about.version": {
+    "en": "Version",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "about.items": {
+    "en": "Items in the engine",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "about.engine_version": {
+    "en": "The version above is read from the program's own metadata, never typed into the source.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "state.probing": {
+    "en": "Probing",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "state.assembling": {
+    "en": "Assembling",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "state.missing": {
+    "en": "Missing",
+    "sites": [
+      "native-ui"
+    ]
   }
 }
