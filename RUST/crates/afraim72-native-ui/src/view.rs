@@ -6582,19 +6582,10 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 wide(col_of(
                     vec![
                         bold(app.tr("t.statistics"), 15.0, TXT),
-                        // The shipped markup's line carries the all-time clause as well; the
-                        // catalogue key holds the shorter RUST/web wording until the corrected
-                        // line lands in every language, so the English sentence is the fallback.
+                        // The shipped markup's line, now a catalogue key in all fourteen
+                        // languages (i18n-v2 f657d2d), so there is no English fallback left.
                         txt_c(
-                            {
-                                let k = "t.engine-counters-all-time-totals-this-session-and-the-run-log";
-                                let v = app.tr(k);
-                                if v == k {
-                                    "Engine counters — all-time totals, this session and the run log".to_string()
-                                } else {
-                                    v
-                                }
-                            },
+                            app.tr("t.engine-counters-all-time-totals-this-session-and-the-run-log"),
                             11.0,
                             TXT3,
                         ),
@@ -7597,6 +7588,242 @@ fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
             border: iced::border::rounded(12).width(1.5).color(c(0xC7, 0xD0, 0xE2)),
             ..Default::default()
         }),
+    )
+}
+
+/// Whether a bridge answers on the port the extension pairs with (index.html:7272). A
+/// refused connection answers in microseconds, so this measures instead of waiting.
+fn bridge_live_now() -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    match ("127.0.0.1", 7272u16).to_socket_addrs() {
+        Ok(mut addrs) => match addrs.next() {
+            Some(addr) => {
+                TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(250)).is_ok()
+            }
+            None => false,
+        },
+        Err(_) => false,
+    }
+}
+
+fn bridge_probe(app: &mut App) {
+    app.bridge = Some((std::time::Instant::now(), bridge_live_now()));
+}
+
+/// The catalogue carries the reference's status dot as markup; the view draws its own.
+fn strip_dot(s: &str) -> String {
+    let mut out = s.to_string();
+    while let Some(a) = out.find("<span") {
+        let Some(b) = out[a..].find("</span>") else {
+            break;
+        };
+        out.replace_range(a..a + b + 7, "");
+    }
+    out.trim().to_string()
+}
+
+fn dot_c(color: Color) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(7.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(color.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+/// One `.bcard` (index.html:823-835): the icon tile, the browser name over the connector
+/// line, the measured state, the two buttons, and the reason they are off when they are.
+fn browser_card(
+    app: &App,
+    name: &str,
+    state: &str,
+    tone: Color,
+    first: &str,
+    live: bool,
+) -> Element<'static, Msg> {
+    let icon = Element::from(
+        Container::new(nav_icon(5, ACC))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(34.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(10),
+                ..Default::default()
+            }),
+    );
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                icon,
+                col_of(
+                    vec![
+                        bold(app.tr(name), 13.5, TXT),
+                        txt_c(app.tr("t.connector-2-5"), 10.5, TXT3),
+                    ],
+                    1.0,
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let line = row_of(
+        order(
+            app.rtl(),
+            vec![dot_c(tone), wide(txt_c(state.to_string(), 11.5, tone))],
+        ),
+        7.0,
+    );
+    let first_btn = if live {
+        btn(app.tr(first), false, Msg::BridgeProbe)
+    } else {
+        btn_off(app.tr(first))
+    };
+    let acts = row_of(
+        order(
+            app.rtl(),
+            vec![first_btn, btn_off(app.tr("t.install-extension"))],
+        ),
+        7.0,
+    );
+    // The measured line above is the reason the buttons are off, and it comes from the
+    // catalogue in every language, so the card needs no second sentence under them.
+    let body = vec![head, line, acts];
+    Element::from(
+        Container::new(col_of(body, 10.0))
+            .width(Length::Fill)
+            .padding(14)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 14.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// The two floating-button styles (index.html:836-843), drawn at their own sizes: the pill
+/// is 34 high with a full radius, the tab 30 high pinned to a corner.
+fn pill_style(app: &App) -> Element<'static, Msg> {
+    let opt = |on: bool, demo: Element<'static, Msg>, cap: &str| -> Element<'static, Msg> {
+        Element::from(
+            Container::new(col_of(vec![demo, txt_c(app.tr(cap), 10.5, TXT3)], 8.0))
+                .width(Length::Fill)
+                .padding(10)
+                .align_x(Alignment::Center)
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(if on { ACC_SOFT } else { CARD }.into()),
+                    border: iced::border::Border {
+                        color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                        width: 1.0,
+                        radius: 12.0.into(),
+                    },
+                    ..Default::default()
+                }),
+        )
+    };
+    let pill_demo = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    nav_icon(6, Color::WHITE),
+                    // The shipped page prints this sample size in the demo pill itself
+                    // (web-assets index.html, the browser page's .pill-demo); it is the
+                    // reference's own static text, not an engine figure.
+                    txt_c("1080p · 128 MB".to_string(), 11.0, Color::WHITE),
+                ],
+            ),
+            7.0,
+        ))
+            .width(Length::Shrink)
+            .height(Length::Fixed(34.0))
+            .padding([0, 13])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    let tab_demo = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    nav_icon(7, Color::WHITE),
+                    txt_c(app.tr("t.download"), 11.0, Color::WHITE),
+                ],
+            ),
+            7.0,
+        ))
+        .width(Length::Shrink)
+        .height(Length::Fixed(30.0))
+        .padding([0, 13])
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC.into()),
+            border: iced::border::rounded(10),
+            ..Default::default()
+        }),
+    );
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                opt(true, pill_demo, "t.pill-expands-on-hover"),
+                opt(false, tab_demo, "t.tab-pinned-to-video-corner"),
+            ],
+        ),
+        8.0,
+    )
+}
+
+/// The same select as `set_box`, stretched to its column: the reference's three field
+/// selects fill a third of the panel each (index.html:2620-2624).
+fn set_box_fill(value: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(row_of(
+            vec![
+                wide(txt_c(value.to_string(), 11.5, TXT3)),
+                txt_c("\u{25be}", 9.0, TXT3),
+            ],
+            6.0,
+        ))
+        .width(Length::Fill)
+        .padding([6, 10])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::Border {
+                color: LINE,
+                width: 1.0,
+                radius: 9.0.into(),
+            },
+            ..Default::default()
+        }),
+    )
+}
+
+/// One labelled select of the three-column field row (index.html:2620-2624).
+fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(
+            vec![
+                txt_c(app.tr(label), 10.5, TXT3),
+                set_box_fill(&app.tr(value)),
+            ],
+            5.0,
+        ))
+        .width(Length::Fill),
     )
 }
 
@@ -8730,15 +8957,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             };
             let tone = if live { GOOD } else { c(0xD9, 0x9B, 0x1C) };
             let state = strip_dot(&app.tr(state_key));
-            let card = |name: &str, first: &str| browser_card(app, name, &state, tone, first, live);
+            let card = |name: &str, first: &str| {
+                browser_card(app, name, &state, tone, first, live)
+            };
             col_of(
                 vec![
                     set_head(app, h2, sub),
                     row_of(
-                        vec![
-                            card("t.chrome", "t.reconnect"),
-                            card("t.firefox", "t.connect"),
-                        ],
+                        vec![card("t.chrome", "t.reconnect"), card("t.firefox", "t.connect")],
                         12.0,
                     ),
                     row_of(vec![card("t.edge", "t.reconnect"), filler()], 12.0),
