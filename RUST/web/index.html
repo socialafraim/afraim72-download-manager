@@ -2984,6 +2984,8 @@ table.tk tr:hover td{background:#F4F7FC}
   </div><!-- /frame-wrap -->
 </div><!-- /stage -->
 
+<!-- the loader defines T and state; every script below it may call T() at parse time -->
+<script src="i18n.js"></script>
 <script>
 /* ================= AFRAIM72 UI prototype — engine + interactions (LIGHT) ================= */
 "use strict";
@@ -4243,7 +4245,11 @@ function taAddToast(){
     rows.forEach(r=>{ r.style.display = (!q || r.dataset.hit) ? "" : "none"; });
   });
   if(stg) stg.addEventListener("change", ()=> $("#taStage").classList.toggle("on", stg.checked));
-  taUpdate();
+  /* taUpdate() paints catalog text through T(), and this block runs before i18n.js has defined
+     T: calling it here threw and killed the rest of this script on every load. Run it when the
+     loader is up. */
+  if (window.T) taUpdate();
+  else document.addEventListener("DOMContentLoaded", function(){ taUpdate(); });
 })();
 
 
@@ -4328,7 +4334,6 @@ if(new URLSearchParams(location.search).get("shot")==="1") document.body.classLi
 setInterval(tick, 800); tick();
 
 </script>
-<script src="i18n.js"></script>
 <script src="bridge-real.js"></script>
 <script src="desktop.js"></script>
 <script src="wiring.js"></script>
