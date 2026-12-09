@@ -4372,6 +4372,166 @@ mod tests {
         mgr.stop_dht_node();
     }
 
+    // ── encryption is proven by the refusal, not only by the transfer ─────────
+
+    #[test]
+    fn libtorrent_forced_refuses_a_seeder_that_does_not_encrypt() {
+        // The differential half of the encryption proof: the same run that passes when our
+        // seeder encrypts must fail when it does not. A forced libtorrent refuses a plaintext
+        // peer, so its refusal is its own statement that the successful run was encrypted.
+        if !libtorrent_available() {
+            return;
+        }
+        let fx = build_fixture("fixture.bin", &[]);
+        let share = temp_test_dir("lt-mse-refuse-share");
+        let save = temp_test_dir("lt-mse-refuse-save");
+        let log = harness_log("libtorrent-refuses-our-plaintext");
+        std::fs::write(share.join("fixture.bin"), &fx.payload).expect("payload on disk");
+        let torrent_path = share.join("fixture.torrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        let mgr = TorrentManager::new(4);
+        mgr.set_crypto_policy(crate::torrent_wire::PeerCrypto::Off);
+        let id = mgr
+            .add_from_bytes(&fx.doc, share.to_str().expect("share dir"))
+            .expect("job added");
+        let port = mgr.seed(&id).expect("our engine seeds");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+
+        let out = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_download.py"))
+            .arg(&torrent_path)
+            .arg(&save)
+            .arg(port.to_string())
+            .arg(&expected)
+            .arg(&log)
+            .arg("forced")
+            .env("LT_DEADLINE", "12")
+            .output()
+            .expect("python3 runs");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        println!("{stdout}");
+        assert!(
+            !out.status.success(),
+            "a forced libtorrent downloaded from a plaintext seeder, so the encryption proof \
+             from the passing run means nothing; log at {}",
+            log.display()
+        );
+        assert!(
+            stdout.contains("the download never completed"),
+            "the run has to fail because the transfer never finished, not for another reason: \
+             {stdout}"
+        );
+        // attribution, not just a failure: libtorrent's own record has to say it was forced,
+        // that it held no peer, and that it moved no payload
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            text.contains("encryption policy: forced"),
+            "libtorrent must be recorded as forced for this run to mean anything: {text}"
+        );
+        assert!(
+            text.contains("peers=0") && text.contains("done=0"),
+            "a forced libtorrent must end with no peer and no bytes, which is a refusal rather \
+             than a slow transfer: {text}"
+        );
+    }
+
+    #[test]
+    fn our_engine_refuses_a_plaintext_libtorrent_under_require() {
+        // the mirror image, and the half that "we encrypt" usually forgets: under require we
+        // must refuse a peer that will not encrypt
+        if !libtorrent_available() {
+            return;
+        }
+        use std::io::BufRead as _;
+        let save = temp_test_dir("lt-mse-plain-source");
+        let ours = temp_test_dir("lt-mse-require-ours");
+        let log = harness_log("our-engine-refuses-plaintext");
+        let torrent_path = ours.join("fixture.torrent");
+        let _ = std::fs::remove_file(&torrent_path);
+
+        let mut child = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_seed_and_track.py"))
+            .arg(&save)
+            .arg(&torrent_path)
+            .arg(&log)
+            .env("LT_ENC", "plain")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let ready = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("READY ")))
+            .expect("the libtorrent seeder reports READY");
+        let parts: Vec<&str> = ready.split_whitespace().collect();
+        let tracker_port: u16 = parts[2].parse().expect("tracker port");
+        let fx = build_fixture(
+            "fixture.bin",
+            &[format!("http://127.0.0.1:{tracker_port}/announce")],
+        );
+        std::fs::write(save.join("fixture.bin"), &fx.payload).expect("payload for libtorrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+        let seeding = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("SEEDING ")))
+            .expect("the libtorrent seeder reports SEEDING");
+        println!("libtorrent side: {seeding}");
+
+        let mgr = TorrentManager::new(4);
+        mgr.set_crypto_policy(crate::torrent_wire::PeerCrypto::RequireEncrypted);
+        let id = mgr
+            .add_from_bytes(&fx.doc, ours.to_str().expect("download dir"))
+            .expect("job added");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+        let deadline = std::time::Instant::now() + Duration::from_secs(12);
+        let mut landed = false;
+        while std::time::Instant::now() < deadline {
+            if let Ok(bytes) = std::fs::read(ours.join("fixture.bin")) {
+                if hex::encode(Sha1::digest(&bytes)) == expected {
+                    landed = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let state = mgr
+            .details(&id)
+            .map(|d| (d.state, d.peers_known, d.downloaded_bytes, d.error));
+        let _ = std::fs::write(format!("{}.stop", log.display()), b"stop");
+        let _ = child.wait();
+        for line in lines.by_ref() {
+            if let Ok(line) = line {
+                println!("{line}");
+            }
+        }
+        assert!(
+            !landed,
+            "our engine completed a download from a plaintext-only peer under RequireEncrypted; \
+             job state {state:?}, log at {}",
+            log.display()
+        );
+        // attribution: libtorrent's own line says it was plaintext-only, and our job says the
+        // refusal was the MSE handshake rather than a timeout or a dead peer
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            text.contains("outgoing encryption policy: disabled"),
+            "libtorrent must be recorded as plaintext-only for this run to mean anything: {text}"
+        );
+        let error = mgr
+            .details(&id)
+            .and_then(|d| d.error)
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(
+            error.contains("mse") || error.contains("encrypt"),
+            "the job must say the encryption handshake was refused, not just that it stopped: \
+             {error:?}"
+        );
+        mgr.stop_dht_node();
+    }
+
     #[test]
     fn dht_answers_that_cannot_be_peers_are_dropped_with_a_reason() {
         let own: SocketAddr = "203.0.113.9:6881".parse().expect("own");

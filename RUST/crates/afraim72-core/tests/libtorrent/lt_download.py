@@ -31,6 +31,11 @@ elif enc == "forced":
     settings["in_enc_policy"] = int(lt.enc_policy.pe_forced)
 ses = lt.session(settings)
 logline("libtorrent " + lt.version)
+st = ses.get_settings()
+logline("policy read-back: enc=%s out=%s in=%s (pe_forced=%d pe_disabled=%d pe_enabled=%d)" % (
+    enc, st["out_enc_policy"], st["in_enc_policy"],
+    int(lt.enc_policy.pe_forced), int(lt.enc_policy.pe_disabled),
+    int(lt.enc_policy.pe_enabled)))
 ti = lt.torrent_info(torrent)
 p = lt.add_torrent_params()
 p.ti = ti

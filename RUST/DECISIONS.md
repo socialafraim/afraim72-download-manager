@@ -184,3 +184,11 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   order — so a literal `2` in a harness meant "never encrypt" while its log said "forced".
   Every setting and every log line carrying one of these numbers is read through the
   binding's own enum, never from the header.
+- **MSE is proven by behaviour, bytes and refusal — not by `peer_info.flags`.** In this
+  binding libtorrent 2.1.3 reports `peer_info.flags` as 131242 for an encrypted peer in both
+  directions, which carries neither `rc4_encrypted` (0x80000) nor `plaintext_encrypted`
+  (0x100000); the field is not the per-peer statement the C++ header suggests. The proof used
+  instead: libtorrent's first 96 bytes on the wire are an MSE handshake when it is forced
+  (`6d f8 …`, not the `13` of a plaintext handshake), the transfer completes byte-exact, and
+  the two refusal runs fail with libtorrent's own record saying it was forced / plaintext-only.
+  Anyone looking for the flag again should know it was checked and set aside for a reason.

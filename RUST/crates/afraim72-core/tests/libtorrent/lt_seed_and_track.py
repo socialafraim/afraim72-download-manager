@@ -39,17 +39,18 @@ settings = {
     "enable_dht": False, "enable_lsd": False,
     "enable_upnp": False, "enable_natpmp": False,
 }
-enc_mode = os.environ.get("LT_ENC", "plain")
-if enc_mode == "forced":
-    # pe_forced: this seeder refuses to talk to a peer that cannot encrypt, so a completed
-    # transfer is proof the session was encrypted rather than a plaintext fallback
-    settings["out_enc_policy"] = lt.enc_policy.pe_forced
-    settings["in_enc_policy"] = lt.enc_policy.pe_forced
-elif enc_mode == "plain":
-    # hypothesis 1: the seeder's default policy prefers MSE/PE outbound and resets a peer
-    # that answers plaintext, so force plaintext on both directions for this test
-    settings["out_enc_policy"] = lt.enc_policy.pe_enabled
-    settings["in_enc_policy"] = lt.enc_policy.pe_enabled
+# The policy numbers come from the binding, never from the C++ header: in this binding
+# pe_forced is 0 and pe_disabled is 2, the reverse of the header's order, and a literal 2
+# here once meant "never encrypt" while the log said "forced".
+enc_mode = os.environ.get("LT_ENC", "prefer")
+ENV_POLICY = {
+    "plain": int(lt.enc_policy.pe_disabled),   # plaintext only, in and out
+    "forced": int(lt.enc_policy.pe_forced),    # refuses any peer that cannot encrypt
+    "prefer": int(lt.enc_policy.pe_enabled),   # either, MSE first
+}
+policy = ENV_POLICY[enc_mode]
+settings["out_enc_policy"] = policy
+settings["in_enc_policy"] = policy
 # every category, including peer_log: the reason a strict client hangs up on a
 # connection is in that log, not in the summary alerts
 settings["alert_mask"] = 0xFFFFFFFF
@@ -60,9 +61,15 @@ settings["alert_mask"] = 0xFFFFFFFF
 allow_multiple = os.environ.get("AFRAIM72_LT_ALLOW_MULTIPLE", "1") not in ("0", "false", "no")
 settings["allow_multiple_connections_per_ip"] = allow_multiple
 ses = lt.session(settings)
-logline("libtorrent " + lt.version + " enc=" + os.environ.get("LT_ENC", "plain"))
-# the pack that actually landed on the session, not the one we meant to build
+logline("libtorrent " + lt.version + " enc=" + enc_mode)
+# the pack that actually landed on the session, not the one we meant to build: read every
+# policy back after setting it, and print the enum values beside it so a reader can check
+# the number against the binding instead of the header
 st = ses.get_settings()
+logline("policy read-back: enc=%s wanted=%d out=%s in=%s (pe_forced=%d pe_disabled=%d pe_enabled=%d)" % (
+    enc_mode, policy, st["out_enc_policy"], st["in_enc_policy"],
+    int(lt.enc_policy.pe_forced), int(lt.enc_policy.pe_disabled),
+    int(lt.enc_policy.pe_enabled)))
 for key in ("in_enc_policy", "out_enc_policy", "listen_interfaces",
             "allow_multiple_connections_per_ip", "enable_incoming_tcp",
             "enable_incoming_utp", "alert_mask", "prefer_rc4"):
