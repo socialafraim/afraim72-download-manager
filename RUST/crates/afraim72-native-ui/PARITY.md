@@ -1,0 +1,11 @@
+# Parity ledger (items the engine or the reference cannot back)
+
+Each row is a gap found while porting a screen. Nothing here is faked in the shipped UI.
+
+| Screen | Gap | State |
+| --- | --- | --- |
+| Video grabber | The core has no detection of a video on a page open in the built-in browser. Only a URL the user gives is probed (`YtDlp::probe`, yt_dlp.rs:125, RPC `videoProbe`). | The "Sent to AFRAIM72" toast, extension badge, bottom Download bar and Page links list are not built. Empty states tell the user what to do. |
+| Video grabber / Video info | `videoDownload` (browser_api.rs ~2408) starts a worker thread and reports only a message event. It returns no queue item and no id. | Start download calls it and closes the dialog; the new row cannot be shown until the engine returns an item. |
+| Video info | Description field is a one-line input; the reference is a 3-line textarea. Analyze button has no icon. Browse and Download later do nothing yet (no folder-picker or schedule command in the core contract). | Open deviation. |
+| Video info | Analyze runs `videoProbe` on the UI thread (core caps it at 20 s). | To move to a background task with the source.rs work. |
+| Not enough space / File changed | No engine event feeds these dialogs; values come from `App.alert`, which only the harness (AFRAIM72_SCENE=1) fills. Sentences have no inline bold. The ETag block lacks the reference's mono panel and the footer divider. | Open deviation. |

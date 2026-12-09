@@ -56,5 +56,13 @@
  "vg.subtitles_none": "Subtitles: none reported yet",
  "vg.filter_links": "Filter links…",
  "vg.links_empty": "Open a page in the built-in browser and its links are read here.",
- "vg.downloads_empty": "Live from the AFRAIM72 engine"
+ "vg.downloads_empty": "Live from the AFRAIM72 engine",
+ "vi.title": "Video info",
+ "vi.need_url": "Paste a video page link first.",
+ "vg.empty_hint": "Paste the video link in Video info and press Analyze, or open the page in the built-in browser so its content can be read.",
+ "vi.clip_suffix": "clip",
+ "nd.sentence": "{name} needs {need} but {folder} has only {free} free.",
+ "nd.note": "Checked before start · choose another folder or free up space",
+ "fc.partial": "Your partial download ({size}) may not match the new file.",
+ "fc.new": "New"
 }

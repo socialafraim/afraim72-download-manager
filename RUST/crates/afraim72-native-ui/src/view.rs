@@ -262,6 +262,8 @@ pub enum Dialog {
     Details,
     VideoInfo,
     Grabber,
+    NoSpace,
+    Changed,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -308,6 +310,8 @@ pub enum Msg {
     ToggleTrim(bool),
     TrimFromChanged(String),
     PickFormat(usize),
+    Analyze,
+    StartVideo,
     GrabTab(u8),
     TrimToChanged(String),
     MagnetChanged(String),
@@ -337,6 +341,7 @@ pub struct App {
     trim_from: String,
     trim_to: String,
     scene: bool,
+    alert: Vec<String>,
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -844,6 +849,50 @@ impl canvas::Program<Msg> for Glyph {
                         b.close();
                     }),
                     c(0x16, 0x2B, 0x4D),
+                );
+            }
+            // alert: a triangle with a bar and a dot
+            12 => {
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.5, 0.05));
+                        b.line_to(p(0.97, 0.92));
+                        b.line_to(p(0.03, 0.92));
+                        b.close();
+                    }),
+                    c(0xC7, 0x77, 0x00),
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.46, 0.34), iced::Size::new(w * 0.08, h * 0.32)),
+                    Color::WHITE,
+                );
+                frame.fill(&canvas::Path::circle(p(0.5, 0.78), w * 0.05), Color::WHITE);
+            }
+            // refresh: an open ring and an arrowhead
+            13 => {
+                let n = 22;
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        for i in 0..=n {
+                            let a = 0.6 + (i as f32 / n as f32) * 4.9;
+                            let q = p(0.5 + 0.36 * a.cos(), 0.5 + 0.36 * a.sin());
+                            if i == 0 {
+                                b.move_to(q)
+                            } else {
+                                b.line_to(q)
+                            }
+                        }
+                    }),
+                    canvas::Stroke::default().with_color(ACC).with_width(2.0),
+                );
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.88, 0.12));
+                        b.line_to(p(0.88, 0.5));
+                        b.line_to(p(0.52, 0.34));
+                        b.close();
+                    }),
+                    ACC,
                 );
             }
             // folder: a tab and a body
@@ -1950,6 +1999,7 @@ impl App {
             trim_from: String::new(),
             trim_to: String::new(),
             scene: std::env::var("AFRAIM72_SCENE").is_ok(),
+            alert: Vec::new(),
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -1990,6 +2040,30 @@ impl App {
             "3" => app.dialog = Some(Dialog::Content),
             "5" => app.dialog = Some(Dialog::VideoInfo),
             "6" => app.dialog = Some(Dialog::Grabber),
+            "7" => {
+                app.dialog = Some(Dialog::NoSpace);
+                if app.scene {
+                    app.alert = ["os-img-amd64.iso", "4.70 GB", "1.20 GB", "Downloads (D:)"]
+                        .iter()
+                        .map(|x| x.to_string())
+                        .collect();
+                }
+            }
+            "8" => {
+                app.dialog = Some(Dialog::Changed);
+                if app.scene {
+                    app.alert = [
+                        "\"a72f9c8e…\"",
+                        "\"b41d02aa…\"",
+                        "02 Nov 2026",
+                        "06 Nov 2026",
+                        "1.23 GB",
+                    ]
+                    .iter()
+                    .map(|x| x.to_string())
+                    .collect();
+                }
+            }
             "4" => {
                 app.dialog = Some(Dialog::Details);
                 app.details_tab = match std::env::var("AFRAIM72_TD_TAB")
@@ -2042,6 +2116,72 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::TrimFromChanged(v) => app.trim_from = v,
         Msg::PickFormat(i) => app.video_picked = i,
         Msg::GrabTab(t) => app.grab_tab = t,
+        // Blocking by design for now: the engine probe is one call that returns when
+        // yt-dlp does (the core caps it at 20 s).
+        Msg::Analyze => {
+            let url = app.url.trim().to_string();
+            if url.is_empty() {
+                app.video_status = app.tr("vi.need_url");
+            } else {
+                match app.src.rpc("videoProbe", serde_json::json!({ "url": url })) {
+                    Ok(v) => {
+                        app.video_title = v["title"].as_str().unwrap_or_default().to_string();
+                        app.video_formats = v["formats"]
+                            .as_array()
+                            .map(|fs| {
+                                fs.iter()
+                                    .map(|f| {
+                                        let id = f["id"].as_str().unwrap_or_default().to_string();
+                                        let h = f["height"].as_u64();
+                                        let ext = f["ext"].as_str().unwrap_or_default();
+                                        let label = match h {
+                                            Some(h) => format!("{h}p"),
+                                            None => ext.to_uppercase(),
+                                        };
+                                        let sub = match f["filesize"].as_i64() {
+                                            Some(b) if b > 0 => {
+                                                format!("{ext} · {} MB", b / 1_048_576)
+                                            }
+                                            _ => ext.to_string(),
+                                        };
+                                        (label, sub, id)
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        app.video_picked = 0;
+                        app.video_status = format!(
+                            "{} · {}",
+                            app.video_formats.len(),
+                            v["extractor"].as_str().unwrap_or_default()
+                        );
+                    }
+                    Err(e) => {
+                        app.video_formats.clear();
+                        app.video_status = e;
+                    }
+                }
+            }
+        }
+        Msg::StartVideo => {
+            let url = app.url.trim().to_string();
+            if url.is_empty() {
+                app.video_status = app.tr("vi.need_url");
+            } else {
+                let format = app
+                    .video_formats
+                    .get(app.video_picked)
+                    .map(|f| f.2.clone())
+                    .unwrap_or_default();
+                match app.src.rpc(
+                    "videoDownload",
+                    serde_json::json!({ "url": url, "format": format }),
+                ) {
+                    Ok(_) => app.dialog = None,
+                    Err(e) => app.video_status = e,
+                }
+            }
+        }
         Msg::TrimToChanged(v) => app.trim_to = v,
         Msg::AddUrl => app.dialog = Some(Dialog::Url),
         Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
@@ -2187,6 +2327,8 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Details) => torrent_details_dialog(app),
             Some(Dialog::VideoInfo) => video_info_dialog(app),
             Some(Dialog::Grabber) => video_grabber_dialog(app),
+            Some(Dialog::NoSpace) => no_space_dialog(app),
+            Some(Dialog::Changed) => changed_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
@@ -3278,16 +3420,7 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 Element::from(
-                    Container::new(txt_c(
-                        if app.video_formats.is_empty() {
-                            String::new()
-                        } else {
-                            app.tr("vg.analyze_first")
-                        },
-                        10.5,
-                        TXT3,
-                    ))
-                    .width(Length::Fill),
+                    Container::new(txt_c(app.video_status.clone(), 10.5, TXT3)).width(Length::Fill),
                 ),
                 btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog),
             ],
@@ -3526,7 +3659,15 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                     12.5,
                     TXT,
                 ),
-                txt_c(app.tr("vg.stream_card_hint"), 11.0, TXT3),
+                txt_c(
+                    if app.video_formats.is_empty() && !app.scene {
+                        app.tr("vg.empty_hint")
+                    } else {
+                        app.tr("vg.stream_card_hint")
+                    },
+                    11.0,
+                    TXT3,
+                ),
             ],
             3.0,
         ))
@@ -3728,7 +3869,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                 8.0,
             ));
             rows.push(filler());
-            rows.push(btn(app.tr("t.download-video"), true, Msg::CloseDialog));
+            rows.push(btn(app.tr("t.download-video"), true, Msg::StartVideo));
             rows.push(btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog));
             col_of(rows, 9.0)
         }
@@ -3792,7 +3933,7 @@ fn trim_len(from: &str, to: &str) -> String {
     };
     match (secs(from), secs(to)) {
         (Some(a), Some(b)) if b > a => format!(
-            "{:02}:{:02}:{:02} clip",
+            "{:02}:{:02}:{:02}",
             (b - a) / 3600,
             ((b - a) % 3600) / 60,
             (b - a) % 60
@@ -3826,7 +3967,15 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 tile,
                 col_of(
                     vec![
-                        bold(app.tr("t.video-info-save-as"), 14.0, TXT),
+                        bold(
+                            if app.scene || !app.video_title.is_empty() {
+                                app.video_title.clone()
+                            } else {
+                                app.tr("vi.title")
+                            },
+                            14.0,
+                            TXT,
+                        ),
                         txt_c(
                             app.tr("t.save-as-quality-destination-and-engine-details"),
                             11.0,
@@ -3859,7 +4008,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     Container::new(input(app, "vi.url_hint", &app.url, Msg::UrlChanged))
                         .width(Length::Fill),
                 ),
-                btn(app.tr("t.analyze"), false, Msg::CloseDialog),
+                btn(app.tr("t.analyze"), false, Msg::Analyze),
             ],
         ),
         8.0,
@@ -4086,7 +4235,18 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                 .width(Length::Fixed(96.0)),
                             ),
                             filler(),
-                            txt_c(trim_len(&app.trim_from, &app.trim_to), 10.5, TXT3),
+                            txt_c(
+                                {
+                                    let l = trim_len(&app.trim_from, &app.trim_to);
+                                    if l.is_empty() {
+                                        l
+                                    } else {
+                                        format!("{l} {}", app.tr("vi.clip_suffix"))
+                                    }
+                                },
+                                10.5,
+                                TXT3,
+                            ),
                         ],
                     ),
                     8.0,
@@ -4107,13 +4267,21 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     let formats = row_of(
         order(
             app.rtl(),
-            vec![
-                chip("MP4", None),
-                chip("1080p", Some(ACC)),
-                chip("128 MB", None),
-                chip(app.tr("vi.resumable"), None),
-                chip("8 parts", None),
-            ],
+            if app.scene {
+                vec![
+                    chip("MP4", None),
+                    chip("1080p", Some(ACC)),
+                    chip("128 MB", None),
+                    chip(app.tr("vi.resumable"), None),
+                    chip("8 parts", None),
+                ]
+            } else {
+                // Only what the probe reported for the picked format; nothing before it.
+                match app.video_formats.get(app.video_picked) {
+                    Some(f) => vec![chip(f.0.clone(), Some(ACC)), chip(f.1.clone(), None)],
+                    None => Vec::new(),
+                }
+            },
         ),
         6.0,
     );
@@ -4122,7 +4290,11 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         vec![
             analyze,
             status,
-            ladder,
+            if app.scene {
+                ladder
+            } else {
+                col_of(Vec::new(), 0.0)
+            },
             url_field,
             category_row,
             remember,
@@ -4144,7 +4316,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 filler(),
                 btn(app.tr("t.download-later"), false, Msg::CloseDialog),
-                btn(app.tr("t.start-download"), true, Msg::CloseDialog),
+                btn(app.tr("t.start-download"), true, Msg::StartVideo),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
             ],
         ),
@@ -4160,6 +4332,130 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 border: iced::border::rounded(R_MD).width(1.0).color(LINE),
                 ..Default::default()
             }),
+    )
+}
+
+/// The shared body of the two confirm dialogs: a tile, then a column of text, then
+/// the footer buttons.
+fn confirm_shell(
+    app: &App,
+    width: f32,
+    glyph_kind: u8,
+    tint: Color,
+    text: Vec<Element<'static, Msg>>,
+    buttons: Vec<Element<'static, Msg>>,
+) -> Element<'static, Msg> {
+    let tile = Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind: glyph_kind })
+                .width(Length::Fixed(22.0))
+                .height(Length::Fixed(22.0)),
+        ))
+        .width(Length::Fixed(46.0))
+        .height(Length::Fixed(46.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(move |_t: &Theme| container::Style {
+            background: Some(tint.into()),
+            border: iced::border::rounded(13),
+            ..Default::default()
+        }),
+    );
+    let body = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                Element::from(Container::new(col_of(text, 8.0)).width(Length::Fill)),
+            ],
+        ),
+        14.0,
+    );
+    let mut foot = vec![filler()];
+    foot.extend(buttons);
+    Element::from(
+        Container::new(col_of(
+            vec![body, row_of(order(app.rtl(), foot), 8.0)],
+            18.0,
+        ))
+        .width(Length::Fixed(width))
+        .padding(20)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+fn alert_at(app: &App, i: usize) -> String {
+    app.alert.get(i).cloned().unwrap_or_else(|| "—".to_string())
+}
+
+fn no_space_dialog(app: &App) -> Element<'static, Msg> {
+    let sentence = tf(
+        app,
+        "nd.sentence",
+        &[
+            ("name", &alert_at(app, 0)),
+            ("need", &alert_at(app, 1)),
+            ("folder", &alert_at(app, 3)),
+            ("free", &alert_at(app, 2)),
+        ],
+    );
+    confirm_shell(
+        app,
+        480.0,
+        12,
+        c(0xFF, 0xF3, 0xDC),
+        vec![
+            bold(app.tr("t.not-enough-disk-space"), 15.5, TXT),
+            txt_c(sentence, 12.5, TXT2),
+            txt_c(app.tr("nd.note"), 10.5, TXT3),
+        ],
+        vec![
+            btn(app.tr("t.choose-folder"), true, Msg::CloseDialog),
+            btn(app.tr("t.disk-cleanup"), false, Msg::CloseDialog),
+            btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+        ],
+    )
+}
+
+fn changed_dialog(app: &App) -> Element<'static, Msg> {
+    let kv = |k: String, v: String, new: bool| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(Container::new(txt_c(k, 11.5, TXT3)).width(Length::Fixed(70.0))),
+                    txt_c(v, 11.5, if new { ACC } else { TXT }),
+                ],
+            ),
+            8.0,
+        )
+    };
+    let sentence = tf(app, "fc.partial", &[("size", &ltr_run(&alert_at(app, 4)))]);
+    confirm_shell(
+        app,
+        520.0,
+        13,
+        c(0xE9, 0xF1, 0xFE),
+        vec![
+            bold(app.tr("t.the-file-changed-on-server"), 15.5, TXT),
+            kv(app.tr("t.etag"), format!("{} →", alert_at(app, 0)), false),
+            kv(app.tr("fc.new"), alert_at(app, 1), true),
+            kv(
+                app.tr("t.modified"),
+                format!("{} → {}", alert_at(app, 2), alert_at(app, 3)),
+                false,
+            ),
+            txt_c(sentence, 12.0, TXT2),
+        ],
+        vec![
+            btn(app.tr("t.restart"), true, Msg::CloseDialog),
+            btn(app.tr("t.keep-partial"), false, Msg::CloseDialog),
+            btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+        ],
     )
 }
 
