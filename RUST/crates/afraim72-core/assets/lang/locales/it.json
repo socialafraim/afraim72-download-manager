@@ -1318,7 +1318,7 @@
   "set.no-backing": "Nessuna impostazione del motore è dietro questa riga.",
   "set.no-categories": "Ancora nessuna categoria. È l'elenco del motore a disegnare queste righe.",
   "set.not-a-number": "Non è un numero intero.",
-  "set.notify-gap": "Il motore non ha un'impostazione per la notifica al completamento. La vecchia shell ne aveva una, quindi questa riga è una lacuna aperta, non un controllo morto.",
+  "set.notify-gap": "Il motore non ha ancora un'impostazione per questo.",
   "set.packs": "pacchetti lingua — l'interfaccia segue quello scelto",
   "set.path-hint": "Lascia vuoto per usare la copia fornita con il motore.",
   "set.pd-overrides-gap": "Il motore conserva per elemento solo una descrizione e un limite di velocità, quindi intestazioni, user-agent e referrer di ogni singolo download non sono modificabili qui.",
@@ -1395,5 +1395,6 @@
   "t.from-the-engine": "dal motore",
   "t.queue-quota": "Quota della coda",
   "t.counters-from-the-engine-empty-until-it-answers": "I contatori vengono dal motore — vuoti finché non risponde",
-  "t.every-number-comes-from-the-engine": "Ogni numero in questa schermata viene da statsGet del motore. Quando il motore non è raggiungibile, le schede, le barre delle categorie, la curva e la cella di oggi del calendario restano vuote — nulla qui viene riempito dall'app stessa."
+  "t.every-number-comes-from-the-engine": "Ogni numero in questa schermata viene da statsGet del motore. Quando il motore non è raggiungibile, le schede, le barre delle categorie, la curva e la cella di oggi del calendario restano vuote — nulla qui viene riempito dall'app stessa.",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Contatori del motore — totali complessivi, questa sessione e il registro delle esecuzioni"
 }

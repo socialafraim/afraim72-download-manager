@@ -1318,7 +1318,7 @@
   "set.no-backing": "Motorda bu satırı destekleyen bir ayar yok.",
   "set.no-categories": "Henüz kategori yok. Bu satırları motorun listesi çizer.",
   "set.not-a-number": "Bu bir tam sayı değil.",
-  "set.notify-gap": "Motorda tamamlanınca bildir ayarı yok. Eski kabukta vardı, bu yüzden bu satır ölü bir denetim değil, açık bir eksik.",
+  "set.notify-gap": "Motorda bunun için henüz bir ayar yok.",
   "set.packs": "dil paketleri — arayüz seçileni izler",
   "set.path-hint": "Motorla birlikte gelen kopyayı kullanmak için boş bırakın.",
   "set.pd-overrides-gap": "Motor her öğe için yalnızca bir açıklama ve bir hız sınırı saklar; bu yüzden indirme başına başlıklar, user-agent ve referrer burada düzenlenemez.",
@@ -1395,5 +1395,6 @@
   "t.from-the-engine": "motordan",
   "t.queue-quota": "Kuyruk kotası",
   "t.counters-from-the-engine-empty-until-it-answers": "Sayaçlar motordan gelir — yanıt verene kadar boş",
-  "t.every-number-comes-from-the-engine": "Bu ekrandaki her sayı motorun statsGet'inden gelir. Motora ulaşılamadığında kartlar, kategori çubukları, eğri ve takvimin bugünkü hücresi boş kalır — burada hiçbir şey uygulama tarafından doldurulmaz."
+  "t.every-number-comes-from-the-engine": "Bu ekrandaki her sayı motorun statsGet'inden gelir. Motora ulaşılamadığında kartlar, kategori çubukları, eğri ve takvimin bugünkü hücresi boş kalır — burada hiçbir şey uygulama tarafından doldurulmaz.",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Motor sayaçları — tüm zamanların toplamları, bu oturum ve çalıştırma günlüğü"
 }

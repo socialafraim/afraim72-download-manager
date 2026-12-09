@@ -1318,7 +1318,7 @@
   "set.no-backing": "Aucun réglage du moteur ne soutient cette ligne.",
   "set.no-categories": "Pas encore de catégories. C'est la liste du moteur qui peint ces lignes.",
   "set.not-a-number": "Ce n'est pas un nombre entier.",
-  "set.notify-gap": "Le moteur n'a pas de réglage de notification à la fin. L'ancien shell en avait un : cette ligne est donc une lacune ouverte, pas un contrôle mort.",
+  "set.notify-gap": "Le moteur n'a pas encore de réglage pour cela.",
   "set.packs": "packs de langue — l'interface suit celui qui est choisi",
   "set.path-hint": "Laissez vide pour utiliser la copie fournie avec le moteur.",
   "set.pd-overrides-gap": "Le moteur ne garde qu'une description et une limite de vitesse par élément, donc les en-têtes, l'user-agent et le referrer par téléchargement ne peuvent pas être modifiés ici.",
@@ -1395,5 +1395,6 @@
   "t.from-the-engine": "du moteur",
   "t.queue-quota": "Quota de la file",
   "t.counters-from-the-engine-empty-until-it-answers": "Les compteurs viennent du moteur — vides jusqu'à sa réponse",
-  "t.every-number-comes-from-the-engine": "Chaque nombre de cet écran vient de statsGet du moteur. Quand le moteur est injoignable, les cartes, les barres de catégories, la courbe et la case du jour du calendrier restent vides — rien ici n'est rempli par l'application elle-même."
+  "t.every-number-comes-from-the-engine": "Chaque nombre de cet écran vient de statsGet du moteur. Quand le moteur est injoignable, les cartes, les barres de catégories, la courbe et la case du jour du calendrier restent vides — rien ici n'est rempli par l'application elle-même.",
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Compteurs du moteur — totaux cumulés, cette session et le journal des exécutions"
 }
