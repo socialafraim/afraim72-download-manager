@@ -197,6 +197,31 @@ mod tests {
     }
 
     #[test]
+    fn the_export_carries_the_nine_settings_the_old_ui_wrote() {
+        let (d, engine) = rig("nine");
+        let env = build_envelope(&engine).unwrap();
+        for k in [
+            "max_segments",
+            "max_concurrent_per_host",
+            "mark_web_files",
+            "auto_virus_scan",
+            "virus_cmd",
+            "auto_extract_archives",
+            "ytdlp_enabled",
+            "ytdlp_path",
+            "clipboard_monitor",
+        ] {
+            assert!(env.settings.get(k).is_some(), "{k} is in the backup: {}", env.settings);
+        }
+        assert_eq!(
+            env.settings.as_object().unwrap().len(),
+            crate::browser_api::SETTINGS_WHITELIST.len(),
+            "every whitelisted key is exported, none more"
+        );
+        let _ = d;
+    }
+
+    #[test]
     fn export_envelope_holds_whitelist_keys_only_and_digest_verifies() {
         let (d, engine) = rig("envelope");
         let env = build_envelope(&engine).unwrap();
