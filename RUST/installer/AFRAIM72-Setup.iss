@@ -1,4 +1,4 @@
-; ==========================================================================================================
+﻿; ==========================================================================================================
 ; AFRAIM72-Setup.iss — the official installer for AFRAIM72 Download Manager (Inno Setup 6.x)
 ;
 ; Compiled in CI on windows-latest (see .github/workflows/windows-build.yml) and locally with:
@@ -66,11 +66,48 @@ OutputDir=Output
 OutputBaseFilename=AFRAIM72-Setup-{#AppVersion}-win64
 
 [Languages]
+; Only languages the product offers in languages.json are declared here, and only those Inno
+; ships a message file for. Inno's official set covers nine of the fourteen; Arabic, Chinese
+; (Simplified), Hindi and Swedish have no official .isl, so their wizard text stays English until
+; a .isl is added here, which is a visible gap rather than a silent one.
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "czech"; MessagesFile: "compiler:Languages\Czech.isl"
+Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+
+[CustomMessages]
+; The installer's own strings, in one table instead of inline literals, so a translator edits one
+; place and no wizard shows a sentence in the wrong language.
+english.A72Autostart=Start AFRAIM72 automatically when Windows starts (current user)
+german.A72Autostart=AFRAIM72 beim Start von Windows automatisch ausführen (aktueller Benutzer)
+french.A72Autostart=Démarrer AFRAIM72 automatiquement au démarrage de Windows (utilisateur actuel)
+spanish.A72Autostart=Iniciar AFRAIM72 automáticamente al arrancar Windows (usuario actual)
+italian.A72Autostart=Avvia AFRAIM72 automaticamente all'avvio di Windows (utente corrente)
+dutch.A72Autostart=AFRAIM72 automatisch starten bij het opstarten van Windows (huidige gebruiker)
+polish.A72Autostart=Uruchamiaj AFRAIM72 automatycznie przy starcie Windows (bieżący użytkownik)
+czech.A72Autostart=Spouštět AFRAIM72 automaticky při startu Windows (aktuální uživatel)
+russian.A72Autostart=Запускать AFRAIM72 автоматически при запуске Windows (текущий пользователь)
+turkish.A72Autostart=AFRAIM72'yi Windows başladığında otomatik çalıştır (geçerli kullanıcı)
+english.A72NativeHost=Register the browser native messaging host
+german.A72NativeHost=Nativen Messaging-Host des Browsers registrieren
+french.A72NativeHost=Enregistrer l'hôte de messagerie native du navigateur
+spanish.A72NativeHost=Registrar el host de mensajería nativa del navegador
+italian.A72NativeHost=Registra l'host di messaggistica nativo del browser
+dutch.A72NativeHost=De native messaging-host van de browser registreren
+polish.A72NativeHost=Zarejestruj natywny host komunikatów przeglądarki
+czech.A72NativeHost=Zaregistrovat nativního hostitele zpráv prohlížeče
+russian.A72NativeHost=Зарегистрировать собственный хост обмена сообщениями браузера
+turkish.A72NativeHost=Tarayıcının yerel mesajlaşma ana bilgisayarını kaydet
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "autostart"; Description: "تشغيل AFRAIM72 تلقائيًا عند بدء Windows (للمستخدم الحالي)"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "autostart"; Description: "{cm:A72Autostart}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "bin\afraim72-webui.exe"; DestDir: "{app}"; Flags: ignoreversion
