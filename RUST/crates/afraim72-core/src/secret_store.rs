@@ -72,6 +72,11 @@ mod imp {
         // is wrapped whole below — DPAPI is content-agnostic, so it round-trips
         // byte-exactly. A typed password that IS a valid blob under this user's key
         // remains the only unhandled case, and it is not a value anyone can type.
+        // Windows has no cheap structural check for a DPAPI blob, so the test is the
+        // decode itself: a genuine blob under this user's key unwraps, anything else is a
+        // typed password and is wrapped below. Re-wrapping a non-blob loses nothing — it
+        // decrypts back to exactly the same string — so unlike the envelope path there is
+        // no corrupt record to preserve here.
         if s.starts_with("a72dpapi:") && Self::unprotect(Some(s)).is_ok() {
             return Ok(s.to_string());
         }
@@ -564,7 +569,13 @@ mod at_rest {
             // a typed password on disk in the clear. It is kept only when it verifies as
             // one of our envelopes — the HMAC decides, not the text — and anything else is
             // encrypted below, which still keeps the persist boundary from double-wrapping.
-            Some(s) if s.starts_with(MARKER) && unprotect_with(Some(s), keys).is_ok() => {
+            // "Ours" is decided by the envelope's own structure, not by the prefix and not
+            // by `unprotect_with` returning Ok: that function deliberately falls back to
+            // returning the whole value when the remainder is not envelope-shaped, so its
+            // Ok cannot tell a real record from a typed lookalike. valid_envelope is the
+            // same predicate it uses, which also keeps a corrupt-but-envelope-shaped record
+            // byte-exact on the next save instead of re-encrypting it.
+            Some(s) if s.starts_with(MARKER) && valid_envelope(&s[MARKER.len()..]).is_some() => {
                 Ok(s.to_string())
             }
             Some(s) => {
