@@ -695,6 +695,9 @@ pub fn connect_on(
             continue;
         };
         connection.recv_id = header.connection_id;
+        // the SYNACK carries the acceptor's receive window, so honour it from the first byte
+        // instead of waiting for the next STATE to learn it
+        connection.peer_wnd = Some(header.wnd_size);
         connection.seq_nr = connection.seq_nr.wrapping_add(1);
         connection.ack_nr = header.seq_nr;
         connection.send_state()?;

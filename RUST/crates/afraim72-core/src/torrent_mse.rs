@@ -1399,11 +1399,13 @@ mod tests {
         // single byte of BitTorrent data arrives. The field carries a crypto provider list,
         // not a payload, so it keeps the small cap.
         let mut step3 = hexbytes(TR_STEP3);
-        // step3 is SHA1("req1" || S) 20 + obfuscated infohash 20 + pad_len 2 + len(IA) 2 + 17
-        // and both length fields are keyA keystream ciphertext whose plaintext is zero in
-        // the reference transcript, so flipping the ciphertext sets the plaintext
-        step3[42] ^= 0xFF;
-        step3[43] ^= 0xFF;
+        // step3 = SHA1("req1" || S) 20 + obfuscated infohash 20 + the keyA-encrypted head
+        // (VC 8, crypto_provide 4, pad_len 2 = 5) + PadC 5 + len(IA) 2. Both length fields are
+        // ciphertext whose plaintext is zero in the reference transcript, so flipping the
+        // ciphertext sets the plaintext: 0xFFFF declares a 65535-byte payload.
+        let ia_len_at = 20 + 20 + 8 + 4 + 2 + 5;
+        step3[ia_len_at] ^= 0xFF;
+        step3[ia_len_at + 1] ^= 0xFF;
         let mut input = hexbytes(TR_PUBLIC_A);
         input.extend_from_slice(&TR_PAD_A);
         input.extend_from_slice(&step3);
