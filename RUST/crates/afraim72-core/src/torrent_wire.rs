@@ -860,8 +860,53 @@ pub fn local_peer_id() -> [u8; 20] {
     id
 }
 
+/// The IPv6 address a tracker should be told about, if this host has a usable one.
+///
+/// Loopback and link-local addresses are refused on purpose: `::1` says nothing to a remote
+/// tracker, and a link-local address is only meaningful on one link. A host with no global
+/// IPv6 address sends no `ipv6` parameter at all, which is the honest answer.
+pub fn local_ipv6_address() -> Option<std::net::Ipv6Addr> {
+    #[cfg(unix)]
+    {
+        // SAFETY: getifaddrs allocates a list this function walks read-only and frees with
+        // freeifaddrs; every pointer is checked for null before it is dereferenced.
+        unsafe {
+            let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+            if libc::getifaddrs(&mut head) != 0 {
+                return None;
+            }
+            let mut found = None;
+            let mut cur = head;
+            while !cur.is_null() {
+                let entry = &*cur;
+                if !entry.ifa_addr.is_null() {
+                    let family = (*entry.ifa_addr).sa_family as libc::c_int;
+                    if family == libc::AF_INET6 {
+                        let v6 = &*(entry.ifa_addr as *const libc::sockaddr_in6);
+                        let addr = std::net::Ipv6Addr::from(v6.sin6_addr.s6_addr);
+                        let usable = !addr.is_loopback()
+                            && !addr.is_unspecified()
+                            && (addr.segments()[0] & 0xffc0) != 0xfe80;
+                        if usable {
+                            found = Some(addr);
+                            break;
+                        }
+                    }
+                }
+                cur = entry.ifa_next;
+            }
+            libc::freeifaddrs(head);
+            found
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
 /// Builds a percent-encoded HTTP tracker announce URL (compact = 1).
-// reason: arguments mirror the peer-wire handshake/message layout; a struct would hide the wire mapping
+// reason: arguments mirror the wire fields one for one; a struct would hide the mapping
 #[allow(clippy::too_many_arguments)]
 pub fn announce_url(
     base: &str,
@@ -872,6 +917,7 @@ pub fn announce_url(
     downloaded: u64,
     left: i64,
     event: &str,
+    ipv6: Option<std::net::Ipv6Addr>,
 ) -> Result<String, String> {
     // R3 fix (live-discovered 2026-12-05): both info_hash AND peer_id travel as raw
     // bytes, percent-encoded byte-wise. The engine used to pass a 64-char HEX peer_id,
@@ -893,8 +939,22 @@ pub fn announce_url(
         }
     }
     let sep = if base.contains('?') { '&' } else { '?' };
+    // BEP 7: the tracker can be told our IPv6 address as 16 raw bytes. It goes out only when
+    // we really have one; an empty or loopback value would tell the tracker something false
+    // about where we are reachable.
+    let ipv6_param = match ipv6 {
+        Some(addr) => {
+            let mut out = String::with_capacity(48);
+            for b in addr.octets() {
+                out.push('%');
+                out.push_str(&format!("{b:02X}"));
+            }
+            format!("&ipv6={out}")
+        }
+        None => String::new(),
+    };
     Ok(format!(
-        "{base}{sep}info_hash={ih}&peer_id={pid}&port={port}&uploaded={up}&downloaded={down}&left={left}&event={event}&compact=1",
+        "{base}{sep}info_hash={ih}&peer_id={pid}&port={port}&uploaded={up}&downloaded={down}&left={left}&event={event}&compact=1{ipv6_param}",
         base = base,
         sep = sep,
         ih = encoded,
@@ -929,6 +989,7 @@ pub fn announce(
         downloaded,
         left,
         event,
+        local_ipv6_address(),
     )?;
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_millis(timeout_ms))
@@ -1298,6 +1359,7 @@ mod tests {
             20,
             999,
             "started",
+            None,
         )
         .unwrap();
         assert!(u.starts_with("https://tracker.test/announce?"));
@@ -1325,6 +1387,46 @@ mod tests {
 
     /// BEP 7: the IPv6 list is `peers6`, 18 bytes per peer, and it may arrive with the
     /// IPv4 list, without it, or not at all.
+    /// BEP 7: `ipv6` is the announcer's address as 16 raw percent-encoded bytes, and it is
+    /// sent only when there is a real one - a host with no IPv6 says nothing rather than
+    /// sending an empty or loopback address.
+    #[test]
+    fn the_ipv6_parameter_is_16_bytes_and_only_when_there_is_one() {
+        let addr: std::net::Ipv6Addr = "2001:db8::1".parse().expect("addr");
+        let with = announce_url(
+            "https://tracker.test/announce",
+            "0123456789abcdef0123456789abcdef01234567",
+            "PEERID123456789012",
+            51413,
+            0,
+            0,
+            0,
+            "started",
+            Some(addr),
+        )
+        .expect("url");
+        assert!(
+            with.contains("&ipv6=%20%01%0D%B8%00%00%00%00%00%00%00%00%00%00%00%01"),
+            "16 bytes, in order: {with}"
+        );
+        let without = announce_url(
+            "https://tracker.test/announce",
+            "0123456789abcdef0123456789abcdef01234567",
+            "PEERID123456789012",
+            51413,
+            0,
+            0,
+            0,
+            "started",
+            None,
+        )
+        .expect("url");
+        assert!(
+            !without.contains("ipv6"),
+            "no address, no parameter: {without}"
+        );
+    }
+
     #[test]
     fn compact_peers_read_peers6_as_well_as_peers() {
         let v4 = [127u8, 0, 0, 1, 0x14, 0x50]; // 127.0.0.1:5200
