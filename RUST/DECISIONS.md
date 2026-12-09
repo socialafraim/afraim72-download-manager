@@ -211,3 +211,26 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   loop against 3 slots leaves exactly 3 connected and 21 closed with the reason, the thread
   count read from `/proc/self/task` stays at 3 instead of following the connection count, and
   the threads leave when their peers do.
+- **A setting is what the session ended up with, not what we asked for.** The LSD harness built
+  its settings dict with a second `"enable_lsd"` key further down the same literal, so the value
+  read from the environment was silently overridden and the run proved nothing while its
+  environment said local discovery was on. Python dict literals keep the last duplicate, and
+  nothing warns. The rule that catches it, and that already caught the encryption enum: after
+  the session is built, read every setting back (`get_settings()`) and print it next to the
+  value that was intended. A run whose read-back disagrees with its input is a harness bug, not
+  a product finding, and it has to be fixed before anything is concluded from it.
+- **One torrent document, written once and handed to both sides.** The LSD seeder script rebuilt
+  the torrent from the payload with `create_torrent` and re-bencoded it; the result carried a
+  different infohash than the one libtorrent reported for the same data, so the seeder announced
+  one torrent and our engine looked for another, and the run looked like a discovery failure.
+  Any two-sided test shares the exact bytes of the document: a rebuild, a re-encode, or a
+  "same fields" reconstruction is a different torrent.
+- **Every setting, policy and enum is read back from what the other side actually sees.** Not
+  from what we wrote, not from the header, not from the label we gave it. Three different traps
+  in one round proved it: libtorrent's python binding has `pe_forced` where the C++ header has
+  `pe_disabled`, a duplicate key in a settings dict silently overrode the value read from the
+  environment, and a `prefer` policy in libtorrent's own log meant it was free to fall back to
+  plaintext. In all three the code read correctly and the run meant something else. So the rule
+  is mechanical: apply the value, read it back from the other side (`get_settings()`, the peer's
+  log, the bytes on the wire), print both, and treat any disagreement as a harness bug that has
+  to be fixed before the run is allowed to prove anything.
