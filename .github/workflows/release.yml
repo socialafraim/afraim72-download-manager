@@ -1,0 +1,173 @@
+name: release
+
+# Nothing here runs by itself. This file exists so that "installable on GitHub" has a place
+# to happen, and it fires only when a tag is pushed or someone dispatches it by hand. No
+# release has been created and no tag has been pushed: the first release waits until the
+# setup ships the native interface (AFRAIM72-Setup.iss, [Icons] and [Run]) and the
+# switchover is green on windows-desktop. Until then this workflow is a definition, not an
+# event.
+#
+# The staging and iscc steps are copied from windows-desktop.yml on purpose: one source of
+# truth would be better (build once, publish that artifact), and that restructure is a
+# separate item. Until it lands, a change to the staging list must be made in both files.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "existing tag to publish"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST
+
+      - name: Read version from Cargo.toml
+        id: ver
+        shell: pwsh
+        working-directory: .
+        run: |
+          $lines = Get-Content RUST\Cargo.toml
+          $start = ($lines | Select-String -Pattern '^\[workspace\.package\]' | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "RUST/Cargo.toml has no [workspace.package]" }
+          $v = $null
+          for ($i = $start; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\[') { break }
+            if ($lines[$i] -match '^version\s*=\s*"(.+?)"') { $v = $Matches[1]; break }
+          }
+          if (-not $v) { throw "RUST/Cargo.toml has no version under [workspace.package]" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "version=$v"
+
+      - name: the installer version is the workspace version
+        shell: pwsh
+        working-directory: .
+        run: pwsh -NoProfile -File RUST\installer\check-version.ps1
+
+      - name: cargo build --release
+        run: cargo build --release --workspace
+
+      - name: stage installer\bin
+        shell: pwsh
+        working-directory: .
+        run: |
+          $rel = "RUST\target\release"
+          $bin = "RUST\installer\bin"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          foreach ($exe in @("afraim72-cli.exe", "afraim72-webui.exe")) {
+            if (-not (Test-Path "$rel\$exe")) { throw "$exe was not built by cargo build --release" }
+            Copy-Item "$rel\$exe" "$bin\$exe" -Force
+          }
+          # The web kit on r10 is the asset crate's payload directory, not RUST\web (that
+          # path came from the other lineage). installer\bin is build output and
+          # gitignored, so it is copied here instead of assumed to exist.
+          Copy-Item "RUST\crates\afraim72-web-assets\files\web" "$bin\web" -Recurse -Force
+          Copy-Item "RUST\installer\extension\2.6.0" "$bin\extension\2.6.0" -Recurse -Force
+          Copy-Item "RUST\installer\README-first.txt" "$bin\README-first.txt" -Force
+          # What r10's web kit actually carries (app.js, not desktop.js/wiring.js).
+          foreach ($f in @("index.html", "bridge-real.js", "app.js")) {
+            if (-not (Test-Path "$bin\web\$f")) { throw "web kit file missing: $bin\web\$f" }
+          }
+          # Every Source: entry the .iss promises must now resolve, relative to the .iss.
+          $missing = @()
+          Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern '^Source: "([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | ForEach-Object {
+              if (-not (Test-Path (Join-Path "RUST\installer" $_))) { $missing += $_ }
+            }
+          if ($missing.Count -gt 0) {
+            throw "the .iss promises files that are not staged: $($missing -join ', ')"
+          }
+          # Every language the wizard declares must have its message file: Inno's own set
+          # is named `compiler:...` and lives in the Inno install, anything else is a repo
+          # file and must resolve here — so the package cannot declare a language whose
+          # text is missing and fall back to English without saying so.
+          $missingLang = Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern 'MessagesFile: "([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
+            Where-Object { $_ -notlike 'compiler:*' } |
+            Where-Object { -not (Test-Path (Join-Path "RUST\installer" $_)) }
+          if ($missingLang) {
+            throw "the .iss declares languages whose message file is missing: $($missingLang -join ', ')"
+          }
+          Get-ChildItem $bin | Select-Object Name, Length
+
+      # The installer is a shipped artifact of this workflow, so a missing compiler is a
+      # hard failure (v2.18.1): the previous `exit 0` made a green run that shipped no
+      # setup.exe and said nothing about it.
+      - name: build installer
+        shell: pwsh
+        working-directory: .
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+              if (Test-Path $c) { $iscc = Get-Item $c }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+              if (Test-Path $c) { $iscc = Get-Item $c }
+            }
+          }
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) not found - the installer is a required artifact of this workflow, not an optional step" }
+          & $iscc.Source "/DAppVersion=${{ steps.ver.outputs.version }}" "RUST\installer\AFRAIM72-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
+          if (-not (Get-ChildItem "RUST\installer\Output\*.exe")) { throw "the installer step produced no setup exe" }
+          Get-ChildItem "RUST\installer\Output"
+
+      # The same hash step the build jobs run, so the release carries the file the person
+      # who downloads the exe can check: the setup and both shipped binaries.
+      - name: hash the binaries and the setup
+        shell: pwsh
+        working-directory: .
+        run: |
+          $lines = @()
+          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72-webui.exe")) {
+            if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            $leaf = Split-Path $f -Leaf
+            Write-Host ("{0}  {1,10}  {2}" -f $h, (Get-Item $f).Length, $leaf)
+            $lines += "$h  $leaf"
+          }
+          $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no setup exe to hash" }
+          $sh = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          Write-Host ("{0}  {1,10}  {2}" -f $sh, $setup.Length, $setup.Name)
+          $lines += "$sh  $($setup.Name)"
+          $lines | Set-Content "RUST\installer\Output\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "RUST\installer\Output\SHA256SUMS.txt"
+
+      - name: publish the setup and its checksums on the tag
+        shell: pwsh
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ("${{ github.event.inputs.tag }}") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
+          $sums = "RUST\installer\Output\SHA256SUMS.txt"
+          if (-not $setup) { throw "no setup exe to publish" }
+          if (-not (Test-Path $sums)) { throw "no SHA256SUMS.txt to publish" }
+          # No --clobber: a tag that already has a release is a mistake to look at, not to
+          # overwrite silently.
+          gh release create $tag $setup.FullName $sums --title "AFRAIM72 Download Manager $tag" --notes-file RUST\installer\README-first.txt
