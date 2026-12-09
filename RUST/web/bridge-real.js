@@ -588,7 +588,7 @@ function paintActiveInPlace(){              /* mirrors the kit's tick() visuals,
     var p = q(".ring .pct", card); if (p) p.textContent = Math.round(pct*100)+"%";
     var sb = q(".spd b", card); if (sb) sb.textContent = fmtSpeed(it.speed);
     var ss = q(".spd span", card);
-    if (ss) ss.textContent = (it.size>0 ? T("t.of-2", [fmtSize(it.size)]) : "size unknown") + (it.speed>0 ? T("t.eta", [fmtEta((it.size-it.done)/it.speed)]) : "");
+    if (ss) ss.textContent = (it.size>0 ? T("t.of-2", [fmtSize(it.size)]) : T("t.size-unknown")) + (it.speed>0 ? T("t.eta", [fmtEta((it.size-it.done)/it.speed)]) : "");
     qa(".seg8 i", card).forEach(function(el, ix){
       var pt = it.parts[ix]; if (pt) el.className = pt.frac>=1 ? "on" : (pt.frac>0 ? "on act" : "");
     });
@@ -775,8 +775,8 @@ function probePageLinks(){
       var num = q(".num", row); if (!num) return;
       var r = map[u];
       if (r){
-        num.textContent = T("t.http-ms", [(r.length!=null ? fmtSize(+r.length) : "size ?"), r.status, r.latency_ms]);
-        row.title = T("t.measured-by-engine-probelinks", [(r.accept_ranges?"resumable":"no range support"), (r.content_type||"type ?")]);
+        num.textContent = T("t.http-ms", [(r.length!=null ? fmtSize(+r.length) : T("t.size-unknown")), r.status, r.latency_ms]);
+        row.title = T("t.measured-by-engine-probelinks", [(r.accept_ranges?T("t.resumable-2"):T("t.no-range-support")), (r.content_type||T("t.type-unknown"))]);
       } else {
         num.textContent = T("t.unmeasured");
         row.title = T("t.the-engine-got-no-answer-for-this-url-value-not");
@@ -1094,11 +1094,11 @@ function paintSettings(s){
     var t = b.textContent.trim();
     if (t==="yt-dlp" && s.ytdlp_path!==undefined){
       var sp = q(".info span", row);
-      if (sp) sp.textContent = T("t.engine-2", [(s.ytdlp_enabled?"enabled":"disabled"), (s.ytdlp_path?(" · "+s.ytdlp_path):" · no path set")]);
+      if (sp) sp.textContent = T("t.engine-2", [(s.ytdlp_enabled?T("t.enabled"):T("t.disabled")), (s.ytdlp_path?(" · "+s.ytdlp_path):" · "+T("t.no-path-set"))]);
     }
     if (t==="FFmpeg" && s.ffmpeg_path!==undefined){
       var sp2 = q(".info span", row);
-      if (sp2) sp2.textContent = T("t.engine-2", [(s.ffmpeg_enabled?"enabled":"disabled"), (s.ffmpeg_path?(" · "+s.ffmpeg_path):" · no path set")]);
+      if (sp2) sp2.textContent = T("t.engine-2", [(s.ffmpeg_enabled?T("t.enabled"):T("t.disabled")), (s.ffmpeg_path?(" · "+s.ffmpeg_path):" · "+T("t.no-path-set"))]);
     }
   });
   /* real engine settings JSON — live read */

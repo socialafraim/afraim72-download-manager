@@ -41,3 +41,13 @@ whitespace, commas and the braces around a closure body, the tree applies it as 
 and that commit carries its own evidence: the token counts before and after, a comparison with
 formatting removed, and the paren counts unchanged. A difference that survives the token
 comparison is a real edit and stops the commit.
+
+## i18n gate debt (recorded 2026-12-09)
+
+- `RUST/tools/i18n/extract.mjs --check` scans the markup and the external JS files, but not the
+  `<script>` blocks inside `index.html`. Strings built there do reach the screen: with one item in
+  the queue, an Arabic render shows the row buttons from `rowAction` (index.html:3085-3089) as
+  Pause / Resume / Start / Retry / Redownload / Open, and the active card (index.html:3100-3109) as
+  "of 4.8 MB · ETA 00:03" / "resumable" / "2 parts", with `title="Pause"`. The gate still prints
+  "no hard-coded user-visible strings", so its pass is not evidence for strings built in inline
+  script until the scanner covers them.

@@ -1405,5 +1405,10 @@
   "set.video-tools-check-gap": "f0c84ce916efcca6",
   "set.rss-check-gap": "58a970d7b8a85232",
   "set.menu-help-gap": "d420523ebc00f334",
-  "set.menu-update-gap": "52416588aded35a4"
+  "set.menu-update-gap": "52416588aded35a4",
+  "t.no-range-support": "7dd2d91a572a8426",
+  "t.type-unknown": "54d8ecb9c7bfec26",
+  "t.no-path-set": "bd5ec3735e483b75",
+  "t.start": "e4bb9f1ece9af926",
+  "t.retry": "942087cc2d41e013"
 }

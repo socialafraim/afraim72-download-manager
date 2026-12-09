@@ -14160,5 +14160,35 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "t.no-range-support": {
+    "en": "no range support",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "kind": "js",
+        "line": 779
+      }
+    ]
+  },
+  "t.type-unknown": {
+    "en": "type unknown",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "kind": "js",
+        "line": 779
+      }
+    ]
+  },
+  "t.no-path-set": {
+    "en": "no path set",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "kind": "js",
+        "line": 1097
+      }
+    ]
   }
 }
