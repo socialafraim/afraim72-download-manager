@@ -6598,7 +6598,15 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             menu.sort_by_key(|l| lang_rank(&l.code, &l.name));
             let n = menu.len();
             let cell = |w: f32, e: Element<'static, Msg>| -> Element<'static, Msg> {
-                Element::from(Container::new(e).width(Length::Fixed(w)))
+                Element::from(
+                    Container::new(e)
+                        .width(Length::Fixed(w))
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
+                )
             };
             let mut rows: Vec<Element<'static, Msg>> = Vec::new();
             let head_row = row_of(
