@@ -379,6 +379,7 @@ pub enum Msg {
     Menu(bool),
     MiniMon(bool),
     MenuPick(u8),
+    OpenStats,
 }
 
 pub struct App {
@@ -434,6 +435,8 @@ pub struct App {
     /// The Mini Monitor panel, and the app menu it is opened from (index.html #minimon).
     minimon: bool,
     menu: bool,
+    /// The engine's answer to statsGet, kept while the Statistics dialog is open.
+    stats: Option<serde_json::Value>,
     /// The rates this app itself sampled, oldest first: the panel's graph plots these and
     /// nothing else, so the curve is measured instead of drawn to look right.
     spd_hist: Vec<u64>,
@@ -2303,6 +2306,7 @@ impl App {
             sched_note: String::new(),
             minimon: false,
             menu: false,
+            stats: None,
             spd_hist: Vec::new(),
         };
         // The offline fixture reports no rate, so the panel's graph would only ever show its
@@ -2403,6 +2407,10 @@ impl App {
                 };
             }
             "12" => app.minimon = true,
+            "13" => {
+                app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
+                app.dialog = Some(Dialog::Stats);
+            }
             _ => {}
         }
         (app, Task::none())
@@ -2449,6 +2457,11 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::Menu(on) => app.menu = on,
         Msg::MiniMon(on) => {
             app.minimon = on;
+            app.menu = false;
+        }
+        Msg::OpenStats => {
+            app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
+            app.dialog = Some(Dialog::Stats);
             app.menu = false;
         }
         Msg::MenuPick(page) => {
@@ -6025,6 +6038,7 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
             ),
             menu_item(app, "t.mini-monitor", app.minimon, Msg::MiniMon(!app.minimon)),
             menu_item(app, "t.themes", false, Msg::MenuPick(0)),
+            menu_item(app, "t.statistics", false, Msg::OpenStats),
         ],
         2.0,
     );
@@ -6056,6 +6070,308 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
             Alignment::Start
         })
         .align_y(Alignment::Start),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Statistics (index.html #dlg-stats): the engine's five counters, and a dash
+// wherever the engine carries nothing
+// ---------------------------------------------------------------------------
+
+/// Seconds since `bootAt` (RFC 3339, e.g. "2026-12-09T11:05:12+00:00"), or None when the
+/// engine sent something this does not understand: an unreadable stamp is a dash, never a
+/// guess at the uptime.
+fn uptime_secs(boot_at: &str) -> Option<u64> {
+    if boot_at.len() < 19 {
+        return None;
+    }
+    let n = |a: usize, z: usize| boot_at.get(a..z)?.parse::<i64>().ok();
+    let (y, mo, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    let (h, mi, s) = (n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    // days from the civil epoch, so the arithmetic needs no calendar library.
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = if yy >= 0 { yy } else { yy - 399 } / 400;
+    let yoe = yy - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let mut stamp = days * 86_400 + h * 3600 + mi * 60 + s;
+    let tail = &boot_at[19..];
+    if let Some(idx) = tail.find(['+', '-']) {
+        let sign = if tail.as_bytes()[idx] == b'-' { -1 } else { 1 };
+        let oh = tail.get(idx + 1..idx + 3)?.parse::<i64>().ok()?;
+        let om = tail.get(idx + 4..idx + 6)?.parse::<i64>().ok()?;
+        stamp -= sign * (oh * 3600 + om * 60);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    Some((now - stamp).max(0) as u64)
+}
+
+fn stat_num(app: &App, key: &str, value: String) -> Element<'static, Msg> {
+    col_of(
+        vec![
+            bold(value, 15.0, TXT),
+            Element::from(
+                Container::new(micro(app.tr(key)))
+                    .width(Length::Fill)
+                    .padding([2, 0]),
+            ),
+        ],
+        0.0,
+    )
+}
+
+fn stats_panel(app: &App, head_key: &str, right: String, body: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                bold(app.tr(head_key), 12.5, TXT),
+                filler(),
+                txt_c(right, 11.0, TXT3),
+            ],
+        ),
+        6.0,
+    );
+    let mut kids = vec![head];
+    kids.extend(body);
+    Element::from(
+        Container::new(col_of(kids, 7.0))
+            .width(Length::Fill)
+            .padding([9, 12])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+fn stats_dialog(app: &App) -> Element<'static, Msg> {
+    let stats = app.stats.as_ref();
+    let field = |k: &str| stats.and_then(|v| v.get(k).cloned());
+    let bytes = field("sessionReceivedBytes").and_then(|v| v.as_u64());
+    let rate = field("speedBps").and_then(|v| v.as_u64());
+    let active = field("itemsByState")
+        .and_then(|v| v.as_object().map(|o| {
+            o.iter()
+                .filter(|(k, _)| {
+                    let k = k.to_ascii_lowercase();
+                    k.contains("download") || k.contains("connect")
+                })
+                .filter_map(|(_, n)| n.as_u64())
+                .sum::<u64>()
+        }));
+    let run = field("bootAt")
+        .and_then(|v| v.as_str().map(str::to_string))
+        .and_then(|s| uptime_secs(&s))
+        .map(|s| format!("{:02}:{:02}", s / 3600, (s % 3600) / 60))
+        .unwrap_or_else(|| "—".to_string());
+    // The dash is the page's own convention: it prints one wherever the engine carries no
+    // figure, and says so in the footnote rather than filling the gap.
+    let dash = "—".to_string();
+
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph { kind: 0 })
+                                .width(Length::Fixed(20.0))
+                                .height(Length::Fixed(20.0)),
+                        ))
+                        .width(Length::Fixed(46.0))
+                        .height(Length::Fixed(46.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                            border: iced::border::rounded(12),
+                            ..Default::default()
+                        }),
+                    ),
+                    46.0,
+                ),
+                gap(12.0),
+                wide(col_of(
+                    vec![
+                        bold(app.tr("t.statistics"), 15.0, TXT),
+                        txt_c(app.tr("t.engine-counters-this-session-and-the-run-log"), 11.0, TXT3),
+                    ],
+                    2.0,
+                )),
+                Element::from(
+                    mouse_area(Element::from(
+                        Container::new(txt_c("✕", 13.0, TXT3))
+                            .width(Length::Fixed(26.0))
+                            .height(Length::Fixed(26.0))
+                            .align_x(Alignment::Center)
+                            .align_y(Alignment::Center),
+                    ))
+                    .on_press(Msg::CloseDialog),
+                ),
+            ],
+        ),
+        0.0,
+    );
+
+    let all_time = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(stat_num(app, "t.all-time-downloaded", dash.clone())),
+                wide(stat_num(app, "t.all-time-uploaded", dash.clone())),
+                wide(stat_num(app, "t.completed-items", dash.clone())),
+            ],
+        ),
+        12.0,
+    );
+
+    let session = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(stat_num(app, "t.session-down", bytes.map(fmt_size).unwrap_or_else(|| dash.clone()))),
+                wide(stat_num(app, "t.session-up", dash.clone())),
+                wide(stat_num(app, "t.share-ratio", dash.clone())),
+                wide(stat_num(app, "t.running-time", run)),
+                wide(stat_num(app, "t.active-now", active.map(|n| n.to_string()).unwrap_or_else(|| dash.clone()))),
+            ],
+        ),
+        10.0,
+    );
+
+    let curve_head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                micro(app.tr("t.throughput-last-60-s-live")),
+                filler(),
+                txt_c(
+                    match rate {
+                        Some(b) if b > 0 => format!("{:.1} MB/s", b as f64 / 1_048_576.0),
+                        _ => dash.clone(),
+                    },
+                    11.0,
+                    TXT3,
+                ),
+            ],
+        ),
+        6.0,
+    );
+    let curve = col_of(
+        vec![
+            curve_head,
+            Element::from(
+                canvas::Canvas::new(Spark { samples: app.spd_hist.clone() })
+                    .width(Length::Fill)
+                    .height(Length::Fixed(44.0)),
+            ),
+            micro(app.tr("t.empty-chart")),
+        ],
+        7.0,
+    );
+    let curve_card = Element::from(
+        Container::new(curve)
+            .width(Length::Fill)
+            .padding([9, 12])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    );
+
+    let cats = stats_panel(
+        app,
+        "t.by-category",
+        dash.clone(),
+        vec![micro(app.tr("t.empty-cats"))],
+    );
+    let month = stats_panel(app, "t.this-month-volume", String::new(), Vec::new());
+
+    let chips = row_of(
+        order(
+            app.rtl(),
+            vec![
+                chip(app.tr("t.all"), Some(ACC)),
+                chip(app.tr("t.downloads"), None),
+                chip(app.tr("t.torrents"), None),
+                chip(app.tr("t.system"), None),
+            ],
+        ),
+        5.0,
+    );
+    let log_head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                wide(txt_c(app.tr("t.time"), 10.5, TXT3)),
+                wide(txt_c(app.tr("t.event"), 10.5, TXT3)),
+                txt_c(app.tr("t.channel"), 10.5, TXT3),
+            ],
+        ),
+        8.0,
+    );
+    let runlog = stats_panel(
+        app,
+        "t.run-log-this-session",
+        String::new(),
+        vec![chips, hline(), log_head],
+    );
+
+    let body = col_of(
+        vec![
+            all_time,
+            session,
+            curve_card,
+            cats,
+            month,
+            runlog,
+            txt_c(app.tr("t.every-number-on-this-screen-comes-from-the-engin"), 10.5, TXT3),
+        ],
+        9.0,
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                dot(),
+                gap(6.0),
+                txt_c(
+                    app.tr("t.counters-come-from-the-engine-empty-until-it-ans"),
+                    10.5,
+                    TXT3,
+                ),
+                filler(),
+                btn_off(app.tr("t.reset-session")),
+                btn(app.tr("t.ok"), true, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![head, hline(), body, hline(), footer], 12.0))
+            .width(Length::Fixed(1090.0))
+            .padding(16)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.24),
+                    offset: iced::Vector::new(0.0, 18.0),
+                    blur_radius: 44.0,
+                },
+                ..Default::default()
+            }),
     )
 }
 
