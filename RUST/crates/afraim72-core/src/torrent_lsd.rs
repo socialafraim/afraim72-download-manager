@@ -29,8 +29,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// BEP 14's IPv4 group. The IPv6 group (`[ff15::efc0:988f]:6771`) belongs with the IPv6 work.
+/// BEP 14's IPv4 group.
 pub const LSD_GROUP: Ipv4Addr = Ipv4Addr::new(239, 192, 152, 143);
+/// BEP 14's IPv6 group. Same port, same message, and the Host header carries this group so a
+/// receiver can tell which family the announcement came in on.
+pub const LSD_GROUP_V6: std::net::Ipv6Addr =
+    std::net::Ipv6Addr::new(0xff15, 0, 0, 0, 0, 0, 0xefc0, 0x988f);
 /// BEP 14's port for the group.
 pub const LSD_PORT: u16 = 6771;
 /// BEP 14: announce at most every five minutes.
@@ -56,8 +60,15 @@ pub fn enabled_from_env() -> bool {
 /// The infohash is hex, not raw bytes: that is what every LSD client in the wild parses, and
 /// a raw 20-byte value here would be silently ignored by all of them.
 pub fn search_message(port: u16, infohash_hex: &str) -> Vec<u8> {
+    search_message_for(&format!("{LSD_GROUP}"), port, infohash_hex)
+}
+
+/// The same message addressed to a named group, which is what the IPv6 announcement needs:
+/// BEP 14 puts the group in the Host header, and a client reading the packet learns from it
+/// which family carried the announcement.
+pub fn search_message_for(group: &str, port: u16, infohash_hex: &str) -> Vec<u8> {
     format!(
-        "BT-SEARCH * HTTP/1.1\r\nHost: {LSD_GROUP}:{LSD_PORT}\r\nPort: {port}\r\nInfohash: {}\r\n\r\n",
+        "BT-SEARCH * HTTP/1.1\r\nHost: {group}:{LSD_PORT}\r\nPort: {port}\r\nInfohash: {}\r\n\r\n",
         infohash_hex.to_ascii_lowercase()
     )
     .into_bytes()
@@ -124,6 +135,9 @@ struct Heard {
 /// it has heard, keyed by infohash.
 pub struct Lsd {
     sock: UdpSocket,
+    /// The IPv6 group socket, `None` when this machine has no usable IPv6 multicast. The
+    /// run keeps working over IPv4 and does not claim to be announcing on a family it is not.
+    sock6: Option<UdpSocket>,
     heard: Mutex<HashMap<String, Vec<Heard>>>,
     cancel: Arc<AtomicBool>,
 }
@@ -137,8 +151,21 @@ impl Lsd {
     pub fn start() -> Result<Arc<Lsd>, String> {
         let sock = open_group_socket()?;
         let _ = sock.set_read_timeout(Some(Duration::from_millis(200)));
+        let sock6 = match open_group_socket_v6() {
+            Ok(s) => {
+                let _ = s.set_read_timeout(Some(Duration::from_millis(200)));
+                Some(s)
+            }
+            Err(e) => {
+                // no IPv6 multicast here: local discovery still works over IPv4, and the
+                // reason is said out loud instead of being swallowed
+                eprintln!("[lsd] IPv6 group not joined: {e}");
+                None
+            }
+        };
         let lsd = Arc::new(Lsd {
             sock,
+            sock6,
             heard: Mutex::new(HashMap::new()),
             cancel: Arc::new(AtomicBool::new(false)),
         });
@@ -207,6 +234,16 @@ impl Lsd {
                 .send_to(&message, group)
                 .map_err(|e| format!("cannot announce to {group}: {e}"))?;
         }
+        if let Some(sock6) = &self.sock6 {
+            let group6 = SocketAddr::from((LSD_GROUP_V6, LSD_PORT));
+            let message6 =
+                search_message_for(&format!("[{LSD_GROUP_V6}]"), listen_port, infohash_hex);
+            // best effort on this family: the IPv4 announcement has already gone out, and a
+            // host with no IPv6 route must not turn a working announcement into an error
+            if let Err(e) = sock6.send_to(&message6, group6) {
+                eprintln!("[lsd] IPv6 announcement to {group6} failed: {e}");
+            }
+        }
         Ok(())
     }
 
@@ -214,9 +251,17 @@ impl Lsd {
     fn listen(self: Arc<Self>) {
         let mut buffer = [0u8; MAX_MESSAGE];
         while !self.cancel.load(Ordering::SeqCst) {
+            // both families share one loop: each socket has a short read timeout, so the
+            // thread is never stuck on the one that has nothing to say
             let (size, from) = match self.sock.recv_from(&mut buffer) {
                 Ok(value) => value,
-                Err(_) => continue, // a read timeout, or a datagram that never arrived
+                Err(_) => match &self.sock6 {
+                    Some(sock6) => match sock6.recv_from(&mut buffer) {
+                        Ok(value) => value,
+                        Err(_) => continue,
+                    },
+                    None => continue, // a read timeout, or a datagram that never arrived
+                },
             };
             let Ok(search) = parse_search(&buffer[..size]) else {
                 continue; // not ours to judge: some other client's message we cannot read
@@ -344,6 +389,103 @@ fn set_outbound_interface(sock: &UdpSocket, interface: Ipv4Addr) -> Result<(), S
 #[cfg(not(unix))]
 fn set_outbound_interface(_sock: &UdpSocket, _interface: Ipv4Addr) -> Result<(), String> {
     Err("multicast interfaces are not wired for this platform yet".to_string())
+}
+
+/// The IPv6 group socket: same port, same message, `IPV6_V6ONLY` set so it can share port
+/// 6771 with the IPv4 socket on one machine, hops 2 and loopback on like the IPv4 one.
+/// Joined on the default interface and on loopback for the same reason as the IPv4 socket:
+/// two clients on one host are the smallest real swarm there is.
+#[cfg(unix)]
+fn open_group_socket_v6() -> Result<UdpSocket, String> {
+    use std::os::unix::io::FromRawFd as _;
+
+    // SAFETY: plain libc calls on a socket this function owns; the fd is closed on every
+    // error path and handed to UdpSocket (which owns it) on success.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET6, libc::SOCK_DGRAM, 0);
+        if fd < 0 {
+            return Err(format!(
+                "cannot create the IPv6 LSD socket: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        let close = |fd: libc::c_int| {
+            libc::close(fd);
+        };
+        let one: libc::c_int = 1;
+        let one_ptr = &one as *const libc::c_int as *const libc::c_void;
+        let int_len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        let fail = |fd: libc::c_int, what: &str| {
+            let e = std::io::Error::last_os_error();
+            close(fd);
+            format!("{what}: {e}")
+        };
+        if libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, one_ptr, int_len) != 0 {
+            return Err(fail(fd, "cannot set SO_REUSEADDR on the IPv6 LSD socket"));
+        }
+        // v6 only, so this socket and the IPv4 one can hold port 6771 together
+        if libc::setsockopt(fd, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, one_ptr, int_len) != 0 {
+            return Err(fail(fd, "cannot set IPV6_V6ONLY on the IPv6 LSD socket"));
+        }
+        let hops: libc::c_int = 2;
+        if libc::setsockopt(
+            fd,
+            libc::IPPROTO_IPV6,
+            libc::IPV6_MULTICAST_HOPS,
+            &hops as *const libc::c_int as *const libc::c_void,
+            int_len,
+        ) != 0
+        {
+            return Err(fail(fd, "cannot set IPV6_MULTICAST_HOPS"));
+        }
+        if libc::setsockopt(
+            fd,
+            libc::IPPROTO_IPV6,
+            libc::IPV6_MULTICAST_LOOP,
+            one_ptr,
+            int_len,
+        ) != 0
+        {
+            return Err(fail(fd, "cannot set IPV6_MULTICAST_LOOP"));
+        }
+        let mut addr: libc::sockaddr_in6 = std::mem::zeroed();
+        addr.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+        addr.sin6_port = LSD_PORT.to_be();
+        addr.sin6_addr = std::mem::zeroed();
+        if libc::bind(
+            fd,
+            &addr as *const libc::sockaddr_in6 as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+        ) != 0
+        {
+            return Err(fail(fd, "cannot bind the IPv6 LSD port"));
+        }
+        let mut joined = false;
+        for scope in [0u32, 1u32] {
+            let mut group: libc::ipv6_mreq = std::mem::zeroed();
+            let octets = LSD_GROUP_V6.octets();
+            group.ipv6mr_multiaddr.s6_addr = octets;
+            group.ipv6mr_interface = scope;
+            joined |= libc::setsockopt(
+                fd,
+                libc::IPPROTO_IPV6,
+                // on Linux IPV6_JOIN_GROUP is IPV6_ADD_MEMBERSHIP (20); libc exposes the
+                // latter
+                libc::IPV6_ADD_MEMBERSHIP,
+                &group as *const libc::ipv6_mreq as *const libc::c_void,
+                std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t,
+            ) == 0;
+        }
+        if !joined {
+            return Err(fail(fd, "cannot join the IPv6 LSD group"));
+        }
+        Ok(UdpSocket::from_raw_fd(fd))
+    }
+}
+
+#[cfg(not(unix))]
+fn open_group_socket_v6() -> Result<UdpSocket, String> {
+    Err("IPv6 multicast is not wired for this platform yet".to_string())
 }
 
 /// Binds port 6771, joins the group, and returns a socket that can do both.
@@ -476,6 +618,19 @@ mod tests {
         );
         // an uppercase infohash is the same infohash: normalise, never reject
         assert_eq!(message, search_message(6881, &INFOHASH.to_uppercase()));
+    }
+
+    /// BEP 14 puts the group in the Host header, so the IPv6 announcement names the IPv6
+    /// group. Everything else about the message is identical: the same Port and Infohash,
+    /// the same line endings.
+    #[test]
+    fn the_ipv6_announcement_names_the_ipv6_group() {
+        let message = search_message_for("[ff15::efc0:988f]", 6881, INFOHASH);
+        assert_eq!(
+            String::from_utf8(message).expect("the message is ASCII"),
+            "BT-SEARCH * HTTP/1.1\r\nHost: [ff15::efc0:988f]:6771\r\nPort: 6881\r\nInfohash: \
+             94b37bccb5eebffcdf1ec1afd8aa1420b5057bcd\r\n\r\n"
+        );
     }
 
     /// The parser reads what a foreign client sends, including the headers we do not use, and
