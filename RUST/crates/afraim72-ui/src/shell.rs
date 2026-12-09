@@ -87,7 +87,13 @@ pub fn run() -> i32 {
     let lang = std::env::var("AFRAIM72_UI_LANG")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| if lang.is_empty() { "en".to_string() } else { lang });
+        .unwrap_or_else(|| {
+            if lang.is_empty() {
+                "en".to_string()
+            } else {
+                lang
+            }
+        });
     let theme = if theme.is_empty() {
         "dark".to_string()
     } else {

@@ -2739,14 +2739,18 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 match ev {
                     ShellEvent::Show => {
                         return iced::window::latest().then(|id| match id {
-                            Some(id) => iced::window::set_mode::<Msg>(id, iced::window::Mode::Windowed)
-                                .then(move |_| iced::window::gain_focus::<Msg>(id)),
+                            Some(id) => {
+                                iced::window::set_mode::<Msg>(id, iced::window::Mode::Windowed)
+                                    .then(move |_| iced::window::gain_focus::<Msg>(id))
+                            }
                             None => Task::none(),
                         })
                     }
                     ShellEvent::Hide => {
                         return iced::window::latest().then(|id| match id {
-                            Some(id) => iced::window::set_mode::<Msg>(id, iced::window::Mode::Hidden),
+                            Some(id) => {
+                                iced::window::set_mode::<Msg>(id, iced::window::Mode::Hidden)
+                            }
                             None => Task::none(),
                         })
                     }
