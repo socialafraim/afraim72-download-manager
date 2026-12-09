@@ -6458,13 +6458,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 ));
             }
             if n == 0 {
-                rows.push(set_row(
-                    app,
-                    "t.categories",
-                    "set.no-categories",
-                    set_box("—".into(), false, true, 90.0),
-                    None,
-                    true,
+                rows.push(Element::from(
+                    Container::new(txt_c(app.tr("set.rss-none"), 11.5, TXT3))
+                        .padding([10, 0])
+                        .width(Length::Fill),
                 ));
             }
             col_of(
@@ -6666,7 +6663,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 rows.push(set_row(app, "t.language", "settings.no_catalog",
                     set_box("—".into(), false, true, 90.0), None, true));
             }
-            col_of(vec![set_head(app, h2, sub), set_panel(rows)], 14.0)
+            let sub6 = format!("{} {}", n, app.tr("set.packs"));
+            col_of(vec![set_head(app, h2, &sub6), set_panel(rows)], 14.0)
         }
         8 => col_of(
             vec![
@@ -6856,23 +6854,18 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 ));
             }
             if n == 0 {
-                rows.push(set_row(
-                    app,
-                    "set.rss-none",
-                    "",
-                    set_box("—".into(), false, true, 60.0),
-                    None,
-                    app.rss_note.is_empty(),
-                ));
+                rows.push(set_row(app, "t.language", "settings.no_catalog",
+                    set_box("—".into(), false, true, 90.0), None, true));
             }
             if !app.rss_note.is_empty() {
-                rows.push(set_row(
-                    app,
-                    "set.rss-unreach",
-                    "",
-                    chip("—", Some(BAD)),
-                    None,
-                    true,
+                rows.push(Element::from(
+                    Container::new(txt_c(
+                        format!("{} — {}", app.tr("set.rss-unreach"), app.rss_note),
+                        11.5,
+                        TXT3,
+                    ))
+                    .padding([10, 0])
+                    .width(Length::Fill),
                 ));
             }
             let add = col_of(
