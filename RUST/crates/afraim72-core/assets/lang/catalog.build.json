@@ -8345,6 +8345,16 @@
       }
     ]
   },
+  "t.no-path-set": {
+    "en": "no path set",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "kind": "js",
+        "line": 1097
+      }
+    ]
+  },
   "t.no-peers-to-show-yet": {
     "en": "No peers to show yet",
     "sites": [
@@ -8362,6 +8372,16 @@
         "file": "RUST/web/index.html",
         "kind": "title",
         "line": 3746
+      }
+    ]
+  },
+  "t.no-range-support": {
+    "en": "no range support",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "kind": "js",
+        "line": 779
       }
     ]
   },
@@ -10396,6 +10416,9 @@
       }
     ]
   },
+  "t.retry": {
+    "en": "Retry"
+  },
   "t.retry-backoff-ladder-1-2-4-8-16-30-s": {
     "en": "Retry backoff ladder: <b class=\"mono\" style=\"color:var(--accInk)\">1 → 2 → 4 → 8 → 16 → 30 s</b>",
     "html": true,
@@ -11793,6 +11816,9 @@
       }
     ]
   },
+  "t.start": {
+    "en": "Start"
+  },
   "t.start-again-every": {
     "en": "Start again every",
     "sites": [
@@ -13106,6 +13132,16 @@
       }
     ]
   },
+  "t.type-unknown": {
+    "en": "type unknown",
+    "sites": [
+      {
+        "file": "RUST/web/bridge-real.js",
+        "kind": "js",
+        "line": 779
+      }
+    ]
+  },
   "t.udp-tracker-opentrackr-org-1337-announce": {
     "en": "udp://tracker.opentrackr.org:1337/announce",
     "sites": [
@@ -14159,36 +14195,6 @@
     "en": "https://video-site.example/watch?v=…",
     "sites": [
       "native-ui"
-    ]
-  },
-  "t.no-range-support": {
-    "en": "no range support",
-    "sites": [
-      {
-        "file": "RUST/web/bridge-real.js",
-        "kind": "js",
-        "line": 779
-      }
-    ]
-  },
-  "t.type-unknown": {
-    "en": "type unknown",
-    "sites": [
-      {
-        "file": "RUST/web/bridge-real.js",
-        "kind": "js",
-        "line": 779
-      }
-    ]
-  },
-  "t.no-path-set": {
-    "en": "no path set",
-    "sites": [
-      {
-        "file": "RUST/web/bridge-real.js",
-        "kind": "js",
-        "line": 1097
-      }
     ]
   }
 }
