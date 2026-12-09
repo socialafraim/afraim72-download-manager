@@ -1409,7 +1409,11 @@ fn truth_law_the_kit_invents_no_version_no_url_and_no_cause() {
     }
 
     // T4 — the badge names the state; the engine does not report who removed the file.
-    for (name, src) in [("index.html", &index), ("app.js", &app), ("bridge-real.js", &bridge)] {
+    for (name, src) in [
+        ("index.html", &index),
+        ("app.js", &app),
+        ("bridge-real.js", &bridge),
+    ] {
         assert!(
             src.contains("Missing — file not on disk"),
             "{name} must name the state"
