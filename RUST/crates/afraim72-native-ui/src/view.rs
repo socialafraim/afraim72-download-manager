@@ -744,6 +744,21 @@ fn fmt_size(b: u64) -> String {
     }
 }
 
+/// The reference's fmtEta: what is left at the current rate, as mm:ss, and 00:00 when there
+/// is no rate to divide by. The card prints it either way (index.html's card template).
+fn fmt_eta(size: i64, progress: f32, speed_bps: u64) -> String {
+    if speed_bps == 0 {
+        return "00:00".to_string();
+    }
+    let left = (size as f64 * (1.0 - progress as f64)).max(0.0);
+    let secs = (left / speed_bps as f64).round() as u64;
+    if secs >= 3600 {
+        format!("{:02}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60)
+    } else {
+        format!("{:02}:{:02}", secs / 60, secs % 60)
+    }
+}
+
 fn fmt_speed(bps: u64) -> String {
     // The reference prints the rate it was given, and an idle item's rate is zero: the card
     // reads "0 KB/s" there, so it reads "0 KB/s" here instead of going blank.
@@ -1304,26 +1319,25 @@ fn brand_mark() -> Element<'static, Msg> {
 
 /// The app's logo, one element at any size: the title bar draws it at 26, the Mini Monitor
 /// at the 18 the page gives `.mh .m`. Two copies of a logo drift apart; one does not.
-fn brand_mark_sized(size: f32, glyph: f32) -> Element<'static, Msg> {
+fn brand_mark_sized(size: f32, _glyph: f32) -> Element<'static, Msg> {
+    // index.html #i-logo: a thick accent chevron with the small up arrow inside it, drawn on
+    // the card, not a filled tile. `.brand .mark` is 26px (index.html:153).
     Element::from(
-        Container::new(txt_c("A", glyph, Color::WHITE))
+        canvas::Canvas::new(NavIcon { kind: 14, color: ACC })
             .width(Length::Fixed(size))
-            .height(Length::Fixed(size))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center)
-            .style(move |_t: &Theme| container::Style {
-                background: Some(ACC.into()),
-                border: iced::border::rounded(size * 0.31),
-                ..Default::default()
-            }),
+            .height(Length::Fixed(size)),
     )
 }
 
 fn menu_block() -> Element<'static, Msg> {
+    // index.html #btnMenu: a navy button carrying the sprite's #i-burger in #C9D6EA. The
+    // square alone was a button with no mark on it.
     Element::from(
-        Container::new(text(" "))
+        Container::new(nav_icon(13, c(0xC9, 0xD6, 0xEA)))
             .width(Length::Fixed(34.0))
             .height(Length::Fixed(30.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
                 background: Some(NAVY.into()),
                 border: iced::border::rounded(8),
@@ -1337,8 +1351,12 @@ fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
         Container::new(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
             .padding([7, 18])
             .style(move |_t: &Theme| container::Style {
-                background: Some(if on { CARD } else { PILLS_BG }.into()),
-                border: iced::border::rounded(999),
+                background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
+                border: if on {
+                    iced::border::rounded(999).width(1.0).color(LINE)
+                } else {
+                    iced::border::rounded(999)
+                },
                 ..Default::default()
             }),
     )
@@ -1347,14 +1365,29 @@ fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
 /// The header's pills navigate; a dialog's own tab strip keeps the plain `tab_pill`. With the
 /// left column gone these are the only way to reach Queues and Settings, so they are buttons.
 fn tab_pill_link(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg> {
+    // `.navpills button.on` is a white pill with a hairline and a small shadow inside the
+    // track; an inactive pill is transparent, so the track's own colour shows through.
     Element::from(
         button(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
             .padding([7, 18])
             .on_press(msg)
             .style(move |_t: &Theme, _s| button::Style {
-                background: Some(if on { CARD } else { PILLS_BG }.into()),
+                background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
                 text_color: if on { TXT } else { TXT2 },
-                border: iced::border::rounded(999),
+                border: if on {
+                    iced::border::rounded(999).width(1.0).color(LINE)
+                } else {
+                    iced::border::rounded(999)
+                },
+                shadow: if on {
+                    iced::Shadow {
+                        color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.10),
+                        offset: iced::Vector::new(0.0, 1.0),
+                        blur_radius: 2.0,
+                    }
+                } else {
+                    iced::Shadow::default()
+                },
                 ..Default::default()
             }),
     )
@@ -1425,7 +1458,8 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
 }
 
 fn titlebar(app: &App) -> Element<'static, Msg> {
-    let tabs = row_of(
+    let tabs = Element::from(
+        Container::new(row_of(
         vec![
             tab_pill_link(
                 app.tr("nav.downloads"),
@@ -1446,6 +1480,13 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             ),
         ],
         2.0,
+        ))
+        .padding(4)
+        .style(|_t: &Theme| container::Style {
+            background: Some(PILLS_BG.into()),
+            border: iced::border::rounded(999),
+            ..Default::default()
+        }),
     );
     let controls = row_of(
         order(
@@ -1865,8 +1906,11 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                         txt_c(
                             tf(
                                 app,
-                                "progress.of",
-                                &[("done", ""), ("total", &fmt_size(item.size as u64))],
+                                "t.of-eta",
+                                &[
+                                    ("0", &fmt_size(item.size as u64)),
+                                    ("1", &fmt_eta(item.size, item.progress, item.speed_bps)),
+                                ],
                             ),
                             11.0,
                             TXT3,
@@ -7809,6 +7853,49 @@ impl canvas::Program<Msg> for NavIcon {
                         3.0,
                     );
                 }
+            }
+            // burger: the reference's #i-burger, three rules across the button
+            13 => {
+                for y in [0.26_f32, 0.5, 0.74] {
+                    stroke(
+                        &mut f,
+                        canvas::Path::new(|b| {
+                            b.move_to(iced::Point::new(w * 0.13, h * y));
+                            b.line_to(iced::Point::new(w * 0.87, h * y));
+                        }),
+                        col,
+                        1.7,
+                    );
+                }
+            }
+            // logo: the reference's #i-logo, a thick accent chevron with the up arrow inside
+            14 => {
+                stroke(
+                    &mut f,
+                    canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(w * 0.08, h * 0.94));
+                        b.line_to(iced::Point::new(w * 0.5, h * 0.08));
+                        b.line_to(iced::Point::new(w * 0.92, h * 0.94));
+                    }),
+                    col,
+                    w * 0.17,
+                );
+                f.fill(
+                    &canvas::Path::rectangle(
+                        iced::Point::new(w * 0.44, h * 0.40),
+                        iced::Size::new(w * 0.12, h * 0.26),
+                    ),
+                    col,
+                );
+                f.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(w * 0.5, h * 0.88));
+                        b.line_to(iced::Point::new(w * 0.34, h * 0.63));
+                        b.line_to(iced::Point::new(w * 0.66, h * 0.63));
+                        b.close();
+                    }),
+                    col,
+                );
             }
             // search: the reference's #i-search, a lens at 11,11 with its handle to 21,21
             12 => {
