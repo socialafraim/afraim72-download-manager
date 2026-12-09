@@ -42,11 +42,15 @@ fn the_workspace_the_installer_and_the_portable_zip_share_one_version() {
     );
 
     let iss = read(&root.join("installer/AFRAIM72-Setup.iss"));
+    // One number: the .iss takes it from the AppVersion define (CI passes the workspace
+    // value with /DAppVersion=); the fallback define must equal the workspace, and every
+    // place that used to repeat the number must use the define instead.
     for line in [
-        format!("AppVersion={version}"),
-        format!("AppVerName=AFRAIM72 Download Manager {version}"),
-        format!("UninstallDisplayName=AFRAIM72 Download Manager {version}"),
-        format!("OutputBaseFilename=AFRAIM72-Setup-{version}-win64"),
+        format!("#define AppVersion \"{version}\""),
+        "AppVersion={#AppVersion}".to_string(),
+        "AppVerName=AFRAIM72 Download Manager {#AppVersion}".to_string(),
+        "UninstallDisplayName=AFRAIM72 Download Manager {#AppVersion}".to_string(),
+        "OutputBaseFilename=AFRAIM72-Setup-{#AppVersion}-win64".to_string(),
     ] {
         assert!(
             iss.lines().any(|l| l.trim() == line),
