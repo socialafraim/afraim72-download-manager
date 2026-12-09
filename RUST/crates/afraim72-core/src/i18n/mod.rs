@@ -785,7 +785,6 @@ fn fixture_dir() -> std::path::PathBuf {
     manifest.join("src/i18n/testdata/lang")
 }
 
-
 /// The two fields `languages.json` gained for the Language page: a pack version and the date
 /// that pack last changed. Kept in its own module so the loader tests stay as they were.
 #[cfg(test)]
@@ -795,7 +794,8 @@ mod locale_version_tests {
     /// A throwaway folder holding a `languages.json` and one locale file, so these tests run the
     /// real loader rather than a hand-built struct.
     fn temp_dir(tag: &str, languages: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("afraim72-i18n-{}-{}", tag, std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("afraim72-i18n-{}-{}", tag, std::process::id()));
         std::fs::create_dir_all(dir.join("locales")).expect("temp locales dir");
         std::fs::write(dir.join("languages.json"), languages).expect("write languages.json");
         std::fs::write(
@@ -829,9 +829,16 @@ mod locale_version_tests {
         let c = Catalog::load(&dir);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(c.offered.len(), 1, "the row still loads");
-        assert_eq!(c.offered[0].version, "", "no version means empty, not a failure");
+        assert_eq!(
+            c.offered[0].version, "",
+            "no version means empty, not a failure"
+        );
         assert_eq!(c.offered[0].updated, "");
-        assert_eq!(c.t("fr", "nav.downloads"), "Téléchargements", "strings still resolve");
+        assert_eq!(
+            c.t("fr", "nav.downloads"),
+            "Téléchargements",
+            "strings still resolve"
+        );
         assert!(
             c.menu().iter().any(|l| l.code == "fr"),
             "the language is still offered in the menu"
