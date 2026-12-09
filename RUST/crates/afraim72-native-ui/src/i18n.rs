@@ -112,7 +112,11 @@ impl Catalog {
                     };
                     self.offered.push(LocaleInfo {
                         code: code.to_string(),
-                        name: e.get("name").and_then(|n| n.as_str()).unwrap_or(code).to_string(),
+                        name: e
+                            .get("name")
+                            .and_then(|n| n.as_str())
+                            .unwrap_or(code)
+                            .to_string(),
                         native: e
                             .get("native")
                             .and_then(|n| n.as_str())
@@ -135,9 +139,7 @@ impl Catalog {
 
         // Shape C: a whole-bundle file, { "ar": {...}, "he": {...} }.
         let looks_like_bundle = obj.len() > 1
-            && obj
-                .iter()
-                .all(|(k, val)| k.len() <= 12 && val.is_object())
+            && obj.iter().all(|(k, val)| k.len() <= 12 && val.is_object())
             && !obj.contains_key("strings");
         if looks_like_bundle && name == "catalog" {
             for (lang, val) in obj {
@@ -154,7 +156,11 @@ impl Catalog {
             .and_then(|s| s.as_object())
             .unwrap_or(obj);
         if let Some(d) = map.get("_dir").and_then(|d| d.as_str()) {
-            let dir = if d.eq_ignore_ascii_case("rtl") { Dir::Rtl } else { Dir::Ltr };
+            let dir = if d.eq_ignore_ascii_case("rtl") {
+                Dir::Rtl
+            } else {
+                Dir::Ltr
+            };
             self.dirs.insert(name.to_string(), dir);
         }
         self.absorb_map(name, map, origin);
