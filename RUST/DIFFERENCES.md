@@ -314,6 +314,7 @@ Anything that behaves differently or could not be ported, with reason.
     the fetch allocate on its word. Both have regression tests that feed the offending frames
     through the real fetch loop.
 
+
 55. The download-list row a torrent shows is an engine item created at add time with no size and
     no progress, and the HTTP engine never drives a torrent item, so the row used to sit at
     "queued" with an unknown size for the whole transfer. `TorrentManager::attach_engine` now
@@ -325,6 +326,14 @@ Anything that behaves differently or could not be ported, with reason.
     What is not mirrored: per-file rows and segments (the details screen reads those from
     `torrentList`/`torrentDetails`, not from this row), and the row is only as fresh as the last
     push, a job whose worker dies without a state change leaves the last numbers it pushed.
+
+56. The two Windows workflows do not produce byte-identical installers from the same
+    commit: `windows-build` produced a 6,695,426-byte setup exe and `windows-desktop`
+    6,697,429 bytes for the same tree (run 48223694084 against 48223694139). The
+    difference is inside the Inno Setup wrapper and its cause is not established here.
+    Every hash this project quotes is therefore per workflow and per run, and the
+    authoritative hashes for a download are the ones in that release's own
+    `SHA256SUMS.txt`, never a hash copied from a CI run.
 
 ## Process-wide gaps (not per module)
 

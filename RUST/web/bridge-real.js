@@ -1710,13 +1710,10 @@ window.rpc = rpc;
 /* The About dialog used to carry a hardcoded "Version 1.0.0 · Build 72" that no build
  * ever produced. It now shows what the engine reports, and a dash until it answers. */
 function paintVersion(){
-  var text = version ? ("v" + version) : "—";
   var about = q("#aboutVersion");
   if (about) about.textContent = version ? ("Version " + version) : "Version —";
   var inst = q("#updState-app");
   if (inst) inst.textContent = version ? ("installed " + version) : "installed —";
-  var chip = q("#verChip-app");
-  if (chip) chip.textContent = text;
 }
 
 /* ================= boot ================= */

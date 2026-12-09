@@ -501,7 +501,8 @@ pub fn serve(opts: Options) -> Result<ServeHandle, String> {
     let Options {
         hidden,
         tray,
-        own_tray,
+        // the field stays in Options because the shell sets it; this loop never reads it
+        own_tray: _,
         port,
         data_dir,
         web_dir,
