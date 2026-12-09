@@ -3046,9 +3046,11 @@ function mkParts(sizes, fracs){
    Torrents 4) that the dashboard drew as if it were a reading. The panel is filled only
    by bridge-real from what the engine returns, and it stays empty otherwise. */
 const CATS = [];
-let selId = 1;
+let selId = items.length ? items[0].id : "";
 let filter = "queued", searchQ = "";
-const itemById = id => items.find(i=>i.id===id);
+/* engine item ids are UUID strings; every lookup here used to coerce them with a unary
+   plus, so a rendered row could never be found and every per-item action addressed id 1 */
+const itemById = id => items.find(i=>String(i.id)===String(id));
 items.forEach(it=>{ if(it.speed>0) it.base = it.speed; });
 
 /* ---------- dashboard rendering ---------- */
@@ -3120,7 +3122,7 @@ function renderQueueRows(){
   const wrap = $("#queueRows"); if(!wrap) return;
   const list = queueList();
   wrap.innerHTML = list.map((it,ix)=>`
-    <div class="qrow ${it.id===selId?"sel":""}" data-id="${it.id}" style="animation-delay:${Math.min(ix*40,260)}ms">
+    <div class="qrow ${String(it.id)===String(selId)?"sel":""}" data-id="${it.id}" style="animation-delay:${Math.min(ix*40,260)}ms">
       <div class="fbadge ${it.cls}">${it.kind}</div>
       <div class="qname"><b>${esc(it.name)}</b><span>${esc(it.host)}</span></div>
       <div class="qsize num">${fmtSize(it.size)}</div>
@@ -3228,7 +3230,7 @@ function tick(){
 
   /* active cards */
   $$("#activeCards .acard").forEach(card=>{
-    const it = itemById(+card.dataset.id); if(!it) return;
+    const it = itemById(card.dataset.id); if(!it) return;
     const pct = it.done/it.size;
     const val = card.querySelector(".ring .val");
     if(val) val.style.strokeDashoffset = (RING_C*(1-pct)).toFixed(1);
@@ -3241,7 +3243,7 @@ function tick(){
 
   /* paused % in queue rows */
   $$("#queueRows .qrow").forEach(row=>{
-    const it = itemById(+row.dataset.id); if(!it) return;
+    const it = itemById(row.dataset.id); if(!it) return;
     if(it.status==="paused"){
       const chip = row.querySelector(".qstat");
       const want = `Paused ${Math.round(it.done/it.size*100)}%`;
@@ -3794,7 +3796,7 @@ function performRemove(){
     toast(name+" — files deleted from disk · entry kept as Missing","g");
   } else {
     if(ix>-1) items.splice(ix,1);
-    if(selId===delTarget.id) selId = items.length? items[Math.max(0,Math.min(ix,items.length-1))].id : 0;
+    if(String(selId)===String(delTarget.id)) selId = items.length? items[Math.max(0,Math.min(ix,items.length-1))].id : 0;
     renderDashboard();
     toast(scope==="both" ? name+" — removed from the list and deleted from the downloads folder" : name+" — removed from the list (files kept on disk)","g");
   }
@@ -3917,7 +3919,7 @@ document.addEventListener("click", e=>{
   /* per-row actions (queue + active cards) */
   const a2 = t.closest("[data-act2]");
   if(a2){
-    const it = itemById(+a2.dataset.id); if(!it) return;
+    const it = itemById(a2.dataset.id); if(!it) return;
     const op = a2.dataset.act2;
     if(op==="pause"&&it.status==="downloading"){ it.status="paused"; it.speed=0; renderDashboard(); logEvent("dl", it.name+" paused"); toast(it.name+" paused"); }
     if(op==="resume"){ it.status="downloading"; it.speed=(6+Math.random()*14)*MB; it.base=it.speed; renderDashboard(); logEvent("dl", it.name+" — started"); toast(it.name+" — started","g"); }
@@ -3940,7 +3942,7 @@ document.addEventListener("click", e=>{
   /* row select + ctx */
   const row = t.closest(".qrow");
   if(row && !t.closest("[data-act2]")){
-    selId = +row.dataset.id;
+    selId = row.dataset.id;
     $$(".qrow").forEach(r=>r.classList.toggle("sel", r===row));
     return;
   }
@@ -4127,7 +4129,7 @@ document.addEventListener("contextmenu", e=>{
   const row = e.target.closest(".qrow");
   if(row){
     e.preventDefault();
-    selId = +row.dataset.id;
+    selId = row.dataset.id;
     $$(".qrow").forEach(r=>r.classList.toggle("sel", r===row));
     showCtxAt(e.clientX, e.clientY);
   }

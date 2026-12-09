@@ -1009,7 +1009,14 @@ fn dispatch_rpc(
         }
         "state" => {
             let e = engine.lock().unwrap();
-            Ok(serde_json::json!({ "items": e.list(), "speedBps": e.measured_speed_bps() }))
+            // The About dialog reads the version from this answer. It used to be absent,
+            // so the live app showed "Version —" and "installed —" while /api/state
+            // carried it: two state payloads, one of them short a field.
+            Ok(serde_json::json!({
+                "items": e.list(),
+                "speedBps": e.measured_speed_bps(),
+                "version": env!("CARGO_PKG_VERSION"),
+            }))
         }
         "add" => {
             let mut e = engine.lock().unwrap();

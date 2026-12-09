@@ -1540,6 +1540,14 @@ function onClickCapture(e){
   var t = e.target;
   if (!t || !t.closest) return;
 
+  /* The action belongs to the row it was clicked in. Selection used to be tracked by a
+   * separate listener registered after this one, so a click on a row's own button ran this
+   * handler first and the action went to whatever was selected before it — usually the
+   * first item in the list, or nothing at all while the kit's `+data-id` selection held a
+   * NaN. Reading the clicked row here makes the id the user sees the id that is sent. */
+  var clickedRow = t.closest(".qrow");
+  if (clickedRow && clickedRow.dataset.id) bridgeSel = String(clickedRow.dataset.id);
+
   /* per-row / per-card buttons -> REAL engine calls */
   var a2 = t.closest("[data-act2]");
   if (a2){

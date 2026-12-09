@@ -51,6 +51,9 @@ function element(key) {
     setAttribute() {},
     getAttribute() { return null; },
     hasAttribute() { return false; },
+    parentNode: { removeChild() {}, appendChild() {}, insertBefore() {} },
+    children: [],
+    firstChild: null,
     appendChild() {},
     insertBefore() {},
     removeChild() {},
@@ -69,6 +72,9 @@ function element(key) {
 global.window = global;
 global.self = global;
 global.location = { search: '', href: 'http://127.0.0.1:1/index.html', origin: 'http://127.0.0.1:1' };
+/* Document-level listeners are how the wiring reaches row actions and screen opens. A
+ * stub that swallows addEventListener hides them, so they are recorded and can be fired. */
+const docListeners = {};
 global.document = {
   body: element('body'),
   head: element('head'),
@@ -78,11 +84,13 @@ global.document = {
   querySelector(selector) { return element('sel:' + selector); },
   querySelectorAll() { return []; },
   getElementById(id) { return element('#' + id); },
-  addEventListener() {},
+  addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+  removeEventListener() {},
   createElement(tag) { return element('new:' + tag); },
   readyState: 'complete',
   cookie: ''
 };
+global.confirm = function () { return true; };
 global.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 global.sessionStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 try {
@@ -106,7 +114,26 @@ global.matchMedia = function () { return { matches: false, addListener() {}, add
 const calls = [];
 function replyFor(method) {
   if (method === 'state') {
-    return { items: [], version: '2.19.0', speedBps: 0, latencyMs: 1 };
+    return {
+      /* Two items on purpose: the first one is what a stale selection would act on, so a
+       * click on the second row can only pass if the clicked row's id is the one sent. */
+      items: [{
+        id: '11111111-2222-3333-4444-555555555555',
+        name: 'debian.iso',
+        state: 'downloading',
+        total_size: 1000,
+        seg: [{ start: 0, end: 999, received: 100 }]
+      }, {
+        id: '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b',
+        name: 'ubuntu.iso',
+        state: 'downloading',
+        total_size: 1000,
+        seg: [{ start: 0, end: 999, received: 500 }]
+      }],
+      version: '2.19.0',
+      speedBps: 0,
+      latencyMs: 1
+    };
   }
   if (method === 'statsReset') {
     return { reset: ['sessionReceivedBytes'] };
@@ -158,8 +185,63 @@ function finish() {
       fail('the engine version was never painted into #aboutVersion; it holds ' +
         JSON.stringify(about ? about.textContent : null));
     }
-    console.log('SEAM OK: window.rpc is live, the wiring\'s statsReset click reached POST /rpc, and the poll painted v' +
-      String(about.textContent).replace(/[^0-9.]/g, ''));
+    /* ---- 4. a row's own buttons act on that row's id ---- */
+    const uuid = '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b';
+    const other = '11111111-2222-3333-4444-555555555555';
+    const row = {
+      dataset: { id: uuid, name: 'ubuntu.iso' },
+      getAttribute(k) { return this.dataset[k] || null; },
+      closest(sel) { return sel === '.qrow' || sel.indexOf('[data-id]') > -1 ? this : null; }
+    };
+    function rowButton(act) {
+      return {
+        dataset: { act: act },
+        getAttribute(k) { return k === 'data-act' ? act : null; },
+        closest(sel) {
+          if (sel === '.qrow') return row;
+          if (sel.indexOf('[data-id]') > -1) return row;
+          if (sel === '[data-act]') return this;
+          return null;
+        }
+      };
+    }
+    function fireDoc(type, event) {
+      (docListeners[type] || []).forEach(function (fn) { fn(event); });
+    }
+    function actionCall(from, method) {
+      return calls.slice(from).filter(function (c) { return c.body && c.body.method === method; })[0];
+    }
+    if (!(docListeners.click || []).length) {
+      fail('no document click handler was registered, so no row action can reach the engine');
+    }
+    /* the engine already had a different item selected; the click must override it */
+    window.__a72sel = other;
+
+    let from = calls.length;
+    fireDoc('click', { target: rowButton('pause-item'), preventDefault() {}, stopPropagation() {} });
+    let hit = actionCall(from, 'pause');
+    if (!hit) {
+      fail('pause on the row never reached POST /rpc; fetch saw ' +
+        JSON.stringify(calls.slice(from).map(function (c) { return c.body && c.body.method; })));
+    }
+    if (String(hit.body.params && hit.body.params.id) !== uuid) {
+      fail('pause carried ' + JSON.stringify(hit.body.params) + ' instead of the clicked row id ' + uuid +
+        ' — a numeric coercion cannot hold a UUID, and a stale selection sends the wrong item');
+    }
+
+    /* remove asks first, and the dialog must receive the clicked row, not the old selection */
+    let dialogItem = null;
+    window.openRemoveDialog = function (it) { dialogItem = it; };
+    from = calls.length;
+    fireDoc('click', { target: rowButton('remove-item'), preventDefault() {}, stopPropagation() {} });
+    if (actionCall(from, 'remove')) fail('remove deleted without asking first');
+    if (!dialogItem || String(dialogItem.id) !== uuid) {
+      fail('remove opened no confirm for the clicked row; it got ' + JSON.stringify(dialogItem && dialogItem.id));
+    }
+
+    console.log('SEAM OK: window.rpc is live, the wiring\'s statsReset click reached POST /rpc, the poll painted v' +
+      String(about.textContent).replace(/[^0-9.]/g, '') +
+      ', and a row\'s own pause and remove acted on that row\'s id ' + uuid);
   });
 }
 
