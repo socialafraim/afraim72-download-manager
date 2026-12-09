@@ -7942,6 +7942,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         12.0,
                     ),
                     rich_line(app, "t.retry-backoff-ladder-1-2-4-8-16-30-s", 10.5),
+                    // Timeout and Buffer are the two cells of that row the engine does not
+                    // carry; the sentence names them so Per-server limit is not tarred with
+                    // the same brush.
+                    txt_c(
+                        app.tr("set.timeout-and-buffer-are-not-settings-the-engine-carries"),
+                        10.5,
+                        TXT3,
+                    ),
                 ]),
                 // The proxy panel at the reference's shape. Nothing in the settings RPC
                 // carries a proxy, so its controls are shown off with the reason under them,
