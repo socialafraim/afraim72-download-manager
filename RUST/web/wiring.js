@@ -316,11 +316,16 @@
       cell.style.flex = "1";
       var sel = document.createElement("select");
       sel.style.cssText = "font-size:11px;padding:1px 4px;border:1px solid #DCE3EF;border-radius:5px;background:#fff";
-      [0, 1, 2, 4, 7].forEach(function (p) {
+      /* The engine's own scale is -1 (SKIP: never fetched, never created on disk) through
+       * 2 (high), and it clamps anything else. The old list sent 0 for "skip", which the
+       * engine reads as the lowest priority and still downloads, and offered 4 and 7 that
+       * silently became 2 — a control that lies about what it set. */
+      var cur = f.priority != null ? Number(f.priority) : 2;
+      [[-1, "skip"], [0, "low"], [1, "normal"], [2, "high"]].forEach(function (pair) {
         var o = document.createElement("option");
-        o.value = String(p);
-        o.textContent = p === 0 ? "skip" : String(p);
-        if (f.priority != null && Number(f.priority) === p) o.selected = true;
+        o.value = String(pair[0]);
+        o.textContent = pair[1];
+        if (cur === pair[0]) o.selected = true;
         sel.appendChild(o);
       });
       sel.addEventListener("change", function () {

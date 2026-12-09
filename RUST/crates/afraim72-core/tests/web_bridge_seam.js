@@ -35,6 +35,9 @@ function fail(message) {
 /* Every element is remembered by selector, so a later assertion can read what the app
  * painted into it, and listeners are recorded so the harness can fire a real control. */
 const elements = new Map();
+/* Every node the app creates, in creation order — a select and its options are separate
+ * nodes, so a shared stub per tag could not tell one picker's options from another's. */
+const created = [];
 function element(key) {
   if (elements.has(key)) return elements.get(key);
   const listeners = {};
@@ -57,12 +60,16 @@ function element(key) {
     parentElement: { querySelector() { return null; }, appendChild() {}, removeChild() {}, children: [] },
     children: [],
     firstChild: null,
-    appendChild() {},
+    appendChild(child) { if (child) node.appended.push(child); },
     insertBefore() {},
     removeChild() {},
     remove() {},
     focus() {},
     click() { (listeners.click || []).forEach(function (fn) { fn({ preventDefault() {}, target: node }); }); },
+    /* change/input listeners are how a picker reports a choice; fire(type) runs them so
+     * the harness can drive a real control instead of calling the handler directly. */
+    fire(type) { (listeners[type] || []).forEach(function (fn) { fn({ preventDefault() {}, stopPropagation() {}, target: node }); }); },
+    appended: [],
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
     removeEventListener() {},
     querySelector() { return element(key + ' >child'); },
@@ -89,7 +96,14 @@ global.document = {
   getElementById(id) { return element('#' + id); },
   addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
   removeEventListener() {},
-  createElement(tag) { return element('new:' + tag); },
+  createElement(tag) {
+    const node = element('new:' + tag + ':' + created.length);
+    node.tag = tag;
+    created.push(node);
+    /* keep the old first-of-its-tag key working for the earlier steps */
+    if (!elements.has('new:' + tag)) elements.set('new:' + tag, node);
+    return node;
+  },
   readyState: 'complete',
   cookie: ''
 };
@@ -273,10 +287,47 @@ function finish() {
       if (String(hit.body.params && hit.body.params.id) !== '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b') {
         fail('torrentRecheck carried ' + JSON.stringify(hit.body.params) + ' instead of the rendered torrent id');
       }
+    }).then(function () {
+      /* ---- 6. the torrent content picker offers the engine's own scale ---- */
+      const selects = created.filter(function (n) { return n.tag === 'select'; });
+      if (!selects.length) {
+        fail('the torrent details panel drew no priority control, so the file list is decoration');
+      }
+      const opts = created.filter(function (n) { return n.tag === 'option'; });
+      const values = opts.map(function (o) { return Number(o.value); });
+      if (values.indexOf(-1) === -1) {
+        fail('the picker offers no skip (-1) option; the engine reads 0 as the lowest priority and still downloads, so a control labelled skip would lie. options were ' + JSON.stringify(values));
+      }
+      const offScale = values.filter(function (v) { return v < -1 || v > 2; });
+      if (offScale.length) {
+        fail('the picker offers ' + JSON.stringify(offScale) + ' which the engine silently clamps; its scale is -1..2');
+      }
+      if (!opts.some(function (o) { return Number(o.value) === 1 && o.selected; })) {
+        fail('no option was marked selected for the priority 1 the engine reported; the control would show a value the engine never sent');
+      }
+      const picker = selects[0];
+      picker.value = '-1';
+      picker.fire('change');
+      return new Promise(function (resolve) { setTimeoutReal(resolve, 60); });
+    }).then(function () {
+      const pick = calls.filter(function (c) { return c.body && c.body.method === 'torrentSetFilesPriority'; })[0];
+      if (!pick) {
+        fail('choosing a priority never reached POST /rpc torrentSetFilesPriority; fetch saw ' +
+          JSON.stringify(calls.map(function (c) { return c.body && c.body.method; })));
+      }
+      const sent = pick.body.params || {};
+      if (String(sent.infohash) !== 'aa11') {
+        fail('torrentSetFilesPriority carried infohash ' + JSON.stringify(sent.infohash) + ' instead of the rendered job (aa11)');
+      }
+      const pair = (sent.priorities || [])[0] || {};
+      if (Number(pair.index) !== 0 || Number(pair.priority) !== -1) {
+        fail('choosing skip sent ' + JSON.stringify(sent.priorities) + ' instead of {index:0, priority:-1}');
+      }
       console.log('SEAM OK: window.rpc is live, the statsReset click reached POST /rpc, the poll painted v' +
         String(about.textContent).replace(/[^0-9.]/g, '') +
-        ', a row\'s pause and remove acted on that row\'s id ' + uuid +
-        ', and the torrent-details Recheck button reached torrentRecheck for ' + hit.body.params.id);
+        ', a row pause and remove acted on that row id ' + uuid +
+        ', the Recheck button reached torrentRecheck for ' + '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b' +
+        ', and the content picker offered the -1..2 scale and sent skip as priority -1 for file 0');
     });
   });
 }

@@ -98,6 +98,21 @@ pub struct TorrentJobState {
     /// the pool itself is bounded (PEX_POOL_CAP) and merged into future rounds.
     pub pex_peers_seen: usize,
     pub last_activity: Option<String>,
+    /// Per-file rows for the interface's content picker: the metadata's own name and
+    /// size plus the live priority the download path reads ([`SKIP`] -1 = never fetched
+    /// and never created on disk, otherwise 0..=2). Empty while a magnet job has no
+    /// metadata yet — the picker must say so instead of inventing rows.
+    pub files: Vec<TorrentFileState>,
+}
+
+/// One row of a job's file list as `torrentDetails` reports it
+/// (see [`TorrentJobState::files`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TorrentFileState {
+    pub index: usize,
+    pub name: String,
+    pub size: i64,
+    pub priority: i32,
 }
 
 struct JobInner {
@@ -1425,6 +1440,26 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
             pool
         },
         last_activity: g.last_activity.clone(),
+        files: match meta.as_ref() {
+            Some(m) => {
+                let prios = g
+                    .file_priorities
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone();
+                m.files
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| TorrentFileState {
+                        index: i,
+                        name: f.name.clone(),
+                        size: f.size,
+                        priority: prios.get(i).copied().unwrap_or(2),
+                    })
+                    .collect()
+            }
+            None => Vec::new(),
+        },
     }
 }
 
@@ -4148,6 +4183,37 @@ mod tests {
         assert_eq!(
             mgr.files_priority(&fx.meta.infohash).expect("unchanged"),
             vec![2, 2]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The content picker can only be real if `torrentDetails` carries the engine's own
+    /// rows: name, size, and the live priority. This pins that the details reply has them
+    /// and that a priority set through `set_files_priority` shows in the very next read —
+    /// before this the picker had no file data to draw and could only ever be hollow.
+    #[test]
+    fn details_carries_each_file_with_its_live_priority() {
+        let fx = multi_fx();
+        let dir = temp_test_dir("mf-files");
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("accepted");
+        let d = mgr.details(&id).expect("job alive");
+        assert_eq!(d.files.len(), 2, "both files are listed");
+        for (i, f) in d.files.iter().enumerate() {
+            assert_eq!(f.index, i);
+            assert_eq!(f.name, fx.meta.files[i].name);
+            assert_eq!(f.size, fx.meta.files[i].size);
+            assert_eq!(f.priority, 2, "every file starts Normal");
+        }
+        mgr.set_files_priority(&fx.meta.infohash, vec![(1, -1)])
+            .expect("skip the second file");
+        let after = mgr.details(&id).expect("job alive");
+        assert_eq!(after.files[0].priority, 2);
+        assert_eq!(
+            after.files[1].priority, -1,
+            "the skip is what the very next details read shows"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
