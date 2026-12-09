@@ -1,0 +1,10 @@
+# One toolchain for the whole workspace, so "cargo fmt --check" means the same thing in every
+# place it runs: this box, the torrent agent's sandbox, linux-ci and windows-desktop.
+#
+# The port series that landed in this round was formatted by a different rustfmt than the one
+# here, which turned 23 hunks into local-only differences and made a clean series look dirty.
+# A pinned channel ends that argument: if two machines disagree now, the toolchain is the same
+# and the difference is a real defect in the code.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
