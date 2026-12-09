@@ -538,6 +538,9 @@ pub fn serve(opts: Options) -> Result<ServeHandle, String> {
     // WebUI's own RPC mirror; events are wired so the UI bus sees torrent progress
     let torrents = Arc::new(TorrentManager::new(MAX_TORRENT_JOBS));
     torrents.set_events(events.clone());
+    // the manager pushes each torrent's measured size, bytes and state into the engine store's
+    // mirror row, which is the row the download list renders
+    torrents.attach_engine(engine.clone());
     // the browser-bridge on 127.0.0.1:7272 (BRIDGE-API.md contract) — enabled by default
     if bridge {
         // R3 transfer (R7 line: token-file): the token may be pinned from a file —

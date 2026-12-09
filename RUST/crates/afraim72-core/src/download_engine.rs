@@ -2688,6 +2688,51 @@ impl DownloadEngine {
         Ok(())
     }
 
+    /// Copies a torrent job's measured numbers into its mirror row in this store — the row
+    /// the download list shows. `torrentAdd` creates that row with no size and no progress
+    /// and the HTTP engine never drives a torrent item, so the torrent manager calls this on
+    /// every state change and every verified piece. Keyed by infohash, the only identity the
+    /// two stores share. Returns `false` when no row matches (a torrent added without a
+    /// mirror), which is not an error.
+    pub fn sync_torrent_item(
+        &mut self,
+        infohash: &str,
+        total_size: i64,
+        received: i64,
+        state: crate::models::DownloadState,
+        error: Option<&str>,
+    ) -> bool {
+        let Some(id) = self
+            .store
+            .items()
+            .iter()
+            .find(|item| item.is_torrent && item.infohash == infohash)
+            .map(|item| item.id)
+        else {
+            return false;
+        };
+        let Some(item) = self.store.find_mut(id) else {
+            return false;
+        };
+        let error_text = error.unwrap_or("");
+        let unchanged = item.total_size == total_size
+            && item.torrent_received == received
+            && item.state == state
+            && item.error == error_text;
+        if unchanged {
+            return true;
+        }
+        item.total_size = total_size;
+        item.torrent_received = received;
+        item.state = state;
+        item.error = error_text.to_string();
+        if state == crate::models::DownloadState::Completed && item.finished_at.is_none() {
+            item.finished_at = Some(chrono::Utc::now());
+        }
+        self.store.touch();
+        true
+    }
+
     pub fn list(&self) -> Vec<DownloadItem> {
         self.store.items().to_vec()
     }
@@ -8575,5 +8620,74 @@ mod session_reset_tests {
         assert_eq!(after["speedBps"], 0);
         assert_eq!(after["inFlightBytes"], 0);
         std::fs::remove_dir_all(d).ok();
+    }
+    #[test]
+    fn a_torrent_row_reports_the_numbers_its_manager_pushed() {
+        let d = std::env::temp_dir().join(format!(
+            "afraim72-torrent-row-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&d).expect("temp dir");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let id = e
+            .add(NewDownload {
+                url: "magnet:?xt=urn:btih:aa".into(),
+                folder: d.to_string_lossy().into_owned(),
+                infohash: "aa".into(),
+                is_torrent: true,
+                auto_start: false,
+                ..Default::default()
+            })
+            .unwrap();
+        let row = |e: &DownloadEngine| {
+            e.list()
+                .into_iter()
+                .find(|item| item.id == id)
+                .expect("the row exists")
+        };
+        assert!(
+            row(&e).total_size <= 0,
+            "a fresh mirror row has no size (unknown is -1)"
+        );
+
+        assert!(e.sync_torrent_item(
+            "aa",
+            32768,
+            0,
+            crate::models::DownloadState::Downloading,
+            None
+        ));
+        assert!(e.sync_torrent_item(
+            "aa",
+            32768,
+            16384,
+            crate::models::DownloadState::Downloading,
+            None
+        ));
+        let half = row(&e);
+        assert_eq!(half.total_size, 32768);
+        assert_eq!(half.received(), 16384, "the row reports the real bytes");
+        assert_eq!(half.percent(), 50.0);
+        assert_eq!(half.state, crate::models::DownloadState::Downloading);
+
+        assert!(e.sync_torrent_item(
+            "aa",
+            32768,
+            32768,
+            crate::models::DownloadState::Completed,
+            None
+        ));
+        let done = row(&e);
+        assert_eq!(done.percent(), 100.0);
+        assert_eq!(done.state, crate::models::DownloadState::Completed);
+        assert!(done.finished_at.is_some(), "completion is stamped");
+
+        // an infohash with no row is not an error and not a panic
+        assert!(!e.sync_torrent_item("zz", 1, 0, crate::models::DownloadState::Downloading, None));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

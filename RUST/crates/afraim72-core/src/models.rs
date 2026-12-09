@@ -235,6 +235,12 @@ pub struct DownloadItem {
     pub video_received: i64,
     #[serde(default)]
     pub is_torrent: bool,
+    /// Bytes of a torrent job its manager has measured (SHA-1-verified pieces on disk plus
+    /// what is in flight). Kept apart from `seg`/`in_flight`, which the HTTP engine owns, so
+    /// a torrent row reports real progress without pretending to have segments. The serde
+    /// default keeps old downloads.json files loadable.
+    #[serde(default)]
+    pub torrent_received: i64,
     #[serde(default)]
     pub infohash: String,
     #[serde(default)]
@@ -349,6 +355,7 @@ impl Default for DownloadItem {
             in_flight: 0,
             video_received: 0,
             is_torrent: false,
+            torrent_received: 0,
             infohash: String::new(),
             priority: 0,
             limit_bps: 0,
@@ -390,6 +397,10 @@ impl DownloadItem {
     }
     /// Aggregates segment bytes plus in-flight bytes (models_tests).
     pub fn received(&self) -> i64 {
+        // a torrent row is filled by the torrent manager, not by the HTTP workers
+        if self.is_torrent {
+            return self.torrent_received;
+        }
         if self.kind == "video" {
             return self.video_received;
         }

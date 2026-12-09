@@ -456,6 +456,9 @@ pub fn start_with_options(
     let tap = Arc::new(EventTap::new(events.subscribe()));
     let sync = Arc::new(SyncTracker::new());
     let guard = Arc::new(AuthGuard::new());
+    // the torrent manager fills the engine store's mirror rows (the rows the download list
+    // shows) with each torrent's real size, bytes and state; it needs the store to push into
+    torrents.attach_engine(engine.clone());
     let ctx = Arc::new(BridgeCtx {
         engine,
         torrents,

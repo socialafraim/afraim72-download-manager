@@ -139,6 +139,69 @@ struct JobInner {
     generation: u64,
     listen_port: Option<u16>,
     events: Option<Arc<AppEvents>>,
+    /// The engine store whose queue row mirrors this job (see
+    /// [`TorrentManager::attach_engine`]). `None` until the bridge attaches one, so every
+    /// push is a no-op guard rather than a panic.
+    mirror: Option<Arc<Mutex<crate::download_engine::DownloadEngine>>>,
+}
+
+/// What a mirror row needs from one job, taken under the job's own lock.
+struct MirrorPush {
+    infohash: String,
+    total: i64,
+    received: i64,
+    state: String,
+    error: Option<String>,
+}
+
+impl JobInner {
+    fn mirror_push(&self) -> MirrorPush {
+        MirrorPush {
+            infohash: self.infohash.clone(),
+            // 0 while a magnet job has no metadata: the size is unknown, not zero-length
+            total: self.meta.as_ref().map(|m| m.total_size).unwrap_or(0),
+            received: self.downloaded_bytes.max(0),
+            state: self.state.clone(),
+            error: self.error.clone(),
+        }
+    }
+}
+
+/// The download-list state that matches a torrent job's own state, or `None` when the queue
+/// has no honest equivalent — the row then keeps what it had instead of a guessed state.
+fn mirror_state(state: &str) -> Option<crate::models::DownloadState> {
+    use crate::models::DownloadState as D;
+    match state {
+        ST_FETCHING => Some(D::Probing),
+        ST_DOWNLOADING => Some(D::Downloading),
+        ST_SEEDING | ST_COMPLETED => Some(D::Completed),
+        ST_PAUSED => Some(D::Paused),
+        ST_FAILED => Some(D::Failed),
+        _ => None,
+    }
+}
+
+/// Pushes one snapshot into the attached engine store. A no-op when no engine is attached or
+/// the job's state has no queue equivalent.
+fn send_mirror(
+    mirror: &Option<Arc<Mutex<crate::download_engine::DownloadEngine>>>,
+    push: &MirrorPush,
+) {
+    let Some(engine) = mirror.as_ref() else {
+        return;
+    };
+    let Some(state) = mirror_state(&push.state) else {
+        return;
+    };
+    if let Ok(mut engine) = engine.lock() {
+        engine.sync_torrent_item(
+            &push.infohash,
+            push.total,
+            push.received,
+            state,
+            push.error.as_deref(),
+        );
+    }
 }
 
 /// The full announce reply we actually received. `torrent_wire::announce` throws the
@@ -509,6 +572,10 @@ pub struct TorrentManager {
     /// [`torrent_wire::PeerCrypto`]). Read from `AFRAIM72_TORRENT_ENCRYPTION` at construction
     /// and changeable at runtime through [`TorrentManager::set_crypto_policy`].
     crypto: Mutex<torrent_wire::PeerCrypto>,
+    /// The engine store whose queue row mirrors each job; attached by the RPC bridge
+    /// ([`TorrentManager::attach_engine`]). Without it the mirror row a torrent add creates
+    /// would keep the empty size and progress it was born with.
+    mirror: Mutex<Option<Arc<Mutex<crate::download_engine::DownloadEngine>>>>,
 }
 
 impl TorrentManager {
@@ -518,6 +585,7 @@ impl TorrentManager {
         TorrentManager {
             max_jobs,
             events: Arc::new(Mutex::new(None)),
+            mirror: Mutex::new(None),
             jobs: Mutex::new(HashMap::new()),
             session_base_up: AtomicU64::new(0),
             session_base_down: AtomicU64::new(0),
@@ -595,6 +663,7 @@ impl TorrentManager {
             generation: 0,
             listen_port: None,
             events: lock_ok(&self.events).clone(),
+            mirror: lock_ok(&self.mirror).clone(),
         };
         let display = inner.name.clone();
         self.register_job(inner, display)
@@ -651,6 +720,7 @@ impl TorrentManager {
             generation: 0,
             listen_port: None,
             events: lock_ok(&self.events).clone(),
+            mirror: lock_ok(&self.mirror).clone(),
         };
         let display = meta.name.clone();
         self.register_job(inner, display)
@@ -748,7 +818,9 @@ impl TorrentManager {
                 g.last_activity = Some(now_rfc3339());
                 let evs = g.events.clone();
                 let job_id = g.id.clone();
+                let (mirror, push) = (g.mirror.clone(), g.mirror_push());
                 drop(g);
+                send_mirror(&mirror, &push);
                 if let Some(e) = evs {
                     e.publish(AppEvent::ItemStateChanged {
                         id: job_id,
@@ -978,6 +1050,24 @@ impl TorrentManager {
         *lock_ok(&self.events) = Some(events.clone());
         for job in lock_ok(&self.jobs).values() {
             lock_ok(job).events = Some(events.clone());
+        }
+    }
+
+    /// Attaches the engine store whose download-list row mirrors every torrent job.
+    ///
+    /// `torrentAdd` registers the manager job and then creates a plain engine item for it
+    /// (a magnet URL, `is_torrent`, `auto_start: false`) so the list has a row. The HTTP
+    /// engine never drives a torrent item, so that row would sit at "queued" with an unknown
+    /// size and no progress for the whole transfer. From here on every state change and every
+    /// verified piece copies the job's measured numbers into that row, keyed by infohash —
+    /// which is the only identity the two stores share.
+    ///
+    /// Takes `&self` (interior mutability) so the bridge can attach after construction, and
+    /// applies to jobs registered before the call as well as after it.
+    pub fn attach_engine(&self, engine: Arc<Mutex<crate::download_engine::DownloadEngine>>) {
+        *lock_ok(&self.mirror) = Some(engine.clone());
+        for job in lock_ok(&self.jobs).values() {
+            lock_ok(job).mirror = Some(engine.clone());
         }
     }
 
@@ -1248,6 +1338,7 @@ impl TorrentManager {
             g.error = None;
             g.last_activity = Some(now_rfc3339());
         }
+        Self::sync_mirror_of(&job);
         // fresh announce as a seed: left = 0, real port, real uploaded counter
         announce_round(&job, "started", 0, port, 5000, gen);
         let uploaded = { lock_ok(&job).uploaded_bytes.clone() };
@@ -1263,6 +1354,16 @@ impl TorrentManager {
             state: ST_SEEDING.to_string(),
         });
         Ok(port)
+    }
+
+    /// Copies one job's measured numbers into its mirror row, for callers that already hold
+    /// the job and can hand back the guard: the engine lock is taken only after it is
+    /// released, so the two locks are never nested.
+    fn sync_mirror_of(job: &Arc<Mutex<JobInner>>) {
+        let g = lock_ok(job);
+        let (mirror, push) = (g.mirror.clone(), g.mirror_push());
+        drop(g);
+        send_mirror(&mirror, &push);
     }
 
     // ───────────────────────── internals ─────────────────────────
@@ -1551,7 +1652,9 @@ fn fetch_metadata_loop(
                     g.name = meta.name.clone();
                     g.error = None;
                     g.last_activity = Some(now_rfc3339());
+                    let (mirror, push) = (g.mirror.clone(), g.mirror_push());
                     drop(g);
+                    send_mirror(&mirror, &push);
                     return Some(meta);
                 }
                 Err(e) => {
@@ -1630,7 +1733,9 @@ fn download_phase(
         g.error = None;
         let evs = g.events.clone();
         let id = g.id.clone();
+        let (mirror, push) = (g.mirror.clone(), g.mirror_push());
         drop(g);
+        send_mirror(&mirror, &push);
         if let Some(e) = evs {
             e.publish(AppEvent::ItemStateChanged {
                 id,
@@ -1660,7 +1765,9 @@ fn download_phase(
             total,
         };
         let evs = g.events.clone();
+        let (mirror, push) = (g.mirror.clone(), g.mirror_push());
         drop(g);
+        send_mirror(&mirror, &push);
         if let Some(e) = evs {
             e.publish(ev);
         }
@@ -1695,7 +1802,9 @@ fn download_phase(
             total,
         };
         let evs = g.events.clone();
+        let (mirror, push) = (g.mirror.clone(), g.mirror_push());
         drop(g);
+        send_mirror(&mirror, &push);
         if let Some(e) = evs {
             e.publish(ev);
         }
@@ -1887,7 +1996,9 @@ fn download_phase(
                 let evs = g.events.clone();
                 let id = g.id.clone();
                 let err = g.error.clone();
+                let (mirror, push) = (g.mirror.clone(), g.mirror_push());
                 drop(g);
+                send_mirror(&mirror, &push);
                 if let Some(ev) = evs {
                     ev.publish(AppEvent::ItemStateChanged {
                         id: id.clone(),
@@ -1973,7 +2084,9 @@ fn complete_torrent_job(
     g.last_activity = Some(now_rfc3339());
     let evs = g.events.clone();
     let id = g.id.clone();
+    let (mirror, push) = (g.mirror.clone(), g.mirror_push());
     drop(g);
+    send_mirror(&mirror, &push);
     if let Some(e) = evs {
         e.publish(AppEvent::ItemStateChanged {
             id: id.clone(),
@@ -4170,6 +4283,142 @@ mod tests {
             "map empty after removals through recovered locks"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The row `torrentAdd` creates is the row the download list shows. It is born with no
+    /// size and no progress, and the HTTP engine never drives a torrent item, so unless the
+    /// manager fills it in the row sits at "queued" with an unknown size for the whole
+    /// transfer. This runs a real loopback transfer and reads the row afterwards.
+    #[test]
+    fn the_engine_mirror_row_follows_the_torrent_it_represents() {
+        let seeder = start_loop_seeder(&build_fixture("mirror.bin", &[]), Duration::ZERO);
+        let tracker = start_loop_tracker(
+            vec![seeder.addr.parse::<SocketAddr>().expect("seeder addr")],
+            1,
+            0,
+            60,
+        );
+        let fx = build_fixture("mirror.bin", std::slice::from_ref(&tracker.url));
+        let dir = temp_test_dir("mirror-row");
+        let engine_dir = temp_test_dir("mirror-engine");
+        let events = Arc::new(AppEvents::default());
+        let engine = Arc::new(Mutex::new(
+            crate::download_engine::DownloadEngine::new(engine_dir.clone(), events)
+                .expect("engine starts"),
+        ));
+        // exactly what torrentAdd creates: a magnet row, no size, not started by the engine
+        let row = engine
+            .lock()
+            .unwrap()
+            .add(crate::download_engine::NewDownload {
+                url: format!("magnet:?xt=urn:btih:{}", fx.meta.infohash),
+                file_name: fx.meta.name.clone(),
+                folder: dir.to_string_lossy().into_owned(),
+                infohash: fx.meta.infohash.clone(),
+                is_torrent: true,
+                auto_start: false,
+                ..Default::default()
+            })
+            .expect("the mirror row is created");
+        let find_row = |engine: &Arc<Mutex<crate::download_engine::DownloadEngine>>| {
+            engine
+                .lock()
+                .unwrap()
+                .list()
+                .into_iter()
+                .find(|item| item.id == row)
+                .expect("the mirror row is still there")
+        };
+        let before = find_row(&engine);
+        assert!(
+            before.total_size <= 0,
+            "the row starts with no size (unknown is -1)"
+        );
+        assert_eq!(before.received(), 0, "and no progress");
+
+        let mgr = TorrentManager::new(8);
+        mgr.attach_engine(engine.clone());
+        let id = mgr
+            .add_from_bytes(&fx.doc, dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        let done = wait_for(&mgr, &id, 30, |s| {
+            s.state == "Completed" || s.state == "Failed"
+        });
+        assert_eq!(done.state, "Completed", "honest error: {:?}", done.error);
+
+        let after = find_row(&engine);
+        assert_eq!(
+            after.total_size,
+            fx.payload.len() as i64,
+            "the row carries the torrent's real size"
+        );
+        assert_eq!(
+            after.received(),
+            fx.payload.len() as i64,
+            "and its real downloaded bytes"
+        );
+        assert_eq!(after.percent(), 100.0);
+        assert_eq!(after.state, crate::models::DownloadState::Completed);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&engine_dir);
+    }
+
+    /// A failure has to reach the row too: the same path a stalled torrent takes.
+    #[test]
+    fn the_engine_mirror_row_records_an_honest_failure() {
+        let tracker = start_loop_tracker(
+            vec!["127.0.0.1:9".parse::<SocketAddr>().expect("addr")],
+            1,
+            0,
+            60,
+        );
+        let fx = build_fixture("mirror-fail.bin", std::slice::from_ref(&tracker.url));
+        let dir = temp_test_dir("mirror-fail");
+        let engine_dir = temp_test_dir("mirror-fail-engine");
+        let engine = Arc::new(Mutex::new(
+            crate::download_engine::DownloadEngine::new(
+                engine_dir.clone(),
+                Arc::new(AppEvents::default()),
+            )
+            .expect("engine starts"),
+        ));
+        let row = engine
+            .lock()
+            .unwrap()
+            .add(crate::download_engine::NewDownload {
+                url: format!("magnet:?xt=urn:btih:{}", fx.meta.infohash),
+                file_name: fx.meta.name.clone(),
+                folder: dir.to_string_lossy().into_owned(),
+                infohash: fx.meta.infohash.clone(),
+                is_torrent: true,
+                auto_start: false,
+                ..Default::default()
+            })
+            .expect("the mirror row is created");
+        let mgr = TorrentManager::new(8);
+        mgr.attach_engine(engine.clone());
+        let id = mgr
+            .add_from_bytes(&fx.doc, dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        let done = wait_for(&mgr, &id, 30, |s| {
+            s.state == "Failed" || s.state == "Completed"
+        });
+        assert_eq!(done.state, "Failed", "no seeder behind 127.0.0.1:9");
+        let after = engine
+            .lock()
+            .unwrap()
+            .list()
+            .into_iter()
+            .find(|item| item.id == row)
+            .expect("the mirror row is still there");
+        assert_eq!(after.state, crate::models::DownloadState::Failed);
+        assert_eq!(after.total_size, fx.payload.len() as i64);
+        assert!(
+            !after.error.is_empty(),
+            "the row carries the real failure text"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&engine_dir);
     }
 }
 

@@ -304,6 +304,27 @@ impl UtpConnection {
         self.ledbat.cwnd()
     }
 
+    /// What this end can still buffer for the reader: the advertised `wnd_size`. It used to be
+    /// the congestion window, which describes the *path*, not the receiver — so a peer with a
+    /// slow reader told its sender to push as fast as LEDBAT allowed and then dropped what it
+    /// could not hold. [`MAX_PENDING_BYTES`] is the real buffer bound, and the room left in it
+    /// is the honest number to advertise.
+    pub fn receive_window(&self) -> u32 {
+        MAX_PENDING_BYTES.saturating_sub(self.pending.len()) as u32
+    }
+
+    /// What may be in flight right now: LEDBAT's congestion window, further limited by the
+    /// window the peer advertised. The peer's window is flow control — ignoring it is how a
+    /// uTP sender overruns a receiver that is slower than the path.
+    pub fn effective_window(&self) -> f64 {
+        if self.peer_wnd == 0 {
+            // nothing advertised yet (a bare SYN): the path limit is all we know
+            self.ledbat.cwnd()
+        } else {
+            self.ledbat.cwnd().min(self.peer_wnd as f64)
+        }
+    }
+
     /// Retransmissions this session performed (a measured number, not an estimate).
     /// `true` once the peer has sent a FIN.
     pub fn is_closed(&self) -> bool {
@@ -340,7 +361,7 @@ impl UtpConnection {
         let mut header = UtpHeader::new(ST_STATE, self.send_id);
         header.timestamp_micros = self.timestamp_micros();
         header.ack_nr = self.ack_nr;
-        header.wnd_size = self.ledbat.cwnd() as u32;
+        header.wnd_size = self.receive_window();
         self.send_packet(&header, &[])
     }
 
@@ -422,9 +443,10 @@ impl UtpConnection {
         let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
         let mut offset = 0usize;
         while offset < data.len() {
-            // wait for window room before adding another segment: cwnd is what LEDBAT allows
+            // wait for window room before adding another segment: the congestion window and
+            // the window the peer advertised, whichever is smaller
             while !self.in_flight.is_empty()
-                && self.in_flight_bytes() as f64 + UTP_MSS as f64 > self.ledbat.cwnd()
+                && self.in_flight_bytes() as f64 + UTP_MSS as f64 > self.effective_window()
             {
                 if !self.pump_acks(Duration::from_millis(MIN_RTO_MS))? {
                     self.retransmit_oldest()?;
@@ -470,7 +492,7 @@ impl UtpConnection {
         header.timestamp_micros = self.timestamp_micros();
         header.seq_nr = seq;
         header.ack_nr = self.ack_nr;
-        header.wnd_size = self.ledbat.cwnd() as u32;
+        header.wnd_size = self.receive_window();
         self.send_packet(&header, payload)
     }
 
@@ -537,7 +559,7 @@ impl UtpConnection {
         header.timestamp_micros = self.timestamp_micros();
         header.seq_nr = seq;
         header.ack_nr = self.ack_nr;
-        header.wnd_size = self.ledbat.cwnd() as u32;
+        header.wnd_size = self.receive_window();
         self.send_packet(&header, &payload)
     }
 
@@ -656,7 +678,7 @@ pub fn connect_on(
         let mut syn = UtpHeader::new(ST_SYN, connection.send_id);
         syn.timestamp_micros = connection.timestamp_micros();
         syn.seq_nr = connection.seq_nr;
-        syn.wnd_size = connection.ledbat.cwnd() as u32;
+        syn.wnd_size = connection.receive_window();
         connection.send_packet(&syn, &[])?;
         let wait = deadline
             .checked_duration_since(Instant::now())
@@ -755,7 +777,7 @@ pub fn accept(sock: UdpSocket, timeout_ms: u64) -> Result<(UtpConnection, Socket
         synack.timestamp_micros = 0;
         synack.seq_nr = connection.seq_nr;
         synack.ack_nr = header.seq_nr;
-        synack.wnd_size = connection.ledbat.cwnd() as u32;
+        synack.wnd_size = connection.receive_window();
         connection.send_packet(&synack, &[])?;
         connection.seq_nr = connection.seq_nr.wrapping_add(1);
         return Ok((connection, from));
@@ -894,6 +916,58 @@ mod tests {
             .send(&payload, 5000)
             .expect("the payload is acknowledged");
         assert!(client.cwnd() > 0.0);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_small_advertised_peer_window_stalls_the_sender() {
+        let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let server_addr = listener.local_addr().unwrap();
+        // the peer completes the handshake and then never acknowledges anything
+        let server = std::thread::spawn(move || {
+            let (session, _peer) = accept(listener, 5000).expect("the SYN is accepted");
+            std::thread::sleep(Duration::from_millis(1200));
+            drop(session);
+        });
+        let mut client = connect(server_addr, 5000).expect("the SYNACK arrives");
+        assert!(
+            client.cwnd() > UTP_MSS as f64 * 1.5,
+            "the congestion window alone would allow more than one segment"
+        );
+        // the peer says it can take one segment: flow control, not congestion control
+        client.peer_wnd = UTP_MSS as u32;
+        let payload = vec![0u8; UTP_MSS * 8];
+        let error = client
+            .send(&payload, 300)
+            .expect_err("a one-segment peer window must stall the sender");
+        assert!(error.contains("did not finish"), "{error}");
+        assert!(
+            client.in_flight_bytes() <= UTP_MSS,
+            "the sender put {} bytes in flight against a {UTP_MSS} byte window",
+            client.in_flight_bytes()
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn the_advertised_window_is_the_receive_buffer_not_the_congestion_window() {
+        let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let server_addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (session, _peer) = accept(listener, 5000).expect("the SYN is accepted");
+            std::thread::sleep(Duration::from_millis(200));
+            drop(session);
+        });
+        let client = connect(server_addr, 5000).expect("the SYNACK arrives");
+        assert_eq!(
+            client.receive_window(),
+            MAX_PENDING_BYTES as u32,
+            "an idle reader advertises its whole buffer"
+        );
+        assert!(
+            client.receive_window() as f64 > client.cwnd(),
+            "the receive window is not the congestion window"
+        );
         server.join().unwrap();
     }
 

@@ -1337,6 +1337,18 @@ impl DhtClient {
                     ));
                 };
                 let args = value.dict_get("a");
+                // BEP 5: an announce must echo a token this node issued to *that* address.
+                // Without the check any host can fill the peer store from a spoofed source.
+                let presented = args.and_then(|a| a.dict_get("token")).and_then(as_bytes);
+                if presented != Some(&token[..]) {
+                    return Some(refused(
+                        "announce_peer",
+                        match presented {
+                            None => "announce_peer carried no token; the token a get_peers reply returned is required".to_string(),
+                            Some(_) => "announce_peer carried a token this node did not issue to that address".to_string(),
+                        },
+                    ));
+                }
                 let implied_port = args
                     .and_then(|a| a.dict_get("implied_port"))
                     .and_then(|v| v.as_int())
@@ -2962,9 +2974,17 @@ mod tests {
         announcer
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
+        // a real peer asks for the token before it announces (BEP 5); a node that accepted
+        // an announce without one would let any host fill its peer store
+        announcer
+            .send_to(&get_peers(0, &[0x11u8; 20], &infohash), node_addr)
+            .unwrap();
+        let (size, _) = announcer.recv_from(&mut buffer).unwrap();
+        let (_, token) = parse_peers_response(&buffer[..size]).expect("the get_peers reply parses");
+        let token = token.expect("the node hands out a token");
         announcer
             .send_to(
-                &announce_peer(1, &[0x11u8; 20], &infohash, 6881, b"token-1"),
+                &announce_peer(1, &[0x11u8; 20], &infohash, 6881, &token),
                 node_addr,
             )
             .unwrap();
@@ -3079,5 +3099,74 @@ mod tests {
             .as_deref()
             .unwrap_or_default()
             .contains("not a query this node answers"));
+    }
+    #[test]
+    fn an_announce_peer_must_echo_the_token_this_node_issued() {
+        let router = spawn_fake_router();
+        let mut client = DhtClient::from_hints(&[router.to_string()], 3000)
+            .expect("the loopback router answers");
+        let local = reachable(client.node.local_addr().unwrap());
+        let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
+        asker
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let info = [0x3Du8; 20];
+        let mut buf = [0u8; 1500];
+
+        // a token nobody issued: refused, and nothing is stored
+        asker
+            .send_to(
+                &announce_peer(21, &[0x77u8; 20], &info, 6881, b"NOPE"),
+                local,
+            )
+            .unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert_eq!(served.method, "announce_peer");
+        assert!(!served.answered, "a bogus token must be refused");
+        assert!(served
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("token"));
+
+        // and with no token at all
+        asker
+            .send_to(&announce_peer(22, &[0x77u8; 20], &info, 6881, b""), local)
+            .unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert!(!served.answered, "a tokenless announce must be refused");
+
+        // get_peers hands back the token this node did issue to that address
+        asker
+            .send_to(&get_peers(23, &[0x77u8; 20], &info), local)
+            .unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert!(served.answered);
+        let (len, _) = asker.recv_from(&mut buf).unwrap();
+        let (peers, token) = parse_peers_response(&buf[..len]).expect("the reply parses");
+        assert!(peers.is_empty(), "nothing should have been stored yet");
+        let token = token.expect("a get_peers reply carries a token");
+
+        // announcing with that token is accepted, and the peer is then served back
+        asker
+            .send_to(
+                &announce_peer(24, &[0x77u8; 20], &info, 6881, &token),
+                local,
+            )
+            .unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert!(served.answered, "reason: {:?}", served.reason);
+        let _ = asker.recv_from(&mut buf);
+
+        asker
+            .send_to(&get_peers(25, &[0x77u8; 20], &info), local)
+            .unwrap();
+        let _ = client.serve_once(3000).expect("the query is read");
+        let (len, _) = asker.recv_from(&mut buf).unwrap();
+        let (peers, _) = parse_peers_response(&buf[..len]).expect("the reply parses");
+        assert!(
+            peers.iter().any(|peer| peer.port() == 6881),
+            "the announced peer should be listed: {peers:?}"
+        );
     }
 }

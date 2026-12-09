@@ -17,6 +17,10 @@ use std::time::{Duration, Instant};
 
 pub const PROTOCOL: &[u8] = b"BitTorrent protocol";
 pub const BLOCK_SIZE: u32 = 16 * 1024;
+/// The largest info dictionary this client will fetch over BEP 9 (8 MiB). A peer controls both
+/// the declared size and the piece index in its answers, so both are bounded before anything is
+/// allocated; real info dictionaries are a few hundred KiB at most.
+pub const MAX_METADATA_BYTES: usize = 8 * 1024 * 1024;
 
 /// Sanity cap for one length-prefixed wire message (1 MiB). A declared length above it is
 /// an honest protocol error and the connection is closed — the bytes are never allocated
@@ -675,7 +679,8 @@ fn fetch_metadata_over<S: Read + Write>(
             ));
         }
         let body = read_exact_stream(&mut stream, len)?;
-        if body[0] != 20 {
+        // a one-byte message is legal on the wire (just an id) but carries no extension id
+        if body.len() < 2 || body[0] != 20 {
             continue; // not an extended message (bitfield/have/unchoke ...)
         }
         // extended message: [ext_id][bencoded dict][data?]
@@ -692,6 +697,13 @@ fn fetch_metadata_over<S: Read + Write>(
                     peer_ut_metadata_id = Some(id as u8);
                 }
                 if let Some(size) = v.dict_get("metadata_size").and_then(|x| x.as_int()) {
+                    if size <= 0 || size as usize > MAX_METADATA_BYTES {
+                        return Err(format!(
+                            "{peer} declared a metadata size of {size} bytes, outside the \
+                             1..={MAX_METADATA_BYTES}-byte range an info dictionary can have; \
+                             the fetch is refused rather than requesting that many bytes"
+                        ));
+                    }
                     metadata_size = Some(size as usize);
                 }
             }
@@ -712,8 +724,20 @@ fn fetch_metadata_over<S: Read + Write>(
         // data answer: dict + data
         if let Some((dict_end, dict)) = parse_dict_prefix(&body[2..]) {
             if dict.dict_get("msg_type").and_then(|x| x.as_int()) == Some(1) {
-                let piece_index =
-                    dict.dict_get("piece").and_then(|x| x.as_int()).unwrap_or(0) as usize;
+                let piece_index = dict.dict_get("piece").and_then(|x| x.as_int()).unwrap_or(0);
+                // the peer picks this number: never resize to it before checking it against
+                // the metadata size that same peer declared
+                let max_pieces = metadata_size
+                    .map(|size| size.div_ceil(BLOCK_SIZE as usize).max(1))
+                    .unwrap_or_else(|| MAX_METADATA_BYTES.div_ceil(BLOCK_SIZE as usize));
+                if piece_index < 0 || piece_index as usize >= max_pieces {
+                    return Err(format!(
+                        "{peer} sent metadata piece {piece_index}, outside the {max_pieces} \
+                         piece(s) its declared metadata has; the fetch is refused rather than \
+                         allocating for it"
+                    ));
+                }
+                let piece_index = piece_index as usize;
                 let data = &body[2 + dict_end..];
                 if collected.len() <= piece_index {
                     collected.resize(piece_index + 1, Vec::new());
@@ -1540,7 +1564,7 @@ mod tests {
                         return;
                     }
                 }
-                6 => {
+                6 if body.len() >= 13 => {
                     let index = u32::from_be_bytes([body[1], body[2], body[3], body[4]]);
                     let begin = u32::from_be_bytes([body[5], body[6], body[7], body[8]]);
                     let length =
@@ -1780,5 +1804,109 @@ mod tests {
         .expect("the encrypted peer serves the metadata");
         assert_eq!(got, info);
         server.join().unwrap();
+    }
+    /// A scripted peer for the BEP 9 exchange: replays bytes and records what we wrote.
+    struct Script {
+        input: Vec<u8>,
+        at: usize,
+        #[allow(dead_code)]
+        written: Vec<u8>,
+    }
+
+    impl Script {
+        fn new(input: Vec<u8>) -> Self {
+            Self {
+                input,
+                at: 0,
+                written: Vec::new(),
+            }
+        }
+    }
+
+    impl std::io::Read for Script {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let left = self.input.len() - self.at;
+            if left == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "the scripted peer ran out",
+                ));
+            }
+            let n = left.min(buf.len());
+            buf[..n].copy_from_slice(&self.input[self.at..self.at + n]);
+            self.at += n;
+            Ok(n)
+        }
+    }
+
+    impl std::io::Write for Script {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.written.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn framed(body: &[u8]) -> Vec<u8> {
+        let mut out = (body.len() as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(body);
+        out
+    }
+
+    #[test]
+    fn a_one_byte_message_does_not_panic_the_metadata_fetch() {
+        // [len=1][20] is a legal frame that carries no extension id; indexing body[1] on it
+        // panicked the whole fetch thread
+        let mut input = framed(&[20u8]);
+        input.extend_from_slice(&framed(&[20u8, 0u8]));
+        let mut script = Script::new(input);
+        let error = fetch_metadata_over(&mut script, "peer", 800)
+            .expect_err("no metadata arrived, so the fetch must fail rather than panic");
+        assert!(error.contains("did not deliver"), "{error}");
+    }
+
+    #[test]
+    fn a_metadata_piece_index_outside_the_declared_size_is_refused() {
+        // a handshake declaring a one-piece metadata, then an answer claiming piece 10000:
+        // the old code resized its vector to the number the peer chose
+        let handshake = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (
+                b"m".to_vec(),
+                BValue::Dict(vec![(b"ut_metadata".to_vec(), BValue::Int(1))]),
+            ),
+            (b"metadata_size".to_vec(), BValue::Int(16384)),
+        ]));
+        let mut frame = vec![20u8, 0u8];
+        frame.extend_from_slice(&handshake);
+        let mut input = framed(&frame);
+        let answer = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (b"msg_type".to_vec(), BValue::Int(1)),
+            (b"piece".to_vec(), BValue::Int(10_000)),
+        ]));
+        let mut frame = vec![20u8, 1u8];
+        frame.extend_from_slice(&answer);
+        frame.extend_from_slice(&[0xEEu8; 32]);
+        input.extend_from_slice(&framed(&frame));
+
+        let mut script = Script::new(input);
+        let error = fetch_metadata_over(&mut script, "peer", 800)
+            .expect_err("a piece outside the declared size is a protocol violation");
+        assert!(error.contains("outside the"), "{error}");
+    }
+
+    #[test]
+    fn a_declared_metadata_size_above_the_cap_is_refused() {
+        let handshake = crate::torrent_meta::encode(&BValue::Dict(vec![(
+            b"metadata_size".to_vec(),
+            BValue::Int(64 * 1024 * 1024),
+        )]));
+        let mut frame = vec![20u8, 0u8];
+        frame.extend_from_slice(&handshake);
+        let mut script = Script::new(framed(&frame));
+        let error = fetch_metadata_over(&mut script, "peer", 800)
+            .expect_err("a 64 MiB metadata claim is refused");
+        assert!(error.contains("metadata size"), "{error}");
     }
 }
