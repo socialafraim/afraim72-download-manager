@@ -13,7 +13,7 @@ const SINK = [
 ];
 
 for (const f of files) {
-  let s = fs.readFileSync('/downloads/work/RUST/web/' + f, 'utf8');
+  let s = fs.readFileSync(WEB + '/' + f, 'utf8');
   if (f === 'index.html') s = s.slice(s.indexOf('<script>', s.indexOf('<body')));
   const counts = {};
   for (const [re, name] of SINK) {

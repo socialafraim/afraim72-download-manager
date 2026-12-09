@@ -11,7 +11,7 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { buildTree, walk, textOf } from './html.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const CHROME = process.env.CHROME || 'google-chrome';
 const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);

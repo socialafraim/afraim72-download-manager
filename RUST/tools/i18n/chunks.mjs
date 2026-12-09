@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const TMP = path.join(I18N, 'translate');
 const en = JSON.parse(fs.readFileSync(path.join(I18N, 'locales', 'en.json'), 'utf8'));

@@ -10,7 +10,7 @@ import { isDNT } from './dnt.mjs';
 import { scanLocale, allowProblems } from './embedded.mjs';
 import { staleKeys, hash } from './source.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const LOCALES = path.join(I18N, 'locales');
 const args = process.argv.slice(2);

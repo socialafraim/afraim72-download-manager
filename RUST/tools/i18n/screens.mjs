@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDNT } from './dnt.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
 const rd = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));

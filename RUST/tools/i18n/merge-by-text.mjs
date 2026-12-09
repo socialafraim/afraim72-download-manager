@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const LOCALES = path.join(I18N, 'locales');
 const TRANS = path.join(I18N, 'translate');

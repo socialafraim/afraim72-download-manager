@@ -3,8 +3,9 @@
 // as translatable strings and every other language showed English there.
 'use strict';
 import fs from 'node:fs';
+import os from 'node:os';
 
-const WEB = '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const file = WEB + '/bridge-real.js';
 let src = fs.readFileSync(file, 'utf8');
 
@@ -77,5 +78,5 @@ const add = (code, values) => {
 };
 console.log('bridge-real.js', before, '->', src.length, 'bytes');
 console.log('en added', add('en', en), 'ar added', add('ar', ar));
-fs.writeFileSync('/tmp/new-keys.json', JSON.stringify(en, null, 1));
+fs.writeFileSync(os.tmpdir() + '/new-keys.json', JSON.stringify(en, null, 1));
 for (const [k, v] of Object.entries(en)) console.log(k + '|' + v);

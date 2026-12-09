@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const CHROME = process.env.CHROME || 'google-chrome';
 const args = process.argv.slice(2);

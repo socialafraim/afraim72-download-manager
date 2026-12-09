@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { buildTree, walk } from './html.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const file = WEB + '/index.html';
 const html = fs.readFileSync(file, 'utf8');
 const bodyStart = html.indexOf('<body');

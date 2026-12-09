@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { slug } from './keys.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const enPath = path.join(I18N, 'locales', 'en.json');
 const arPath = path.join(I18N, 'locales', 'ar.json');

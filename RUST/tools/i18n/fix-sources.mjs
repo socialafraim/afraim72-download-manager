@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { slug } from './keys.mjs';
 
-const WEB = process.env.A72_WEB || '/downloads/work/RUST/web';
+import { WEB } from './paths.mjs';
 const I18N = path.join(WEB, 'i18n');
 const fixes = JSON.parse(fs.readFileSync(path.join(I18N, 'source-fixes.json'), 'utf8'));
 const enPath = path.join(I18N, 'locales', 'en.json');
