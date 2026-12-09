@@ -248,3 +248,19 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   That difference is deliberate: the stop is what the app shows a person, so someone
   comparing our behaviour with libtorrent on the same settings will see a real difference,
   and the state explains it rather than leaving it to be guessed.
+- **The IPv6 discovery group is joined; its delivery is unproven on this machine.** The
+  socket is created, `IPV6_V6ONLY` is set so it shares port 6771 with the IPv4 one, and
+  `ff15::efc0:988f` is joined on the default interface and on loopback. What could not be
+  shown here is a datagram actually crossing that group: `ip link set dev lo multicast on`
+  answered `RTNETLINK answers: Operation not permitted` (exit 2), `/sys/class/net/lo/flags`
+  stayed `0x9` (up and loopback, no MULTICAST bit), and the only IPv6 address on this
+  machine is `::1` on `lo`, so a send to `[ff15::efc0:988f]:6771` returns `Network is
+  unreachable`. That is an environment limit, not a code path: the IPv4 group still
+  delivers, and the failure is logged rather than swallowed. Proving IPv6 discovery needs a
+  host whose interfaces carry IPv6 multicast.
+- **BEP 14's announcement carries no address field, and neither do we.** The message is
+  `Host` (the group it was sent to), `Port`, `Infohash` and an optional `cookie` - there is
+  no `ip` header to fill in, on either group, so a v4 address cannot leak into a v6
+  announcement. The `ip`/`ipv6` parameters people remember belong to the HTTP tracker
+  announce, which is a different protocol; our tracker announce sends neither, and that is
+  where an IPv6 address would have to be added if a tracker is to learn it.
