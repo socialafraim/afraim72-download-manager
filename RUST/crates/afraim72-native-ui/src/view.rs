@@ -387,6 +387,32 @@ fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
     out.trim().to_string()
 }
 
+/// A status chip sitting on the navy band: translucent, not the light card chip.
+fn hero_chip(child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .padding([4, 10])
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0x16, 0x30, 0x58).into()),
+                border: iced::border::rounded(99).width(1.0).color(c(0x2A, 0x44, 0x6E)),
+                ..Default::default()
+            }),
+    )
+}
+
+fn dot() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(6.0))
+            .height(Length::Fixed(6.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0x22, 0xC5, 0x5E).into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
 fn fmt_size(b: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
@@ -777,7 +803,6 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
     let body = col_of(
         vec![
             txt_c(app.tr("t.live-speed"), 10.5, c(0x7E, 0x9C, 0xCB)),
-            filler(),
             row_of(
                 vec![
                     bold(speed, 38.0, Color::WHITE),
@@ -787,12 +812,39 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
             ),
             filler(),
             row_of(segs, 4.0),
-            filler(),
             row_of(
                 order(app.rtl(), vec![
-                    chip(format!("● {active} {}", app.tr("stat.active")), None),
-                    chip(format!("{queued} {}", app.tr("stat.queued")), None),
-                    chip(tf(app, "stat.today", &[("n", &fmt_size(bps as u64))]), None),
+                    hero_chip(
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    dot(),
+                                    txt_c(
+                                        if app.rtl() {
+                                            format!("{} {active}", app.tr("stat.active"))
+                                        } else {
+                                            format!("{active} {}", app.tr("stat.active"))
+                                        },
+                                        11.0,
+                                        c(0xC6, 0xD4, 0xEA),
+                                    ),
+                                ],
+                            ),
+                            5.0,
+                        ),
+                    ),
+                    hero_chip(txt_c(
+                        format!("{queued} {}", app.tr("stat.queued")),
+                        11.0,
+                        c(0xC6, 0xD4, 0xEA),
+                    )),
+                    hero_chip(txt_c(
+                        tf(app, "stat.today", &[("n", &fmt_size(bps as u64))]),
+                        11.0,
+                        c(0xC6, 0xD4, 0xEA),
+                    )),
+                    filler(),
                 ]),
                 6.0,
             ),
