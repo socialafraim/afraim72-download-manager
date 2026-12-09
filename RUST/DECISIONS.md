@@ -51,3 +51,15 @@ comparison is a real edit and stops the commit.
   "of 4.8 MB · ETA 00:03" / "resumable" / "2 parts", with `title="Pause"`. The gate still prints
   "no hard-coded user-visible strings", so its pass is not evidence for strings built in inline
   script until the scanner covers them.
+
+## libtorrent for the counterpart tests (recorded 2026-12-09)
+
+- `linux-ci.yml` pins Python 3.11 for the libtorrent counterpart with the comment that 2.1.3
+  ships cp311 manylinux wheels and a runner without one would build from source. That comment
+  is out of date: PyPI also publishes
+  `libtorrent-2.1.3-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl`, and
+  `python3 -m pip install --user "libtorrent==2.1.3.*"` on Python 3.10.12 installed it and
+  imported 2.1.3.0, so the counterpart proof can run on a plain 3.10 box.
+- The workflow was **not** changed. 3.11 works and a green gate is not this round's work. The
+  note is here so the next person does not repeat the search, and does not "fix" the comment by
+  loosening the pin without a run behind it.
