@@ -154,11 +154,7 @@ impl App {
 
     /// The one RPC seam. Torrent methods go to the torrent surface, everything else to
     /// the settings surface — exactly the split the page's dispatcher makes.
-    fn rpc(
-        &self,
-        method: &str,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, String> {
+    fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
         let engine = self
             .engine
             .as_ref()
@@ -246,7 +242,9 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SeedRatioChanged(v) => app.seed_ratio = v,
         Msg::SeedMinutesChanged(v) => app.seed_minutes = v,
         Msg::SaveSeedRule => {
-            let Some(id) = app.selected.clone() else { return Task::none() };
+            let Some(id) = app.selected.clone() else {
+                return Task::none();
+            };
             let ratio: f64 = match app.seed_ratio.trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
@@ -272,7 +270,9 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::StopSeed => {
-            let Some(id) = app.selected.clone() else { return Task::none() };
+            let Some(id) = app.selected.clone() else {
+                return Task::none();
+            };
             match app.rpc("torrentStopSeed", serde_json::json!({ "id": id })) {
                 Ok(_) => {
                     app.refresh_details();
@@ -464,14 +464,16 @@ fn sidebar(app: &App) -> Element<'_, Msg> {
 
 fn dashboard(app: &App) -> Element<'_, Msg> {
     let rtl = app.rtl();
-    let hero = card(column(ordered(
-        rtl,
-        vec![
-            txt_col(tr(app, "col.speed"), 13, muted()),
-            txt_col(human_speed(app.speed_bps), 30, accent()),
-        ],
-    ))
-    .spacing(4));
+    let hero = card(
+        column(ordered(
+            rtl,
+            vec![
+                txt_col(tr(app, "col.speed"), 13, muted()),
+                txt_col(human_speed(app.speed_bps), 30, accent()),
+            ],
+        ))
+        .spacing(4),
+    );
 
     let mut list = column(Vec::new()).spacing(8).width(Length::Fill);
     if app.items.is_empty() {
@@ -506,7 +508,11 @@ fn dashboard(app: &App) -> Element<'_, Msg> {
                 txt(item.file_name.clone(), 15),
                 container(txt_col(state_label(app, item.state), 12, muted()))
                     .width(Length::Fill)
-                    .align_x(if rtl { Alignment::End } else { Alignment::Start })
+                    .align_x(if rtl {
+                        Alignment::End
+                    } else {
+                        Alignment::Start
+                    })
                     .into(),
             ],
         ))
@@ -515,17 +521,28 @@ fn dashboard(app: &App) -> Element<'_, Msg> {
             rtl,
             vec![
                 txt_col(human_bytes(item.total_size), 12, muted()),
-                txt_col(format!("{}%", (progress_of(item) * 100.0).round()), 12, muted()),
+                txt_col(
+                    format!("{}%", (progress_of(item) * 100.0).round()),
+                    12,
+                    muted(),
+                ),
             ],
         ))
         .spacing(14);
         let row_widget = row(ordered(rtl, vec![controls.into()])).spacing(8);
         let _ = id2;
-        list = list.push(card(column(ordered(
-            rtl,
-            vec![head.into(), meta.into(), progress_bar(0.0..=1.0, progress_of(item)).into(), row_widget.into()],
-        ))
-        .spacing(8)));
+        list = list.push(card(
+            column(ordered(
+                rtl,
+                vec![
+                    head.into(),
+                    meta.into(),
+                    progress_bar(0.0..=1.0, progress_of(item)).into(),
+                    row_widget.into(),
+                ],
+            ))
+            .spacing(8),
+        ));
     }
 
     let body = column(ordered(
@@ -552,9 +569,21 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
         jobs = jobs.push(txt_col(tr(app, "empty.torrents"), 14, muted()));
     }
     for t in &app.torrents_live {
-        let id = t.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let name = t.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let state = t.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let id = t
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let name = t
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let state = t
+            .get("state")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let selected = app.selected.as_deref() == Some(id.as_str());
         let label = format!("{name}  ·  {state}");
         let mut b = button(txt(label, 14)).width(Length::Fill).padding(10);
@@ -573,9 +602,20 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
     let panel = match &app.details {
         None => card(txt_col(tr(app, "torrents.pick"), 14, muted())),
         Some(d) => {
-            let name = d.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let state = d.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let done = d.get("downloaded_bytes").and_then(|v| v.as_i64()).unwrap_or(0);
+            let name = d
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let state = d
+                .get("state")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let done = d
+                .get("downloaded_bytes")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             let total = d.get("total_size").and_then(|v| v.as_i64()).unwrap_or(0);
             let peers = d.get("peers_known").and_then(|v| v.as_u64()).unwrap_or(0);
 
@@ -635,20 +675,26 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
                 );
             }
 
-            card(column(ordered(
-                rtl,
-                vec![
-                    txt(name, 17),
-                    txt_col(
-                        format!("{state}  ·  {} / {}  ·  {peers} peers", human_bytes(done), human_bytes(total)),
-                        12,
-                        muted(),
-                    ),
-                    container(horizontal_rule(1)).padding([6, 0]).into(),
-                    column(ordered(rtl, seed_kids)).spacing(8).into(),
-                ],
-            ))
-            .spacing(8))
+            card(
+                column(ordered(
+                    rtl,
+                    vec![
+                        txt(name, 17),
+                        txt_col(
+                            format!(
+                                "{state}  ·  {} / {}  ·  {peers} peers",
+                                human_bytes(done),
+                                human_bytes(total)
+                            ),
+                            12,
+                            muted(),
+                        ),
+                        container(horizontal_rule(1)).padding([6, 0]).into(),
+                        column(ordered(rtl, seed_kids)).spacing(8).into(),
+                    ],
+                ))
+                .spacing(8),
+            )
         }
     };
 
@@ -657,7 +703,11 @@ fn torrents_screen(app: &App) -> Element<'_, Msg> {
         notice_kids.push(txt_col(
             msg.clone(),
             12,
-            if *is_err { hex(theme_palette::DANGER) } else { hex(theme_palette::SUCCESS) },
+            if *is_err {
+                hex(theme_palette::DANGER)
+            } else {
+                hex(theme_palette::SUCCESS)
+            },
         ));
     }
 
@@ -696,16 +746,34 @@ fn settings_screen(app: &App) -> Element<'_, Msg> {
         rtl,
         vec![
             txt(tr(app, "nav.settings"), 22),
-            card(column(ordered(
-                rtl,
-                vec![
-                    txt_col(format!("{}: {dir}", tr(app, "settings.folder")), 13, Color::WHITE),
-                    txt_col(format!("{}: {max_dl}", tr(app, "settings.max_downloads")), 13, Color::WHITE),
-                    txt_col(format!("{}: {lang}", tr(app, "settings.language")), 13, Color::WHITE),
-                    txt_col(format!("{}: {theme}", tr(app, "settings.theme")), 13, Color::WHITE),
-                ],
-            ))
-            .spacing(6)),
+            card(
+                column(ordered(
+                    rtl,
+                    vec![
+                        txt_col(
+                            format!("{}: {dir}", tr(app, "settings.folder")),
+                            13,
+                            Color::WHITE,
+                        ),
+                        txt_col(
+                            format!("{}: {max_dl}", tr(app, "settings.max_downloads")),
+                            13,
+                            Color::WHITE,
+                        ),
+                        txt_col(
+                            format!("{}: {lang}", tr(app, "settings.language")),
+                            13,
+                            Color::WHITE,
+                        ),
+                        txt_col(
+                            format!("{}: {theme}", tr(app, "settings.theme")),
+                            13,
+                            Color::WHITE,
+                        ),
+                    ],
+                ))
+                .spacing(6),
+            ),
             txt_col(tr(app, "settings.readonly"), 12, muted()),
             txt_col(tr(app, "settings.catalog"), 14, Color::WHITE),
             {
@@ -739,20 +807,22 @@ fn about_screen(app: &App) -> Element<'_, Msg> {
         rtl,
         vec![
             txt(tr(app, "nav.about"), 22),
-            card(column(ordered(
-                rtl,
-                vec![
-                    txt_col(tr(app, "app.title"), 16, Color::WHITE),
-                    txt_col(format!("{}: {VERSION}", tr(app, "about.version")), 13, muted()),
-                    txt_col(
-                        format!("{}: {items}", tr(app, "about.items")),
-                        13,
-                        muted(),
-                    ),
-                    txt_col(tr(app, "about.engine_version"), 12, muted()),
-                ],
-            ))
-            .spacing(6)),
+            card(
+                column(ordered(
+                    rtl,
+                    vec![
+                        txt_col(tr(app, "app.title"), 16, Color::WHITE),
+                        txt_col(
+                            format!("{}: {VERSION}", tr(app, "about.version")),
+                            13,
+                            muted(),
+                        ),
+                        txt_col(format!("{}: {items}", tr(app, "about.items")), 13, muted()),
+                        txt_col(tr(app, "about.engine_version"), 12, muted()),
+                    ],
+                ))
+                .spacing(6),
+            ),
         ],
     ))
     .spacing(14)
@@ -764,9 +834,13 @@ fn about_screen(app: &App) -> Element<'_, Msg> {
 
 fn view(app: &App) -> Element<'_, Msg> {
     if let Some(err) = &app.boot_error {
-        return container(txt_col(format!("engine: {err}"), 15, hex(theme_palette::DANGER)))
-            .padding(24)
-            .into();
+        return container(txt_col(
+            format!("engine: {err}"),
+            15,
+            hex(theme_palette::DANGER),
+        ))
+        .padding(24)
+        .into();
     }
     let content: Element<Msg> = match app.screen {
         Screen::Downloads => dashboard(app),
