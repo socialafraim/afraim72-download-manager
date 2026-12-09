@@ -1,36 +1,13 @@
 diff --git a/RUST/crates/afraim72-core/src/i18n/mod.rs b/RUST/crates/afraim72-core/src/i18n/mod.rs
-index d016f19..b089447 100644
+index d016f19..0251165 100644
 --- a/RUST/crates/afraim72-core/src/i18n/mod.rs
 +++ b/RUST/crates/afraim72-core/src/i18n/mod.rs
-@@ -26,7 +26,7 @@
- //! ------------------------
- //! `AppSettings::language` (the engine's own field) selects the locale; an empty or
- //! unknown code falls back to `en`, and a missing key falls back to the English entry,
--//! then to the built-in table, then to the key itself. Direction comes from the bundle's
-+//! then to the key itself. Direction comes from the bundle's
- //! metadata when present and from the built-in RTL list otherwise, so a locale file can
- //! declare `"_dir": "rtl"` and the layout follows.
- 
-@@ -293,7 +293,11 @@ impl Catalog {
-         self.dir(lang) == Dir::Rtl
-     }
- 
--    /// The one lookup. Locale, then English, then the crate's built-in table, then the key.
-+    /// The one lookup. Locale, then English, then the key.
-+    ///
-+    /// No third step, and this comment used to claim one. The fork carried its own loader with a
-+    /// built-in table behind the English lookup; that step dies with the fork when it merges here,
-+    /// and the crate does not need it: the same JSON bundles the page reads are what it loads.
-     pub fn t(&self, lang: &str, key: &str) -> String {
-         if let Some(v) = self.langs.get(lang).and_then(|m| m.get(key)) {
-             return v.clone();
-@@ -401,6 +405,62 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
+@@ -401,6 +401,81 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
      "torrents.seed.stopped",
      "unit.mbps",
      "unit.parts",
-+    // The Add torrent content and settings screens the interface built after the first pass.
-+    // Same rule as above: the page never paints them, so only this list and the catalog's
-+    // native-ui site can own them.
++    // The video-info and video-grabber screens: same rule as above, the page never paints
++    // them, so the list and the catalog own them.
 +    "set.backoff",
 +    "set.backoff-sub",
 +    "set.col-coverage",
@@ -84,6 +61,26 @@ index d016f19..b089447 100644
 +    "set.use",
 +    "set.virus-cmd-hint",
 +    "set.ytdlp-path",
++    "vg.analyze_first",
++    "vg.downloads_empty",
++    "vg.empty_hint",
++    "vg.formats_from_engine",
++    "vg.links_empty",
++    "vg.no_page",
++    "vg.no_video",
++    "vg.subtitles_none",
++    "vi.clip_suffix",
++    "vi.ladder_none",
++    "vi.ladder_note",
++    "vi.need_url",
++    "vi.status_empty",
++    "vi.status_note",
++    "vi.title",
++    "vi.trim_from_hint",
++    "vi.trim_hint",
++    "vi.trim_to_hint",
++    "vi.unavailable",
++    "vi.url_hint",
  ];
  
  impl Catalog {

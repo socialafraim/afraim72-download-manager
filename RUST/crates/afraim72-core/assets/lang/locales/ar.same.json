@@ -1,3 +1,6 @@
 {
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Arabic"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Arabic",
+  "vi.trim_from_hint": "identical in Arabic by nature: a product name or a technical token",
+  "vi.trim_to_hint": "identical in Arabic by nature: a product name or a technical token",
+  "vi.url_hint": "identical in Arabic by nature: a product name or a technical token"
 }

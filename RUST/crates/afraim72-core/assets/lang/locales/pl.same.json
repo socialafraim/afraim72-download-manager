@@ -13,5 +13,6 @@
   "t.torrent": "Torrent is a protocol name, not a translatable word",
   "t.torrent-magnet": "Torrent and Magnet are protocol names",
   "t.tracker": "Tracker is the Polish word",
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Polish"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Polish",
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language"
 }

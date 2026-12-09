@@ -13848,5 +13848,125 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "vg.analyze_first": {
+    "en": "Analyze first — real formats come from the engine",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.downloads_empty": {
+    "en": "Live from the AFRAIM72 engine",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.empty_hint": {
+    "en": "Paste the video link in Video info and press Analyze, or open the page in the built-in browser so its content can be read.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.formats_from_engine": {
+    "en": "Formats appear here once the engine has analysed a page",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.links_empty": {
+    "en": "Open a page in the built-in browser and its links are read here.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.no_page": {
+    "en": "No page open",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.no_video": {
+    "en": "No video yet",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vg.subtitles_none": {
+    "en": "Subtitles: none reported yet",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.clip_suffix": {
+    "en": "clip",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.ladder_none": {
+    "en": "The engine probes with yt-dlp's own client selection — there is no ladder to report.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.ladder_note": {
+    "en": "The context that wins travels with the download; pause and resume keep it.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.need_url": {
+    "en": "Paste a video page link first.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.status_empty": {
+    "en": "No analysis yet",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.status_note": {
+    "en": "Paste a video page link and press Analyze — the formats come from the engine.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.title": {
+    "en": "Video info",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.trim_from_hint": {
+    "en": "00:00:00",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.trim_hint": {
+    "en": "The engine trims after the download, on the verified file.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.trim_to_hint": {
+    "en": "00:00:00",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.unavailable": {
+    "en": "Not available yet: the engine has no folder picker or scheduling.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "vi.url_hint": {
+    "en": "https://video-site.example/watch?v=…",
+    "sites": [
+      "native-ui"
+    ]
   }
 }

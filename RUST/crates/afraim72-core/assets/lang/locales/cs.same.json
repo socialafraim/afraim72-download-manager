@@ -18,5 +18,6 @@
   "t.tracker": "tracker is the Czech word for it",
   "t.video": "video is the Czech word too",
   "t.video-3": "video is the Czech word too; the rest is a number",
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Czech"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Czech",
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language"
 }
