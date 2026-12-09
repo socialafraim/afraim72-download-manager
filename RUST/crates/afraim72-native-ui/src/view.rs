@@ -6459,7 +6459,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             }
             if n == 0 {
                 rows.push(Element::from(
-                    Container::new(txt_c(app.tr("set.rss-none"), 11.5, TXT3))
+                    Container::new(txt_c(app.tr("settings.no_catalog"), 11.5, TXT3))
                         .padding([10, 0])
                         .width(Length::Fill),
                 ));
@@ -6854,8 +6854,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 ));
             }
             if n == 0 {
-                rows.push(set_row(app, "t.language", "settings.no_catalog",
-                    set_box("—".into(), false, true, 90.0), None, true));
+                rows.push(Element::from(
+                    Container::new(txt_c(app.tr("set.rss-none"), 11.5, TXT3))
+                        .padding([10, 0])
+                        .width(Length::Fill),
+                ));
             }
             if !app.rss_note.is_empty() {
                 rows.push(Element::from(
