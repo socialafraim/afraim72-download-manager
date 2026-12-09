@@ -52,6 +52,23 @@ pub fn apply(enabled: bool) -> Result<serde_json::Value, String> {
             .output()
             .map_err(|e| format!("reg.exe failed to run: {e}"))?;
         if !out.status.success() {
+            // Turning the setting OFF asks for the Run value to be gone. A machine that
+            // never had it answers `reg delete` with exit 1 ("unable to find the
+            // specified registry key or value"), and treating that as a failure refused
+            // the whole settings write: a settings import carrying start_with_windows =
+            // false could not be restored on any machine that had not enabled it first.
+            // The question is not what reg.exe printed (its text is localized) but whether
+            // the value is still there, so the proof is the query below.
+            if !enabled && !run_value_present()? {
+                return Ok(serde_json::json!({
+                    "applied": true,
+                    "enabled": false,
+                    "verified": false,
+                    "method": r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    "value": serde_json::Value::Null,
+                    "note": "the Run value was already absent, so there was nothing to remove",
+                }));
+            }
             return Err(format!(
                 "reg.exe {} failed (exit {:?}): {}",
                 args[0],
@@ -60,14 +77,7 @@ pub fn apply(enabled: bool) -> Result<serde_json::Value, String> {
             ));
         }
         // verify by reading the value back — the side effect is the proof
-        let sub = r"Software\Microsoft\Windows\CurrentVersion\Run";
-        let query = std::process::Command::new("reg.exe")
-            .args(["query", &format!(r"HKCU\{sub}"), "/v", "AFRAIM72"])
-            .apply_no_window()
-            .output()
-            .map_err(|e| format!("reg.exe query failed: {e}"))?;
-        let text = String::from_utf8_lossy(&query.stdout).into_owned();
-        let present = query.status.success() && text.contains("AFRAIM72");
+        let present = run_value_present()?;
         let matches_expectation = if enabled { present } else { !present };
         Ok(serde_json::json!({
             "applied": matches_expectation,
@@ -90,6 +100,21 @@ pub fn apply(enabled: bool) -> Result<serde_json::Value, String> {
             "reason": "autostart is a Windows registry feature — the setting is stored, nothing was applied on this platform",
         }))
     }
+}
+
+/// Whether the HKCU Run value is present right now — the query IS the verdict, so no
+/// caller has to parse reg.exe's localized message.
+#[cfg(windows)]
+fn run_value_present() -> Result<bool, String> {
+    use crate::process_runner::NoWindow as _;
+    let sub = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    let query = std::process::Command::new("reg.exe")
+        .args(["query", &format!(r"HKCU\{sub}"), "/v", "AFRAIM72"])
+        .apply_no_window()
+        .output()
+        .map_err(|e| format!("reg.exe query failed: {e}"))?;
+    let text = String::from_utf8_lossy(&query.stdout).into_owned();
+    Ok(query.status.success() && text.contains("AFRAIM72"))
 }
 
 #[cfg(test)]
@@ -123,5 +148,24 @@ mod tests {
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .contains("Windows"));
+    }
+
+    /// The rule the settings import exposed: turning the setting OFF is a request for the
+    /// value to be absent, not a request that a delete command succeed. On a machine that
+    /// never had the Run value, `reg delete` exits 1 and this used to be an error — which
+    /// refused the whole settings restore.
+    #[cfg(windows)]
+    #[test]
+    fn turning_it_off_succeeds_even_when_the_run_value_was_never_there() {
+        // start from "absent" so the delete really has nothing to remove
+        let _ = super::apply(false);
+        let off = super::apply(false).expect("turning it off must succeed when it is already off");
+        assert_eq!(off["applied"], serde_json::json!(true));
+        assert_eq!(off["enabled"], serde_json::json!(false));
+        assert_eq!(
+            off["verified"],
+            serde_json::json!(false),
+            "nothing is present, and that is the desired state"
+        );
     }
 }
