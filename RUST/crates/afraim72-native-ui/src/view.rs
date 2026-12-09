@@ -259,6 +259,27 @@ pub enum Dialog {
     Url,
     Torrent,
     Content,
+    Details,
+}
+
+/// The four tabs of the torrent details dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetailsTab {
+    Files,
+    Trackers,
+    Peers,
+    Torrent,
+}
+
+impl DetailsTab {
+    fn key(self) -> &'static str {
+        match self {
+            DetailsTab::Files => "t.files",
+            DetailsTab::Trackers => "t.trackers",
+            DetailsTab::Peers => "t.peers",
+            DetailsTab::Torrent => "t.torrent",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -283,6 +304,7 @@ pub enum Msg {
     PathChanged(String),
     ToggleRemember(bool),
     MagnetChanged(String),
+    DetailsTab(DetailsTab),
     Filter(QueueFilter),
 }
 
@@ -305,6 +327,7 @@ pub struct App {
     path: String,
     remember: bool,
     magnet: String,
+    details_tab: DetailsTab,
 }
 
 /// What the binary hands the view before the window opens: the engine adapter, the
@@ -1796,6 +1819,7 @@ impl App {
             path: "C:\\Users\\Afraim\\Downloads\\Video\\".to_string(),
             remember: true,
             magnet: String::new(),
+            details_tab: DetailsTab::Files,
         };
         app.refresh();
         // A screenshot harness needs the dialog on screen without a click.
@@ -1806,6 +1830,7 @@ impl App {
             "1" => app.dialog = Some(Dialog::Url),
             "2" => app.dialog = Some(Dialog::Torrent),
             "3" => app.dialog = Some(Dialog::Content),
+            "4" => app.dialog = Some(Dialog::Details),
             _ => {}
         }
         (app, Task::none())
@@ -1821,6 +1846,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SelectTorrent(id) => {
             app.selected = Some(id);
             app.refresh_details();
+            app.dialog = Some(Dialog::Details);
         }
         Msg::TogglePause(id, paused) => {
             if let Err(e) = app.src.set_paused(&id, paused) {
@@ -1834,6 +1860,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::CloseDialog => app.dialog = None,
+        Msg::DetailsTab(tab) => app.details_tab = tab,
         Msg::MagnetChanged(v) => app.magnet = v,
         Msg::UrlChanged(v) => app.url = v,
         Msg::SaveAsChanged(v) => app.save_as = v,
@@ -1881,7 +1908,7 @@ fn view(app: &App) -> Element<'_, Msg> {
             .padding(iced::Padding {
                 top: 0.0,
                 right: 0.0,
-                bottom: 18.0,
+                bottom: 0.0,
                 left: 0.0,
             }),
     );
@@ -1908,7 +1935,7 @@ fn view(app: &App) -> Element<'_, Msg> {
     // body all take the space that is left, so the bar keeps its own row at the bottom
     // instead of floating over whatever the screen last drew.
     let content_row = Element::from(
-        Row::with_children(vec![sidebar(app), column])
+        Row::with_children(order(app.rtl(), vec![sidebar(app), column]))
             .spacing(0.0)
             .align_y(Alignment::Start)
             .height(Length::Fill),
@@ -1976,6 +2003,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
         Container::new(match app.dialog {
             Some(Dialog::Torrent) => add_torrent_dialog(app),
             Some(Dialog::Content) => add_torrent_content_dialog(app),
+            Some(Dialog::Details) => torrent_details_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
@@ -2775,6 +2803,234 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// Torrent details: the open job's own values across four tabs. Every row comes from the
+/// engine's answer for the selected job; a tab with nothing to show says so instead of
+/// drawing a sample row.
+fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
+    let mark = Element::from(
+        canvas::Canvas::new(Glyph { kind: 3 })
+            .width(Length::Fixed(22.0))
+            .height(Length::Fixed(22.0)),
+    );
+    let tile = Element::from(
+        Container::new(mark)
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                border: iced::border::rounded(13),
+                ..Default::default()
+            }),
+    );
+
+    let name = app
+        .details
+        .as_ref()
+        .map(|d| ltr_run(&d.name))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "—".to_string());
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                col_of(
+                    vec![
+                        bold(name, 14.0, TXT),
+                        txt_c(app.tr("td.subtitle"), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let tab = |t: DetailsTab| -> Element<'static, Msg> {
+        let on = app.details_tab == t;
+        Element::from(
+            Container::new(
+                button(txt_c(app.tr(t.key()), 12.0, if on { TXT } else { TXT2 }))
+                    .width(Length::Fill)
+                    .padding([7, 0])
+                    .on_press(Msg::DetailsTab(t))
+                    .style(move |_t: &Theme, _s| button::Style {
+                        background: if on { Some(CARD.into()) } else { None },
+                        text_color: if on { TXT } else { TXT2 },
+                        border: iced::border::rounded(9),
+                        shadow: if on {
+                            iced::Shadow {
+                                color: Color::from_rgba(
+                                    15.0 / 255.0,
+                                    30.0 / 255.0,
+                                    65.0 / 255.0,
+                                    0.10,
+                                ),
+                                offset: iced::Vector::new(0.0, 1.0),
+                                blur_radius: 3.0,
+                            }
+                        } else {
+                            iced::Shadow::default()
+                        },
+                        ..Default::default()
+                    }),
+            )
+            .width(Length::FillPortion(1)),
+        )
+    };
+    let tabs = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    tab(DetailsTab::Files),
+                    tab(DetailsTab::Trackers),
+                    tab(DetailsTab::Peers),
+                    tab(DetailsTab::Torrent),
+                ],
+            ),
+            4.0,
+        ))
+        .width(Length::Fill)
+        .padding(4)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(12),
+            ..Default::default()
+        }),
+    );
+
+    let head = |title: String, cap: String| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![bold(title, 12.5, TXT), filler(), txt_c(cap, 10.5, TXT3)],
+            ),
+            8.0,
+        )
+    };
+    let note = |line: String| txt_c(line, 11.5, TXT3);
+
+    let body: Element<'static, Msg> = match app.details_tab {
+        DetailsTab::Files => col_of(
+            vec![
+                head(
+                    app.tr("t.content"),
+                    app.details
+                        .as_ref()
+                        .map(|d| human_bytes(d.total))
+                        .unwrap_or_else(|| "—".to_string()),
+                ),
+                note(app.tr("td.files_empty")),
+            ],
+            8.0,
+        ),
+        DetailsTab::Trackers => col_of(
+            vec![
+                head(app.tr("t.trackers"), String::new()),
+                note(app.tr("td.trackers_note")),
+            ],
+            8.0,
+        ),
+        DetailsTab::Peers => col_of(
+            vec![
+                bold(app.tr("t.no-peers-to-show-yet"), 12.0, TXT),
+                note(app.tr("td.peers_note")),
+            ],
+            6.0,
+        ),
+        DetailsTab::Torrent => {
+            let mut rows = vec![head(app.tr("t.torrent"), String::new())];
+            match &app.details {
+                None => rows.push(note(app.tr("td.no_job"))),
+                Some(d) => {
+                    rows.push(note(app.tr("td.torrent_note")));
+                    rows.push(txt_c(
+                        format!(
+                            "{}  ·  {}",
+                            ltr_run(&d.name),
+                            state_label(|k| app.tr(k), &d.state)
+                        ),
+                        11.5,
+                        TXT2,
+                    ));
+                    rows.push(txt_c(
+                        format!("{} / {}", human_bytes(d.downloaded), human_bytes(d.total)),
+                        11.5,
+                        TXT2,
+                    ));
+                    rows.push(txt_c(format!("{} peers", d.peers), 11.5, TXT3));
+                    rows.push(txt_c(
+                        format!(
+                            "{}  {}   {}  {}",
+                            app.tr("torrents.seed.ratio"),
+                            d.seed_ratio
+                                .map(|r| format!("{r:.2}"))
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                            app.tr("torrents.seed.minutes"),
+                            d.seed_minutes
+                                .map(|m| m.to_string())
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                        ),
+                        11.5,
+                        TXT2,
+                    ));
+                }
+            }
+            col_of(rows, 6.0)
+        }
+    };
+
+    let panel = Element::from(
+        Container::new(body)
+            .width(Length::Fill)
+            .height(Length::Fixed(150.0))
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(app.tr("td.foot_note"), 11.0, TXT3),
+                filler(),
+                btn(app.tr("t.close"), true, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, tabs, panel, footer], 12.0))
+            .width(Length::Fixed(1000.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
                 ..Default::default()
             }),
     )

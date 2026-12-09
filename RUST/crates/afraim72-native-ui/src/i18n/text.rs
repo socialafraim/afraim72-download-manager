@@ -13,6 +13,10 @@
 //!   move `{2}` before `{1}` — that is the whole reason the indices are numbered — but the
 //!   set of indices is the source's, and `Template::index_multiset` is what a gate compares.
 
+// The template parser turns the catalog's HTML fragments into runs plus arguments. It is
+// wired when the view starts painting styled runs instead of plain strings, which is the
+// same step as `runs.json` in VERIFIED-API.md. Dead until then by design.
+#![allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Style {
     pub bold: bool,

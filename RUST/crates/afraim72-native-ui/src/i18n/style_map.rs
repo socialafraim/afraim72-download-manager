@@ -18,6 +18,12 @@
 //! bold, catrow, chip, cl, cn, ct-row, dim, fi, frow, idle, inf, italic, kb, ltr, micro,
 //! mono, new, num, p, rd, rh, rss-x, sc, sg-body, small, st, static, tick, url, vchip.
 
+// The style table and the template parser are the text layer the engine's strings
+// arrive through. Nothing calls them yet: `view.rs` still renders plain strings, and the
+// wiring lands when the catalog hands over `runs.json` (the run-list consumer named in
+// VERIFIED-API.md). Dead until then by design, so the whole module is allowed once here
+// rather than at each item.
+#![allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Role {
     /// The theme's normal text colour.

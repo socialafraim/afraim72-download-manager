@@ -61,14 +61,6 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// Loads every locale it can find. A missing folder is not an error: the built-in
-    /// 23-key vocabulary still answers.
-    pub fn load(dir: &Path) -> Catalog {
-        let mut catalog = Catalog::default();
-        catalog.load_into(dir);
-        catalog
-    }
-
     /// Adds every locale found in `dir`, leaving what is already loaded in place, so the
     /// packaged bundle wins over the built-in defaults instead of replacing them.
     pub fn load_into(&mut self, dir: &Path) {
@@ -183,10 +175,6 @@ impl Catalog {
             }
         }
         self.origins.insert(lang.to_string(), origin.to_string());
-    }
-
-    pub fn is_loaded(&self, lang: &str) -> bool {
-        self.langs.contains_key(lang)
     }
 
     /// Locales with their key counts, English first, then by coverage. This is what the
