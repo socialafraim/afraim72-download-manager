@@ -64,6 +64,28 @@ fn build_torrent(name: &str, data: &[u8], announce: &str) -> Vec<u8> {
     ]))
 }
 
+/// A one-file .torrent whose only source is a BEP 19 `url-list` root and which carries
+/// no tracker at all: if the bytes arrive, they came over HTTP.
+fn build_torrent_with_web_seed(name: &str, data: &[u8], seed_root: &str) -> Vec<u8> {
+    let mut pieces = Vec::new();
+    for chunk in data.chunks(PIECE_LEN) {
+        pieces.extend_from_slice(&Sha1::digest(chunk));
+    }
+    let info = BValue::Dict(vec![
+        (b"length".to_vec(), BValue::Int(data.len() as i64)),
+        (b"name".to_vec(), BValue::Bytes(name.as_bytes().to_vec())),
+        (b"piece length".to_vec(), BValue::Int(PIECE_LEN as i64)),
+        (b"pieces".to_vec(), BValue::Bytes(pieces)),
+    ]);
+    encode(&BValue::Dict(vec![
+        (b"info".to_vec(), info),
+        (
+            b"url-list".to_vec(),
+            BValue::Bytes(seed_root.as_bytes().to_vec()),
+        ),
+    ]))
+}
+
 /// Minimal HTTP tracker that hands out one peer address, so a real client and our engine
 /// meet each other the way they would in a swarm. The tracker is ours; the peer is not.
 struct Tracker {
@@ -266,6 +288,44 @@ sys.exit(3)
 "#
 }
 
+/// A leecher that refuses plaintext: both encryption policies are forced, so libtorrent
+/// will not connect at all to a peer that cannot complete the MSE/PE handshake.
+fn libtorrent_leecher_encrypted_script() -> &'static str {
+    r#"
+import sys, time
+import libtorrent as lt
+torrent_path, save_path = sys.argv[1], sys.argv[2]
+print("LIBTORRENT", lt.version, flush=True)
+ses = lt.session({
+    "listen_interfaces": "127.0.0.1:0",
+    "enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False,
+    "enable_outgoing_utp": False, "enable_incoming_utp": False,
+    "in_enc_policy": lt.enc_policy.forced,
+    "out_enc_policy": lt.enc_policy.forced,
+    "allowed_enc_level": lt.enc_level.both,
+    "prefer_rc4": False,
+})
+info = lt.torrent_info(torrent_path)
+handle = ses.add_torrent({"ti": info, "save_path": save_path})
+print("INFOHASH", str(info.info_hash()), flush=True)
+deadline = time.time() + 150
+last_report = 0.0
+while time.time() < deadline:
+    for alert in ses.pop_alerts():
+        print("ALERT", alert.message(), flush=True)
+    status = handle.status()
+    if status.progress >= 1.0:
+        print("LEECHED", status.total_done, flush=True)
+        sys.exit(0)
+    if time.time() - last_report > 5:
+        last_report = time.time()
+        print("STATUS", status.state, status.num_peers, status.total_done, flush=True)
+    time.sleep(0.2)
+print("TIMEOUT", handle.status().state, flush=True)
+sys.exit(3)
+"#
+}
+
 fn read_all(path: &Path) -> Vec<u8> {
     let mut f =
         std::fs::File::open(path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
@@ -407,6 +467,149 @@ fn our_engine_seeding_to_libtorrent_over_tcp() {
     println!(
         "[evidence] {version} {done}: it leeched {} bytes from our engine and the bytes match",
         got.len()
+    );
+    let _ = manager.remove(&id);
+}
+
+/// Gap 1, web seeds (BEP 19): our engine completes a torrent whose only source is a real
+/// HTTP origin server, then the real client re-checks what we wrote and becomes a seed on
+/// it — so a client we did not write vouches for the bytes as valid torrent data.
+#[test]
+fn our_engine_leeches_from_a_real_http_web_seed() {
+    if !enabled() {
+        eprintln!("skipped: A72_INTEROP is not set (this test needs a real torrent client)");
+        return;
+    }
+    let dir = temp_dir("webseed");
+    let serve_dir = dir.join("serve");
+    let grab_dir = dir.join("grab");
+    std::fs::create_dir_all(&serve_dir).expect("serve dir");
+    std::fs::create_dir_all(&grab_dir).expect("grab dir");
+    let data = payload(PAYLOAD_LEN);
+    let name = "interop-webseed.bin";
+    std::fs::write(serve_dir.join(name), &data).expect("payload");
+
+    // A real HTTP server (python's http.server), not our own loopback fixture.
+    let port = {
+        let l = TcpListener::bind("127.0.0.1:0").expect("pick a port");
+        l.local_addr().expect("addr").port()
+    };
+    let mut http = Command::new("python3")
+        .args([
+            "-m",
+            "http.server",
+            &port.to_string(),
+            "--bind",
+            "127.0.0.1",
+            "--directory",
+            serve_dir.to_str().unwrap(),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("python3 -m http.server must run on the runner");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(
+            Instant::now() < deadline,
+            "the web seed server never came up"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    println!("[evidence] python3 -m http.server is serving {name} on 127.0.0.1:{port}");
+
+    let root = format!("http://127.0.0.1:{port}/");
+    let torrent = build_torrent_with_web_seed(name, &data, &root);
+    let manager = TorrentManager::new(4);
+    let id = manager
+        .add_from_bytes(&torrent, grab_dir.to_str().unwrap())
+        .expect("our engine accepts a torrent with no tracker and a web seed");
+    let state = wait_state(&manager, &id, "Completed", WAIT);
+
+    let got = read_all(&grab_dir.join(name));
+    assert!(
+        got == data,
+        "the bytes our engine wrote from the web seed differ from the payload served over HTTP"
+    );
+    println!("[evidence] our engine completed from the web seed alone: {state}");
+    assert!(
+        state.contains("peers=0"),
+        "the proof is only about HTTP if no BitTorrent peer was involved: {state}"
+    );
+
+    // The real client hashes the file we produced and, if it is correct, becomes a seed.
+    let check_dir = dir.join("check");
+    std::fs::create_dir_all(&check_dir).expect("check dir");
+    std::fs::copy(grab_dir.join(name), check_dir.join(name)).expect("copy the downloaded file");
+    let torrent_path = dir.join("webseed.torrent");
+    std::fs::write(&torrent_path, &torrent).expect("torrent file");
+    let mut verifier = Client::spawn(
+        libtorrent_seeder_script(),
+        &[
+            torrent_path.to_str().unwrap(),
+            check_dir.to_str().unwrap(),
+            "127.0.0.1:6895",
+        ],
+    );
+    let version = verifier.wait_for("LIBTORRENT", Duration::from_secs(30));
+    verifier.wait_for("INFOHASH", Duration::from_secs(30));
+    verifier.wait_for("SEEDING", Duration::from_secs(90));
+    println!("[evidence] {version} hashed our web-seed download and seeded it: the bytes are valid torrent data");
+    let _ = manager.remove(&id);
+    let _ = http.kill();
+    let _ = http.wait();
+}
+
+/// Gap 2, MSE/PE: our engine requires encryption and a real client refuses plaintext, so a
+/// completed transfer cannot have happened without the encrypted handshake and stream.
+#[test]
+fn a_real_client_downloads_from_us_over_an_encrypted_connection() {
+    if !enabled() {
+        eprintln!("skipped: A72_INTEROP is not set (this test needs a real torrent client)");
+        return;
+    }
+    let dir = temp_dir("mse");
+    let serve_dir = dir.join("serve");
+    let grab_dir = dir.join("grab");
+    std::fs::create_dir_all(&serve_dir).expect("serve dir");
+    std::fs::create_dir_all(&grab_dir).expect("grab dir");
+    let data = payload(PAYLOAD_LEN);
+    let name = "interop-mse.bin";
+    std::fs::write(serve_dir.join(name), &data).expect("payload");
+
+    let peer = Arc::new(std::sync::Mutex::new(None));
+    let tracker = Tracker::start(peer.clone());
+    let torrent = build_torrent(name, &data, &tracker.url);
+    let torrent_path = dir.join("mse.torrent");
+    std::fs::write(&torrent_path, &torrent).expect("torrent file");
+
+    let manager = TorrentManager::new(4);
+    manager.set_crypto_policy(afraim72_core::torrent_wire::PeerCrypto::RequireEncrypted);
+    let id = manager
+        .add_from_bytes(&torrent, serve_dir.to_str().unwrap())
+        .expect("our engine accepts the torrent");
+    let port = manager.seed(&id).expect("our engine seeds the file");
+    *peer.lock().unwrap() = Some(format!("127.0.0.1:{port}").parse().expect("seed addr"));
+    wait_state(&manager, &id, "Seeding", Duration::from_secs(60));
+    println!("[evidence] our engine seeds on 127.0.0.1:{port} and requires encryption");
+
+    let mut leecher = Client::spawn(
+        libtorrent_leecher_encrypted_script(),
+        &[torrent_path.to_str().unwrap(), grab_dir.to_str().unwrap()],
+    );
+    let version = leecher.wait_for("LIBTORRENT", Duration::from_secs(30));
+    leecher.wait_for("INFOHASH", Duration::from_secs(30));
+    let done = leecher.wait_for("LEECHED", WAIT);
+    let code = leecher.wait_exit(Duration::from_secs(30));
+    assert_eq!(code, 0, "the real client did not finish cleanly");
+
+    let got = read_all(&grab_dir.join(name));
+    assert_eq!(
+        got, data,
+        "the bytes that crossed the encrypted connection differ from the payload"
+    );
+    println!(
+        "[evidence] {version} with in_enc_policy=forced downloaded {done} over MSE/PE from us"
     );
     let _ = manager.remove(&id);
 }
