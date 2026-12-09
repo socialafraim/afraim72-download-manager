@@ -1720,9 +1720,24 @@ fn input(value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
     Element::from(
         text_input("", value)
             .on_input(on)
-            .padding(11)
+            .padding(12)
             .size(12)
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .style(|_t: &Theme, status| {
+                let focused = matches!(status, text_input::Status::Focused { .. });
+                text_input::Style {
+                    background: CARD.into(),
+                    border: iced::border::rounded(R_SM).width(1.0).color(if focused {
+                        ACC
+                    } else {
+                        LINE
+                    }),
+                    icon: TXT3,
+                    placeholder: TXT3,
+                    value: TXT,
+                    selection: c(0xBF, 0xD4, 0xF7),
+                }
+            }),
     )
 }
 
@@ -1762,17 +1777,22 @@ fn square_affordance(glyph: &str) -> Element<'static, Msg> {
     )
 }
 
-fn collapse_row(app: &App, key: &str) -> Element<'static, Msg> {
+fn collapse_row(app: &App, glyph: &str, key: &str) -> Element<'static, Msg> {
     let inner = row_of(
         order(
             app.rtl(),
-            vec![txt_c(app.tr(key), 12.5, TXT), filler(), txt_c("⌄", 12.0, TXT3)],
+            vec![
+                txt_c(glyph.to_string(), 12.0, TXT3),
+                txt_c(app.tr(key), 12.5, TXT),
+                filler(),
+                txt_c("⌄", 12.0, TXT3),
+            ],
         ),
-        6.0,
+        7.0,
     );
     Element::from(
         Container::new(inner)
-            .padding([10, 12])
+            .padding([12, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
@@ -1784,6 +1804,34 @@ fn collapse_row(app: &App, key: &str) -> Element<'static, Msg> {
 
 /// The file-type tile and what the probe knows so far. Nothing here is invented:
 /// with no probe result the tile carries the extension and the figure is a dash.
+/// The header's link icon, drawn from shapes. A typed glyph renders as a
+/// tofu box wherever the font lacks it, so nothing on a shipped dialog is a
+/// character standing in for a picture.
+fn chain_icon() -> Element<'static, Msg> {
+    let ring = || {
+        Element::from(
+            Container::new(txt_c("", 1.0, ACC))
+                .width(Length::Fixed(8.0))
+                .height(Length::Fixed(11.0))
+                .style(|_t: &Theme| container::Style {
+                    background: None,
+                    border: iced::border::rounded(4).width(1.5).color(ACC),
+                    ..Default::default()
+                }),
+        )
+    };
+    let bar = Element::from(
+        Container::new(txt_c("", 1.0, ACC))
+            .width(Length::Fixed(5.0))
+            .height(Length::Fixed(1.5))
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                ..Default::default()
+            }),
+    );
+    row_of(vec![ring(), bar, ring()], 0.0)
+}
+
 fn probe_panel(app: &App) -> Element<'static, Msg> {
     let ext = app
         .items
@@ -1792,8 +1840,8 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
         .unwrap_or_else(|| "—".to_string());
     let tile = Element::from(
         Container::new(txt_c(ext, 13.0, Color::WHITE))
-            .width(Length::Fixed(58.0))
-            .height(Length::Fixed(58.0))
+            .width(Length::Fixed(64.0))
+            .height(Length::Fixed(64.0))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
@@ -1811,8 +1859,8 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
             ],
             10.0,
         ))
-        .width(Length::Fixed(148.0))
-        .padding(12)
+        .width(Length::Fixed(170.0))
+        .padding(14)
         .align_x(Alignment::Center)
         .style(|_t: &Theme| container::Style {
             background: Some(CARD.into()),
@@ -1828,14 +1876,14 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 Element::from(
-                    Container::new(txt_c("🔗", 14.0, ACC))
+                    Container::new(chain_icon())
                         .width(Length::Fixed(30.0))
                         .height(Length::Fixed(30.0))
                         .align_x(Alignment::Center)
                         .align_y(Alignment::Center)
                         .style(|_t: &Theme| container::Style {
                             background: Some(c(0xE8, 0xF0, 0xFD).into()),
-                            border: iced::border::rounded(99),
+                            border: iced::border::rounded(R_MD),
                             ..Default::default()
                         }),
                 ),
@@ -1935,18 +1983,17 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             remember,
             field(app, "t.description"),
             input(&app.note, Msg::NoteChanged),
-            collapse_row(app, "t.connections-speed"),
-            collapse_row(app, "t.login"),
-            collapse_row(app, "t.cookies-referrer"),
+            collapse_row(app, "⚡", "t.connections-speed"),
+            collapse_row(app, "✎", "t.login"),
+            collapse_row(app, "☾", "t.cookies-referrer"),
         ],
-        10.0,
+        12.0,
     );
 
     let body = row_of(
         order(
             app.rtl(),
             vec![
-                probe_panel(app),
                 Element::from(
                     Container::new(fields)
                         .width(Length::Fill)
@@ -1957,6 +2004,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                             left: 0.0,
                         }),
                 ),
+                probe_panel(app),
             ],
         ),
         12.0,
@@ -1977,7 +2025,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     Element::from(
-        Container::new(col_of(vec![header, body, footer], 14.0))
+        Container::new(col_of(vec![header, body, footer], 16.0))
             .width(Length::Fixed(700.0))
             .padding(20)
             .style(|_t: &Theme| container::Style {
