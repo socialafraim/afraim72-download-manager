@@ -65,3 +65,20 @@ Open question for the catalog owner: are the category and queue names data
 from the engine, or catalog strings? The dashboard's category panel already
 prints them and they are Latin in the Arabic render, so today they are data.
 If they are meant to be translated, they need keys and the panel changes too.
+
+## Decision: built-in names translate, user names do not
+From the owner, 10:20. The seven built-in categories and four default queues
+are catalog strings, translated by their stable id. Names the user created show
+as typed. This applies to the dashboard's BY CATEGORY panel and to the dialog's
+Category and Queue selects, so both go through one lookup.
+
+Shape to implement:
+- `builtin_name(id)` returns the catalog string for a known id and the id itself
+  otherwise. Category ids: video, programs, music, documents, games, compressed,
+  unspecified. Queue ids: main, sync, video, nightly.
+- A test that a built-in id translates and a custom name comes back unchanged.
+- Open: the engine's actual id shape. `Source::categories()` currently returns
+  display names, so the trait needs the id (or the engine must return ids) before
+  this is final. Confirm against the engine's categories RPC / source.rs, do not
+  assume the ids are the lowercase names.
+- Keys needed for the eleven names, sent with the Add URL request.
