@@ -3009,11 +3009,23 @@ mod tests {
     }
 
     #[test]
+    /// Windows refuses a send to the unspecified address (WSAEADDRNOTAVAIL, 10049), while
+    /// Linux quietly treats 0.0.0.0 as loopback. The client's node socket binds 0.0.0.0:0 on
+    /// purpose - a DHT node has to hear peers from anywhere - so a test that talks to that
+    /// socket addresses it as loopback here, and the port stays the same.
+    fn reachable(addr: std::net::SocketAddr) -> std::net::SocketAddr {
+        if addr.ip().is_unspecified() {
+            std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, addr.port()))
+        } else {
+            addr
+        }
+    }
+
     fn serve_once_answers_a_find_node_with_the_table_it_holds() {
         let router = spawn_fake_router();
         let mut client = DhtClient::from_hints(&[router.to_string()], 3000)
             .expect("the loopback router answers");
-        let local = client.node.local_addr().unwrap();
+        let local = reachable(client.node.local_addr().unwrap());
         let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
         asker
             .set_read_timeout(Some(Duration::from_secs(3)))
@@ -3049,7 +3061,7 @@ mod tests {
         let router = spawn_fake_router();
         let mut client = DhtClient::from_hints(&[router.to_string()], 3000)
             .expect("the loopback router answers");
-        let local = client.node.local_addr().unwrap();
+        let local = reachable(client.node.local_addr().unwrap());
         let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
         let query = bencode_request("vote", 7, vec![("id", Enc::Bytes(&[0x33u8; 20]))]);
         asker.send_to(&query, local).unwrap();
