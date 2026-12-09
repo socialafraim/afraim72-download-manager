@@ -356,6 +356,8 @@ pub enum Msg {
     SetNum(&'static str),
     Edit(&'static str, String),
     CatDelete(usize),
+    CatDeleteAsk(usize),
+    CatDeleteCancel,
     CatAdd,
     CatEditOpen(usize),
     CatField(u8, String),
@@ -412,6 +414,7 @@ pub struct App {
     edits: std::collections::HashMap<&'static str, String>,
     settings_json: Option<serde_json::Value>,
     cat_edit: Option<usize>,
+    cat_confirm: Option<usize>,
     cat_buf: [String; 3],
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
@@ -2283,6 +2286,7 @@ impl App {
             edits: std::collections::HashMap::new(),
             settings_json: None,
             cat_edit: None,
+            cat_confirm: None,
             cat_buf: [String::new(), String::new(), String::new()],
             video_formats: Vec::new(),
             video_picked: 0,
@@ -2511,9 +2515,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 }
                 write_patch(app, serde_json::json!({ "categories": arr }));
             }
+            app.cat_confirm = None;
+            app.cat_edit = None;
         }
+        Msg::CatDeleteAsk(i) => app.cat_confirm = Some(i),
+        Msg::CatDeleteCancel => app.cat_confirm = None,
         Msg::CatEditOpen(i) => {
             app.cat_edit = Some(i);
+            app.cat_confirm = None;
             app.cat_buf = [String::new(), String::new(), String::new()];
             if let Some(arr) = settings_array(app, "categories") {
                 if let Some(c) = arr.get(i) {
@@ -2541,7 +2550,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 *slot = v;
             }
         }
-        Msg::CatCancel => app.cat_edit = None,
+        Msg::CatCancel => {
+            app.cat_edit = None;
+            app.cat_confirm = None;
+        }
         Msg::SetLanguage(code) => {
             app.lang = code.clone();
             match app.src.rpc(
@@ -7316,7 +7328,7 @@ fn lang_rank(code: &str, name: &str) -> (u8, String) {
 
 /// A category's row turns into three fields while it is being edited; nothing
 /// is written until Save, so a half-typed folder never reaches the engine.
-fn cat_editor(app: &App) -> Element<'static, Msg> {
+fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
     let f = |n: u8, w: f32| -> Element<'static, Msg> {
         Element::from(
             text_input("", &app.cat_buf[n as usize])
@@ -7327,9 +7339,9 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 .width(Length::Fixed(w)),
         )
     };
-    let act = |key: &'static str, msg: Msg, bg: Color| -> Element<'static, Msg> {
+    let act = |key: &'static str, msg: Msg, bg: Color, fg: Color| -> Element<'static, Msg> {
         Element::from(
-            button(txt_c(app.tr(key), 11.0, TXT2))
+            button(txt_c(app.tr(key), 11.0, fg))
                 .padding([5, 10])
                 .on_press(msg)
                 .style(move |_t: &Theme, _s| button::Style {
@@ -7339,6 +7351,38 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 }),
         )
     };
+    // Deleting a category also drops its folder mapping, and there is no undo, so the
+    // question is asked here, in the dialog, before anything is written.
+    if app.cat_confirm == Some(i) {
+        return Element::from(
+            Container::new(col_of(
+                vec![
+                    txt_c(
+                        app.tr("set.delete-this-category-and-its-folder-mapping"),
+                        11.0,
+                        TXT,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                act("t.delete", Msg::CatDelete(i), BAD_SOFT, BAD),
+                                act("t.cancel", Msg::CatDeleteCancel, CHIP_BG, TXT2),
+                            ],
+                        ),
+                        6.0,
+                    ),
+                ],
+                6.0,
+            ))
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+        );
+    }
     row_of(
         order(
             app.rtl(),
@@ -7346,8 +7390,9 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 f(0, 110.0),
                 f(1, 150.0),
                 f(2, 120.0),
-                act("btn.save", Msg::CatSave, ACC_SOFT),
-                act("t.cancel", Msg::CatCancel, CHIP_BG),
+                act("btn.save", Msg::CatSave, ACC_SOFT, TXT2),
+                act("t.cancel", Msg::CatCancel, CHIP_BG, TXT2),
+                act("t.delete", Msg::CatDeleteAsk(i), CHIP_BG, c(0xB3, 0x2C, 0x2C)),
             ],
         ),
         6.0,
@@ -8088,23 +8133,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     name,
                     &ltr_run(&format!("{folder} · {ext}")),
                     if app.cat_edit == Some(i) {
-                        cat_editor(app)
+                        cat_editor(app, i)
                     } else {
                     row_of(order(app.rtl(), vec![
                     Element::from(
                         button(txt_c(app.tr("t.edit"), 11.0, TXT2))
                             .padding([5, 10])
                             .on_press(Msg::CatEditOpen(i))
-                            .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
-                                border: iced::border::rounded(9),
-                                ..Default::default()
-                            }),
-                    ),
-                    Element::from(
-                        button(txt_c(app.tr("t.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
-                            .padding([5, 10])
-                            .on_press(Msg::CatDelete(i))
                             .style(|_t: &Theme, _s| button::Style {
                                 background: Some(CHIP_BG.into()),
                                 border: iced::border::rounded(9),
