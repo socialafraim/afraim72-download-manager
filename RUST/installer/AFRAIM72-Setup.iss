@@ -95,6 +95,16 @@ czech.A72Autostart=Spouštět AFRAIM72 automaticky při startu Windows (aktuáln
 russian.A72Autostart=Запускать AFRAIM72 автоматически при запуске Windows (текущий пользователь)
 turkish.A72Autostart=AFRAIM72'yi Windows başladığında otomatik çalıştır (geçerli kullanıcı)
 english.A72NativeHost=Register the browser native messaging host
+english.A72NativeHostStatus=Registering the browser native messaging host
+german.A72NativeHostStatus=Nativen Messaging-Host des Browsers registrieren
+french.A72NativeHostStatus=Enregistrement de l'hôte de messagerie native du navigateur
+spanish.A72NativeHostStatus=Registrando el host de mensajería nativa del navegador
+italian.A72NativeHostStatus=Registrazione dell'host di messaggistica nativo del browser
+dutch.A72NativeHostStatus=De native messaging-host van de browser registreren
+polish.A72NativeHostStatus=Rejestrowanie natywnego hosta komunikatów przeglądarki
+czech.A72NativeHostStatus=Registrace nativního hostitele zpráv prohlížeče
+russian.A72NativeHostStatus=Регистрация собственного хоста обмена сообщениями браузера
+turkish.A72NativeHostStatus=Tarayıcının yerel mesajlaşma ana bilgisayarı kaydediliyor
 german.A72NativeHost=Nativen Messaging-Host des Browsers registrieren
 french.A72NativeHost=Enregistrer l'hôte de messagerie native du navigateur
 spanish.A72NativeHost=Registrar el host de mensajería nativa del navegador
@@ -140,7 +150,7 @@ Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#MainExe}"; WorkingDir: "{ap
 [Run]
 ; Native-messaging manifests for Chrome/Edge/Brave/Chromium/Firefox (afraim72.host) - the
 ; CLI owns that logic (R5 item 39), so the installer calls it instead of duplicating it.
-Filename: "{app}\afraim72-cli.exe"; Parameters: "install-native-host"; Flags: runhidden; StatusMsg: "تسجيل جسر المتصفح..."
+Filename: "{app}\afraim72-cli.exe"; Parameters: "install-native-host"; Flags: runhidden; StatusMsg: "{cm:A72NativeHostStatus}"
 Filename: "{app}\{#MainExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
