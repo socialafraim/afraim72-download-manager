@@ -99,7 +99,7 @@ Root: "HKCU"; Subkey: "Software\Classes\afraim72"; ValueType: string; ValueData:
 Root: "HKCU"; Subkey: "Software\Classes\afraim72"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
 ; R9: --native-host يعيش فعليًا في afraim72-cli (main.rs) — التسجيل يشير إليه هو،
 ; لا إلى سطح المكتب (كان يشير إلى stub لا يعرف --native-host أصلاً).
-Root: "HKCU"; Subkey: "Software\Classes\afraim72\shell\open\command"; ValueType: string; ValueData: ""{app}\afraim72-cli.exe" --native-host "%1""; Flags: uninsdeletekey
+Root: "HKCU"; Subkey: "Software\Classes\afraim72\shell\open\command"; ValueType: string; ValueData: """{app}\afraim72-cli.exe"" --native-host ""%1"""; Flags: uninsdeletekey
 
 [Icons]
 ; مجموعة البرامج في قائمة ابدأ + أيقونة سطح المكتب (task) + التشغيل التلقائي (task).
