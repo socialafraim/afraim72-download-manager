@@ -2314,7 +2314,6 @@ table.tk tr:hover td{background:#F4F7FC}
               <tr><td class="mono ltr">udp://tracker.opentrackr.org:1337/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
               <tr><td class="mono ltr">udp://tracker.tiny-vps.com:6969/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
               <tr><td class="mono ltr">https://torrent.example.org/announce?passkey=••••</td><td><span class="pill idle">magnet tr=</span></td><td class="num">1</td><td><span class="pill idle">static — literal from the link</span></td></tr>
-              <tr><td class="mono ltr">dht://public</td><td><span class="pill working">engine</span></td><td class="num">—</td><td><span class="pill working">DHT green e2e (verified)</span></td></tr>
             </table>
             <p class="footnote">Static source list — announce/seeds/peers live state feeds from the live torrent manager (open item, master plan §4.4) and is never invented.</p>
           </div>
@@ -2322,7 +2321,7 @@ table.tk tr:hover td{background:#F4F7FC}
           <div class="dtab" data-tdtab="peers">
             <div class="td-gated">
               <b>No peers to show yet</b>
-              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. DHT bootstrap in the engine: 347 nodes · port 6881 UDP (kit sample values from the Add-dialog scene).</span>
+              <span>Live peer rows come from the live torrent manager (open item, master plan §4.4) — the prototype carries none, and none are invented. The engine runs a DHT node; the number of nodes it knows is not exposed over any RPC yet, so this screen shows no node count.</span>
             </div>
           </div>
 
@@ -2333,7 +2332,6 @@ table.tk tr:hover td{background:#F4F7FC}
               <tr><td class="mono ltr">udp://tracker.opentrackr.org:1337/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
               <tr><td class="mono ltr">udp://tracker.tiny-vps.com:6969/announce</td><td><span class="pill src">.torrent</span></td><td class="num">0</td><td><span class="pill idle">static — from the source</span></td></tr>
               <tr><td class="mono ltr">https://torrent.example.org/announce?passkey=••••</td><td><span class="pill idle">magnet tr=</span></td><td class="num">1</td><td><span class="pill idle">static — literal from the link</span></td></tr>
-              <tr><td class="mono ltr">dht://public</td><td><span class="pill working">engine</span></td><td class="num">—</td><td><span class="pill working">DHT green e2e (verified)</span></td></tr>
             </table>
             <p class="footnote">Forbidden: any invented live-state field («seeds: 42» out of nowhere). Dead buttons are forbidden: every button is either wired to the real engine or fails with an explicit error naming the missing prerequisite (same law as torrentRecheck / torrentAddTracker).</p>
             <div class="legend"><span><b>The rule:</b></span><span>tracker data = from the file/link as-is</span><span>live state = live torrent manager (open)</span><span>URLs and numbers stay LTR-isolated</span></div>
