@@ -1,5 +1,5 @@
 """libtorrent 2.1 downloads what our engine seeds. Evidence goes to the log path."""
-import sys, os, hashlib, time
+import sys, os, socket, hashlib, time
 import libtorrent as lt
 
 torrent, save_dir, peer_port, expected, log = sys.argv[1:6]
@@ -13,8 +13,26 @@ def logline(msg):
         f.write(line + "\n")
 
 
+# Which loopback address this leecher sits on is part of the scenario, not a constant: a
+# real swarm has peers on different addresses, and a test that always dials from 127.0.0.1
+# cannot tell "our accept path refused the peer" from "the peer was never where we looked".
+listen_host = os.environ.get("AFRAIM72_LT_LISTEN_HOST", "127.0.0.1")
+peer_host = os.environ.get("AFRAIM72_LT_PEER_HOST", "127.0.0.1")
+allow_multiple = os.environ.get("AFRAIM72_LT_ALLOW_MULTIPLE", "1") not in ("0", "false", "no")
+
+# The bind line comes first: if the address cannot be bound the run is a harness problem,
+# and the log has to say so before anything else can be blamed on the engine.
+try:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind((listen_host, 0))
+    logline("bind %s: ok (port %d)" % (listen_host, probe.getsockname()[1]))
+    probe.close()
+except OSError as error:
+    logline("bind %s: FAILED (%s)" % (listen_host, error))
+
 settings = {
-    "listen_interfaces": "127.0.0.1:0",
+    "listen_interfaces": "%s:0" % listen_host,
+    "allow_multiple_connections_per_ip": allow_multiple,
     "enable_dht": False, "enable_lsd": False,
     "enable_upnp": False, "enable_natpmp": False,
 }
@@ -32,22 +50,24 @@ elif enc == "forced":
 ses = lt.session(settings)
 logline("libtorrent " + lt.version)
 st = ses.get_settings()
-logline("policy read-back: enc=%s out=%s in=%s (pe_forced=%d pe_disabled=%d pe_enabled=%d)" % (
+logline("policy read-back: enc=%s out=%s in=%s (pe_forced=%d pe_disabled=%d pe_enabled=%d)"
+        " listen=%s multiple=%s" % (
     enc, st["out_enc_policy"], st["in_enc_policy"],
     int(lt.enc_policy.pe_forced), int(lt.enc_policy.pe_disabled),
-    int(lt.enc_policy.pe_enabled)))
+    int(lt.enc_policy.pe_enabled),
+    st["listen_interfaces"], st["allow_multiple_connections_per_ip"]))
 ti = lt.torrent_info(torrent)
 p = lt.add_torrent_params()
 p.ti = ti
 p.save_path = save_dir
-p.peers = [("127.0.0.1", int(peer_port))]
+p.peers = [(peer_host, int(peer_port))]
 h = ses.add_torrent(p)
 h.resume()
 logline("added %s (%s)" % (ti.name(), ti.info_hash()))
 logline("encryption policy: %s" % enc)
-logline("connect_peer -> %s" % h.connect_peer(("127.0.0.1", int(peer_port))))
+logline("connect_peer -> %s" % h.connect_peer((peer_host, int(peer_port))))
 logline("handle valid=%s paused=%s" % (h.is_valid(), h.status().paused))
-logline("connecting to our engine at 127.0.0.1:%s" % peer_port)
+logline("connecting to our engine at %s:%s" % (peer_host, peer_port))
 
 deadline = time.time() + int(os.environ.get("LT_DEADLINE", "90"))
 s = h.status()

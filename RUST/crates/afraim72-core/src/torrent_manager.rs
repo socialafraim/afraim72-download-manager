@@ -4280,6 +4280,77 @@ mod tests {
         mgr.stop_dht_node();
     }
 
+    /// The accept path must not depend on the leecher sitting on 127.0.0.1, and it must
+    /// still serve a client that has allow_multiple_connections_per_ip switched off - the
+    /// setting a swarm uses when it wants one connection per address. Those two facts were
+    /// once tangled: an accept-path run failed because the harness dialled 127.0.0.1 at a
+    /// peer it had just told to listen on 127.0.0.2, which in a log reads exactly like the
+    /// engine refusing the peer. The bind line is printed first and the address is taken
+    /// from it, so the harness can never wear that mask again.
+    #[test]
+    fn libtorrent_on_a_second_loopback_address_downloads_what_our_engine_seeds() {
+        if !libtorrent_available() {
+            return;
+        }
+        let fx = build_fixture("fixture.bin", &[]);
+        let share = temp_test_dir("lt-seed-share-2nd-addr");
+        let save = temp_test_dir("lt-download-save-2nd-addr");
+        let log = harness_log("libtorrent-downloads-from-us-2nd-address");
+        std::fs::write(share.join("fixture.bin"), &fx.payload).expect("payload on disk");
+        let torrent_path = share.join("fixture.torrent");
+        std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_bytes(&fx.doc, share.to_str().expect("share dir"))
+            .expect("job added");
+        let port = mgr.seed(&id).expect("our engine seeds");
+        let expected = hex::encode(Sha1::digest(&fx.payload));
+
+        let out = std::process::Command::new("python3")
+            .arg(libtorrent_script("lt_download.py"))
+            .arg(&torrent_path)
+            .arg(&save)
+            .arg(port.to_string())
+            .arg(&expected)
+            .arg(&log)
+            .arg("plain")
+            .env("AFRAIM72_LT_LISTEN_HOST", "127.0.0.2")
+            .env("AFRAIM72_LT_PEER_HOST", "127.0.0.1")
+            .env("AFRAIM72_LT_ALLOW_MULTIPLE", "0")
+            .output()
+            .expect("python3 runs");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        println!("{stdout}{stderr}");
+
+        let harness = std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            harness.contains("bind 127.0.0.2: ok"),
+            "the leecher never bound 127.0.0.2, so this run says nothing about our accept \
+             path; log at {}",
+            log.display()
+        );
+        assert!(
+            harness.contains("multiple=False"),
+            "allow_multiple_connections_per_ip was not the setting under test: read-back \
+             missing from {}",
+            log.display()
+        );
+        assert!(
+            out.status.success() && stdout.contains("VERIFIED"),
+            "libtorrent on a second loopback address did not complete a byte-exact download \
+             from our seeder; log at {}",
+            log.display()
+        );
+        assert_eq!(
+            std::fs::read(save.join("fixture.bin")).expect("downloaded file"),
+            fx.payload,
+            "the bytes on libtorrent's disk are ours, byte for byte"
+        );
+        mgr.stop_dht_node();
+    }
+
     #[test]
     fn our_engine_downloads_what_libtorrent_seeds() {
         if !libtorrent_available() {
@@ -4593,7 +4664,10 @@ mod tests {
             .expect("the libtorrent seeder holds the torrent");
         println!("libtorrent side: {seeding}");
 
-        let peer = format!("127.0.0.1:{bt_port}");
+        // the seeder names the address it listens on: with the loopback address varied, a
+        // hardcoded 127.0.0.1 dials nothing and the failure would look like a uTP defect
+        let listen_host = parts.get(3).copied().unwrap_or("127.0.0.1");
+        let peer = format!("{listen_host}:{bt_port}");
         let attempt = crate::torrent_wire::connect_peer(
             &peer,
             &fx.meta.infohash,

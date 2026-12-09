@@ -32,6 +32,17 @@ def free_port():
     return port
 
 
+# print the bind result before anything else: a harness that cannot bind the address it was
+# asked for must say so, or a bind failure looks like a product finding
+try:
+    probe = socket.socket()
+    probe.bind((listen_host, 0))
+    logline("bind %s: ok (port %d)" % (listen_host, probe.getsockname()[1]))
+    probe.close()
+except OSError as error:
+    logline("bind %s: FAILED (%s)" % (listen_host, error))
+    raise
+
 listen = free_port()
 tracker_port = free_port()
 settings = {
@@ -97,7 +108,9 @@ class H(BaseHTTPRequestHandler):
 
 srv = ThreadingHTTPServer(("127.0.0.1", tracker_port), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-print("READY %d %d" % (listen, tracker_port), flush=True)
+# the host is part of the answer: a seeder on 127.0.0.2 is not reachable at 127.0.0.1,
+# and a client that assumes the address is a client testing nothing
+print("READY %d %d %s" % (listen, tracker_port, listen_host), flush=True)
 
 deadline = time.time() + 30
 while not os.path.exists(torrent_path) and time.time() < deadline:
