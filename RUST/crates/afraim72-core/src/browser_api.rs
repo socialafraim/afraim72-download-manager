@@ -2959,7 +2959,7 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// R7-8: the whitelist lives at module level so the settings backup module can name
 /// the same list — an export that picked keys from anywhere else would be a second,
 /// drifting definition of "what a settings write may touch".
-pub(crate) const SETTINGS_WHITELIST: [&str; 23] = [
+pub(crate) const SETTINGS_WHITELIST: [&str; 24] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -2967,6 +2967,9 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 23] = [
     "categories",
     "queues",
     "scheduler",
+    // The scheduler's own switch. `scheduler` carries the windows; without this the page
+    // could write them and never turn the feature on, so alt-speed could not run at all.
+    "scheduler_enabled",
     "saved_sites",
     "language",
     "start_with_windows",
@@ -3165,6 +3168,14 @@ pub(crate) fn apply_settings_patch(
             .map_err(|e| format!("bad scheduler config: {e}"))?;
         s.validate()?;
         scheduler = Some(s);
+    }
+    let mut scheduler_enabled: Option<bool> = None;
+    if obj.contains_key("scheduler_enabled") {
+        scheduler_enabled = Some(
+            obj.get("scheduler_enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or_else(|| "scheduler_enabled must be a boolean".to_string())?,
+        );
     }
     let mut start_with_windows: Option<bool> = None;
     if obj.contains_key("start_with_windows") {
@@ -3370,6 +3381,9 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = scheduler {
         e.settings.scheduler = v;
+    }
+    if let Some(v) = scheduler_enabled {
+        e.settings.scheduler_enabled = v;
     }
     if let Some(v) = saved_sites {
         e.settings.saved_sites = v;
@@ -4310,6 +4324,57 @@ mod tests {
             "nothing is written on a refusal"
         );
         assert_ne!(e.settings.theme, long);
+    }
+
+    #[test]
+    fn the_scheduler_switch_round_trips_and_refuses_a_non_bool() {
+        let (_d, engine, torrents, events) = rig("sched-switch");
+        // `scheduler` carries the windows; this is the switch that makes them run, so a page
+        // that could not write it could never turn alt-speed on.
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "scheduler_enabled": true } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["scheduler_enabled"], true, "{v}");
+        assert!(engine.lock().unwrap().settings.scheduler_enabled);
+        let saved =
+            std::fs::read_to_string(engine.lock().unwrap().data_dir.join("settings.json")).unwrap();
+        assert!(saved.contains("\"scheduler_enabled\": true"), "{saved}");
+        // a switch, not a one-way door
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "scheduler_enabled": false } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["scheduler_enabled"], false, "{v}");
+        assert!(!engine.lock().unwrap().settings.scheduler_enabled);
+        // refused by name, and nothing is written
+        for bad in [
+            serde_json::json!("yes"),
+            serde_json::json!(1),
+            serde_json::json!(null),
+        ] {
+            let v = call(
+                "settingsWrite",
+                serde_json::json!({ "patch": { "scheduler_enabled": bad } }),
+                &engine,
+                &torrents,
+                &events,
+            );
+            let msg = v["error"]["message"].as_str().unwrap_or("").to_string();
+            assert!(msg.contains("scheduler_enabled"), "{v}");
+        }
+        assert!(
+            !engine.lock().unwrap().settings.scheduler_enabled,
+            "a refusal writes nothing"
+        );
+        // the settings backup picks its keys from this same list
+        assert!(SETTINGS_WHITELIST.contains(&"scheduler_enabled"));
     }
 
     #[test]
