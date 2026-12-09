@@ -13,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.19.0" # R8 stamp (R6: 2.17.0 — 2.18.x belongs to the parallel windows-latest lineage; this tree skips it to avoid version collisions)
+version = "0.1.0" # owner decision: 0.1.0 is the reference version (matches r10)
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Eng. Afraim Malak"]

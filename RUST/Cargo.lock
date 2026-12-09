@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-cli"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "afraim72-core",
  "serde_json",
@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-core"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-ext-assets"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "afraim72-core",
  "url",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-native-ui"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "afraim72-core",
  "iced",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "afraim72-tools"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "afraim72-core",
  "chrono",
@@ -115,18 +115,18 @@ dependencies = [
 
 [[package]]
 name = "afraim72-ui"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "winresource",
 ]
 
 [[package]]
 name = "afraim72-web-assets"
-version = "2.19.0"
+version = "0.1.0"
 
 [[package]]
 name = "afraim72-webui"
-version = "2.19.0"
+version = "0.1.0"
 dependencies = [
  "afraim72-core",
  "serde_json",

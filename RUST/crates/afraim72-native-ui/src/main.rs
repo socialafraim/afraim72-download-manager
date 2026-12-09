@@ -194,16 +194,13 @@ impl view::Source for EngineSource {
 
 /// The host a row shows: the item's own URL, parsed. Nothing is fetched to fill it in.
 fn host_of(url: &str) -> String {
-    let rest = match url.split_once("://") {
-        Some((_, rest)) => rest,
-        None => url,
-    };
-    // Only what follows a real `//` is an authority, and only an authority carries a
-    // port. A URI without one, like `magnet:?xt=...`, has no host at all: cutting the
-    // tail at the first `:` there would take the scheme's own separator for a port.
-    let (authority, has_authority) = match rest.strip_prefix("//") {
-        Some(a) => (a, true),
-        None => (rest, false),
+    // Only what follows `://` is an authority, and only an authority carries a port
+    // (and the userinfo before `@`). A URI without one, like `magnet:?xt=...`, has no
+    // host at all: cutting the tail at the first `:` there would take the scheme's own
+    // separator for a port.
+    let (authority, has_authority) = match url.split_once("://") {
+        Some((_, rest)) => (rest, true),
+        None => (url, false),
     };
     let host = authority.split(['/', '?', '#']).next().unwrap_or_default();
     let host = match host.rsplit_once('@') {
