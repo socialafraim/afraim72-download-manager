@@ -4,6 +4,8 @@ name: engine-repeat (diagnostic)
 # race parallelism inside the test binary? Not part of the release gate.
 
 on:
+  push:
+    branches: [diag/engine-repeat, diag/engine-repeat-old]
   workflow_dispatch:
     inputs:
       repeats:
