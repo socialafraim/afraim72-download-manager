@@ -8085,13 +8085,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             order(
                                 app.rtl(),
                                 vec![
-                                    edit_field(
-                                        app,
-                                        "downloads_dir",
-                                        sv.folder.clone(),
-                                        300.0,
-                                        false,
-                                    ),
+                                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
                                     btn_off(app.tr("t.browse")),
                                 ],
                             ),
@@ -8102,11 +8096,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     ),
                     // The staging line under the folder (index.html:2503): the path is the
                     // engine's own, so it is printed from the catalogue rather than typed.
-                    rich_line(
-                        app,
-                        "t.staging-source-of-truth-appdata-afraim72-staging",
-                        10.5,
-                    ),
+                    txt_c(plain(&app.tr("t.staging-source-of-truth-appdata-afraim72-staging")), 10.5, TXT3),
                 ]),
             ],
             14.0,
