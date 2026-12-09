@@ -1319,6 +1319,8 @@
   "set.no-categories": "Zatím žádné kategorie. Tyto řádky kreslí seznam enginu.",
   "set.not-a-number": "To není celé číslo.",
   "set.notify-gap": "Engine pro to zatím nemá nastavení.",
+  "set.menu-update-gap": "Aktualizace kontroluje jen tato aplikace; aktualizace komponent v této verzi nejsou.",
+  "set.menu-help-gap": "Tyto obrazovky v této verzi nejsou.",
   "set.rss-check-gap": "Engine si u každého kanálu drží interval kontroly a nemá nastavení pro deduplikaci ani tiché zachytávání.",
   "set.queue-row": "{0} položek · limit {1} · po dokončení {2}",
   "set.delete-this-category-and-its-folder-mapping": "Smazat tuto kategorii? Mapování složky zmizí s ní.",

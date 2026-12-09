@@ -1319,6 +1319,8 @@
   "set.no-categories": "Henüz kategori yok. Bu satırları motorun listesi çizer.",
   "set.not-a-number": "Bu bir tam sayı değil.",
   "set.notify-gap": "Motorda bunun için henüz bir ayar yok.",
+  "set.menu-update-gap": "Güncellemeleri yalnızca bu uygulama denetler; bileşen güncellemeleri bu sürümde yok.",
+  "set.menu-help-gap": "Bu ekranlar bu sürümde yok.",
   "set.rss-check-gap": "Motor her akış için bir denetim aralığı tutar ve yinelenenleri ayıklama ya da sessiz yakalama için bir ayarı yok.",
   "set.queue-row": "{0} öğe · sınır {1} · bitişte {2}",
   "set.delete-this-category-and-its-folder-mapping": "Bu kategori silinsin mi? Klasör eşlemesi de onunla birlikte gider.",

@@ -1,4 +1,15 @@
 {
   "_note": "Catalog keys the interface has asked for while rebuilding a page, which this tree's page does not paint yet. A key listed here is a warning, not a dead string: check.mjs fails if a listed key is not in en.json, and fails again the moment the page paints it, so the list can only shrink. Each entry names the page that will paint it and why it exists.",
-  "keys": {}
+  "keys": {
+    "set.menu-help-gap": {
+      "page": "RUST/web/index.html, the Settings screen the interface is rebuilding",
+      "since": "2026-12-09",
+      "reason": "asked for in round 14: the Settings screen says which screens this version does not carry"
+    },
+    "set.menu-update-gap": {
+      "page": "RUST/web/index.html, the Settings screen the interface is rebuilding",
+      "since": "2026-12-09",
+      "reason": "asked for in round 14: says only the app checks for updates and component updates are not in this version"
+    }
+  }
 }

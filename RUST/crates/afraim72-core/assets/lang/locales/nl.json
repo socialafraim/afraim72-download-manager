@@ -1319,6 +1319,8 @@
   "set.no-categories": "Nog geen categorieën. De lijst van de engine tekent deze rijen.",
   "set.not-a-number": "Dat is geen geheel getal.",
   "set.notify-gap": "De engine heeft hier nog geen instelling voor.",
+  "set.menu-update-gap": "Alleen deze app controleert op updates; componentupdates zitten niet in deze versie.",
+  "set.menu-help-gap": "Deze schermen zitten niet in deze versie.",
   "set.rss-check-gap": "De engine houdt per feed een controle-interval bij, en heeft geen instelling voor deduplicatie of stil vastleggen.",
   "set.queue-row": "{0} items · limiet {1} · bij afronding {2}",
   "set.delete-this-category-and-its-folder-mapping": "Deze categorie verwijderen? De mapkoppeling gaat mee.",

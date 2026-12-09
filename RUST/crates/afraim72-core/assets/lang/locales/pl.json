@@ -1319,6 +1319,8 @@
   "set.no-categories": "Nie ma jeszcze kategorii. Te wiersze rysuje lista silnika.",
   "set.not-a-number": "To nie jest liczba całkowita.",
   "set.notify-gap": "Silnik nie ma jeszcze dla tego ustawienia.",
+  "set.menu-update-gap": "Tylko ta aplikacja sprawdza aktualizacje; aktualizacji komponentów nie ma w tej wersji.",
+  "set.menu-help-gap": "Tych ekranów nie ma w tej wersji.",
   "set.rss-check-gap": "Silnik trzyma interwał sprawdzania dla każdego kanału i nie ma ustawienia deduplikacji ani cichego przechwytywania.",
   "set.queue-row": "{0} elementów · limit {1} · po zakończeniu {2}",
   "set.delete-this-category-and-its-folder-mapping": "Usunąć tę kategorię? Przypisanie folderu zniknie razem z nią.",

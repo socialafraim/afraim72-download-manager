@@ -1319,6 +1319,8 @@
   "set.no-categories": "Aún no hay categorías. La lista del motor dibuja estas filas.",
   "set.not-a-number": "Eso no es un número entero.",
   "set.notify-gap": "El motor aún no tiene un ajuste para esto.",
+  "set.menu-update-gap": "Solo esta aplicación busca actualizaciones; las actualizaciones de componentes no están en esta versión.",
+  "set.menu-help-gap": "Estas pantallas no están en esta versión.",
   "set.rss-check-gap": "El motor guarda un intervalo de comprobación por fuente, y no tiene ajuste para la deduplicación ni la captura en silencio.",
   "set.queue-row": "{0} elementos · límite {1} · al completarse {2}",
   "set.delete-this-category-and-its-folder-mapping": "¿Eliminar esta categoría? Su asociación de carpeta se va con ella.",

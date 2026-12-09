@@ -1319,6 +1319,8 @@
   "set.no-categories": "还没有分类。这些行由引擎的列表绘制。",
   "set.not-a-number": "这不是整数。",
   "set.notify-gap": "引擎目前还没有针对此项的设置。",
+  "set.menu-update-gap": "只有本应用会检查更新；组件更新不在这个版本中。",
+  "set.menu-help-gap": "这些屏幕不在这个版本中。",
   "set.rss-check-gap": "引擎为每个订阅源保留一个检查间隔，但没有去重或静默捕获的设置。",
   "set.queue-row": "{0} 项 · 上限 {1} · 完成时 {2}",
   "set.delete-this-category-and-its-folder-mapping": "删除此分类？它的文件夹映射也会一并删除。",

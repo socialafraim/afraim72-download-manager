@@ -1319,6 +1319,8 @@
   "set.no-categories": "Pas encore de catégories. C'est la liste du moteur qui peint ces lignes.",
   "set.not-a-number": "Ce n'est pas un nombre entier.",
   "set.notify-gap": "Le moteur n'a pas encore de réglage pour cela.",
+  "set.menu-update-gap": "Seule cette application vérifie les mises à jour ; les mises à jour des composants ne sont pas dans cette version.",
+  "set.menu-help-gap": "Ces écrans ne sont pas dans cette version.",
   "set.rss-check-gap": "Le moteur garde un intervalle de vérification par flux, et n'a pas de réglage pour la déduplication ni la capture silencieuse.",
   "set.queue-row": "{0} éléments · limite {1} · à la fin {2}",
   "set.delete-this-category-and-its-folder-mapping": "Supprimer cette catégorie ? Son association de dossier part avec elle.",
