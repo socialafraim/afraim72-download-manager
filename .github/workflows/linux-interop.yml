@@ -1,0 +1,61 @@
+name: linux-interop
+
+# The real-client interop proof. This is the only workflow that runs the engine against
+# a torrent client we did not write: libtorrent (the library behind qBittorrent and
+# Deluge), installed from the Ubuntu archive on the runner.
+#
+# It runs on its own branch on purpose: main stays frozen while the proof is built.
+
+on:
+  push:
+    branches: ["feat/interop-real-client"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  interop:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install a real torrent client and the build prerequisites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-libtorrent qbittorrent-nox libssl-dev pkg-config
+          echo "--- what got installed ---"
+          python3 - <<'PY'
+          import libtorrent as lt
+          print("python3-libtorrent:", lt.version)
+          PY
+          qbittorrent-nox --version || true
+
+      - name: Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST -> target
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Interop tests against the real client
+        env:
+          A72_INTEROP: "1"
+        run: |
+          set -euo pipefail
+          cargo test -p afraim72-core --test interop_real_client -- \
+            --nocapture --test-threads=1 2>&1 | tee /tmp/interop.log

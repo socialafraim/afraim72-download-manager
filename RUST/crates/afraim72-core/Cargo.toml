@@ -54,5 +54,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[dev-dependencies]
+# The interop test (tests/interop_real_client.rs) builds a .torrent and hashes its pieces
+# itself; sha1 is already a workspace dependency of this crate, so no new crate is resolved.
+sha1.workspace = true
+
 [lints]
 workspace = true
