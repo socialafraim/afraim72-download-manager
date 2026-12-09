@@ -87,5 +87,8 @@
  "set.virus-cmd-hint": "Command, with the file path as an argument",
  "set.not-a-number": "That is not a whole number.",
  "set.delete": "Delete",
- "set.backoff": "Retry backoff ladder"
+ "set.backoff": "Retry backoff ladder",
+ "set.backoff-sub": "The engine's own ladder: base 30 s, doubled per strike, 60 s after a 403, capped at 3600 s.",
+ "set.edit-hint": "Edit changes the name, the folder and the extensions.",
+ "t.save": "Save"
 }

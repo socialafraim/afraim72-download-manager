@@ -94,6 +94,7 @@ impl view::Source for EngineSource {
                 // an item it planned in segments is resumable; a single-stream item is not
                 // reported as resumable.
                 resumable: i.segments_planned > 1,
+                queue: i.queue.clone(),
                 limit_bps: i.limit_bps,
             })
             .collect()

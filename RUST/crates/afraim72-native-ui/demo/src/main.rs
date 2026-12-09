@@ -35,6 +35,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                queue: "Main".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -47,6 +48,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                queue: "Main".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -59,6 +61,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                queue: "Main".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -71,6 +74,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 resumable: true,
+                queue: "Main".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -83,6 +87,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 2,
                 resumable: false,
+                queue: "Video".into(),
                 limit_bps: 0,
             },
         ]

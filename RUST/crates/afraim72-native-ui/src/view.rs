@@ -100,6 +100,8 @@ pub struct Item {
     pub resumable: bool,
     /// The item's own byte cap from the engine; 0 means no per-item cap.
     pub limit_bps: i64,
+    /// The queue the engine has the item in.
+    pub queue: String,
 }
 
 #[derive(Debug, Clone)]
@@ -348,6 +350,10 @@ pub enum Msg {
     Edit(&'static str, String),
     CatDelete(usize),
     CatAdd,
+    CatEditOpen(usize),
+    CatField(u8, String),
+    CatSave,
+    CatCancel,
     QueueFinish(usize),
     TextChanged(String),
 }
@@ -382,6 +388,8 @@ pub struct App {
     set_text: String,
     edits: std::collections::HashMap<&'static str, String>,
     settings_json: Option<serde_json::Value>,
+    cat_edit: Option<usize>,
+    cat_buf: [String; 3],
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -2204,6 +2212,8 @@ impl App {
             set_text: String::new(),
             edits: std::collections::HashMap::new(),
             settings_json: None,
+            cat_edit: None,
+            cat_buf: [String::new(), String::new(), String::new()],
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -2362,16 +2372,69 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 write_patch(app, serde_json::json!({ "categories": arr }));
             }
         }
-        Msg::CatAdd => {
+        Msg::CatEditOpen(i) => {
+            app.cat_edit = Some(i);
+            app.cat_buf = [String::new(), String::new(), String::new()];
+            if let Some(arr) = settings_array(app, "categories") {
+                if let Some(c) = arr.get(i) {
+                    app.cat_buf[0] = c.get("name").and_then(|v| v.as_str()).unwrap_or("").into();
+                    app.cat_buf[1] = c
+                        .get("folder")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .into();
+                    app.cat_buf[2] = c
+                        .get("extensions")
+                        .and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .unwrap_or_default();
+                }
+            }
+        }
+        Msg::CatField(n, v) => {
+            if let Some(slot) = app.cat_buf.get_mut(n as usize) {
+                *slot = v;
+            }
+        }
+        Msg::CatCancel => app.cat_edit = None,
+        Msg::CatSave => {
             if let Some(mut arr) = settings_array(app, "categories") {
-                let folder = app.src.settings().folder;
-                arr.push(serde_json::json!({
-                    "name": "New category",
-                    "folder": folder,
-                    "extensions": [],
-                }));
+                let exts: Vec<String> = app.cat_buf[2]
+                    .split_whitespace()
+                    .map(|s| s.to_string())
+                    .collect();
+                match app.cat_edit {
+                    Some(i) if i < arr.len() => {
+                        if let Some(mut merged) = arr[i].as_object().cloned() {
+                            merged.insert("name".into(), serde_json::json!(app.cat_buf[0].trim()));
+                            merged
+                                .insert("folder".into(), serde_json::json!(app.cat_buf[1].trim()));
+                            merged.insert("extensions".into(), serde_json::json!(exts));
+                            arr[i] = serde_json::Value::Object(merged);
+                        }
+                    }
+                    Some(_) => arr.push(serde_json::json!({
+                        "name": app.cat_buf[0].trim(),
+                        "folder": app.cat_buf[1].trim(),
+                        "extensions": exts,
+                    })),
+                    None => {}
+                }
+                app.cat_edit = None;
                 write_patch(app, serde_json::json!({ "categories": arr }));
             }
+        }
+        Msg::CatAdd => {
+            let n = settings_array(app, "categories")
+                .map(|a| a.len())
+                .unwrap_or(0);
+            app.cat_edit = Some(n);
+            app.cat_buf = [String::new(), app.src.settings().folder, String::new()];
         }
         Msg::QueueFinish(i) => {
             if let Some(mut arr) = settings_array(app, "queues") {
@@ -5873,6 +5936,46 @@ fn set_row(
     }
 }
 
+/// A category's row turns into three fields while it is being edited; nothing
+/// is written until Save, so a half-typed folder never reaches the engine.
+fn cat_editor(app: &App) -> Element<'static, Msg> {
+    let f = |n: u8, w: f32| -> Element<'static, Msg> {
+        Element::from(
+            text_input("", &app.cat_buf[n as usize])
+                .on_input(move |v| Msg::CatField(n, v))
+                .on_submit(Msg::CatSave)
+                .padding([5, 8])
+                .size(11.0)
+                .width(Length::Fixed(w)),
+        )
+    };
+    let act = |key: &'static str, msg: Msg, bg: Color| -> Element<'static, Msg> {
+        Element::from(
+            button(txt_c(app.tr(key), 11.0, TXT2))
+                .padding([5, 10])
+                .on_press(msg)
+                .style(move |_t: &Theme, _s| button::Style {
+                    background: Some(bg.into()),
+                    border: iced::border::rounded(9),
+                    ..Default::default()
+                }),
+        )
+    };
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                f(0, 110.0),
+                f(1, 150.0),
+                f(2, 120.0),
+                act("t.save", Msg::CatSave, ACC_SOFT),
+                act("t.cancel", Msg::CatCancel, CHIP_BG),
+            ],
+        ),
+        6.0,
+    )
+}
+
 fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(children, 10.0))
@@ -6090,9 +6193,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "set.backoff",
-                        "",
+                        "set.backoff-sub",
                         txt_c(
-                            "1 \u{2192} 2 \u{2192} 4 \u{2192} 8 \u{2192} 16 \u{2192} 30 s",
+                            ltr_run("30 s \u{00d7} 2 per strike \u{00b7} 60 s after a 403 \u{00b7} cap 3600 s"),
                             11.0,
                             TXT3,
                         ),
@@ -6179,6 +6282,20 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     app,
                     name,
                     &ltr_run(&format!("{folder} · {ext}")),
+                    if app.cat_edit == Some(i) {
+                        cat_editor(app)
+                    } else {
+                    row_of(vec![
+                    Element::from(
+                        button(txt_c(app.tr("t.edit"), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::CatEditOpen(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
                     Element::from(
                         button(txt_c(app.tr("set.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
                             .padding([5, 10])
@@ -6189,6 +6306,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 ..Default::default()
                             }),
                     ),
+                    ], 6.0)
+                    },
                     None,
                     i + 1 == n,
                 ));
@@ -6257,10 +6376,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             let mut rows: Vec<Element<'static, Msg>> = Vec::new();
             let n = sv.queues.len();
             for (i, (name, conc, fin)) in sv.queues.iter().enumerate() {
+                let count = app.items.iter().filter(|it| &it.queue == name).count();
                 rows.push(set_row(
                     app,
                     name,
-                    &format!("{conc} · {}", ltr_run(fin)),
+                    &ltr_run(&format!("{count} · {conc} · {fin}")),
                     Element::from(
                         button(txt_c(ltr_run(fin), 11.0, TXT2))
                             .padding([5, 10])
