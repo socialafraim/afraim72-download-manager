@@ -3708,7 +3708,7 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
                             app.details
                                 .as_ref()
                                 .map(|d| state_label(|k| app.tr(k), &d.state))
-                                .unwrap_or_else(|| app.tr("td.no_job")),
+                                .unwrap_or_else(|| app.tr("torrents.pick")),
                             11.0,
                             TXT3,
                         ),
@@ -3827,7 +3827,7 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
         DetailsTab::Torrent => {
             let mut rows = vec![head(app.tr("t.torrent"), String::new())];
             match &app.details {
-                None => rows.push(note(app.tr("td.no_job"))),
+                None => rows.push(note(app.tr("torrents.pick"))),
                 Some(d) => {
                     rows.push(note(app.tr("td.torrent_note")));
                     rows.push(txt_c(
@@ -4197,7 +4197,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                     if app.video_formats.is_empty() && !app.scene {
                         app.tr("vg.empty_hint")
                     } else {
-                        app.tr("vg.stream_card_hint")
+                        app.tr("t.the-stream-card-appears-on-the-video-open-it-for")
                     },
                     11.0,
                     TXT3,
@@ -4323,7 +4323,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
     let body: Element<'static, Msg> = match app.grab_tab {
         1 => col_of(
             vec![
-                input(app, "vg.filter_links", "", Msg::UrlChanged),
+                input(app, "t.filter-links", "", Msg::UrlChanged),
                 txt_c(app.tr("vg.links_empty"), 11.0, TXT3),
             ],
             8.0,
@@ -4690,13 +4690,13 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                         Element::from(
                                             Container::new(input(
                                                 app,
-                                                "vi.save_as_hint",
+                                                "t.save-as-2",
                                                 &app.save_as,
                                                 Msg::SaveAsChanged,
                                             ))
                                             .width(Length::Fill),
                                         ),
-                                        btn_off(app.tr("vi.browse")),
+                                        btn_off(app.tr("t.browse")),
                                     ],
                                 ),
                                 8.0,
@@ -4721,11 +4721,11 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
 
     let description = col_of(
         vec![
-            txt_c(app.tr("vi.description"), 11.0, TXT2),
+            txt_c(app.tr("t.description"), 11.0, TXT2),
             Element::from(
                 Container::new(input(
                     app,
-                    "vi.description_hint",
+                    "t.optional-note-shown-in-properties",
                     &app.note,
                     Msg::NoteChanged,
                 ))
@@ -4806,7 +4806,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     chip("MP4", None),
                     chip("1080p", Some(ACC)),
                     chip("128 MB", None),
-                    chip(app.tr("vi.resumable"), None),
+                    chip(app.tr("t.resumable"), None),
                     chip("8 parts", None),
                 ]
             } else {
@@ -5366,7 +5366,11 @@ fn no_space_dialog(app: &App) -> Element<'static, Msg> {
         vec![
             bold(app.tr("t.not-enough-disk-space"), 15.5, TXT),
             txt_c(sentence, 12.5, TXT2),
-            txt_c(app.tr("nd.note"), 10.5, TXT3),
+            txt_c(
+                app.tr("t.checked-before-start-choose-another-folder-or-fr"),
+                10.5,
+                TXT3,
+            ),
         ],
         vec![
             btn(app.tr("t.choose-folder"), true, Msg::CloseDialog),
@@ -5414,7 +5418,7 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
         vec![
             bold(app.tr("t.the-file-changed-on-server"), 15.5, TXT),
             kv(app.tr("t.etag"), format!("{} →", alert_at(app, 0)), false),
-            kv(app.tr("fc.new"), alert_at(app, 1), true),
+            kv(app.tr("t.new"), alert_at(app, 1), true),
             kv(
                 app.tr("t.modified"),
                 format!("{} → {}", alert_at(app, 2), alert_at(app, 3)),
@@ -6169,7 +6173,7 @@ fn cat_editor(app: &App) -> Element<'static, Msg> {
                 f(0, 110.0),
                 f(1, 150.0),
                 f(2, 120.0),
-                act("t.save", Msg::CatSave, ACC_SOFT),
+                act("btn.save", Msg::CatSave, ACC_SOFT),
                 act("t.cancel", Msg::CatCancel, CHIP_BG),
             ],
         ),
@@ -6526,7 +6530,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             }),
                     ),
                     Element::from(
-                        button(txt_c(app.tr("set.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
+                        button(txt_c(app.tr("t.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
                             .padding([5, 10])
                             .on_press(Msg::CatDelete(i))
                             .style(|_t: &Theme, _s| button::Style {
@@ -6690,10 +6694,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        cell(300.0, txt_c(app.tr("set.col-language"), 10.0, TXT3)),
+                        cell(300.0, txt_c(app.tr("settings.language"), 10.0, TXT3)),
                         cell(190.0, txt_c(app.tr("set.col-native"), 10.0, TXT3)),
                         cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, TXT3)),
-                        cell(80.0, txt_c(app.tr("set.col-status"), 10.0, TXT3)),
+                        cell(80.0, txt_c(app.tr("t.status"), 10.0, TXT3)),
                         filler(),
                     ],
                 ),
@@ -6776,26 +6780,26 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             vec![
                 set_head(app, h2, sub),
                 set_panel(vec![
-                    set_row(app, "set.site-logins", "",
+                    set_row(app, "t.site-logins", "",
                         set_box("—".into(), false, true, 90.0),
                         Some("set.site-logins-gap"),
                         false,
                     ),
-                    set_row(app, "set.ytdlp", "",
+                    set_row(app, "t.yt-dlp", "",
                         set_tgl(sv.ytdlp_enabled, true,
                             Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled)),
                         None, false),
                     set_row(app, "set.ytdlp-path", "",
                         edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
                         Some("set.path-hint"), false),
-                    set_row(app, "set.ffmpeg", "",
+                    set_row(app, "t.ffmpeg", "",
                         set_box("—".into(), false, true, 90.0), Some("set.ffmpeg-gap"), false),
-                    set_row(app, "set.pd-overrides", "",
-                        btn_off(app.tr("set.docs")), Some("set.pd-overrides-gap"), true),
+                    set_row(app, "t.per-download-overrides", "",
+                        btn_off(app.tr("t.docs")), Some("set.pd-overrides-gap"), true),
                 ]),
                 set_panel(vec![
-                    set_row(app, "set.maintenance", "",
-                        btn_off(app.tr("set.wipe")), Some("set.maintenance-gap"), true),
+                    set_row(app, "t.maintenance", "",
+                        btn_off(app.tr("t.wipe-staging-files")), Some("set.maintenance-gap"), true),
                 ]),
             ],
             14.0,
@@ -6901,7 +6905,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        bold(app.tr("set.themes"), 12.5, TXT),
+                        bold(app.tr("t.themes-2"), 12.5, TXT),
                         filler(),
                         txt_c(app.tr("set.themes-gap"), 10.5, TXT3),
                     ],
@@ -6939,9 +6943,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             let n = app.rss_feeds.len();
             let mut rows: Vec<Element<'static, Msg>> = vec![set_row(
                 app,
-                "set.rss-feeds",
+                "t.feeds",
                 "",
-                btn(app.tr("set.rss-check"), false, Msg::RssRefresh),
+                btn(app.tr("t.check-now"), false, Msg::RssRefresh),
                 None,
                 n == 0 && app.rss_note.is_empty(),
             )];
@@ -6979,7 +6983,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             }
             let add = col_of(
                 vec![
-                    txt_c(app.tr("set.rss-hint"), 10.5, TXT3),
+                    txt_c(app.tr("t.feed-url-https-rss-xml"), 10.5, TXT3),
                     row_of(
                 order(
                     app.rtl(),
@@ -7010,7 +7014,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_panel(rows),
                     set_panel(vec![set_row(
                         app,
-                        "set.rss-rules",
+                        "t.auto-rules",
                         "",
                         btn_off(app.tr("set.rss-add-rule")),
                         Some("set.rss-rules-gap"),
@@ -7123,9 +7127,9 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        txt_c(app.tr("set.sched-start"), 10.5, TXT3),
+                        txt_c(app.tr("t.start-at"), 10.5, TXT3),
                         fld(0, start.clone()),
-                        txt_c(app.tr("set.sched-stop"), 10.5, TXT3),
+                        txt_c(app.tr("t.stop-at"), 10.5, TXT3),
                         fld(1, end.clone()),
                         del,
                     ],
@@ -7137,7 +7141,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         ));
         rows.push(set_row(
             app,
-            "set.sched-days",
+            "t.active-days",
             "",
             row_of(order(app.rtl(), chips), 5.0),
             None,
@@ -7145,7 +7149,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         ));
         rows.push(set_row(
             app,
-            "set.sched-limit",
+            "t.speed-limit",
             "",
             row_of(
                 order(
@@ -7185,13 +7189,13 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             app,
             "set.sched-repeat",
             "",
-            btn_off(app.tr("set.sched-apply")),
+            btn_off(app.tr("t.apply")),
             Some("set.sched-repeat-gap"),
             false,
         ),
         set_row(
             app,
-            "set.sched-quota",
+            "t.data-quota",
             "",
             set_box("—".into(), false, true, 70.0),
             Some("set.sched-quota-gap"),
@@ -7202,7 +7206,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                bold(app.tr("dlg.scheduler"), 15.0, TXT),
+                bold(app.tr("t.scheduler"), 15.0, TXT),
                 filler(),
                 Element::from(
                     button(txt_c("x", 13.0, TXT3))
@@ -7238,7 +7242,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             vec![
                 filler(),
                 btn(app.tr("set.sched-add"), false, Msg::SchedAdd),
-                btn(app.tr("set.sched-apply"), true, Msg::SchedApply),
+                btn(app.tr("t.apply"), true, Msg::SchedApply),
                 btn(app.tr("t.close"), false, Msg::CloseDialog),
             ],
         ),
