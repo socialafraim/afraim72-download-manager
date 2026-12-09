@@ -1522,6 +1522,30 @@ fn fetch_metadata_loop(
 /// K=8/alpha=3/honest caps) — the old bounded probe missed swarms whose peers only
 /// surface after several converging rounds. Errors are recorded honestly only where
 /// no tracker already explained the situation.
+/// Whether a DHT answer can be a peer at all. Port 0 is not dialable, an unspecified or
+/// broadcast address is not a peer, and our own serving endpoint is us. A private address is
+/// left alone: a LAN DHT legitimately hands those back.
+fn usable_dht_peer(peer: &SocketAddr, own: Option<SocketAddr>) -> Result<(), &'static str> {
+    if peer.port() == 0 {
+        return Err("port 0");
+    }
+    if peer.ip().is_unspecified() {
+        return Err("unspecified address");
+    }
+    if peer.ip().is_multicast() {
+        return Err("multicast address");
+    }
+    if let SocketAddr::V4(v4) = peer {
+        if v4.ip().is_broadcast() {
+            return Err("broadcast address");
+        }
+    }
+    if own == Some(*peer) {
+        return Err("our own serving endpoint");
+    }
+    Ok(())
+}
+
 fn dht_peers(
     job: &Arc<Mutex<JobInner>>,
     gen: u64,
@@ -1553,7 +1577,25 @@ fn dht_peers(
     };
     let visited = lookup.nodes_visited_count();
     let queries = lookup.queries_sent;
-    let peers = lookup.peers;
+    // A DHT answer is a hint, not a peer: drop what cannot be one, and say why. Deliberately
+    // NOT a reachability filter — a private address from a LAN DHT is a real peer.
+    let own = lock_ok(&dht.0).as_ref().map(|node| node.addr());
+    let mut peers = Vec::with_capacity(lookup.peers.len());
+    let mut dropped: Vec<String> = Vec::new();
+    for peer in lookup.peers {
+        match usable_dht_peer(&peer, own) {
+            Ok(()) => peers.push(peer),
+            Err(reason) => dropped.push(format!("{peer} ({reason})")),
+        }
+    }
+    if !dropped.is_empty() {
+        let evs = { lock_ok(job).events.clone() };
+        if let Some(ev) = evs {
+            ev.publish(AppEvent::Message {
+                text: format!("DHT: dropped {} unusable address(es): {}", dropped.len(), dropped.join(", ")),
+            });
+        }
+    }
     if peers.is_empty() {
         let mut g = lock_ok(job);
         if g.generation == gen && g.error.is_none() {
@@ -1576,6 +1618,8 @@ fn download_phase(
     crypto: crate::torrent_wire::PeerCrypto,
     dht: &DhtServe,
 ) {
+    // set when the peer path has already failed once: the web seed gets the next turn
+    let mut web_seed_fallback = false;
     {
         let mut g = lock_ok(job);
         if g.generation != gen || cancel.load(Ordering::SeqCst) {
@@ -1714,7 +1758,7 @@ fn download_phase(
         // the job completes here without a single peer. Honest scope: web seeds are used
         // when the swarm is EMPTY — mixing them into a live peer session is not
         // implemented, and this comment says so instead of implying otherwise.
-        if peer_strs.is_empty() && !meta.web_seeds.is_empty() {
+        if (peer_strs.is_empty() || web_seed_fallback) && !meta.web_seeds.is_empty() {
             let folder_dir = std::path::Path::new(&folder).to_path_buf();
             let root = if multi {
                 safe_join(&folder_dir, &meta.name).ok()
@@ -1825,6 +1869,26 @@ fn download_phase(
                 // pause() already flipped the state synchronously; a removed or
                 // replaced run exits silently
                 return;
+            }
+            Err(e) if !meta.web_seeds.is_empty() && !web_seed_fallback => {
+                // A dead or junk peer must not kill a torrent that has a web seed: the DHT
+                // can hand back an address nobody answers on, and the fill used to be
+                // skipped whenever any peer string existed. Try the web seed once, then
+                // report honestly if that fails too.
+                drop(g);
+                web_seed_fallback = true;
+                let evs = { lock_ok(job).events.clone() };
+                if let Some(ev) = evs {
+                    ev.publish(AppEvent::Message {
+                        text: format!(
+                            "peer path failed ({e}); trying the web seed for the same pieces"
+                        ),
+                    });
+                }
+                if !sleep_cancelable(Duration::from_millis(200), cancel) {
+                    return;
+                }
+                continue;
             }
             Err(e) => {
                 g.state = ST_FAILED.to_string();
@@ -4136,5 +4200,31 @@ mod tests {
             fx.payload
         );
         mgr.stop_dht_node();
+    }
+
+    #[test]
+    fn dht_answers_that_cannot_be_peers_are_dropped_with_a_reason() {
+        let own: SocketAddr = "203.0.113.9:6881".parse().expect("own");
+        assert!(super::usable_dht_peer(&"1.2.3.4:6881".parse().expect("a"), Some(own)).is_ok());
+        assert!(
+            super::usable_dht_peer(&"192.168.1.5:6881".parse().expect("b"), Some(own)).is_ok(),
+            "a private address from a LAN DHT is a real peer and must survive"
+        );
+        assert_eq!(
+            super::usable_dht_peer(&"1.2.3.4:0".parse().expect("c"), Some(own)),
+            Err("port 0")
+        );
+        assert_eq!(
+            super::usable_dht_peer(&"0.0.0.0:6881".parse().expect("d"), Some(own)),
+            Err("unspecified address")
+        );
+        assert_eq!(
+            super::usable_dht_peer(&"255.255.255.255:6881".parse().expect("e"), Some(own)),
+            Err("broadcast address")
+        );
+        assert_eq!(
+            super::usable_dht_peer(&own, Some(own)),
+            Err("our own serving endpoint")
+        );
     }
 }

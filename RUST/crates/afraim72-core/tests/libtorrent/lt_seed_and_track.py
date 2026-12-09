@@ -5,7 +5,7 @@ Prints READY <bt_port> <tracker_port> once both are bound, then waits for the
 itself until <log>.stop exists or 120 s pass.
 """
 import sys, os, time, socket, threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import libtorrent as lt
 
 save_dir, torrent_path, log = sys.argv[1:4]
@@ -47,6 +47,15 @@ settings["alert_mask"] = 0xFFFFFFFF
 settings["allow_multiple_connections_per_ip"] = True
 ses = lt.session(settings)
 logline("libtorrent " + lt.version + " enc=" + os.environ.get("LT_ENC", "plain"))
+# the pack that actually landed on the session, not the one we meant to build
+st = ses.get_settings()
+for key in ("in_enc_policy", "out_enc_policy", "listen_interfaces",
+            "allow_multiple_connections_per_ip", "enable_incoming_tcp",
+            "enable_incoming_utp", "alert_mask", "prefer_rc4"):
+    try:
+        logline("setting %s = %s" % (key, st[key]))
+    except Exception as e:
+        logline("setting %s = <unreadable: %s>" % (key, e))
 
 peers = bytes([127, 0, 0, 1]) + int(listen).to_bytes(2, "big")
 
@@ -65,7 +74,7 @@ class H(BaseHTTPRequestHandler):
         pass
 
 
-srv = HTTPServer(("127.0.0.1", tracker_port), H)
+srv = ThreadingHTTPServer(("127.0.0.1", tracker_port), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 print("READY %d %d" % (listen, tracker_port), flush=True)
 
