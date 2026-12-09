@@ -7877,7 +7877,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.check-free-disk-space-before-start",
-                        "",
+                        "t.shows-the-not-enough-space-chooser-when-tight",
                         pill(true, false),
                         Some("set.disk-gap"),
                         false,
@@ -7885,7 +7885,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.detect-file-change-on-server",
-                        "",
+                        "t.etag-last-modified-restart-or-keep-partial",
                         pill(true, false),
                         Some("set.no-backing"),
                         false,
@@ -7893,7 +7893,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.verify-sha-256-after-assembly",
-                        "",
+                        "t.assembled-size-check",
                         set_box("—".into(), false, true, 90.0),
                         Some("set.no-backing"),
                         false,
@@ -7901,7 +7901,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.mark-zone-identifier-motw",
-                        "",
+                        "t.windows-attachment-flag-for-safety",
                         set_tgl(
                             sv.mark_web_files,
                             true,
@@ -7913,20 +7913,34 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_row(
                         app,
                         "t.resume-support-check",
-                        "",
+                        "t.accept-ranges-if-range-with-etag-last-modified",
                         set_box("—".into(), false, true, 90.0),
                         Some("set.no-backing"),
                         true,
                     ),
                 ]),
-                set_panel(vec![set_row(
-                    app,
-                    "t.default-folder",
-                    "",
-                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
-                    None,
-                    true,
-                )]),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "t.default-folder",
+                        "",
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
+                                    btn_off(app.tr("t.browse")),
+                                ],
+                            ),
+                            7.0,
+                        ),
+                        Some("set.no-backing"),
+                        true,
+                    ),
+                    // The staging line under the folder (index.html:2503): the path is the
+                    // engine's own, so it is printed from the catalogue rather than typed.
+                    txt_c(plain(&app.tr("t.staging-source-of-truth-appdata-afraim72-staging")), 10.5, TXT3),
+                ]),
             ],
             14.0,
         ),
