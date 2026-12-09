@@ -67,10 +67,26 @@ jobs:
         shell: pwsh
         working-directory: .
         run: |
-          $m = Select-String -Path RUST\Cargo.toml -Pattern '^version\s*=\s*"(.+?)"' | Select-Object -First 1
-          $v = $m.Matches.Groups[1].Value
+          # [workspace.package] version is the product's one number. The first `version =` line in
+          # the file is not necessarily it, and reading that line is how the setup drifted.
+          $lines = Get-Content RUST\Cargo.toml
+          $start = ($lines | Select-String -Pattern '^\[workspace\.package\]' | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "RUST/Cargo.toml has no [workspace.package]" }
+          $v = $null
+          for ($i = $start; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\[') { break }
+            if ($lines[$i] -match '^version\s*=\s*"(.+?)"') { $v = $Matches[1]; break }
+          }
+          if (-not $v) { throw "RUST/Cargo.toml has no version under [workspace.package]" }
           "version=$v" >> $env:GITHUB_OUTPUT
           Write-Host "version=$v"
+
+      # The setup must not carry a second number: this fails when the .iss fallback disagrees with
+      # [workspace.package], or when AppVersion is hardcoded instead of using the define.
+      - name: the installer version is the workspace version
+        shell: pwsh
+        working-directory: .
+        run: pwsh -NoProfile -File RUST\installer\check-version.ps1
 
       - name: cargo check (all targets)
         run: cargo check --workspace --all-targets
@@ -281,10 +297,26 @@ jobs:
         shell: pwsh
         working-directory: .
         run: |
-          $m = Select-String -Path RUST\Cargo.toml -Pattern '^version\s*=\s*"(.+?)"' | Select-Object -First 1
-          $v = $m.Matches.Groups[1].Value
+          # [workspace.package] version is the product's one number. The first `version =` line in
+          # the file is not necessarily it, and reading that line is how the setup drifted.
+          $lines = Get-Content RUST\Cargo.toml
+          $start = ($lines | Select-String -Pattern '^\[workspace\.package\]' | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "RUST/Cargo.toml has no [workspace.package]" }
+          $v = $null
+          for ($i = $start; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\[') { break }
+            if ($lines[$i] -match '^version\s*=\s*"(.+?)"') { $v = $Matches[1]; break }
+          }
+          if (-not $v) { throw "RUST/Cargo.toml has no version under [workspace.package]" }
           "version=$v" >> $env:GITHUB_OUTPUT
           Write-Host "version=$v"
+
+      # The setup must not carry a second number: this fails when the .iss fallback disagrees with
+      # [workspace.package], or when AppVersion is hardcoded instead of using the define.
+      - name: the installer version is the workspace version
+        shell: pwsh
+        working-directory: .
+        run: pwsh -NoProfile -File RUST\installer\check-version.ps1
 
       - name: cargo build --release (the binaries the installer stages)
         run: cargo build --release --workspace

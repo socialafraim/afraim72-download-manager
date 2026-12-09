@@ -29,6 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # One product, one number. Needs no toolchain, so it answers in seconds: the setup's
+      # AppVersion fallback must equal [workspace.package] version, and the .iss must not
+      # hardcode a version of its own.
+      - name: the installer version is the workspace version
+        shell: pwsh
+        run: pwsh -NoProfile -File installer/check-version.ps1
+
       - name: Build prerequisites
         run: |
           sudo apt-get update

@@ -16,19 +16,27 @@
 ; afraim72-cli فعليًا، فكل التسجيلات هنا تشير إليه هو لا إلى stub.
 ; ==========================================================================================================
 
+; ---------- رقم الإصدار: مصدر واحد ----------
+; الرقم يأتي من `[workspace.package] version` في RUST/Cargo.toml عبر /DAppVersion من الـCI.
+; القيمة أدناه احتياطية لبناء محلي بلا define، ويفشل installer/check-version.ps1 إذا اختلفت عنها،
+; فلا يوجد رقمان في منتج واحد (كانت الثنائيات 2.19.0 والمُثبِّت 0.1.0 في الإصدار نفسه).
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
+
 [Setup]
 ; ---------- الهوية والإصدار ----------
 ; AppId ثابت نصيًا (وليس GUID مولّد) حتى تظل الترقية/إزالة التثبيت مرتبطة بنفس السجل.
 AppId={{7A5F2C10-9B34-4E6A-8C1D-2F4E6B8A9C30}
 AppName=AFRAIM72 Download Manager
-AppVersion=0.1.0
-AppVerName=AFRAIM72 Download Manager 0.1.0
+AppVersion={#AppVersion}
+AppVerName=AFRAIM72 Download Manager {#AppVersion}
 AppPublisher=Eng. Afraim Malak
 AppPublisherURL=https://github.com/afraim72/afraim72
 ; ---------- المسار الافتراضي: {autopf}\AFRAIM72 كما طلب المالك ----------
 DefaultDirName={autopf}\AFRAIM72
 DefaultGroupName=AFRAIM72 Download Manager
-UninstallDisplayName=AFRAIM72 Download Manager 0.1.0
+UninstallDisplayName=AFRAIM72 Download Manager {#AppVersion}
 ; أيقونة صفحة "إزالة التثبيت" في إعدادات Windows — تُقرأ من الثنائي الرئيسي.
 UninstallDisplayIcon={app}\afraim72-webui.exe
 SetupIconFile=assets\afraim72.ico
@@ -55,7 +63,7 @@ ArchitecturesAllowed=x64compatible
 ; ---------- ناتج البناء ----------
 ; iscc ينشئ مجلد Output تحت installer\ تلقائيًا — الناتج: Output\AFRAIM72-Setup-0.1.0-win64.exe
 OutputDir=Output
-OutputBaseFilename=AFRAIM72-Setup-0.1.0-win64
+OutputBaseFilename=AFRAIM72-Setup-{#AppVersion}-win64
 
 [Languages]
 ; Only the languages the product offers in languages.json are declared here, and only those
