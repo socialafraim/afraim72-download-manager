@@ -7586,13 +7586,9 @@ fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
 /// The dashed pick-and-drop panel under the General fields (index.html:863, :2499). iced has
 /// no dashed container border, so the box keeps the page's radius, fill, padding and type
 /// with a solid hairline in the same colour.
-fn set_dropzone(app: &App) -> Element<'static, Msg> {
+fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(
-            app.tr("t.drop-zone-drop-links-torrent-or-magnet-files-any"),
-            12.0,
-            TXT2,
-        ))
+        Container::new(txt_c(app.tr(key), 12.0, TXT2))
         .width(Length::Fill)
         .padding(14)
         .align_x(Alignment::Center)
@@ -7661,7 +7657,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         true,
                     ),
                 ]),
-                set_dropzone(app),
+                set_dropzone(app, "t.drop-zone-drop-links-torrent-or-magnet-files-any"),
             ],
             14.0,
         ),
