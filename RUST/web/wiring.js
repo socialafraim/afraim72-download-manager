@@ -366,6 +366,21 @@
     var peers = d.peers || [];
 
     box.appendChild(note("بيانات حقيقية من torrentDetails — الاسم/الحالة: " + (d.name || d.state || d.id || "—")));
+    /* torrentRecheck: the engine owns the stop → SHA-1 recheck → restart cycle, so the
+     * button only asks for it and then re-reads torrentDetails — what is shown stays the
+     * engine's answer. The id is the one this panel renders, never a stale selection. */
+    var recheck = document.createElement("button");
+    recheck.className = "btn gho sm";
+    recheck.id = "tdRecheck";
+    recheck.textContent = "Recheck";
+    recheck.addEventListener("click", function () {
+      var id = td.id;
+      if (!id) { toast("لا توجد وظيفة تورنت محددة لإعادة فحصها", "err"); return; }
+      call("torrentRecheck", { id: id })
+        .then(function () { toast("أُعيد فحص التورنت من القرص", "ok"); return refreshTorrentDetails(); })
+        .catch(function (e) { toast("فشل إعادة الفحص: " + (e && e.message ? e.message : e), "err"); });
+    });
+    box.appendChild(recheck);
     box.appendChild(filesTable(d, files || []));
     if (trackers.length) {
       box.appendChild(note("Trackers"));

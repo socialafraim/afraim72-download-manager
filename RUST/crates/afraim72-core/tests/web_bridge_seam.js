@@ -52,6 +52,9 @@ function element(key) {
     getAttribute() { return null; },
     hasAttribute() { return false; },
     parentNode: { removeChild() {}, appendChild() {}, insertBefore() {} },
+    /* renderTorrentDetails reaches the panel through host.parentElement and hides the
+     * kit's staged children; a stub without it made the whole render throw. */
+    parentElement: { querySelector() { return null; }, appendChild() {}, removeChild() {}, children: [] },
     children: [],
     firstChild: null,
     appendChild() {},
@@ -137,6 +140,18 @@ function replyFor(method) {
   }
   if (method === 'statsReset') {
     return { reset: ['sessionReceivedBytes'] };
+  }
+  if (method === 'torrentList') {
+    return { jobs: [{ id: '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b', infohash: 'aa11', name: 'ubuntu.iso' }] };
+  }
+  if (method === 'torrentDetails') {
+    return {
+      id: '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b', infohash: 'aa11', name: 'ubuntu.iso',
+      files: [{ name: 'a.bin', size: 10, priority: 1 }], trackers: [], peers: []
+    };
+  }
+  if (method === 'torrentRecheck') {
+    return { state: 'Checking' };
   }
   return {};
 }
@@ -239,9 +254,30 @@ function finish() {
       fail('remove opened no confirm for the clicked row; it got ' + JSON.stringify(dialogItem && dialogItem.id));
     }
 
-    console.log('SEAM OK: window.rpc is live, the wiring\'s statsReset click reached POST /rpc, the poll painted v' +
-      String(about.textContent).replace(/[^0-9.]/g, '') +
-      ', and a row\'s own pause and remove acted on that row\'s id ' + uuid);
+    /* ---- 5. the torrent-details Recheck button reaches torrentRecheck ---- */
+    if (!window.a72Screens || typeof window.a72Screens.torrentDetails !== 'function') {
+      fail('the wiring exposes no torrentDetails entry point, so the dialog cannot be filled');
+    }
+    const before = calls.length;
+    return window.a72Screens.torrentDetails().then(function () {
+      const button = elements.get('new:button');
+      if (!button) fail('the torrent details render created no button, so nothing asks the engine to recheck');
+      button.click();
+      return new Promise(function (resolve) { setTimeoutReal(resolve, 60); });
+    }).then(function () {
+      const hit = calls.slice(before).filter(function (c) { return c.body && c.body.method === 'torrentRecheck'; })[0];
+      if (!hit) {
+        fail('the Recheck button never reached POST /rpc torrentRecheck; fetch saw ' +
+          JSON.stringify(calls.slice(before).map(function (c) { return c.body && c.body.method; })));
+      }
+      if (String(hit.body.params && hit.body.params.id) !== '0b9c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b') {
+        fail('torrentRecheck carried ' + JSON.stringify(hit.body.params) + ' instead of the rendered torrent id');
+      }
+      console.log('SEAM OK: window.rpc is live, the statsReset click reached POST /rpc, the poll painted v' +
+        String(about.textContent).replace(/[^0-9.]/g, '') +
+        ', a row\'s pause and remove acted on that row\'s id ' + uuid +
+        ', and the torrent-details Recheck button reached torrentRecheck for ' + hit.body.params.id);
+    });
   });
 }
 
