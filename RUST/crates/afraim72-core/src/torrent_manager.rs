@@ -110,6 +110,10 @@ struct JobInner {
     /// all-Normal (2) the moment the meta exists. A priority change never deletes a
     /// file already on disk.
     file_priorities: Vec<i32>,
+    /// Peers a swarm told us about over PEX (BEP 11), each with the uTP flag its `added.f`
+    /// byte carried. The worker merges the pool into the next round's peer list, so a peer
+    /// discovered during one round is tried in the next and keeps its transport flag.
+    pex_peers: crate::torrent_wire::PexSink,
     state: String,
     error: Option<String>,
     pieces_done: usize,
@@ -539,6 +543,7 @@ impl TorrentManager {
             meta: None,
             magnet_trackers: m.trackers.clone(),
             file_priorities: Vec::new(), // no metadata yet: filled all-Normal when it arrives
+            pex_peers: Arc::new(Mutex::new(Vec::new())),
             state: ST_FETCHING.to_string(),
             error: None,
             pieces_done: 0,
@@ -593,6 +598,7 @@ impl TorrentManager {
             meta: Some(meta.clone()),
             magnet_trackers: meta.trackers.clone(),
             file_priorities: vec![2; meta.files.len()], // default: every file Normal
+            pex_peers: Arc::new(Mutex::new(Vec::new())),
             state: ST_DOWNLOADING.to_string(),
             error: None,
             pieces_done: 0,
@@ -1576,6 +1582,25 @@ fn download_phase(
             }
         }
         let peer_strs: Vec<String> = peers.iter().map(|p| p.to_string()).collect();
+        // Tracker and DHT peers arrive as bare addresses, so they carry no capability and are
+        // TCP hints. A peer a swarm named over PEX keeps the uTP flag its added.f byte carried
+        // (BEP 11 bit 0x01), and the pool is per job, so it survives into the next round.
+        let mut hints: Vec<torrent_wire::PeerHint> = peer_strs
+            .iter()
+            .map(|p| torrent_wire::PeerHint::tcp(p.clone()))
+            .collect();
+        let pex_pool = { lock_ok(job).pex_peers.clone() };
+        {
+            let pooled = pex_pool.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            for hint in pooled {
+                match hints.iter().position(|known| known.addr == hint.addr) {
+                    // a later PEX delta may be the first to say the peer speaks uTP
+                    Some(index) => hints[index].supports_utp |= hint.supports_utp,
+                    None => hints.push(hint),
+                }
+            }
+        }
+        let utp_policy = torrent_wire::utp_transport_policy();
         {
             let mut g = lock_ok(job);
             if g.generation == gen {
@@ -1664,16 +1689,25 @@ fn download_phase(
             let priorities = { lock_ok(job).file_priorities.clone() };
             download_pieces_multi(
                 &meta,
-                &peer_strs,
+                &hints,
                 &folder,
                 &priorities,
                 &on_piece_multi,
                 cancel,
                 crypto,
+                utp_policy,
+                Some(&pex_pool),
             )
         } else {
-            torrent_wire::download_pieces_with_crypto(
-                &meta, &peer_strs, &folder, &on_piece, cancel, crypto,
+            torrent_wire::download_pieces_with_transport(
+                &meta,
+                &hints,
+                &folder,
+                &on_piece,
+                cancel,
+                crypto,
+                utp_policy,
+                Some(&pex_pool),
             )
         };
         let mut g = lock_ok(job);
@@ -1825,14 +1859,17 @@ fn piece_size(index: usize, piece_len: usize, total: usize) -> usize {
 /// `length` torrent keeps its exact original route (only a `files` list — even a
 /// one-entry one, R5-TR-A-F challenge C3 — reaches this function).
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn download_pieces_multi(
     meta: &TorrentMeta,
-    peers: &[String],
+    peers: &[torrent_wire::PeerHint],
     out_dir: &std::path::Path,
     priorities: &[i32],
     on_piece: &dyn Fn(u32),
     cancel: &Arc<AtomicBool>,
     crypto: crate::torrent_wire::PeerCrypto,
+    transport: torrent_wire::PeerTransport,
+    pex_sink: Option<&torrent_wire::PexSink>,
 ) -> Result<std::path::PathBuf, String> {
     // R5-TR-A-F (challenges C3/C4 + owner fix list): the torrent ROOT is built with the
     // SAME refusal-based policy as every file path (safe_join — the old sanitize()
@@ -1860,16 +1897,24 @@ fn download_pieces_multi(
     let mut pieces_buf = vec![0u8; total];
     let peer_id = torrent_wire::local_peer_id();
     let mut last_error = String::from("no peer attempted");
-    for peer in peers {
+    for hint in peers {
+        let peer = &hint.addr;
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled by user".into());
         }
-        let mut stream = match torrent_wire::connect_and_handshake_with(
+        // a peer that did not advertise uTP is never tried over it
+        let peer_transport = if hint.supports_utp {
+            transport
+        } else {
+            torrent_wire::PeerTransport::Tcp
+        };
+        let mut stream = match torrent_wire::connect_peer(
             peer,
             &meta.infohash,
             &peer_id,
             10000,
             crypto,
+            peer_transport,
         ) {
             Ok((s, _)) => s,
             Err(e) => {
@@ -1878,7 +1923,12 @@ fn download_pieces_multi(
             }
         };
         let _ = torrent_wire::write_all_stream(&mut stream, &torrent_wire::interested_message());
-        // read until unchoke (id 1) arrives; tolerate bitfield/have/keep-alive
+        // the peer's ut_pex id (from their extended handshake) and whether we answered it
+        let mut peer_pex_id: Option<u8> = None;
+        let mut peer_speaks_extensions = false;
+        let mut our_pex_sent = false;
+        // read until unchoke (id 1) arrives; tolerate bitfield/have/keep-alive — and process
+        // extended frames (handshake → their pex id; ut_pex → the job's pool)
         let mut unchoked = false;
         while !unchoked {
             let mut len_buf = [0u8; 4];
@@ -1909,6 +1959,23 @@ fn download_pieces_multi(
             };
             if !body.is_empty() && body[0] == 1 {
                 unchoked = true;
+            }
+            let _ = torrent_wire::handle_extended_frame(&body, &mut peer_pex_id, pex_sink);
+            if peer_pex_id.is_some() && !peer_speaks_extensions {
+                peer_speaks_extensions = true;
+            }
+            // the first time the peer proves it speaks extensions we declare ours and send an
+            // honest empty delta; nothing is invented and nothing is sent speculatively
+            if peer_speaks_extensions && !our_pex_sent {
+                our_pex_sent = true;
+                let _ = torrent_wire::write_all_stream(
+                    &mut stream,
+                    &torrent_wire::extension_handshake(None),
+                );
+                let _ = torrent_wire::write_all_stream(
+                    &mut stream,
+                    &torrent_wire::ut_pex_message(&crate::torrent_pex::PexDelta::default()),
+                );
             }
         }
         if !unchoked {
@@ -3217,12 +3284,14 @@ mod tests {
         let noop = |_: u32| {};
         let root = download_pieces_multi(
             &fx.meta,
-            &[format!("127.0.0.1:{port}")],
+            &[torrent_wire::PeerHint::tcp(format!("127.0.0.1:{port}"))],
             &leech_dir,
             &[2, 2],
             &noop,
             &cancel,
             crate::torrent_wire::PeerCrypto::Off,
+            torrent_wire::PeerTransport::Tcp,
+            None,
         )
         .expect("leech download from our multi seeder succeeds");
         assert_eq!(
@@ -3256,12 +3325,14 @@ mod tests {
         let noop = |_: u32| {};
         let err = download_pieces_multi(
             &fx.meta,
-            &[format!("127.0.0.1:{port}")],
+            &[torrent_wire::PeerHint::tcp(format!("127.0.0.1:{port}"))],
             &leech_dir,
             &[2, 2],
             &noop,
             &cancel,
             crate::torrent_wire::PeerCrypto::RequireEncrypted,
+            torrent_wire::PeerTransport::Tcp,
+            None,
         )
         .expect_err("our own seeder speaks plaintext, so a require policy must refuse it");
         assert!(
@@ -3426,6 +3497,8 @@ mod tests {
             &noop,
             &cancel,
             crate::torrent_wire::PeerCrypto::Off,
+            torrent_wire::PeerTransport::Tcp,
+            None,
         )
         .expect_err("the collision must be refused");
         assert!(
