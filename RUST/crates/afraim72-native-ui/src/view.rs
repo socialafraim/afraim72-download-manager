@@ -8205,7 +8205,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.restart-failed-files",
-                            "",
+                            "t.attempts-before-giving-up",
                             set_box("—".into(), false, true, 90.0),
                             Some("set.no-backing"),
                             false,
@@ -8213,7 +8213,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.backoff-ladder",
-                            "",
+                            "t.exponential-between-attempts",
                             set_box(
                                 "1 \u{2192} 2 \u{2192} 4 \u{2192} 8 \u{2192} 16 \u{2192} 30 s"
                                     .into(),
@@ -8227,7 +8227,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.when-queue-completes",
-                            "",
+                            "t.default-action",
                             set_box(
                                 sv.queues.first().map(|q| q.2.clone()).unwrap_or_default(),
                                 true,
