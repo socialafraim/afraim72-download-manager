@@ -72,3 +72,39 @@ fn the_workspace_the_installer_and_the_portable_zip_share_one_version() {
         "the shipped README must name the same version"
     );
 }
+
+/// The installer's main entry point must not be a binary that exits 3.
+///
+/// AFRAIM72-Setup.iss ships afraim72-cli.exe and afraim72-webui.exe, and the Start-menu
+/// entry points at the web UI. `afraim72-ui.exe` is in the package's reach but its Windows
+/// body is still the stub that prints "restore the full tao+wry body from the owner tree
+/// before shipping" and exits 3, with `windows_subsystem = "windows"` so even that message
+/// is invisible. Repointing the shortcut at it would ship an entry point that does nothing
+/// when double-clicked, which is the worst outcome this package can produce. When the real
+/// shell body lands, this test fails and the shortcut can move; until then it cannot.
+#[test]
+fn the_installer_entry_point_is_not_a_stub_binary() {
+    let root = rust_root();
+    let iss = read(&root.join("installer/AFRAIM72-Setup.iss"));
+    let main_icon = iss
+        .lines()
+        .find(|line| line.starts_with("Name: \"{group}\\"))
+        .expect("the installer declares a Start-menu entry");
+    let target = main_icon
+        .split("Filename: \"{app}\\")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("the Start-menu entry names a binary");
+    let crate_name = match target {
+        "afraim72-ui.exe" => "afraim72-ui",
+        "afraim72-webui.exe" => "afraim72-webui",
+        "afraim72-cli.exe" => "afraim72-cli",
+        other => panic!("the Start-menu entry names an unknown binary: {other}"),
+    };
+    let main_rs = read(&root.join(format!("crates/{crate_name}/src/main.rs")));
+    assert!(
+        !main_rs.contains("restore the full tao+wry body"),
+        "the installer's main entry point is {target} and that crate is still a stub that \
+         exits 3: double-clicking the shortcut would do nothing at all"
+    );
+}
