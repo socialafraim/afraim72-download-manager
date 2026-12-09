@@ -1019,21 +1019,35 @@ mod tests {
             again, rec,
             "an already-encrypted value must not be double-wrapped"
         );
-        // escape strategy: a real password starting with the marker
+        // RULE CHANGE (2026-12-09): a typed password that merely STARTS with the marker is
+        // now WRAPPED, not stored as-is. This test used to assert the opposite — "the
+        // idempotency guard stores the marker-prefixed password as-is" — and that is
+        // exactly the hole that put a user's password on disk in the clear. Pass-through
+        // now requires the value to be one of our envelopes (valid_envelope), so both
+        // lookalikes below are encrypted and still round-trip byte-exactly.
         let real = "a72enc:v1:this-is-not-an-envelope!!";
         let stored = protect_with(Some(real), &keys).unwrap();
-        assert_eq!(
+        assert_ne!(
             stored, real,
-            "the idempotency guard stores the marker-prefixed password as-is"
+            "a typed password that looks like a marker must be wrapped, never stored raw"
+        );
+        assert!(
+            stored.starts_with("a72enc:v1:"),
+            "and it is wrapped as one of our records: {stored}"
         );
         assert_eq!(
             unprotect_with(Some(&stored), &keys).unwrap(),
             real,
-            "literal fallback round-trips a real marker-prefixed password byte-exactly"
+            "the wrapped lookalike still round-trips byte-exactly"
         );
-        // and a remainder that is valid base64 but NOT a valid envelope is also literal
+        // a remainder that is valid base64 but NOT envelope-shaped is a typed value too
         let shapeless = "a72enc:v1:c2hvcnQ="; // decodes to 6 bytes — too short for an envelope
-        assert_eq!(unprotect_with(Some(shapeless), &keys).unwrap(), shapeless);
+        let stored_shapeless = protect_with(Some(shapeless), &keys).unwrap();
+        assert_ne!(stored_shapeless, shapeless, "wrapped, not stored raw");
+        assert_eq!(
+            unprotect_with(Some(&stored_shapeless), &keys).unwrap(),
+            shapeless
+        );
         std::fs::remove_dir_all(d).ok();
     }
 
