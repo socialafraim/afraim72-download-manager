@@ -19,7 +19,10 @@
 use std::sync::Mutex;
 
 use iced::widget::text::Shaping;
-use iced::widget::{button, canvas, checkbox, container, progress_bar, scrollable, text, text_input, Column, Container, Row};
+use iced::widget::{
+    button, canvas, checkbox, container, progress_bar, scrollable, text, text_input, Column,
+    Container, Row,
+};
 use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
 
 use crate::i18n::Catalog;
@@ -187,9 +190,18 @@ mod name_tests {
 
     #[test]
     fn a_builtin_id_translates() {
-        assert_eq!(builtin_key(NameSpace::Category, "documents"), Some("category.builtin.documents"));
-        assert_eq!(builtin_key(NameSpace::Queue, "main"), Some("queue.builtin.main"));
-        assert_eq!(builtin_key(NameSpace::Category, "Video"), Some("category.builtin.video"));
+        assert_eq!(
+            builtin_key(NameSpace::Category, "documents"),
+            Some("category.builtin.documents")
+        );
+        assert_eq!(
+            builtin_key(NameSpace::Queue, "main"),
+            Some("queue.builtin.main")
+        );
+        assert_eq!(
+            builtin_key(NameSpace::Category, "Video"),
+            Some("category.builtin.video")
+        );
     }
 
     #[test]
@@ -204,10 +216,20 @@ mod name_tests {
 
     #[test]
     fn the_six_engine_categories_and_the_one_queue() {
-        for id in ["video", "music", "documents", "archives", "programs", "images"] {
+        for id in [
+            "video",
+            "music",
+            "documents",
+            "archives",
+            "programs",
+            "images",
+        ] {
             assert!(builtin_key(NameSpace::Category, id).is_some(), "{id}");
         }
-        assert_eq!(builtin_key(NameSpace::Queue, "main"), Some("queue.builtin.main"));
+        assert_eq!(
+            builtin_key(NameSpace::Queue, "main"),
+            Some("queue.builtin.main")
+        );
     }
 }
 
@@ -315,11 +337,19 @@ fn order<T>(rtl: bool, mut v: Vec<T>) -> Vec<T> {
 }
 
 fn row_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
-    Element::from(Row::with_children(children).spacing(gap).align_y(Alignment::Center))
+    Element::from(
+        Row::with_children(children)
+            .spacing(gap)
+            .align_y(Alignment::Center),
+    )
 }
 
 fn row_top(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
-    Element::from(Row::with_children(children).spacing(gap).align_y(Alignment::Start))
+    Element::from(
+        Row::with_children(children)
+            .spacing(gap)
+            .align_y(Alignment::Start),
+    )
 }
 
 fn col_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
@@ -369,11 +399,21 @@ fn micro(s: impl Into<String>) -> Element<'static, Msg> {
 }
 
 fn txt(s: impl Into<String>, size: f32) -> Element<'static, Msg> {
-    Element::from(text(s.into()).size(size).color(TXT).shaping(Shaping::Advanced))
+    Element::from(
+        text(s.into())
+            .size(size)
+            .color(TXT)
+            .shaping(Shaping::Advanced),
+    )
 }
 
 fn txt_c(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
-    Element::from(text(s.into()).size(size).color(color).shaping(Shaping::Advanced))
+    Element::from(
+        text(s.into())
+            .size(size)
+            .color(color)
+            .shaping(Shaping::Advanced),
+    )
 }
 
 fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
@@ -478,15 +518,15 @@ fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
 
 /// A status chip sitting on the navy band: translucent, not the light card chip.
 fn hero_chip(child: Element<'static, Msg>) -> Element<'static, Msg> {
-    Element::from(
-        Container::new(child)
-            .padding([4, 10])
-            .style(|_t: &Theme| container::Style {
-                background: Some(c(0x16, 0x30, 0x58).into()),
-                border: iced::border::rounded(99).width(1.0).color(c(0x2A, 0x44, 0x6E)),
-                ..Default::default()
-            }),
-    )
+    Element::from(Container::new(child).padding([4, 10]).style(|_t: &Theme| {
+        container::Style {
+            background: Some(c(0x16, 0x30, 0x58).into()),
+            border: iced::border::rounded(99)
+                .width(1.0)
+                .color(c(0x2A, 0x44, 0x6E)),
+            ..Default::default()
+        }
+    }))
 }
 
 fn hline() -> Element<'static, Msg> {
@@ -625,7 +665,14 @@ impl canvas::Program<Msg> for Glyph {
         match self.kind {
             // bolt
             0 => {
-                let pts = [p(0.58, 0.02), p(0.20, 0.56), p(0.46, 0.56), p(0.40, 0.98), p(0.80, 0.42), p(0.54, 0.42)];
+                let pts = [
+                    p(0.58, 0.02),
+                    p(0.20, 0.56),
+                    p(0.46, 0.56),
+                    p(0.40, 0.98),
+                    p(0.80, 0.42),
+                    p(0.54, 0.42),
+                ];
                 frame.fill(
                     &canvas::Path::new(|b| {
                         b.move_to(pts[0]);
@@ -639,7 +686,13 @@ impl canvas::Program<Msg> for Glyph {
             }
             // pen
             1 => {
-                let pts = [p(0.70, 0.06), p(0.94, 0.30), p(0.34, 0.90), p(0.08, 0.94), p(0.14, 0.66)];
+                let pts = [
+                    p(0.70, 0.06),
+                    p(0.94, 0.30),
+                    p(0.34, 0.90),
+                    p(0.08, 0.94),
+                    p(0.14, 0.66),
+                ];
                 frame.fill(
                     &canvas::Path::new(|b| {
                         b.move_to(pts[0]);
@@ -658,17 +711,38 @@ impl canvas::Program<Msg> for Glyph {
             }
             // folder: a tab and a body
             4 => {
-                frame.fill(&canvas::Path::rectangle(p(0.06, 0.24), iced::Size::new(w * 0.34, h * 0.16)), TXT3);
-                frame.fill(&canvas::Path::rectangle(p(0.06, 0.34), iced::Size::new(w * 0.88, h * 0.52)), TXT3);
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.06, 0.24), iced::Size::new(w * 0.34, h * 0.16)),
+                    TXT3,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.06, 0.34), iced::Size::new(w * 0.88, h * 0.52)),
+                    TXT3,
+                );
             }
             // magnet: a solid horseshoe with pale tips, so it reads as a magnet
             _ => {
                 let tile_bg = c(0xE8, 0xF0, 0xFD);
-                frame.fill(&canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.66)), ACC);
-                frame.fill(&canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.66)), ACC);
-                frame.fill(&canvas::Path::rectangle(p(0.14, 0.48), iced::Size::new(w * 0.72, h * 0.28)), ACC);
-                frame.fill(&canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.18)), tile_bg);
-                frame.fill(&canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.18)), tile_bg);
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.66)),
+                    ACC,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.66)),
+                    ACC,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.14, 0.48), iced::Size::new(w * 0.72, h * 0.28)),
+                    ACC,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.18)),
+                    tile_bg,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.18)),
+                    tile_bg,
+                );
             }
         }
         vec![frame.into_geometry()]
@@ -837,20 +911,23 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         4.0,
     );
     let bar = row_of(
-        order(app.rtl(), vec![
-            menu_block(),
-            gap(10.0),
-            brand_mark(),
-            gap(9.0),
-            bold(BRAND, 14.5, TXT),
-            gap(10.0),
-            filler(),
-            tabs,
-            filler(),
-            engine_pill(app),
-            gap(10.0),
-            controls,
-        ]),
+        order(
+            app.rtl(),
+            vec![
+                menu_block(),
+                gap(10.0),
+                brand_mark(),
+                gap(9.0),
+                bold(BRAND, 14.5, TXT),
+                gap(10.0),
+                filler(),
+                tabs,
+                filler(),
+                engine_pill(app),
+                gap(10.0),
+                controls,
+            ],
+        ),
         4.0,
     );
     Element::from(
@@ -878,23 +955,30 @@ fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg
             }),
     );
     Element::from(
-        button(row_of(vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })], 9.0))
-            .width(Length::Fill)
-            .padding([8, 9])
-            .on_press(msg)
-            .style(move |_t: &Theme, _s| button::Style {
-                background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
-                text_color: if on { ACC } else { TXT2 },
-                border: iced::border::rounded(8),
-                ..Default::default()
-            }),
+        button(row_of(
+            vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })],
+            9.0,
+        ))
+        .width(Length::Fill)
+        .padding([8, 9])
+        .on_press(msg)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+            text_color: if on { ACC } else { TXT2 },
+            border: iced::border::rounded(8),
+            ..Default::default()
+        }),
     )
 }
 
 fn sidebar(app: &App) -> Element<'static, Msg> {
     let mut col: Column<'static, Msg> = Column::new().spacing(2.0).width(Length::Fill);
     col = col.push(wide(bold(BRAND, 12.5, ACC)));
-    col = col.push(Element::from(Container::new(micro(app.tr("t.main"))).padding([16, 6]).width(Length::Fill)));
+    col = col.push(Element::from(
+        Container::new(micro(app.tr("t.main")))
+            .padding([16, 6])
+            .width(Length::Fill),
+    ));
     col = col.push(nav_row(
         app.tr("nav.downloads"),
         app.screen == Screen::Downloads,
@@ -905,7 +989,11 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
         app.screen == Screen::Torrents,
         Msg::Screen(Screen::Torrents),
     ));
-    col = col.push(Element::from(Container::new(micro(app.tr("badge.app"))).padding([16, 6]).width(Length::Fill)));
+    col = col.push(Element::from(
+        Container::new(micro(app.tr("badge.app")))
+            .padding([16, 6])
+            .width(Length::Fill),
+    ));
     col = col.push(nav_row(
         app.tr("nav.settings"),
         app.screen == Screen::Settings,
@@ -931,12 +1019,27 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
 }
 
 fn bottombar(app: &App) -> Element<'static, Msg> {
-    let items = order(app.rtl(), vec![
-        btn(format!("⏸  {}", app.tr("t.pause-all")), false, Msg::PauseAll),
-        btn(format!("▶  {}", app.tr("t.resume-all")), false, Msg::ResumeAll),
-        btn(format!("⚙  {}", app.tr("t.scheduler")), false, Msg::Scheduler),
-        btn(format!("+  {}", app.tr("t.add-url")), true, Msg::AddUrl),
-    ]);
+    let items = order(
+        app.rtl(),
+        vec![
+            btn(
+                format!("⏸  {}", app.tr("t.pause-all")),
+                false,
+                Msg::PauseAll,
+            ),
+            btn(
+                format!("▶  {}", app.tr("t.resume-all")),
+                false,
+                Msg::ResumeAll,
+            ),
+            btn(
+                format!("⚙  {}", app.tr("t.scheduler")),
+                false,
+                Msg::Scheduler,
+            ),
+            btn(format!("+  {}", app.tr("t.add-url")), true, Msg::AddUrl),
+        ],
+    );
     Element::from(
         Container::new(row_of(items, 4.0))
             .padding(8)
@@ -959,7 +1062,11 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
 
 fn hero_speed(app: &App) -> Element<'static, Msg> {
     // A speed figure is the last thing that may be invented: with no engine it reads 0.0.
-    let bps = if app.src.engine_online() { app.speed_bps } else { 0 };
+    let bps = if app.src.engine_online() {
+        app.speed_bps
+    } else {
+        0
+    };
     let speed = format!("{:.1}", bps as f64 / 1_048_576.0);
     let mut segs: Vec<Element<'static, Msg>> = Vec::new();
     let lit = ((bps as f32 / 12_582_912.0).min(1.0) * 24.0).round() as usize;
@@ -970,7 +1077,14 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
                 .width(Length::Fill)
                 .height(Length::Fixed(8.0))
                 .style(move |_t: &Theme| container::Style {
-                    background: Some(if on { c(0x4E, 0x96, 0xEE) } else { c(0x2A, 0x43, 0x6B) }.into()),
+                    background: Some(
+                        if on {
+                            c(0x4E, 0x96, 0xEE)
+                        } else {
+                            c(0x2A, 0x43, 0x6B)
+                        }
+                        .into(),
+                    ),
                     border: iced::border::rounded(3),
                     ..Default::default()
                 }),
@@ -996,9 +1110,10 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
             filler(),
             row_of(segs, 4.0),
             row_of(
-                order(app.rtl(), vec![
-                    hero_chip(
-                        row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        hero_chip(row_of(
                             order(
                                 app.rtl(),
                                 vec![
@@ -1015,20 +1130,20 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
                                 ],
                             ),
                             5.0,
-                        ),
-                    ),
-                    hero_chip(txt_c(
-                        format!("{queued} {}", app.tr("stat.queued")),
-                        11.0,
-                        c(0xC6, 0xD4, 0xEA),
-                    )),
-                    hero_chip(txt_c(
-                        tf(app, "stat.today", &[("n", &fmt_size(bps as u64))]),
-                        11.0,
-                        c(0xC6, 0xD4, 0xEA),
-                    )),
-                    filler(),
-                ]),
+                        )),
+                        hero_chip(txt_c(
+                            format!("{queued} {}", app.tr("stat.queued")),
+                            11.0,
+                            c(0xC6, 0xD4, 0xEA),
+                        )),
+                        hero_chip(txt_c(
+                            tf(app, "stat.today", &[("n", &fmt_size(bps as u64))]),
+                            11.0,
+                            c(0xC6, 0xD4, 0xEA),
+                        )),
+                        filler(),
+                    ],
+                ),
                 6.0,
             ),
         ],
@@ -1146,7 +1261,11 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
             row_of(
                 order(
                     app.rtl(),
-                    vec![txt_c(app.tr("t.speed-limit"), 12.0, TXT2), filler(), toggle(false)],
+                    vec![
+                        txt_c(app.tr("t.speed-limit"), 12.0, TXT2),
+                        filler(),
+                        toggle(false),
+                    ],
                 ),
                 0.0,
             ),
@@ -1154,7 +1273,11 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
             row_of(
                 order(
                     app.rtl(),
-                    vec![txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2), filler(), toggle(false)],
+                    vec![
+                        txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2),
+                        filler(),
+                        toggle(false),
+                    ],
                 ),
                 0.0,
             ),
@@ -1182,15 +1305,13 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             }),
     );
     let action = action_for(&item.state);
-    let mut control = button(
-        Element::from(
-            Container::new(txt_c("Ⅱ", 12.0, TXT3))
-                .width(Length::Fixed(30.0))
-                .height(Length::Fixed(30.0))
-                .align_x(Alignment::Center)
-                .align_y(Alignment::Center),
-        ),
-    )
+    let mut control = button(Element::from(
+        Container::new(txt_c("Ⅱ", 12.0, TXT3))
+            .width(Length::Fixed(30.0))
+            .height(Length::Fixed(30.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    ))
     .padding(0)
     .style(|_t: &Theme, _s| button::Style {
         background: Some(CHIP_BG.into()),
@@ -1209,43 +1330,64 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
     if item.resumable {
         chips.push(chip(app.tr("t.resumable"), Some(ACC)));
     }
-    chips.push(chip(format!("{} {}", item.parts, app.tr("unit.parts")), None));
+    chips.push(chip(
+        format!("{} {}", item.parts, app.tr("unit.parts")),
+        None,
+    ));
 
     let head = row_of(
-        order(app.rtl(), vec![
-            badge,
-            col_of(
-                vec![
-                    bold(ltr_run(&item.name), 13.0, TXT),
-                    txt_c(item.host.clone(), 11.0, TXT3),
-                ],
-                1.0,
-            ),
-            filler(),
-            Element::from(control),
-        ]),
+        order(
+            app.rtl(),
+            vec![
+                badge,
+                col_of(
+                    vec![
+                        bold(ltr_run(&item.name), 13.0, TXT),
+                        txt_c(item.host.clone(), 11.0, TXT3),
+                    ],
+                    1.0,
+                ),
+                filler(),
+                Element::from(control),
+            ],
+        ),
         11.0,
     );
     let mid = row_of(
-        order(app.rtl(), vec![
-            ring(item.progress),
-            col_of(
-                vec![
-                    bold(fmt_speed(item.speed_bps), 15.0, TXT),
-                    txt_c(
-                        tf(app, "progress.of", &[("done", ""), ("total", &fmt_size(item.size as u64))]),
-                        11.0,
-                        TXT3,
-                    ),
-                ],
-                1.0,
-            ),
-            filler(),
-        ]),
+        order(
+            app.rtl(),
+            vec![
+                ring(item.progress),
+                col_of(
+                    vec![
+                        bold(fmt_speed(item.speed_bps), 15.0, TXT),
+                        txt_c(
+                            tf(
+                                app,
+                                "progress.of",
+                                &[("done", ""), ("total", &fmt_size(item.size as u64))],
+                            ),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    1.0,
+                ),
+                filler(),
+            ],
+        ),
         11.0,
     );
     chips.push(filler());
-    card(col_of(vec![head, mid, row_of(order(app.rtl(), chips), 6.0), pbar(item.progress)], 14.0))
+    card(col_of(
+        vec![
+            head,
+            mid,
+            row_of(order(app.rtl(), chips), 6.0),
+            pbar(item.progress),
+        ],
+        14.0,
+    ))
 }
 
 fn queue_panel(app: &App) -> Element<'static, Msg> {
@@ -1273,15 +1415,19 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
         let on = app.filter == f;
         let text_label = format!("{label} {}", count(f));
         chips.push(Element::from(
-            button(txt_c(text_label, 11.5, if on { Color::WHITE } else { TXT2 }))
-                .padding([6, 12])
-                .on_press(Msg::Filter(f))
-                .style(move |_t: &Theme, _s| button::Style {
-                    background: Some(if on { NAVY } else { CHIP_BG }.into()),
-                    text_color: if on { Color::WHITE } else { TXT2 },
-                    border: iced::border::rounded(999),
-                    ..Default::default()
-                }),
+            button(txt_c(
+                text_label,
+                11.5,
+                if on { Color::WHITE } else { TXT2 },
+            ))
+            .padding([6, 12])
+            .on_press(Msg::Filter(f))
+            .style(move |_t: &Theme, _s| button::Style {
+                background: Some(if on { NAVY } else { CHIP_BG }.into()),
+                text_color: if on { Color::WHITE } else { TXT2 },
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
         ));
     }
     card(col_of(
@@ -1304,14 +1450,20 @@ fn category_panel(app: &App) -> Element<'static, Msg> {
     for (name, n) in cats {
         rows.push(row_of(
             vec![
-                fixed(txt_c(name_for(app, NameSpace::Category, &name), 11.5, TXT2), 90.0),
+                fixed(
+                    txt_c(name_for(app, NameSpace::Category, &name), 11.5, TXT2),
+                    90.0,
+                ),
                 wide(pbar(n as f32 / total as f32)),
                 txt_c(n.to_string(), 11.5, TXT3),
             ],
             6.0,
         ));
     }
-    card(col_of(vec![micro(app.tr("t.by-category")), col_of(rows, 8.0)], 10.0))
+    card(col_of(
+        vec![micro(app.tr("t.by-category")), col_of(rows, 8.0)],
+        10.0,
+    ))
 }
 
 fn dashboard(app: &App) -> Element<'static, Msg> {
@@ -1328,7 +1480,9 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(BAD_SOFT.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(c(0xF3, 0xC9, 0xC9)),
+                border: iced::border::rounded(R_MD)
+                    .width(1.0)
+                    .color(c(0xF3, 0xC9, 0xC9)),
                 ..Default::default()
             }),
         ));
@@ -1351,16 +1505,19 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     ));
 
     body = body.push(row_of(
-        order(app.rtl(), vec![
-            bold(app.tr("t.active-now"), 13.5, TXT),
-            filler(),
-            txt_c(
-                app.tr("t.see-all")
-                    .replace("{0}", &app.items.len().to_string()),
-                11.5,
-                ACC,
-            ),
-        ]),
+        order(
+            app.rtl(),
+            vec![
+                bold(app.tr("t.active-now"), 13.5, TXT),
+                filler(),
+                txt_c(
+                    app.tr("t.see-all")
+                        .replace("{0}", &app.items.len().to_string()),
+                    11.5,
+                    ACC,
+                ),
+            ],
+        ),
         0.0,
     ));
 
@@ -1478,7 +1635,11 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
     };
 
     let body = col_of(
-        vec![bold(app.tr("nav.torrents"), 13.5, TXT), card(col_of(jobs, 6.0)), panel],
+        vec![
+            bold(app.tr("nav.torrents"), 13.5, TXT),
+            card(col_of(jobs, 6.0)),
+            panel,
+        ],
         12.0,
     );
     Element::from(
@@ -1499,7 +1660,11 @@ fn settings_screen(app: &App) -> Element<'static, Msg> {
         .unwrap_or_else(|| s.language.clone());
 
     let mut rows: Vec<Element<'static, Msg>> = vec![
-        txt_c(format!("{}: {}", app.tr("settings.folder"), s.folder), 12.0, TXT),
+        txt_c(
+            format!("{}: {}", app.tr("settings.folder"), s.folder),
+            12.0,
+            TXT,
+        ),
         txt_c(
             format!("{}: {}", app.tr("settings.max_downloads"), s.max_downloads),
             12.0,
@@ -1510,7 +1675,11 @@ fn settings_screen(app: &App) -> Element<'static, Msg> {
             12.0,
             TXT,
         ),
-        txt_c(format!("{}: {}", app.tr("settings.theme"), s.theme), 12.0, TXT),
+        txt_c(
+            format!("{}: {}", app.tr("settings.theme"), s.theme),
+            12.0,
+            TXT,
+        ),
         micro(app.tr("settings.catalog")),
     ];
     if menu.is_empty() {
@@ -1541,7 +1710,13 @@ fn settings_screen(app: &App) -> Element<'static, Msg> {
     }
     rows.push(txt_c(app.tr("settings.readonly"), 11.5, TXT3));
 
-    let body = col_of(vec![bold(app.tr("nav.settings"), 13.5, TXT), card(col_of(rows, 8.0))], 12.0);
+    let body = col_of(
+        vec![
+            bold(app.tr("nav.settings"), 13.5, TXT),
+            card(col_of(rows, 8.0)),
+        ],
+        12.0,
+    );
     Element::from(
         scrollable(Element::from(
             Container::new(body).padding([18, 23]).width(Length::Fill),
@@ -1639,7 +1814,10 @@ impl App {
         };
         app.refresh();
         // A screenshot harness needs the dialog on screen without a click.
-        match std::env::var("AFRAIM72_DIALOG").unwrap_or_default().as_str() {
+        match std::env::var("AFRAIM72_DIALOG")
+            .unwrap_or_default()
+            .as_str()
+        {
             "1" => app.dialog = Some(Dialog::AddUrl),
             "2" => app.dialog = Some(Dialog::AddTorrent),
             "3" => app.dialog = Some(Dialog::AddTorrentContent),
@@ -1715,11 +1893,11 @@ fn view(app: &App) -> Element<'_, Msg> {
             row_of(
                 vec![
                     sidebar(app),
-                        Element::from(
-                            Container::new(body)
-                                .width(Length::Fill)
-                                .height(Length::Fill),
-                        ),
+                    Element::from(
+                        Container::new(body)
+                            .width(Length::Fill)
+                            .height(Length::Fill),
+                    ),
                 ],
                 0.0,
             ),
@@ -1800,10 +1978,10 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::AddTorrentContent) => add_torrent_content_dialog(app),
             _ => add_url_dialog(app),
         })
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill),
     )
 }
 
@@ -1811,12 +1989,20 @@ fn field(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
         Container::new(bold(app.tr(key), 11.0, TXT2))
             .width(Length::Fill)
-            .align_x(if app.rtl() { Alignment::End } else { Alignment::Start }),
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
     )
 }
 
 fn input(app: &App, ph_key: &str, value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
-    let ph = if ph_key.is_empty() { String::new() } else { app.tr(ph_key) };
+    let ph = if ph_key.is_empty() {
+        String::new()
+    } else {
+        app.tr(ph_key)
+    };
     Element::from(
         text_input(&ph, value)
             .on_input(on)
@@ -2032,9 +2218,11 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                     let focused = matches!(status, text_input::Status::Focused { .. });
                     text_input::Style {
                         background: CARD.into(),
-                        border: iced::border::rounded(R_SM)
-                            .width(1.0)
-                            .color(if focused { ACC } else { LINE }),
+                        border: iced::border::rounded(R_SM).width(1.0).color(if focused {
+                            ACC
+                        } else {
+                            LINE
+                        }),
                         icon: TXT3,
                         placeholder: TXT3,
                         value: TXT,
@@ -2104,24 +2292,21 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
-
 /// The Add torrent content picker: the old app's widest dialog. Two columns, three
 /// panels on the left and the file tree on the right. The tree rows come from the
 /// fixture, exactly the rows the design source draws, so a pair compares like for like;
 /// at runtime the same rows arrive from torrentDetails and no sample row is drawn.
 fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
-    let panel = |inner: Element<'static, Msg>| {
-        Element::from(
-            Container::new(inner)
-                .width(Length::Fill)
-                .padding(10)
-                .style(|_t: &Theme| container::Style {
+    let panel =
+        |inner: Element<'static, Msg>| {
+            Element::from(Container::new(inner).width(Length::Fill).padding(10).style(
+                |_t: &Theme| container::Style {
                     background: Some(CARD.into()),
                     border: iced::border::rounded(R_MD).width(1.0).color(LINE),
                     ..Default::default()
-                }),
-        )
-    };
+                },
+            ))
+        };
     let head = |title: String, cap: String| {
         row_of(
             order(
@@ -2134,15 +2319,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let boxed = |inner: Element<'static, Msg>, w: f32| {
         Element::from(Container::new(inner).width(Length::Fixed(w)))
     };
-    let check = |label: String, on: bool| {
-        Element::from(checkbox(on).label(label).size(14).text_size(11.5))
-    };
+    let check =
+        |label: String, on: bool| Element::from(checkbox(on).label(label).size(14).text_size(11.5));
     let kv = |k: String, v: Element<'static, Msg>| {
         row_of(
-            order(
-                app.rtl(),
-                vec![txt_c(k, 11.0, TXT3), boxed(v, 210.0)],
-            ),
+            order(app.rtl(), vec![txt_c(k, 11.0, TXT3), boxed(v, 210.0)]),
             8.0,
         )
     };
@@ -2168,8 +2349,13 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     vec![
                         Element::from(
-                            Container::new(input(app, "addt.download_folder", &app.path, Msg::PathChanged))
-                                .width(Length::Fill),
+                            Container::new(input(
+                                app,
+                                "addt.download_folder",
+                                &app.path,
+                                Msg::PathChanged,
+                            ))
+                            .width(Length::Fill),
                         ),
                         square_affordance("📁"),
                     ],
@@ -2185,7 +2371,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     // --- torrent options
     let options = panel(col_of(
         vec![
-            head(app.tr("t.torrent-options"), app.tr("t.category-sequencing-layout")),
+            head(
+                app.tr("t.torrent-options"),
+                app.tr("t.category-sequencing-layout"),
+            ),
             row_of(
                 order(
                     app.rtl(),
@@ -2208,8 +2397,13 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                         app.rtl(),
                                         vec![
                                             Element::from(
-                                                Container::new(input(app, "addt.tags_hint", "", Msg::NoteChanged))
-                                                    .width(Length::Fill),
+                                                Container::new(input(
+                                                    app,
+                                                    "addt.tags_hint",
+                                                    "",
+                                                    Msg::NoteChanged,
+                                                ))
+                                                .width(Length::Fill),
                                             ),
                                             square_affordance("…"),
                                         ],
@@ -2238,7 +2432,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        boxed(check(app.tr("t.download-in-sequential-order"), false), 190.0),
+                        boxed(
+                            check(app.tr("t.download-in-sequential-order"), false),
+                            190.0,
+                        ),
                         row_of(
                             order(
                                 app.rtl(),
@@ -2258,7 +2455,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     vec![
                         boxed(check(app.tr("t.seed-mode"), false), 190.0),
-                        boxed(check(app.tr("t.download-first-and-last-pieces-first"), false), 190.0),
+                        boxed(
+                            check(app.tr("t.download-first-and-last-pieces-first"), false),
+                            190.0,
+                        ),
                     ],
                 ),
                 10.0,
@@ -2282,16 +2482,30 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let info = panel(col_of(
         vec![
             head(app.tr("t.torrent-information"), app.tr("t.read-only")),
-            kv(app.tr("t.size"), txt_c("1.77 GiB (Free on disk: 77.55 GiB)".to_string(), 11.0, TXT)),
-            kv(app.tr("t.date"), txt_c(app.tr("t.not-available"), 11.0, TXT)),
-            kv(app.tr("t.info-hash-v1"), txt_c("1f7727ee711516d27a79abe35af71c668c8272c0".to_string(), 10.5, TXT)),
+            kv(
+                app.tr("t.size"),
+                txt_c("1.77 GiB (Free on disk: 77.55 GiB)".to_string(), 11.0, TXT),
+            ),
+            kv(
+                app.tr("t.date"),
+                txt_c(app.tr("t.not-available"), 11.0, TXT),
+            ),
+            kv(
+                app.tr("t.info-hash-v1"),
+                txt_c(
+                    "1f7727ee711516d27a79abe35af71c668c8272c0".to_string(),
+                    10.5,
+                    TXT,
+                ),
+            ),
             kv(app.tr("t.info-hash-v2"), txt_c(app.tr("t.n-a"), 11.0, TXT)),
             kv(app.tr("t.comment"), txt_c("—", 11.0, TXT)),
         ],
         3.0,
     ));
 
-    let left = col_of(vec![save, options, info], 6.0);
+    let left =
+        Element::from(Container::new(col_of(vec![save, options, info], 6.0)).height(Length::Fill));
 
     // --- content tree
     let rows: Vec<(u8, bool, &str, &str)> = vec![
@@ -2318,7 +2532,16 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         let label = if depth == 0 {
             Element::from(Container::new(inner).width(Length::Fill))
         } else {
-            Element::from(Container::new(inner).width(Length::Fill).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 18.0 }))
+            Element::from(
+                Container::new(inner)
+                    .width(Length::Fill)
+                    .padding(iced::Padding {
+                        top: 0.0,
+                        right: 0.0,
+                        bottom: 0.0,
+                        left: 18.0,
+                    }),
+            )
         };
         tree.push(row_of(
             order(
@@ -2352,72 +2575,86 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         })
         .collect();
 
-    let content = panel(col_of(
-        vec![
-            head(
-                app.tr("t.content") + " · 8 items",
-                "8 of 8 selected · 1.77 GiB".to_string(),
-            ),
-            row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        btn(app.tr("t.select-all"), false, Msg::CloseDialog),
-                        btn(app.tr("t.select-none"), false, Msg::CloseDialog),
-                        Element::from(
-                            Container::new(input(app, "t.filter-files", "", Msg::NoteChanged))
-                                .width(Length::Fill),
-                        ),
-                    ],
+    let content = Element::from(
+        Container::new(col_of(
+            vec![
+                head(
+                    app.tr("t.content") + " · 8 items",
+                    "8 of 8 selected · 1.77 GiB".to_string(),
                 ),
-                8.0,
-            ),
-            row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        Element::from(Container::new(txt_c(" ", 10.0, TXT3)).width(Length::Fixed(28.0))),
-                        txt_c(app.tr("t.name"), 10.0, TXT3),
-                        filler(),
-                        Element::from(
-                            Container::new(txt_c(app.tr("t.total-size"), 10.0, TXT3))
-                                .width(Length::Fixed(78.0))
-                                .align_x(Alignment::End),
-                        ),
-                        Element::from(
-                            Container::new(txt_c(app.tr("t.download-priority"), 10.0, TXT3))
-                                .width(Length::Fixed(104.0))
-                                .align_x(Alignment::End),
-                        ),
-                    ],
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            btn(app.tr("t.select-all"), false, Msg::CloseDialog),
+                            btn(app.tr("t.select-none"), false, Msg::CloseDialog),
+                            Element::from(
+                                Container::new(input(app, "t.filter-files", "", Msg::NoteChanged))
+                                    .width(Length::Fill),
+                            ),
+                        ],
+                    ),
+                    8.0,
                 ),
-                8.0,
-            ),
-            col_of(tree, 7.0),
-            filler(),
-            row_of(order(app.rtl(), seg), 3.0),
-            row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        filler(),
-                        col_of(
-                            vec![
-                                txt_c("8 of 8 files selected".to_string(), 10.5, TXT2),
-                                txt_c("1.77 GiB of 1.77 GiB".to_string(), 10.0, TXT3),
-                            ],
-                            2.0,
-                        ),
-                    ],
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(
+                                Container::new(txt_c(" ", 10.0, TXT3)).width(Length::Fixed(28.0)),
+                            ),
+                            txt_c(app.tr("t.name"), 10.0, TXT3),
+                            filler(),
+                            Element::from(
+                                Container::new(txt_c(app.tr("t.total-size"), 10.0, TXT3))
+                                    .width(Length::Fixed(78.0))
+                                    .align_x(Alignment::End),
+                            ),
+                            Element::from(
+                                Container::new(txt_c(app.tr("t.download-priority"), 10.0, TXT3))
+                                    .width(Length::Fixed(104.0))
+                                    .align_x(Alignment::End),
+                            ),
+                        ],
+                    ),
+                    8.0,
                 ),
-                8.0,
-            ),
-        ],
-        10.0,
-    ));
+                Element::from(Container::new(col_of(tree, 5.0)).height(Length::Fill)),
+                row_of(order(app.rtl(), seg), 3.0),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            filler(),
+                            col_of(
+                                vec![
+                                    txt_c("8 of 8 files selected".to_string(), 10.5, TXT2),
+                                    txt_c("1.77 GiB of 1.77 GiB".to_string(), 10.0, TXT3),
+                                ],
+                                2.0,
+                            ),
+                        ],
+                    ),
+                    8.0,
+                ),
+            ],
+            10.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(10)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    );
 
     let body = row_top(order(app.rtl(), vec![boxed(left, 380.0), content]), 12.0);
-    let body = Element::from(scrollable(body).height(Length::Fill));
+    // no scrollable here: a scroll gives unbounded height, and a column that asks for
+    // the body's height inside it collapses to nothing. The card is a fixed 820 and the
+    // content fits it, which is the reference's own arrangement.
+    let body = Element::from(Container::new(body).height(Length::Fill));
 
     let header = row_of(
         order(
@@ -2487,7 +2724,12 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                Element::from(checkbox(false).label(app.tr("t.never-show-again")).size(14).text_size(11.5)),
+                Element::from(
+                    checkbox(false)
+                        .label(app.tr("t.never-show-again"))
+                        .size(14)
+                        .text_size(11.5),
+                ),
                 txt_c(app.tr("addt.metadata_note"), 10.5, TXT3),
                 btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
                 filler(),
@@ -2561,7 +2803,11 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             vec![
                 Element::from(
                     checkbox(app.remember)
-                        .label(tf(app, "add.remember_path", &[("category", &app.tr("category.builtin.video"))]))
+                        .label(tf(
+                            app,
+                            "add.remember_path",
+                            &[("category", &app.tr("category.builtin.video"))],
+                        ))
                         .on_toggle(Msg::ToggleRemember)
                         .size(14)
                         .text_size(11.5),
@@ -2582,7 +2828,12 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     let fields = col_of(
         vec![
             field(app, "t.url"),
-            input(app, "t.paste-a-link-http-s-ftp-magnet-or-torrent", &app.url, Msg::UrlChanged),
+            input(
+                app,
+                "t.paste-a-link-http-s-ftp-magnet-or-torrent",
+                &app.url,
+                Msg::UrlChanged,
+            ),
             Element::from(
                 Container::new(txt_c(
                     app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
@@ -2602,12 +2853,18 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     vec![
                         col_of(
-                            vec![field(app, "t.category"), select_row(app, app.tr("category.builtin.video"))],
+                            vec![
+                                field(app, "t.category"),
+                                select_row(app, app.tr("category.builtin.video")),
+                            ],
                             6.0,
                         ),
                         square_affordance("+"),
                         col_of(
-                            vec![field(app, "t.queue"), select_row(app, app.tr("queue.builtin.main"))],
+                            vec![
+                                field(app, "t.queue"),
+                                select_row(app, app.tr("queue.builtin.main")),
+                            ],
                             6.0,
                         ),
                     ],
@@ -2645,33 +2902,31 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
         12.0,
     );
 
-    let body = row_top(
-        order(
-            app.rtl(),
-            vec![
-                Element::from(
-                    Container::new(fields)
-                        .width(Length::Fill)
-                        .padding(iced::Padding {
+    let body =
+        row_top(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(Container::new(fields).width(Length::Fill).padding(
+                        iced::Padding {
                             top: 0.0,
                             right: 0.0,
                             bottom: 0.0,
                             left: 0.0,
-                        }),
-                ),
-                probe_panel(app),
-            ],
-        ),
-        12.0,
-    );
+                        },
+                    )),
+                    probe_panel(app),
+                ],
+            ),
+            12.0,
+        );
 
     let footer = row_of(
         order(
             app.rtl(),
             vec![
                 Element::from(
-                    Container::new(txt_c(app.tr("add.disk_note"), 11.0, TXT3))
-                        .width(Length::Fill),
+                    Container::new(txt_c(app.tr("add.disk_note"), 11.0, TXT3)).width(Length::Fill),
                 ),
                 btn(app.tr("t.download-later"), false, Msg::CloseDialog),
                 btn(app.tr("t.start-download"), true, Msg::CloseDialog),

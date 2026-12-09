@@ -95,8 +95,7 @@ impl Catalog {
         if let Ok(subs) = std::fs::read_dir(dir.join("locales")) {
             for path in subs.filter_map(|e| e.ok().map(|e| e.path())) {
                 let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-                if path.extension().and_then(|x| x.to_str()) == Some("json")
-                    && !stem.contains('.')
+                if path.extension().and_then(|x| x.to_str()) == Some("json") && !stem.contains('.')
                 {
                     paths.push(path);
                 }
@@ -140,9 +139,7 @@ impl Catalog {
         // Anything else in the folder that is not a language code (`keys`, `MANIFEST`,
         // `allow-english`, the `*.source` sidecars) is build metadata, not strings.
         let plausible_locale = (2..=12).contains(&name.len())
-            && name
-                .chars()
-                .all(|c| c.is_ascii_alphabetic() || c == '-');
+            && name.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
         if !plausible_locale {
             return;
         }
@@ -159,7 +156,11 @@ impl Catalog {
                     };
                     self.offered.push(LocaleInfo {
                         code: code.to_string(),
-                        name: e.get("name").and_then(|n| n.as_str()).unwrap_or(code).to_string(),
+                        name: e
+                            .get("name")
+                            .and_then(|n| n.as_str())
+                            .unwrap_or(code)
+                            .to_string(),
                         native: e
                             .get("native")
                             .and_then(|n| n.as_str())
@@ -182,9 +183,7 @@ impl Catalog {
 
         // Shape C: a whole-bundle file, { "ar": {...}, "he": {...} }.
         let looks_like_bundle = obj.len() > 1
-            && obj
-                .iter()
-                .all(|(k, val)| k.len() <= 12 && val.is_object())
+            && obj.iter().all(|(k, val)| k.len() <= 12 && val.is_object())
             && !obj.contains_key("strings");
         if looks_like_bundle && name == "catalog" {
             for (lang, val) in obj {
@@ -201,7 +200,11 @@ impl Catalog {
             .and_then(|s| s.as_object())
             .unwrap_or(obj);
         if let Some(d) = map.get("_dir").and_then(|d| d.as_str()) {
-            let dir = if d.eq_ignore_ascii_case("rtl") { Dir::Rtl } else { Dir::Ltr };
+            let dir = if d.eq_ignore_ascii_case("rtl") {
+                Dir::Rtl
+            } else {
+                Dir::Ltr
+            };
             self.dirs.insert(name.to_string(), dir);
         }
         self.absorb_map(name, map, origin);
@@ -446,47 +449,84 @@ mod tests {
     }
 }
 
-    /// The committed fixture asset: three locales, the 28 native keys plus the tray keys,
-    /// one identical-to-English case and one RTL locale. This test always runs, so the
-    /// drift line lands in every CI log instead of depending on someone setting a variable.
-    #[test]
-    fn the_fixture_asset_answers_in_arabic_and_french() {
-        let c = Catalog::load(&fixture_dir());
-        println!("{}", c.drift_line(&["en", "ar", "fr"]));
-        assert_eq!(c.drift("en"), Vec::<String>::new(), "en carries every native key");
-        assert_eq!(c.drift("ar"), Vec::<String>::new(), "ar carries every native key");
-        assert_eq!(c.drift("fr"), Vec::<String>::new(), "fr carries every native key");
-        let ar = c.t("ar", "nav.downloads");
-        assert_ne!(ar, "nav.downloads", "arabic resolves the key");
+/// The committed fixture asset: three locales, the 28 native keys plus the tray keys,
+/// one identical-to-English case and one RTL locale. This test always runs, so the
+/// drift line lands in every CI log instead of depending on someone setting a variable.
+#[test]
+fn the_fixture_asset_answers_in_arabic_and_french() {
+    let c = Catalog::load(&fixture_dir());
+    println!("{}", c.drift_line(&["en", "ar", "fr"]));
+    assert_eq!(
+        c.drift("en"),
+        Vec::<String>::new(),
+        "en carries every native key"
+    );
+    assert_eq!(
+        c.drift("ar"),
+        Vec::<String>::new(),
+        "ar carries every native key"
+    );
+    assert_eq!(
+        c.drift("fr"),
+        Vec::<String>::new(),
+        "fr carries every native key"
+    );
+    let ar = c.t("ar", "nav.downloads");
+    assert_ne!(ar, "nav.downloads", "arabic resolves the key");
+    assert!(
+        ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)),
+        "arabic text: {ar}"
+    );
+    assert_ne!(
+        c.t("ar", "t.tray-show"),
+        "t.tray-show",
+        "arabic tray label resolves"
+    );
+    assert_ne!(
+        c.t("fr", "t.tray-show"),
+        "t.tray-show",
+        "french tray label resolves"
+    );
+    assert_ne!(
+        c.t("ar", "t.tray-show"),
+        c.t("fr", "t.tray-show"),
+        "ar and fr differ"
+    );
+    assert!(c.is_rtl("ar"), "arabic is right to left");
+    assert!(!c.is_rtl("fr"), "french is left to right");
+    assert_eq!(
+        c.menu().len(),
+        3,
+        "the fixture offers exactly its three locales"
+    );
+    assert!(c.menu().iter().any(|l| l.code == "ar"));
+}
+
+/// The real packaged asset, when CI extracts it: setting AFRAIM72_DATA_DIR is a promise
+/// that the asset is there, so a set-but-broken asset fails instead of skipping.
+#[test]
+fn the_real_asset_is_complete_when_it_is_present() {
+    let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
+        return;
+    };
+    let c = Catalog::load(&Path::new(&dir).join("lang"));
+    assert!(
+        c.is_loaded("en"),
+        "AFRAIM72_DATA_DIR is set but <data>/lang has no en.json"
+    );
+    for lang in ["ar", "fr", "de"] {
         assert!(
-            ar.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)),
-            "arabic text: {ar}"
+            c.is_loaded(lang),
+            "AFRAIM72_DATA_DIR is set but {lang} did not load"
         );
-        assert_ne!(c.t("ar", "t.tray-show"), "t.tray-show", "arabic tray label resolves");
-        assert_ne!(c.t("fr", "t.tray-show"), "t.tray-show", "french tray label resolves");
-        assert_ne!(c.t("ar", "t.tray-show"), c.t("fr", "t.tray-show"), "ar and fr differ");
-        assert!(c.is_rtl("ar"), "arabic is right to left");
-        assert!(!c.is_rtl("fr"), "french is left to right");
-        assert_eq!(c.menu().len(), 3, "the fixture offers exactly its three locales");
-        assert!(c.menu().iter().any(|l| l.code == "ar"));
+        assert_eq!(
+            c.drift(lang),
+            Vec::<String>::new(),
+            "{lang} is missing native keys"
+        );
     }
-
-    /// The real packaged asset, when CI extracts it: setting AFRAIM72_DATA_DIR is a promise
-    /// that the asset is there, so a set-but-broken asset fails instead of skipping.
-    #[test]
-    fn the_real_asset_is_complete_when_it_is_present() {
-        let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
-            return;
-        };
-        let c = Catalog::load(&Path::new(&dir).join("lang"));
-        assert!(c.is_loaded("en"), "AFRAIM72_DATA_DIR is set but <data>/lang has no en.json");
-        for lang in ["ar", "fr", "de"] {
-            assert!(c.is_loaded(lang), "AFRAIM72_DATA_DIR is set but {lang} did not load");
-            assert_eq!(c.drift(lang), Vec::<String>::new(), "{lang} is missing native keys");
-        }
-        println!("{}", c.drift_line(&["en", "ar", "fr", "de"]));
-    }
-
+    println!("{}", c.drift_line(&["en", "ar", "fr", "de"]));
+}
 
 /// The committed fixture asset. `AFRAIM72_FIXTURE_DIR` exists only so a harness that compiles
 /// this file by path (the sandbox cannot link this crate) can point at the same bytes; in a

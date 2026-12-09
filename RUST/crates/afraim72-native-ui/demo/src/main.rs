@@ -132,11 +132,7 @@ impl view::Source for Fixture {
         }
     }
 
-    fn rpc(
-        &self,
-        method: &str,
-        _params: serde_json::Value,
-    ) -> Result<serde_json::Value, String> {
+    fn rpc(&self, method: &str, _params: serde_json::Value) -> Result<serde_json::Value, String> {
         Err(format!(
             "{method}: the demo build has no engine (this is the layout proof, not the engine proof)"
         ))
@@ -148,8 +144,7 @@ impl view::Source for Fixture {
 }
 
 fn main() -> iced::Result {
-    let dir = std::env::var("AFRAIM72_LANG_DIR")
-        .unwrap_or_else(|_| "/tmp/data/lang".into());
+    let dir = std::env::var("AFRAIM72_LANG_DIR").unwrap_or_else(|_| "/tmp/data/lang".into());
     let catalog = i18n::Catalog::load(Path::new(&dir));
     let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or_else(|_| "en".into());
     println!("{}", catalog.drift_line(&["en", "ar", "fr"]));

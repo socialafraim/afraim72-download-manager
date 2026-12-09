@@ -75,23 +75,128 @@ impl RunStyle {
 
 /// Style names the catalog uses, mapped to what the interface paints.
 pub const MAPPED: &[(&str, RunStyle)] = &[
-    ("dim", RunStyle { role: Role::Muted, ..RunStyle::PLAIN }),
-    ("mono", RunStyle { family: Family::Mono, ..RunStyle::PLAIN }),
-    ("kb", RunStyle { family: Family::Mono, role: Role::Muted, ..RunStyle::PLAIN }),
-    ("num", RunStyle { tabular: true, ..RunStyle::PLAIN }),
-    ("micro", RunStyle { size_delta: -2, role: Role::Muted, ..RunStyle::PLAIN }),
-    ("small", RunStyle { size_delta: -1, ..RunStyle::PLAIN }),
-    ("sc", RunStyle { small_caps: true, ..RunStyle::PLAIN }),
-    ("bold", RunStyle { bold: true, ..RunStyle::PLAIN }),
-    ("italic", RunStyle { italic: true, ..RunStyle::PLAIN }),
-    ("ltr", RunStyle { force_ltr: true, ..RunStyle::PLAIN }),
-    ("url", RunStyle { role: Role::Accent, family: Family::Mono, ..RunStyle::PLAIN }),
-    ("inf", RunStyle { role: Role::Accent, ..RunStyle::PLAIN }),
-    ("st", RunStyle { role: Role::Muted, ..RunStyle::PLAIN }),
-    ("new", RunStyle { role: Role::Success, ..RunStyle::PLAIN }),
-    ("ok", RunStyle { role: Role::Success, ..RunStyle::PLAIN }),
-    ("warn", RunStyle { role: Role::Warn, ..RunStyle::PLAIN }),
-    ("err", RunStyle { role: Role::Danger, ..RunStyle::PLAIN }),
+    (
+        "dim",
+        RunStyle {
+            role: Role::Muted,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "mono",
+        RunStyle {
+            family: Family::Mono,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "kb",
+        RunStyle {
+            family: Family::Mono,
+            role: Role::Muted,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "num",
+        RunStyle {
+            tabular: true,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "micro",
+        RunStyle {
+            size_delta: -2,
+            role: Role::Muted,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "small",
+        RunStyle {
+            size_delta: -1,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "sc",
+        RunStyle {
+            small_caps: true,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "bold",
+        RunStyle {
+            bold: true,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "italic",
+        RunStyle {
+            italic: true,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "ltr",
+        RunStyle {
+            force_ltr: true,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "url",
+        RunStyle {
+            role: Role::Accent,
+            family: Family::Mono,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "inf",
+        RunStyle {
+            role: Role::Accent,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "st",
+        RunStyle {
+            role: Role::Muted,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "new",
+        RunStyle {
+            role: Role::Success,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "ok",
+        RunStyle {
+            role: Role::Success,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "warn",
+        RunStyle {
+            role: Role::Warn,
+            ..RunStyle::PLAIN
+        },
+    ),
+    (
+        "err",
+        RunStyle {
+            role: Role::Danger,
+            ..RunStyle::PLAIN
+        },
+    ),
 ];
 
 /// Names that describe the old page's layout or animation, not text. A pulsing dot or a
