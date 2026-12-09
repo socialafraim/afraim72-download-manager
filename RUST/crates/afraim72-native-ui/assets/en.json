@@ -84,5 +84,8 @@
  "set.motw": "The engine writes a .a72web marker, not Zone.Identifier.",
  "set.queue-finish": "Per queue, not global: the finish action is a field of each queue.",
  "set.no-categories": "No categories yet. The engine's list paints these rows.",
- "set.virus-cmd-hint": "Command, with the file path as an argument"
+ "set.virus-cmd-hint": "Command, with the file path as an argument",
+ "set.not-a-number": "That is not a whole number.",
+ "set.delete": "Delete",
+ "set.backoff": "Retry backoff ladder"
 }

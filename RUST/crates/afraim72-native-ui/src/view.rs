@@ -344,6 +344,11 @@ pub enum Msg {
     SetPage(u8),
     SetToggle(&'static str, bool),
     SetText(&'static str),
+    SetNum(&'static str),
+    Edit(&'static str, String),
+    CatDelete(usize),
+    CatAdd,
+    QueueFinish(usize),
     TextChanged(String),
 }
 
@@ -375,6 +380,8 @@ pub struct App {
     pd_limit_mb: u32,
     set_page: u8,
     set_text: String,
+    edits: std::collections::HashMap<&'static str, String>,
+    settings_json: Option<serde_json::Value>,
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
@@ -2140,6 +2147,7 @@ impl App {
     }
 
     fn refresh(&mut self) {
+        self.settings_json = self.src.rpc("settings", serde_json::json!({})).ok();
         self.items = self.src.items();
         self.speed_bps = self.src.speed_bps();
         self.torrents = self.src.torrents();
@@ -2194,6 +2202,8 @@ impl App {
             pd_limit_mb: 10,
             set_page: 0,
             set_text: String::new(),
+            edits: std::collections::HashMap::new(),
+            settings_json: None,
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
@@ -2344,6 +2354,62 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.set_text = String::new();
         }
         Msg::TextChanged(v) => app.set_text = v,
+        Msg::CatDelete(i) => {
+            if let Some(mut arr) = settings_array(app, "categories") {
+                if i < arr.len() {
+                    arr.remove(i);
+                }
+                write_patch(app, serde_json::json!({ "categories": arr }));
+            }
+        }
+        Msg::CatAdd => {
+            if let Some(mut arr) = settings_array(app, "categories") {
+                let folder = app.src.settings().folder;
+                arr.push(serde_json::json!({
+                    "name": "New category",
+                    "folder": folder,
+                    "extensions": [],
+                }));
+                write_patch(app, serde_json::json!({ "categories": arr }));
+            }
+        }
+        Msg::QueueFinish(i) => {
+            if let Some(mut arr) = settings_array(app, "queues") {
+                if let Some(q) = arr.get_mut(i) {
+                    let now = q
+                        .get("on_finish")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Nothing");
+                    let next = match now {
+                        "Nothing" => "ExitApp",
+                        "ExitApp" => "ShutdownPc",
+                        "ShutdownPc" => "Hibernate",
+                        _ => "Nothing",
+                    };
+                    q["on_finish"] = serde_json::json!(next);
+                    write_patch(app, serde_json::json!({ "queues": arr }));
+                }
+            }
+        }
+        Msg::Edit(key, v) => {
+            app.edits.insert(key, v);
+        }
+        Msg::SetNum(key) => {
+            let raw = app.edits.get(key).cloned().unwrap_or_default();
+            match raw.trim().parse::<i64>() {
+                Ok(n) => {
+                    let patch = serde_json::json!({ key: n });
+                    match app
+                        .src
+                        .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+                    {
+                        Ok(_) => app.refresh(),
+                        Err(e) => app.notice = Some((true, e)),
+                    }
+                }
+                Err(_) => app.notice = Some((true, app.tr("set.not-a-number"))),
+            }
+        }
         Msg::SetText(key) => {
             let patch = serde_json::json!({ key: app.set_text.clone() });
             match app
@@ -5824,6 +5890,44 @@ fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
     )
 }
 
+/// The engine's own array for a settings key, cloned so a row can change one
+/// element and write the whole array back with every other field intact.
+fn settings_array(app: &App, key: &str) -> Option<Vec<serde_json::Value>> {
+    app.settings_json.as_ref()?.get(key)?.as_array().cloned()
+}
+
+fn write_patch(app: &mut App, patch: serde_json::Value) {
+    match app
+        .src
+        .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+    {
+        Ok(_) => app.refresh(),
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
+fn edit_field(
+    app: &App,
+    key: &'static str,
+    current: String,
+    w: f32,
+    numeric: bool,
+) -> Element<'static, Msg> {
+    let v = app.edits.get(key).cloned().unwrap_or(current);
+    Element::from(
+        text_input("", &v)
+            .on_input(move |s| Msg::Edit(key, s))
+            .on_submit(if numeric {
+                Msg::SetNum(key)
+            } else {
+                Msg::SetText(key)
+            })
+            .padding([6, 10])
+            .size(11.5)
+            .width(Length::Fixed(w)),
+    )
+}
+
 fn set_nav(app: &App, i: u8, label: &'static str, live: bool) -> Element<'static, Msg> {
     let on = app.set_page == i;
     let fg = if on {
@@ -5941,16 +6045,22 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "set.max-conn",
                         "t.1-64-dynamic-split",
-                        set_box(sv.max_segments.to_string(), true, true, 90.0),
-                        Some("set.read-only"),
+                        edit_field(app, "max_segments", sv.max_segments.to_string(), 90.0, true),
+                        None,
                         false,
                     ),
                     set_row(
                         app,
                         "t.per-server-limit",
                         "",
-                        set_box(sv.max_per_host.to_string(), true, true, 90.0),
-                        Some("set.read-only"),
+                        edit_field(
+                            app,
+                            "max_concurrent_per_host",
+                            sv.max_per_host.to_string(),
+                            90.0,
+                            true,
+                        ),
+                        None,
                         false,
                     ),
                     set_row(
@@ -5973,8 +6083,20 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.custom-user-agent",
                         "",
-                        set_box(sv.user_agent.clone(), true, true, 300.0),
-                        Some("set.read-only"),
+                        edit_field(app, "user_agent", sv.user_agent.clone(), 300.0, false),
+                        None,
+                        true,
+                    ),
+                    set_row(
+                        app,
+                        "set.backoff",
+                        "",
+                        txt_c(
+                            "1 \u{2192} 2 \u{2192} 4 \u{2192} 8 \u{2192} 16 \u{2192} 30 s",
+                            11.0,
+                            TXT3,
+                        ),
+                        None,
                         true,
                     ),
                 ]),
@@ -5997,7 +6119,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.check-free-disk-space-before-start",
                         "",
-                        set_box("—".into(), false, true, 90.0),
+                        pill(true, false),
                         Some("set.disk-gap"),
                         false,
                     ),
@@ -6005,7 +6127,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.detect-file-change-on-server",
                         "",
-                        set_box("—".into(), false, true, 90.0),
+                        pill(true, false),
                         Some("set.no-backing"),
                         false,
                     ),
@@ -6042,8 +6164,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     app,
                     "t.default-folder",
                     "",
-                    set_box(sv.folder.clone(), true, true, 300.0),
-                    Some("set.read-only"),
+                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
+                    None,
                     true,
                 )]),
             ],
@@ -6057,7 +6179,16 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     app,
                     name,
                     &ltr_run(&format!("{folder} · {ext}")),
-                    btn_off(app.tr("t.edit")),
+                    Element::from(
+                        button(txt_c(app.tr("set.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
+                            .padding([5, 10])
+                            .on_press(Msg::CatDelete(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
                     None,
                     i + 1 == n,
                 ));
@@ -6076,6 +6207,19 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 vec![
                     set_head(app, h2, sub),
                     set_panel(rows),
+                    row_of(
+                        vec![Element::from(
+                            button(txt_c(app.tr("t.add-category"), 11.5, TXT2))
+                                .padding([6, 12])
+                                .on_press(Msg::CatAdd)
+                                .style(|_t: &Theme, _s| button::Style {
+                                    background: Some(CHIP_BG.into()),
+                                    border: iced::border::rounded(9),
+                                    ..Default::default()
+                                }),
+                        )],
+                        8.0,
+                    ),
                     set_panel(vec![
                         set_row(
                             app,
@@ -6117,8 +6261,21 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     app,
                     name,
                     &format!("{conc} · {}", ltr_run(fin)),
-                    chip(fin.clone(), None),
-                    None,
+                    Element::from(
+                        button(txt_c(ltr_run(fin), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::QueueFinish(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
+                    if i + 1 == n {
+                        Some("set.queue-finish")
+                    } else {
+                        None
+                    },
                     i + 1 == n,
                 ));
             }
