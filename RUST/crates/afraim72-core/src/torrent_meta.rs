@@ -205,6 +205,10 @@ pub struct TorrentMeta {
     pub from_files_list: bool,
     pub infohash: String,
     pub trackers: Vec<String>,
+    /// BEP 12 tiers, parallel to `trackers`: the index of the `announce-list` tier each
+    /// tracker was declared in. The grouping is the document's, not ours - flattening it
+    /// at parse time would leave the announce loop no way to honour a tier order.
+    pub tracker_tiers: Vec<i32>,
     pub private: bool,
     /// BEP 19 web seeds: the http(s) roots from the document's `url-list`, already
     /// filtered (ftp roots and anything past the cap are dropped at parse and counted
@@ -359,7 +363,9 @@ pub fn from_bytes(input: &[u8]) -> Result<TorrentMeta, String> {
     let mut hasher = Sha1::new();
     hasher.update(&info_bytes);
     let infohash = hex::encode(hasher.finalize());
-    let trackers = announce_list(&root);
+    let tiered = announce_list(&root);
+    let trackers: Vec<String> = tiered.iter().map(|(u, _)| u.clone()).collect();
+    let tracker_tiers: Vec<i32> = tiered.iter().map(|(_, t)| *t).collect();
     let web_seeds = crate::torrent_webseed::web_seeds_from_root(&root).accepted;
     let private = info
         .dict_get("private")
@@ -375,29 +381,34 @@ pub fn from_bytes(input: &[u8]) -> Result<TorrentMeta, String> {
         from_files_list,
         infohash,
         trackers,
+        tracker_tiers,
         private,
         web_seeds,
     })
 }
 
-fn announce_list(root: &BValue) -> Vec<String> {
-    let mut out = Vec::new();
-    if let Some(announce) = root.dict_get("announce").and_then(|v| v.as_str()) {
-        if !announce.is_empty() {
-            out.push(announce.to_string());
-        }
-    }
+/// The document's trackers with their BEP 12 tier. `announce-list` is a list of tiers,
+/// each a list of trackers; the index of the outer list is the tier. The scalar
+/// `announce` key sits in tier 0 too (BEP 12: it is the first tracker of the first tier).
+/// A tracker listed twice keeps its first, lowest tier.
+fn announce_list(root: &BValue) -> Vec<(String, i32)> {
+    let mut out: Vec<(String, i32)> = Vec::new();
     if let Some(list) = root.dict_get("announce-list").and_then(|v| v.as_list()) {
-        for tier in list {
-            if let Some(urls) = tier.as_list() {
+        for (tier, group) in list.iter().enumerate() {
+            if let Some(urls) = group.as_list() {
                 for u in urls {
                     if let Some(s) = u.as_str() {
-                        if !s.is_empty() && !out.contains(&s) {
-                            out.push(s);
+                        if !s.is_empty() && !out.iter().any(|(seen, _)| seen == &s.to_string()) {
+                            out.push((s.to_string(), tier as i32));
                         }
                     }
                 }
             }
+        }
+    }
+    if let Some(announce) = root.dict_get("announce").and_then(|v| v.as_str()) {
+        if !announce.is_empty() && !out.iter().any(|(seen, _)| seen == &announce.to_string()) {
+            out.insert(0, (announce.to_string(), 0));
         }
     }
     out
@@ -497,6 +508,20 @@ pub fn clamp_priority(p: i32) -> i32 {
 }
 
 impl TorrentMeta {
+    /// The trackers paired with their tier. `tracker_tiers` comes from the parser; a meta
+    /// built by hand without it falls back to one tracker per tier, which is what a flat
+    /// list with no declared grouping means.
+    pub fn trackers_by_tier(&self) -> Vec<(String, i32)> {
+        self.trackers
+            .iter()
+            .enumerate()
+            .map(|(i, url)| {
+                let tier = self.tracker_tiers.get(i).copied().unwrap_or(i as i32);
+                (url.clone(), tier)
+            })
+            .collect()
+    }
+
     /// R5-TR-A-E (owner directive 2): re-derives the layout total from the per-file
     /// sizes. For every meta produced by [`from_bytes`] this equals the `total_size`
     /// field (the parser accumulates exactly these sizes, with a checked add), but the
@@ -659,6 +684,63 @@ mod tests {
         assert!(meta
             .trackers
             .contains(&"udp://tracker2.test:6969/announce".to_string()));
+    }
+
+    /// BEP 12: `announce-list` is a list of tiers, not a flat list. The grouping has to
+    /// survive the parse, or the announce loop has nothing to order by.
+    #[test]
+    fn announce_list_tiers_survive_the_parse() {
+        let pieces: Vec<u8> = (0..20).collect();
+        let doc = encode(&BValue::Dict(vec![
+            (
+                b"announce".to_vec(),
+                BValue::Bytes(b"http://first.test/announce".to_vec()),
+            ),
+            (
+                b"announce-list".to_vec(),
+                BValue::List(vec![
+                    BValue::List(vec![
+                        BValue::Bytes(b"http://first.test/announce".to_vec()),
+                        BValue::Bytes(b"http://second.test/announce".to_vec()),
+                    ]),
+                    BValue::List(vec![BValue::Bytes(
+                        b"udp://third.test:6969/announce".to_vec(),
+                    )]),
+                ]),
+            ),
+            (
+                b"info".to_vec(),
+                BValue::Dict(vec![
+                    (b"name".to_vec(), BValue::Bytes(b"clip.mp4".to_vec())),
+                    (b"length".to_vec(), BValue::Int(1024)),
+                    (b"piece length".to_vec(), BValue::Int(16384)),
+                    (b"pieces".to_vec(), BValue::Bytes(pieces)),
+                ]),
+            ),
+        ]));
+        let meta = from_bytes(&doc).expect("document parses");
+        assert_eq!(
+            meta.trackers,
+            vec![
+                "http://first.test/announce".to_string(),
+                "http://second.test/announce".to_string(),
+                "udp://third.test:6969/announce".to_string(),
+            ],
+            "the scalar announce key is the first tracker of tier 0, and it is not repeated"
+        );
+        assert_eq!(
+            meta.tracker_tiers,
+            vec![0, 0, 1],
+            "two trackers in tier 0, one in tier 1"
+        );
+        assert_eq!(
+            meta.trackers_by_tier(),
+            vec![
+                ("http://first.test/announce".to_string(), 0),
+                ("http://second.test/announce".to_string(), 0),
+                ("udp://third.test:6969/announce".to_string(), 1),
+            ]
+        );
     }
 
     #[test]

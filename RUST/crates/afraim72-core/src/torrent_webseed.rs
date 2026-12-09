@@ -352,6 +352,7 @@ mod tests {
             from_files_list: true,
             infohash: "0".repeat(40),
             trackers: Vec::new(),
+            tracker_tiers: Vec::new(),
             private: false,
             web_seeds: Vec::new(),
         };
@@ -371,6 +372,7 @@ mod tests {
             from_files_list: false,
             infohash: "1".repeat(40),
             trackers: Vec::new(),
+            tracker_tiers: Vec::new(),
             private: false,
             web_seeds: Vec::new(),
         }

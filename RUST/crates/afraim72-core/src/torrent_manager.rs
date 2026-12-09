@@ -652,6 +652,8 @@ impl TorrentManager {
             .display_name
             .clone()
             .unwrap_or_else(|| format!("magnet:{}", m.infohash));
+        // BEP 9 `tr=` carries no tier information, so every magnet tracker is its own
+        // tier: we cannot claim a grouping the link never declared.
         let trackers = m
             .trackers
             .iter()
@@ -710,12 +712,11 @@ impl TorrentManager {
         }
         let id = uuid::Uuid::new_v4().to_string();
         let trackers = meta
-            .trackers
-            .iter()
-            .enumerate()
-            .map(|(i, u)| TrackerState {
-                url: u.clone(),
-                tier: i as i32,
+            .trackers_by_tier()
+            .into_iter()
+            .map(|(u, tier)| TrackerState {
+                url: u,
+                tier,
                 status: "pending".to_string(),
                 message: None,
                 last_announce: None,
@@ -1365,12 +1366,16 @@ fn announce_round(
     timeout_ms: u64,
     gen: u64,
 ) -> Vec<SocketAddr> {
-    let (infohash, peer_id_hex, urls, uploaded, downloaded) = {
+    let (infohash, peer_id_hex, tiered, uploaded, downloaded) = {
         let g = lock_ok(job);
+        let mut tiered: Vec<(i32, String)> =
+            g.trackers.iter().map(|t| (t.tier, t.url.clone())).collect();
+        // stable sort: within one tier the document's order is kept
+        tiered.sort_by_key(|(tier, _)| *tier);
         (
             g.infohash.clone(),
             g.peer_id_hex.clone(),
-            g.trackers.iter().map(|t| t.url.clone()).collect::<Vec<_>>(),
+            tiered,
             g.uploaded_bytes.load(Ordering::SeqCst),
             g.downloaded_bytes.max(0) as u64,
         )
@@ -1380,7 +1385,24 @@ fn announce_round(
     let mut any_ok = false;
     let mut last_err: Option<String> = None;
     let mut interval_seen: Option<i64> = None;
-    for (tier, url) in urls.iter().enumerate() {
+    // BEP 12: an ordinary round walks the tiers in order and stops at the first tier that
+    // answers; the lower tiers are left alone, not contacted "just in case". A lifecycle
+    // event (started/stopped/completed) also has to reach every tracker that has answered
+    // before, so a tracker that is already in use keeps hearing from us.
+    let lifecycle = matches!(event, "started" | "stopped" | "completed");
+    let known_good: Vec<String> = updated
+        .iter()
+        .filter(|t| t.status == "announced" || t.status == "no peers")
+        .map(|t| t.url.clone())
+        .collect();
+    let mut answered = false;
+    for (tier, url) in tiered.iter() {
+        if answered && !(lifecycle && known_good.contains(url)) {
+            if let Some(slot) = updated.iter_mut().find(|t| &t.url == url) {
+                slot.status = "skipped: a higher tier answered".to_string();
+            }
+            continue;
+        }
         match announce_full(
             url,
             &infohash,
@@ -1394,6 +1416,7 @@ fn announce_round(
         ) {
             Ok(out) => {
                 any_ok = true;
+                answered = true;
                 let n = out.peers.len();
                 for p in out.peers {
                     if !peers.contains(&p) {
@@ -1406,10 +1429,10 @@ fn announce_round(
                         None => iv,
                     });
                 }
-                if tier < updated.len() {
-                    updated[tier] = TrackerState {
+                if let Some(slot) = updated.iter_mut().find(|t| &t.url == url) {
+                    *slot = TrackerState {
                         url: url.clone(),
-                        tier: tier as i32,
+                        tier: *tier,
                         status: if n == 0 {
                             "no peers".to_string()
                         } else {
@@ -1427,10 +1450,10 @@ fn announce_round(
             }
             Err(e) => {
                 last_err = Some(e.text.clone());
-                if tier < updated.len() {
-                    updated[tier].status = e.text;
-                    updated[tier].message = e.tracker_reason;
-                    updated[tier].last_announce = Some(now_rfc3339());
+                if let Some(slot) = updated.iter_mut().find(|t| &t.url == url) {
+                    slot.status = e.text;
+                    slot.message = e.tracker_reason;
+                    slot.last_announce = Some(now_rfc3339());
                 }
             }
         }
@@ -1445,7 +1468,7 @@ fn announce_round(
             g.last_activity = Some(now_rfc3339());
             if any_ok {
                 g.error = None;
-            } else if !urls.is_empty() {
+            } else if !tiered.is_empty() {
                 g.error = Some(format!(
                     "no tracker answered; last error: {}",
                     last_err.unwrap_or_default()
@@ -2935,6 +2958,33 @@ pub(crate) mod live_fixtures {
         }
     }
 
+    /// Hand-built single-file torrent whose `announce-list` is the given tiers verbatim:
+    /// each inner vector is one tier, so the document's grouping reaches the parser.
+    pub fn build_fixture_tiers(name: &str, tiers: &[Vec<String>]) -> FixtureTorrent {
+        let mut fx = build_fixture(name, &[]);
+        let info = crate::torrent_meta::parse(&fx.info_bytes).expect("info dict parses");
+        fx.doc = crate::torrent_meta::encode(&BValue::Dict(vec![
+            (b"info".to_vec(), info),
+            (
+                b"announce-list".to_vec(),
+                BValue::List(
+                    tiers
+                        .iter()
+                        .map(|tier| {
+                            BValue::List(
+                                tier.iter()
+                                    .map(|t| BValue::Bytes(t.as_bytes().to_vec()))
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                ),
+            ),
+        ]));
+        fx.meta = crate::torrent_meta::from_bytes(&fx.doc).expect("tiered document parses");
+        fx
+    }
+
     /// A single-file fixture whose document also carries a BEP 19 `url-list`.
     pub fn build_web_seed_fixture(name: &str, seed: &str) -> FixtureTorrent {
         let mut fx = build_fixture(name, &[]);
@@ -3498,16 +3548,73 @@ mod tests {
         assert_eq!(s.trackers[0].message, None);
         assert_eq!(s.trackers[1].url, "http://example.invalid/announce");
         assert_eq!(s.trackers[1].tier, 1);
-        assert_ne!(
-            s.trackers[1].status, "announced",
-            "the invalid tracker really failed"
-        );
-        assert!(
-            !s.trackers[1].status.is_empty(),
-            "status carries the real error string"
+        // BEP 12: tier 0 answered, so the next tier is never contacted - and the status
+        // says that, rather than pretending the tracker failed.
+        assert_eq!(
+            s.trackers[1].status, "skipped: a higher tier answered",
+            "a lower tier must not be announced to once a higher one answers"
         );
         assert_eq!(s.trackers[1].seeds, None, "no invented counts");
         assert_eq!(s.trackers[1].peers_count, None, "no invented counts");
+        assert_eq!(s.trackers[1].last_announce, None, "never contacted");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// BEP 12, the other half: when tier 0 does not answer, the round must move to tier 1
+    /// and use it. The document declares two tiers, the first one unreachable.
+    #[test]
+    fn a_dead_first_tier_hands_the_round_to_the_second_tier() {
+        let tracker = start_loop_tracker(
+            vec!["127.0.0.1:9".parse::<SocketAddr>().expect("addr")],
+            1,
+            0,
+            60,
+        );
+        let fx = build_fixture_tiers(
+            "fixture.bin",
+            &[
+                vec!["http://example.invalid/announce".to_string()],
+                vec![tracker.url.clone()],
+            ],
+        );
+        assert_eq!(
+            fx.meta.tracker_tiers,
+            vec![0, 1],
+            "the document's grouping must survive the parse"
+        );
+        let dir = temp_test_dir("tiers-fallback");
+        let mgr = TorrentManager::new(8);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        let done = wait_for(&mgr, &id, 30, |s| {
+            s.state == "Failed" || s.state == "Completed"
+        });
+        assert_eq!(
+            done.state, "Failed",
+            "no seeder behind 127.0.0.1:9 - honest failure"
+        );
+        let s = mgr.details(&id).expect("job listed");
+        assert_eq!(s.trackers[0].tier, 0);
+        assert_ne!(
+            s.trackers[0].status, "announced",
+            "the unreachable tracker cannot have answered"
+        );
+        assert!(
+            !s.trackers[0].status.starts_with("skipped"),
+            "tier 0 was really tried, not skipped: {}",
+            s.trackers[0].status
+        );
+        assert_eq!(s.trackers[1].tier, 1);
+        assert_eq!(
+            s.trackers[1].status, "announced",
+            "tier 1 answered after tier 0 failed"
+        );
+        assert_eq!(
+            s.trackers[1].seeds,
+            Some(1),
+            "complete=1 from the real reply"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
