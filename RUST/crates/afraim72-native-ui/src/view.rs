@@ -248,6 +248,7 @@ pub enum QueueFilter {
 pub enum Dialog {
     AddUrl,
     AddTorrent,
+    AddTorrentContent,
 }
 
 #[derive(Debug, Clone)]
@@ -654,6 +655,11 @@ impl canvas::Program<Msg> for Glyph {
             2 => {
                 frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), TXT3);
                 frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), CARD);
+            }
+            // folder: a tab and a body
+            4 => {
+                frame.fill(&canvas::Path::rectangle(p(0.06, 0.24), iced::Size::new(w * 0.34, h * 0.16)), TXT3);
+                frame.fill(&canvas::Path::rectangle(p(0.06, 0.34), iced::Size::new(w * 0.88, h * 0.52)), TXT3);
             }
             // magnet: a solid horseshoe with pale tips, so it reads as a magnet
             _ => {
@@ -1636,6 +1642,7 @@ impl App {
         match std::env::var("AFRAIM72_DIALOG").unwrap_or_default().as_str() {
             "1" => app.dialog = Some(Dialog::AddUrl),
             "2" => app.dialog = Some(Dialog::AddTorrent),
+            "3" => app.dialog = Some(Dialog::AddTorrentContent),
             _ => {}
         }
         (app, Task::none())
@@ -1790,6 +1797,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
     Element::from(
         Container::new(match app.dialog {
             Some(Dialog::AddTorrent) => add_torrent_dialog(app),
+            Some(Dialog::AddTorrentContent) => add_torrent_content_dialog(app),
             _ => add_url_dialog(app),
         })
             .width(Length::Fill)
@@ -1947,7 +1955,7 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
             vec![
                 tile,
                 txt_c("—", 13.0, TXT3),
-                txt_c(app.tr("add.size_note"), 10.5, TXT3),
+                txt_c(app.tr("t.not-probed-yet"), 10.5, TXT3),
             ],
             10.0,
         ))
@@ -2091,6 +2099,392 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+
+/// The Add torrent content picker: the old app's widest dialog. Two columns, three
+/// panels on the left and the file tree on the right. The tree rows come from the
+/// fixture, exactly the rows the design source draws, so a pair compares like for like;
+/// at runtime the same rows arrive from torrentDetails and no sample row is drawn.
+fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
+    let panel = |inner: Element<'static, Msg>| {
+        Element::from(
+            Container::new(inner)
+                .width(Length::Fill)
+                .padding(14)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(CARD.into()),
+                    border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                    ..Default::default()
+                }),
+        )
+    };
+    let head = |title: String, cap: String| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![bold(title, 12.5, TXT), filler(), txt_c(cap, 10.5, TXT3)],
+            ),
+            8.0,
+        )
+    };
+    let boxed = |inner: Element<'static, Msg>, w: f32| {
+        Element::from(Container::new(inner).width(Length::Fixed(w)))
+    };
+    let check = |label: String, on: bool| {
+        Element::from(checkbox(on).label(label).size(14).text_size(11.5))
+    };
+    let kv = |k: String, v: Element<'static, Msg>| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![txt_c(k, 11.0, TXT3), boxed(v, 210.0)],
+            ),
+            8.0,
+        )
+    };
+
+    // --- save location
+    let save = panel(col_of(
+        vec![
+            head(app.tr("t.save-location"), app.tr("addt.free_space")),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.torrent-management-mode"), 11.0, TXT2),
+                        filler(),
+                        boxed(select_row(app, app.tr("t.manual")), 130.0),
+                    ],
+                ),
+                8.0,
+            ),
+            txt_c(app.tr("t.save-at"), 11.0, TXT2),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        Element::from(
+                            Container::new(input(app, "addt.download_folder", &app.path, Msg::PathChanged))
+                                .width(Length::Fill),
+                        ),
+                        square_affordance("📁"),
+                    ],
+                ),
+                8.0,
+            ),
+            check(app.tr("t.use-another-path-for-incomplete-torrent"), false),
+            check(app.tr("t.remember-last-used-save-path"), true),
+        ],
+        10.0,
+    ));
+
+    // --- torrent options
+    let options = panel(col_of(
+        vec![
+            head(app.tr("t.torrent-options"), app.tr("t.category-sequencing-layout")),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        col_of(vec![txt_c(app.tr("t.category"), 11.0, TXT2), select_row(app, app.tr("category.builtin.video"))], 6.0),
+                        col_of(
+                            vec![
+                                txt_c(app.tr("t.tags"), 11.0, TXT2),
+                                row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            Element::from(
+                                                Container::new(input(app, "addt.tags_hint", "", Msg::NoteChanged))
+                                                    .width(Length::Fill),
+                                            ),
+                                            square_affordance("…"),
+                                        ],
+                                    ),
+                                    8.0,
+                                ),
+                            ],
+                            6.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            check(app.tr("t.set-as-default-category"), false),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(check(app.tr("t.start-torrent"), true), 190.0),
+                        boxed(check(app.tr("t.add-to-top-of-queue"), false), 190.0),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(check(app.tr("t.download-in-sequential-order"), false), 190.0),
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    txt_c(app.tr("t.stop-condition"), 11.0, TXT2),
+                                    boxed(select_row(app, app.tr("t.none")), 110.0),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(check(app.tr("t.seed-mode"), false), 190.0),
+                        boxed(check(app.tr("t.download-first-and-last-pieces-first"), false), 190.0),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.content-layout"), 11.0, TXT2),
+                        boxed(select_row(app, app.tr("t.original")), 150.0),
+                        filler(),
+                    ],
+                ),
+                8.0,
+            ),
+        ],
+        10.0,
+    ));
+
+    // --- torrent information
+    let info = panel(col_of(
+        vec![
+            head(app.tr("t.torrent-information"), app.tr("t.read-only")),
+            kv(app.tr("t.size"), txt_c("1.77 GiB (Free on disk: 77.55 GiB)".to_string(), 11.0, TXT)),
+            kv(app.tr("t.date"), txt_c(app.tr("t.not-available"), 11.0, TXT)),
+            kv(app.tr("t.info-hash-v1"), txt_c("1f7727ee711516d27a79abe35af71c668c8272c0".to_string(), 10.5, TXT)),
+            kv(app.tr("t.info-hash-v2"), txt_c(app.tr("t.n-a"), 11.0, TXT)),
+            kv(app.tr("t.comment"), txt_c("—", 11.0, TXT)),
+        ],
+        9.0,
+    ));
+
+    let left = col_of(vec![save, options, info], 12.0);
+
+    // --- content tree
+    let rows: Vec<(u8, bool, &str, &str)> = vec![
+        (0, true, "From Space [FitGirl Repack]", "1.77 GiB"),
+        (1, true, "MD5", "101.4 KiB"),
+        (1, true, "fg-01.bin", "927.0 MiB"),
+        (1, true, "fg-02.bin", "492.4 MiB"),
+        (1, true, "fg-03.bin", "26.3 MiB"),
+        (1, true, "fg-optional-bonus-content.bin", "361.8 MiB"),
+        (1, true, "setup.exe", "6.2 MiB"),
+        (1, true, "Verify BIN files before installation.bat", "69 B"),
+    ];
+    let mut tree: Vec<Element<'static, Msg>> = Vec::new();
+    for (depth, on, name, size) in rows {
+        let lead = if depth == 0 {
+            vec![txt_c("⌄", 11.0, TXT3), glyph(4)]
+        } else {
+            vec![txt_c(" ", 11.0, TXT3), txt_c(" ", 11.0, TXT3)]
+        };
+        let mut cells = vec![Element::from(checkbox(on).size(14))];
+        cells.extend(lead);
+        cells.push(txt_c(name.to_string(), 11.5, TXT));
+        let inner = row_of(order(app.rtl(), cells), 7.0);
+        let label = if depth == 0 {
+            Element::from(Container::new(inner).width(Length::Fill))
+        } else {
+            Element::from(Container::new(inner).width(Length::Fill).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 18.0 }))
+        };
+        tree.push(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    label,
+                    boxed(txt_c(size.to_string(), 10.5, TXT2), 78.0),
+                    boxed(select_row(app, app.tr("t.normal")), 104.0),
+                ],
+            ),
+            8.0,
+        ));
+    }
+
+    let seg: Vec<Element<'static, Msg>> = (0..14)
+        .map(|_| {
+            Element::from(
+                Container::new(text(" "))
+                    .width(Length::FillPortion(1))
+                    .height(Length::Fixed(7.0))
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(ACC.into()),
+                        border: iced::border::rounded(2),
+                        ..Default::default()
+                    }),
+            )
+        })
+        .collect();
+
+    let content = panel(col_of(
+        vec![
+            head(
+                app.tr("t.content") + " · 8 items",
+                "8 of 8 selected · 1.77 GiB".to_string(),
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        btn(app.tr("t.select-all"), false, Msg::CloseDialog),
+                        btn(app.tr("t.select-none"), false, Msg::CloseDialog),
+                        Element::from(
+                            Container::new(input(app, "t.filter-files", "", Msg::NoteChanged))
+                                .width(Length::Fill),
+                        ),
+                    ],
+                ),
+                8.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.name"), 10.0, TXT3),
+                        filler(),
+                        txt_c(app.tr("t.total-size"), 10.0, TXT3),
+                        boxed(txt_c(" ", 10.0, TXT3), 78.0),
+                        txt_c(app.tr("t.download-priority"), 10.0, TXT3),
+                    ],
+                ),
+                8.0,
+            ),
+            col_of(tree, 7.0),
+            filler(),
+            row_of(order(app.rtl(), seg), 3.0),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        filler(),
+                        col_of(
+                            vec![
+                                txt_c("8 of 8 files selected".to_string(), 10.5, TXT2),
+                                txt_c("1.77 GiB of 1.77 GiB".to_string(), 10.0, TXT3),
+                            ],
+                            2.0,
+                        ),
+                    ],
+                ),
+                8.0,
+            ),
+        ],
+        10.0,
+    ));
+
+    let body = row_top(order(app.rtl(), vec![boxed(left, 380.0), content]), 12.0);
+    let body = Element::from(scrollable(body).height(Length::Fill));
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(Element::from(
+                        canvas::Canvas::new(Glyph { kind: 3 })
+                            .width(Length::Fixed(22.0))
+                            .height(Length::Fixed(22.0)),
+                    ))
+                    .width(Length::Fixed(46.0))
+                    .height(Length::Fixed(46.0))
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center)
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                        border: iced::border::rounded(13),
+                        ..Default::default()
+                    }),
+                ),
+                col_of(
+                    vec![
+                        bold(app.tr("t.add-torrent"), 14.0, TXT),
+                        txt_c(app.tr("addt.subtitle"), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    Container::new(txt_c(app.tr("torrent.add.dht"), 10.5, TXT2))
+                        .padding([4, 9])
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(CHIP_BG.into()),
+                            border: iced::border::rounded(99).width(1.0).color(LINE),
+                            ..Default::default()
+                        }),
+                ),
+                Element::from(
+                    button(txt_c("\u{2715}", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let rule = || {
+        Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(1.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(LINE.into()),
+                    ..Default::default()
+                }),
+        )
+    };
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(checkbox(false).label(app.tr("t.never-show-again")).size(14).text_size(11.5)),
+                txt_c(app.tr("addt.metadata_note"), 10.5, TXT3),
+                btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
+                filler(),
+                btn(app.tr("t.ok"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, rule(), body, rule(), footer], 12.0))
+            .width(Length::Fixed(1022.0))
+            .height(Length::Fixed(820.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
                 ..Default::default()
             }),
     )
