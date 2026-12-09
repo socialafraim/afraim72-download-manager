@@ -11,6 +11,41 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Compile gate for the cfg(windows) path, deliberately without tests.
+  #
+  # The secrets change never compiled on Windows once. The job that was supposed to prove
+  # it runs cargo check, then clippy, then cargo test; the test suite was red from the
+  # start of that work, so every compile error in #[cfg(windows)] code sat behind the
+  # first test failure, and a green Linux run was read as a verdict on code Linux does
+  # not compile. A gate nobody can see is not a gate.
+  #
+  # This job runs check and clippy only: no tests, no release build, no installer, so a
+  # Windows-only compile error surfaces on its own with nothing in front of it.
+  # Rule that goes with it: a fix on the secrets path is not "fixed" until a Windows
+  # check AND a Windows test are both green on the same commit, with the run IDs named.
+  windows-check:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RUST
+
+      - name: cargo check (all targets)
+        run: cargo check --workspace --all-targets
+
+      - name: cargo clippy (warnings are errors)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
   windows:
     runs-on: windows-latest
     defaults:
