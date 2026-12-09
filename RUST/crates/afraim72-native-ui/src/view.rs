@@ -156,7 +156,6 @@ pub trait Source: Send {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameSpace {
     Category,
-    Queue,
 }
 
 /// The single place an engine id becomes a catalog key. Anything that is not a
@@ -172,7 +171,6 @@ pub fn builtin_key(space: NameSpace, id: &str) -> Option<&'static str> {
         (NameSpace::Category, "images") => "category.builtin.images",
         // not an engine id: the label for an item that carries no category
         (NameSpace::Category, "unspecified") => "category.builtin.unspecified",
-        (NameSpace::Queue, "main") => "queue.builtin.main",
         _ => return None,
     })
 }
@@ -195,10 +193,6 @@ mod name_tests {
             Some("category.builtin.documents")
         );
         assert_eq!(
-            builtin_key(NameSpace::Queue, "main"),
-            Some("queue.builtin.main")
-        );
-        assert_eq!(
             builtin_key(NameSpace::Category, "Video"),
             Some("category.builtin.video")
         );
@@ -207,15 +201,13 @@ mod name_tests {
     #[test]
     fn a_name_the_user_typed_does_not() {
         assert_eq!(builtin_key(NameSpace::Category, "My Folder"), None);
-        assert_eq!(builtin_key(NameSpace::Queue, "Nightly backup 2"), None);
         assert_eq!(builtin_key(NameSpace::Category, ""), None);
         // the prototype's demo categories are not engine ids
         assert_eq!(builtin_key(NameSpace::Category, "games"), None);
-        assert_eq!(builtin_key(NameSpace::Queue, "sync"), None);
     }
 
     #[test]
-    fn the_six_engine_categories_and_the_one_queue() {
+    fn the_six_engine_categories_translate() {
         for id in [
             "video",
             "music",
@@ -226,10 +218,6 @@ mod name_tests {
         ] {
             assert!(builtin_key(NameSpace::Category, id).is_some(), "{id}");
         }
-        assert_eq!(
-            builtin_key(NameSpace::Queue, "main"),
-            Some("queue.builtin.main")
-        );
     }
 }
 
@@ -268,9 +256,9 @@ pub enum QueueFilter {
 /// The Add URL dialog, ported from the old app's "Download File Info" card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
-    AddUrl,
-    AddTorrent,
-    AddTorrentContent,
+    Url,
+    Torrent,
+    Content,
 }
 
 #[derive(Debug, Clone)]
@@ -295,7 +283,6 @@ pub enum Msg {
     PathChanged(String),
     ToggleRemember(bool),
     MagnetChanged(String),
-    OpenTorrentDialog,
     Filter(QueueFilter),
 }
 
@@ -303,7 +290,6 @@ pub struct App {
     src: Box<dyn Source>,
     catalog: Catalog,
     lang: String,
-    theme_name: String,
     screen: Screen,
     items: Vec<Item>,
     speed_bps: u64,
@@ -321,7 +307,11 @@ pub struct App {
     magnet: String,
 }
 
-static BOOT: Mutex<Option<(Box<dyn Source>, Catalog, String, String)>> = Mutex::new(None);
+/// What the binary hands the view before the window opens: the engine adapter, the
+/// catalogue, the interface language and the theme name.
+type Boot = (Box<dyn Source>, Catalog, String, String);
+
+static BOOT: Mutex<Option<Boot>> = Mutex::new(None);
 
 // ---------------------------------------------------------------------------
 // Pinned constructors: every child is an Element before it enters a Vec
@@ -394,15 +384,6 @@ fn micro(s: impl Into<String>) -> Element<'static, Msg> {
                 ..ui_font()
             })
             .color(TXT3)
-            .shaping(Shaping::Advanced),
-    )
-}
-
-fn txt(s: impl Into<String>, size: f32) -> Element<'static, Msg> {
-    Element::from(
-        text(s.into())
-            .size(size)
-            .color(TXT)
             .shaping(Shaping::Advanced),
     )
 }
@@ -1142,7 +1123,7 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
                             c(0xC6, 0xD4, 0xEA),
                         )),
                         hero_chip(txt_c(
-                            tf(app, "stat.today", &[("n", &fmt_size(bps as u64))]),
+                            tf(app, "stat.today", &[("n", &fmt_size(bps))]),
                             11.0,
                             c(0xC6, 0xD4, 0xEA),
                         )),
@@ -1791,7 +1772,7 @@ impl App {
     }
 
     fn boot() -> (Self, Task<Msg>) {
-        let (src, catalog, lang, theme_name) = BOOT
+        let (src, catalog, lang, _theme_name) = BOOT
             .lock()
             .ok()
             .and_then(|mut c| c.take())
@@ -1800,7 +1781,6 @@ impl App {
             src,
             catalog,
             lang,
-            theme_name,
             screen: Screen::Downloads,
             items: Vec::new(),
             speed_bps: 0,
@@ -1823,9 +1803,9 @@ impl App {
             .unwrap_or_default()
             .as_str()
         {
-            "1" => app.dialog = Some(Dialog::AddUrl),
-            "2" => app.dialog = Some(Dialog::AddTorrent),
-            "3" => app.dialog = Some(Dialog::AddTorrentContent),
+            "1" => app.dialog = Some(Dialog::Url),
+            "2" => app.dialog = Some(Dialog::Torrent),
+            "3" => app.dialog = Some(Dialog::Content),
             _ => {}
         }
         (app, Task::none())
@@ -1855,13 +1835,12 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         Msg::CloseDialog => app.dialog = None,
         Msg::MagnetChanged(v) => app.magnet = v,
-        Msg::OpenTorrentDialog => app.dialog = Some(Dialog::AddTorrent),
         Msg::UrlChanged(v) => app.url = v,
         Msg::SaveAsChanged(v) => app.save_as = v,
         Msg::NoteChanged(v) => app.note = v,
         Msg::PathChanged(v) => app.path = v,
         Msg::ToggleRemember(v) => app.remember = v,
-        Msg::AddUrl => app.dialog = Some(Dialog::AddUrl),
+        Msg::AddUrl => app.dialog = Some(Dialog::Url),
         Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
             if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
                 app.notice = Some((true, e));
@@ -1892,22 +1871,52 @@ fn view(app: &App) -> Element<'_, Msg> {
         Screen::About => about_screen(app),
     };
 
-    let inner = col_of(
-        vec![
-            titlebar(app),
-            row_of(
-                vec![
-                    sidebar(app),
-                    Element::from(
-                        Container::new(body)
-                            .width(Length::Fill)
-                            .height(Length::Fill),
-                    ),
-                ],
-                0.0,
-            ),
-        ],
-        0.0,
+    // The command bar is the content column's own last row, not a layer over it: the
+    // screens scroll in the space above it, so no card is ever cut and no line of text
+    // hides behind it, at any window height.
+    let bar = Element::from(
+        Container::new(bottombar(app))
+            .width(Length::Fill)
+            .align_x(Alignment::Center)
+            .padding(iced::Padding {
+                top: 0.0,
+                right: 0.0,
+                bottom: 18.0,
+                left: 0.0,
+            }),
+    );
+    let column = Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    Container::new(body)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        // The screens paint nothing past their own viewport, so no card
+                        // edge and no line of text can reach the bar's row.
+                        .clip(true),
+                ),
+                bar,
+            ],
+            0.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill),
+    );
+
+    // Every level here states its height: the window row, the content column and the
+    // body all take the space that is left, so the bar keeps its own row at the bottom
+    // instead of floating over whatever the screen last drew.
+    let content_row = Element::from(
+        Row::with_children(vec![sidebar(app), column])
+            .spacing(0.0)
+            .align_y(Alignment::Start)
+            .height(Length::Fill),
+    );
+    let inner = Element::from(
+        Column::with_children(vec![titlebar(app), content_row])
+            .spacing(0.0)
+            .height(Length::Fill),
     );
 
     let window = Element::from(
@@ -1926,21 +1935,7 @@ fn view(app: &App) -> Element<'_, Msg> {
             }),
     );
 
-    let floating = Element::from(
-        Container::new(bottombar(app))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::Center)
-            .align_y(Alignment::End)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: 0.0,
-                bottom: 18.0,
-                left: 0.0,
-            }),
-    );
-
-    let mut layers = vec![window, floating];
+    let mut layers = vec![window];
     if app.dialog.is_some() {
         layers.push(dim_layer());
         layers.push(dialog_layer(app));
@@ -1979,8 +1974,8 @@ fn dim_layer() -> Element<'static, Msg> {
 fn dialog_layer(app: &App) -> Element<'static, Msg> {
     Element::from(
         Container::new(match app.dialog {
-            Some(Dialog::AddTorrent) => add_torrent_dialog(app),
-            Some(Dialog::AddTorrentContent) => add_torrent_content_dialog(app),
+            Some(Dialog::Torrent) => add_torrent_dialog(app),
+            Some(Dialog::Content) => add_torrent_content_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
