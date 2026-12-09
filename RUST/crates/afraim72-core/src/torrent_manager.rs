@@ -1974,7 +1974,17 @@ fn download_pieces_multi(
     let mut pieces_buf = vec![0u8; total];
     let peer_id = torrent_wire::local_peer_id();
     let mut last_error = String::from("no peer attempted");
-    for hint in peers {
+    // A strict client closes EVERY connection from an address it already holds one from
+    // (libtorrent 2.1.3 reports DUPLICATE_PEER and drops both), so the same peer must not
+    // be dialled twice in one run. Trackers and the DHT can report the same address, and a
+    // retry re-dials the same list.
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let peers: Vec<torrent_wire::PeerHint> = peers
+        .iter()
+        .filter(|hint| seen.insert(hint.addr.as_str()))
+        .cloned()
+        .collect();
+    for hint in &peers {
         let peer = &hint.addr;
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled by user".into());
@@ -3826,10 +3836,18 @@ mod tests {
         sock.set_read_timeout(Some(Duration::from_millis(3000)))
             .expect("timeout");
         sock.connect(addr).expect("connect to the node");
-        sock.send(&query).expect("send ping");
-        let mut buf = [0u8; 2048];
-        let n = sock.recv(&mut buf).expect("the node answered the ping");
-        String::from_utf8_lossy(&buf[..n]).to_string()
+        // UDP has no retry: the node's serve loop takes one datagram per idle timeout, so a
+        // loaded machine can miss a single ping. Ask a few times before calling it dead.
+        let mut last = String::new();
+        for _ in 0..10 {
+            sock.send(&query).expect("send ping");
+            let mut buf = [0u8; 2048];
+            match sock.recv(&mut buf) {
+                Ok(n) => return String::from_utf8_lossy(&buf[..n]).to_string(),
+                Err(e) => last = e.to_string(),
+            }
+        }
+        panic!("the node never answered a ping: {last}")
     }
 
     #[test]
@@ -3990,7 +4008,10 @@ mod tests {
         let _ = std::fs::remove_file(&torrent_path);
 
         let mut child = std::process::Command::new("python3")
-            .arg(libtorrent_script("lt_seed_and_track.py"))
+            .arg(libtorrent_script(
+                &std::env::var("AFRAIM72_LT_SEED_SCRIPT")
+                    .unwrap_or_else(|_| "lt_seed_and_track.py".to_string()),
+            ))
             .arg(&save)
             .arg(&torrent_path)
             .arg(&log)
@@ -4005,13 +4026,6 @@ mod tests {
             .expect("the libtorrent seeder reports READY");
         let parts: Vec<&str> = ready.split_whitespace().collect();
         let tracker_port: u16 = parts[2].parse().expect("tracker port");
-        // wait until the libtorrent session actually holds the torrent, so the connect
-        // below is not the reset libtorrent sends for an unknown info hash
-        let seeding = lines
-            .by_ref()
-            .find_map(|l| l.ok().filter(|l| l.starts_with("SEEDING ")))
-            .expect("the libtorrent seeder reports SEEDING");
-        println!("libtorrent side: {seeding}");
 
         // the fixture carries the tracker the libtorrent side is serving, so our engine
         // learns the peer the same way it would in the wild: by announcing
@@ -4021,6 +4035,14 @@ mod tests {
         );
         std::fs::write(save.join("fixture.bin"), &fx.payload).expect("payload for libtorrent");
         std::fs::write(&torrent_path, &fx.doc).expect("torrent document");
+
+        // wait until the libtorrent session actually holds the torrent, so the connect
+        // below is not the reset libtorrent sends for an unknown info hash
+        let seeding = lines
+            .by_ref()
+            .find_map(|l| l.ok().filter(|l| l.starts_with("SEEDING ")))
+            .expect("the libtorrent seeder reports SEEDING");
+        println!("libtorrent side: {seeding}");
 
         let mgr = TorrentManager::new(4);
         let id = mgr

@@ -28,12 +28,21 @@ def free_port():
 
 listen = free_port()
 tracker_port = free_port()
-ses = lt.session({
+settings = {
     "listen_interfaces": "127.0.0.1:%d" % listen,
     "enable_dht": False, "enable_lsd": False,
     "enable_upnp": False, "enable_natpmp": False,
-})
-logline("libtorrent " + lt.version)
+}
+if os.environ.get("LT_ENC", "plain") == "plain":
+    # hypothesis 1: the seeder's default policy prefers MSE/PE outbound and resets a peer
+    # that answers plaintext, so force plaintext on both directions for this test
+    settings["out_enc_policy"] = 0
+    settings["in_enc_policy"] = 0
+# every category, including peer_log: the reason a strict client hangs up on a
+# connection is in that log, not in the summary alerts
+settings["alert_mask"] = 0xFFFFFFFF
+ses = lt.session(settings)
+logline("libtorrent " + lt.version + " enc=" + os.environ.get("LT_ENC", "plain"))
 
 peers = bytes([127, 0, 0, 1]) + int(listen).to_bytes(2, "big")
 
@@ -68,8 +77,10 @@ p.ti = ti
 p.save_path = save_dir
 p.flags &= ~lt.torrent_flags.auto_managed
 p.flags |= lt.torrent_flags.seed_mode
+p.flags &= ~lt.torrent_flags.paused
 h = ses.add_torrent(p)
-logline("seeding %s from %s" % (ti.info_hash(), save_dir))
+h.resume()
+logline("seeding %s from %s paused=%s" % (ti.info_hash(), save_dir, h.status().paused))
 # the session must know the torrent before our engine connects: libtorrent resets a
 # connection for an unknown info hash instead of holding it
 time.sleep(1.0)

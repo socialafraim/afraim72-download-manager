@@ -52,7 +52,13 @@ pub fn handshake_bytes(infohash_hex: &str, peer_id: &[u8; 20]) -> Result<Vec<u8>
     let mut out = Vec::with_capacity(68);
     out.push(19u8);
     out.extend_from_slice(PROTOCOL);
-    out.extend_from_slice(&[0u8; 8]);
+    let mut reserved = [0u8; 8];
+    // BEP 10: reserved[5] bit 0x10 says this peer speaks the extension protocol. We do —
+    // every extended message in this file relies on it — but the handshake advertised
+    // nothing, and a strict client (libtorrent 2.1.3) hangs up on a peer that then sends
+    // extended frames without having claimed them.
+    reserved[5] |= 0x10;
+    out.extend_from_slice(&reserved);
     out.extend_from_slice(&infohash);
     out.extend_from_slice(peer_id);
     Ok(out)
