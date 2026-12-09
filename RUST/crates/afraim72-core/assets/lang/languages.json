@@ -9,8 +9,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "ar",
@@ -22,8 +22,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "fr",
@@ -35,8 +35,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "zh",
@@ -48,8 +48,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "hi",
@@ -61,8 +61,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "de",
@@ -74,8 +74,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "it",
@@ -87,8 +87,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "ru",
@@ -100,8 +100,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "es",
@@ -113,8 +113,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "pt-BR",
@@ -126,8 +126,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "pt-PT",
@@ -139,8 +139,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "pt",
@@ -152,8 +152,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "gl",
@@ -165,8 +165,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "uk",
@@ -178,8 +178,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "sk",
@@ -191,8 +191,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "sr",
@@ -204,8 +204,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "az-Latn",
@@ -217,8 +217,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "sr-Latn",
@@ -230,8 +230,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "nb",
@@ -243,8 +243,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "lv",
@@ -256,8 +256,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ja",
@@ -269,8 +269,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "el",
@@ -282,8 +282,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "eu",
@@ -295,8 +295,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "sl",
@@ -308,8 +308,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "fi",
@@ -321,8 +321,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "en-AU",
@@ -334,8 +334,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ro",
@@ -347,8 +347,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "zh-HK",
@@ -360,8 +360,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "bg",
@@ -373,8 +373,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "lt",
@@ -386,8 +386,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "et",
@@ -399,8 +399,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "id",
@@ -412,8 +412,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ka",
@@ -425,8 +425,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ne",
@@ -438,8 +438,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "th",
@@ -451,8 +451,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "hi-IN",
@@ -464,8 +464,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ms",
@@ -477,8 +477,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "da",
@@ -490,8 +490,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "fa",
@@ -503,8 +503,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "hy",
@@ -516,8 +516,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ltg",
@@ -529,8 +529,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "eo",
@@ -542,8 +542,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "oc",
@@ -555,8 +555,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "sq",
@@ -568,8 +568,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "kk",
@@ -581,8 +581,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "bn",
@@ -594,8 +594,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "mn",
@@ -607,8 +607,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "uz-Latn",
@@ -620,8 +620,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "is",
@@ -633,8 +633,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ta",
@@ -646,8 +646,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "te",
@@ -659,8 +659,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "gu",
@@ -672,8 +672,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "mk",
@@ -685,8 +685,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ur",
@@ -698,8 +698,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "nko",
@@ -711,8 +711,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "af",
@@ -724,8 +724,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "si",
@@ -737,8 +737,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "yi",
@@ -750,8 +750,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "my",
@@ -763,8 +763,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "rm",
@@ -776,8 +776,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "jv",
@@ -789,8 +789,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ug",
@@ -802,8 +802,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "nl",
@@ -815,8 +815,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "be",
@@ -828,8 +828,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "bs",
@@ -841,8 +841,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ca",
@@ -854,8 +854,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "cs",
@@ -867,8 +867,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "he",
@@ -880,8 +880,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "hr",
@@ -893,8 +893,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "hu",
@@ -906,8 +906,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "zh-TW",
@@ -919,8 +919,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "ko",
@@ -932,8 +932,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "vi",
@@ -945,8 +945,8 @@
     "offered": false,
     "claim": 0,
     "coverage": 0.3,
-    "translated": 3,
-    "language_keys": 1129
+    "translated": 4,
+    "language_keys": 1231
   },
   {
     "code": "sv",
@@ -958,8 +958,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "pl",
@@ -971,8 +971,8 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   },
   {
     "code": "tr",
@@ -984,7 +984,7 @@
     "offered": true,
     "claim": 100,
     "coverage": 100,
-    "translated": 1129,
-    "language_keys": 1129
+    "translated": 1231,
+    "language_keys": 1231
   }
 ]

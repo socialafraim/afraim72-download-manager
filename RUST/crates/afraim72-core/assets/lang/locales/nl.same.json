@@ -49,5 +49,6 @@
   "t.video": "Video is the Dutch word",
   "t.video-3": "Video is the Dutch word; the badge is a number",
   "t.violet": "Violet is the Dutch colour name",
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Dutch"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Dutch",
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language"
 }

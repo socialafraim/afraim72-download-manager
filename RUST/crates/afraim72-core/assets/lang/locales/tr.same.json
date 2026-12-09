@@ -13,5 +13,6 @@
   "t.tracker": "tracker is the Turkish word for it",
   "t.video": "video is the Turkish word too",
   "t.video-3": "video is the Turkish word too; the rest is a number",
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Turkish"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Turkish",
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language"
 }

@@ -28,5 +28,7 @@
   "t.tracker": "Tracker is the Italian word",
   "t.video": "Video is the Italian word",
   "t.video-3": "Video is the Italian word; the badge is a number",
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Italian"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Italian",
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language",
+  "pd.no": "no is the ordinary word for no in this language"
 }

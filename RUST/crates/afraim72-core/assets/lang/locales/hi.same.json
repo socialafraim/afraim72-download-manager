@@ -1,4 +1,5 @@
 {
   "t.http-ms": "a format string: the only word is HTTP and the unit ms",
-  "torrent.add.dht": "DHT is the protocol's name, written the same in Hindi"
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Hindi",
+  "vi.url_hint": "a URL placeholder the field shows verbatim, identical in every language"
 }

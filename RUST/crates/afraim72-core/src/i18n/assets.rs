@@ -122,9 +122,13 @@ mod tests {
     /// i18n agent's gate now enforces, and it is checked here against the files rather than
     /// remembered: every offered locale reports the SAME number, that number does not exceed
     /// the keys the catalog actually carries, and it is the reconciled figure the agent
-    /// shipped (1129). The catalog and the locale files carry 1299 keys each, of which the
-    /// agent's accounting calls 170 data keys; this test does not re-derive that split, it
-    /// only refuses a report the files cannot support.
+    /// shipped (1231 after round 4). The catalog and the locale files carry 1397 keys each,
+    /// of which the agent's accounting calls 166 data keys. Before round 1 the same split was
+    /// 1129 of 1299: round 1 added 53 keys, the dnt rule that followed it moved 8 of them
+    /// into the denominator, round 2 added the 20 vi.* and vg.* keys, round 3 the last 16
+    /// (dlg.*, fc.*, nd.*, pd.*, td.*, unit.kbps) and round 4 the nine t.* keys of the
+    /// Statistics dialog. This test does not re-derive that split, it only refuses a report
+    /// the files cannot support.
     #[test]
     fn the_reported_language_key_count_is_one_number_the_files_can_support() {
         let languages = parsed(LANGUAGES);
@@ -158,9 +162,16 @@ mod tests {
                 "{code} reports {reported} while another offered locale reports {first}"
             );
         }
+        let pinned: u64 = 1231;
+        let previous_pin: u64 = 1222;
         assert_eq!(
-            first, 1129,
-            "the reconciled language-key count the i18n agent shipped"
+            first,
+            pinned,
+            "the reconciled language-key count the i18n agent shipped: the files report {first}, \
+             the pin is {pinned}, the pin before it was {previous_pin}, so this pin is a move of \
+             {delta}. If a catalogue round changed the count, state the old and the new counts \
+             in the commit message rather than moving the pin alone",
+            delta = pinned as i64 - previous_pin as i64
         );
     }
 
