@@ -350,6 +350,7 @@ pub enum Msg {
     DetailsTab(DetailsTab),
     Filter(QueueFilter),
     SetPage(u8),
+    BridgeProbe,
     SetToggle(&'static str, bool),
     SetText(&'static str),
     SetNum(&'static str),
@@ -404,6 +405,9 @@ pub struct App {
     pd_tab: u8,
     pd_limit_mb: u32,
     set_page: u8,
+    /// What 127.0.0.1:7272 answered and when it last answered. The Browser integration
+    /// page reports this instead of a promise, and refreshes it when the page opens.
+    bridge: Option<(std::time::Instant, bool)>,
     set_text: String,
     edits: std::collections::HashMap<&'static str, String>,
     settings_json: Option<serde_json::Value>,
@@ -2274,6 +2278,7 @@ impl App {
             pd_tab: 0,
             pd_limit_mb: 10,
             set_page: 0,
+            bridge: Some((std::time::Instant::now(), bridge_live_now())),
             set_text: String::new(),
             edits: std::collections::HashMap::new(),
             settings_json: None,
@@ -2470,10 +2475,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
+            if p == 5 {
+                bridge_probe(app);
+            }
             if p == 9 {
                 rss_reload(app);
             }
         }
+        Msg::BridgeProbe => bridge_probe(app),
         Msg::RssUrl(v) => app.rss_url = v,
         Msg::RssRefresh => match app.src.rpc("rssRefresh", serde_json::json!({})) {
             Ok(_) => rss_reload(app),
@@ -6510,19 +6519,10 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 wide(col_of(
                     vec![
                         bold(app.tr("t.statistics"), 15.0, TXT),
-                        // The shipped markup's line carries the all-time clause as well; the
-                        // catalogue key holds the shorter RUST/web wording until the corrected
-                        // line lands in every language, so the English sentence is the fallback.
+                        // The shipped markup's line, now a catalogue key in all fourteen
+                        // languages (i18n-v2 f657d2d), so there is no English fallback left.
                         txt_c(
-                            {
-                                let k = "t.engine-counters-all-time-totals-this-session-and-the-run-log";
-                                let v = app.tr(k);
-                                if v == k {
-                                    "Engine counters — all-time totals, this session and the run log".to_string()
-                                } else {
-                                    v
-                                }
-                            },
+                            app.tr("t.engine-counters-all-time-totals-this-session-and-the-run-log"),
                             11.0,
                             TXT3,
                         ),
@@ -7471,6 +7471,242 @@ fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
     )
 }
 
+/// Whether a bridge answers on the port the extension pairs with (index.html:7272). A
+/// refused connection answers in microseconds, so this measures instead of waiting.
+fn bridge_live_now() -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    match ("127.0.0.1", 7272u16).to_socket_addrs() {
+        Ok(mut addrs) => match addrs.next() {
+            Some(addr) => {
+                TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(250)).is_ok()
+            }
+            None => false,
+        },
+        Err(_) => false,
+    }
+}
+
+fn bridge_probe(app: &mut App) {
+    app.bridge = Some((std::time::Instant::now(), bridge_live_now()));
+}
+
+/// The catalogue carries the reference's status dot as markup; the view draws its own.
+fn strip_dot(s: &str) -> String {
+    let mut out = s.to_string();
+    while let Some(a) = out.find("<span") {
+        let Some(b) = out[a..].find("</span>") else {
+            break;
+        };
+        out.replace_range(a..a + b + 7, "");
+    }
+    out.trim().to_string()
+}
+
+fn dot_c(color: Color) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(7.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(color.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+/// One `.bcard` (index.html:823-835): the icon tile, the browser name over the connector
+/// line, the measured state, the two buttons, and the reason they are off when they are.
+fn browser_card(
+    app: &App,
+    name: &str,
+    state: &str,
+    tone: Color,
+    first: &str,
+    live: bool,
+) -> Element<'static, Msg> {
+    let icon = Element::from(
+        Container::new(nav_icon(5, ACC))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(34.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(10),
+                ..Default::default()
+            }),
+    );
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                icon,
+                col_of(
+                    vec![
+                        bold(app.tr(name), 13.5, TXT),
+                        txt_c(app.tr("t.connector-2-5"), 10.5, TXT3),
+                    ],
+                    1.0,
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let line = row_of(
+        order(
+            app.rtl(),
+            vec![dot_c(tone), wide(txt_c(state.to_string(), 11.5, tone))],
+        ),
+        7.0,
+    );
+    let first_btn = if live {
+        btn(app.tr(first), false, Msg::BridgeProbe)
+    } else {
+        btn_off(app.tr(first))
+    };
+    let acts = row_of(
+        order(
+            app.rtl(),
+            vec![first_btn, btn_off(app.tr("t.install-extension"))],
+        ),
+        7.0,
+    );
+    // The measured line above is the reason the buttons are off, and it comes from the
+    // catalogue in every language, so the card needs no second sentence under them.
+    let body = vec![head, line, acts];
+    Element::from(
+        Container::new(col_of(body, 10.0))
+            .width(Length::Fill)
+            .padding(14)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 14.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// The two floating-button styles (index.html:836-843), drawn at their own sizes: the pill
+/// is 34 high with a full radius, the tab 30 high pinned to a corner.
+fn pill_style(app: &App) -> Element<'static, Msg> {
+    let opt = |on: bool, demo: Element<'static, Msg>, cap: &str| -> Element<'static, Msg> {
+        Element::from(
+            Container::new(col_of(vec![demo, txt_c(app.tr(cap), 10.5, TXT3)], 8.0))
+                .width(Length::Fill)
+                .padding(10)
+                .align_x(Alignment::Center)
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(if on { ACC_SOFT } else { CARD }.into()),
+                    border: iced::border::Border {
+                        color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                        width: 1.0,
+                        radius: 12.0.into(),
+                    },
+                    ..Default::default()
+                }),
+        )
+    };
+    let pill_demo = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    nav_icon(6, Color::WHITE),
+                    // The shipped page prints this sample size in the demo pill itself
+                    // (web-assets index.html, the browser page's .pill-demo); it is the
+                    // reference's own static text, not an engine figure.
+                    txt_c("1080p · 128 MB".to_string(), 11.0, Color::WHITE),
+                ],
+            ),
+            7.0,
+        ))
+            .width(Length::Shrink)
+            .height(Length::Fixed(34.0))
+            .padding([0, 13])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    let tab_demo = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    nav_icon(7, Color::WHITE),
+                    txt_c(app.tr("t.download"), 11.0, Color::WHITE),
+                ],
+            ),
+            7.0,
+        ))
+        .width(Length::Shrink)
+        .height(Length::Fixed(30.0))
+        .padding([0, 13])
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC.into()),
+            border: iced::border::rounded(10),
+            ..Default::default()
+        }),
+    );
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                opt(true, pill_demo, "t.pill-expands-on-hover"),
+                opt(false, tab_demo, "t.tab-pinned-to-video-corner"),
+            ],
+        ),
+        8.0,
+    )
+}
+
+/// The same select as `set_box`, stretched to its column: the reference's three field
+/// selects fill a third of the panel each (index.html:2620-2624).
+fn set_box_fill(value: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(row_of(
+            vec![
+                wide(txt_c(value.to_string(), 11.5, TXT3)),
+                txt_c("\u{25be}", 9.0, TXT3),
+            ],
+            6.0,
+        ))
+        .width(Length::Fill)
+        .padding([6, 10])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::Border {
+                color: LINE,
+                width: 1.0,
+                radius: 9.0.into(),
+            },
+            ..Default::default()
+        }),
+    )
+}
+
+/// One labelled select of the three-column field row (index.html:2620-2624).
+fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(
+            vec![
+                txt_c(app.tr(label), 10.5, TXT3),
+                set_box_fill(&app.tr(value)),
+            ],
+            5.0,
+        ))
+        .width(Length::Fill),
+    )
+}
+
 fn settings_page(app: &App) -> Element<'static, Msg> {
     let sv = app.src.settings();
     let (h2, sub) = SET_PAGES[(app.set_page as usize).min(9)];
@@ -8237,6 +8473,148 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         Some("set.rss-rules-gap"),
                         true,
                     )]),
+                ],
+                14.0,
+            )
+        }
+        5 => {
+            // The state is measured, never promised: a dead bridge shows the unreachable
+            // line and both buttons stay off with the reason under them.
+            let live = app.bridge.map(|(_, l)| l).unwrap_or(false);
+            let state_key = if live {
+                "t.connected-live-bridge-answered-on-7272"
+            } else {
+                "t.bridge-unreachable-no-answer-on-127-0-0-1-7272"
+            };
+            let tone = if live { GOOD } else { c(0xD9, 0x9B, 0x1C) };
+            let state = strip_dot(&app.tr(state_key));
+            let card = |name: &str, first: &str| {
+                browser_card(app, name, &state, tone, first, live)
+            };
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    row_of(
+                        vec![card("t.chrome", "t.reconnect"), card("t.firefox", "t.connect")],
+                        12.0,
+                    ),
+                    row_of(vec![card("t.edge", "t.reconnect"), filler()], 12.0),
+                    set_panel(vec![set_row(
+                        app,
+                        "t.extension-package",
+                        "t.connector-2-6-0",
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    btn_off(app.tr("t.copy-extension")),
+                                    btn_off(app.tr("t.open-folder")),
+                                ],
+                            ),
+                            7.0,
+                        ),
+                        Some("set.no-backing"),
+                        true,
+                    )]),
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.pairing-wizard"), 12.5, TXT),
+                                    filler(),
+                                    wide(txt_c(app.tr("t.13-8-help-afraim72"), 10.5, TXT3)),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        set_row(
+                            app,
+                            "t.pair-a-browser-2",
+                            "t.6-hkcu-7272-hmac",
+                            btn_off(app.tr("t.pair-a-browser-3")),
+                            Some("set.no-backing"),
+                            true,
+                        ),
+                    ]),
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.floating-button-on-videos"), 12.5, TXT),
+                                    filler(),
+                                    txt_c(app.tr("t.style-syncs-from-these-settings"), 10.5, TXT3),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        pill_style(app),
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    select_col(app, "t.size", "t.medium"),
+                                    select_col(app, "t.position", "t.bottom-right"),
+                                    select_col(app, "t.per-site-override", "t.default"),
+                                ],
+                            ),
+                            12.0,
+                        ),
+                        set_row(
+                            app,
+                            "t.hide-for-5-minutes",
+                            "t.per-video-remembered-globally-per-site",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.adopt-completed-browser-downloads",
+                            "t.take-over-downloads-started-in-the-browser",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            true,
+                        ),
+                    ]),
+                    set_panel(vec![
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    bold(app.tr("t.security"), 12.5, TXT),
+                                    filler(),
+                                    txt_c(app.tr("t.local-http-bridge"), 10.5, TXT3),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                        set_row(
+                            app,
+                            "t.signed-bridge",
+                            "t.port-7272-token-nonce-origin-check-local-only",
+                            btn_off(app.tr("t.regenerate")),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.afraim72-protocol-launch",
+                            "t.starts-the-app-if-closed-always-allow-once",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.capture-torrent-magnets",
+                            "t.from-any-tab-including-open-shadow-roots",
+                            pill(true, false),
+                            Some("set.no-backing"),
+                            true,
+                        ),
+                    ]),
                 ],
                 14.0,
             )
