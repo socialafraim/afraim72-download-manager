@@ -1319,6 +1319,7 @@
   "set.no-categories": "Nog geen categorieën. De lijst van de engine tekent deze rijen.",
   "set.not-a-number": "Dat is geen geheel getal.",
   "set.notify-gap": "De engine heeft hier nog geen instelling voor.",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "Time-out en buffer zijn geen instellingen van de engine.",
   "set.packs": "taalpakketten — de interface volgt het gekozen pakket",
   "set.path-hint": "Laat leeg om de kopie te gebruiken die met de engine meekomt.",
   "set.pd-overrides-gap": "De engine bewaart per item alleen een beschrijving en een snelheidslimiet, dus headers, user-agent en referrer van elke download zijn hier niet te bewerken.",

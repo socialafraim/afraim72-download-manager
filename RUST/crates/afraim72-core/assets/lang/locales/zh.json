@@ -1319,6 +1319,7 @@
   "set.no-categories": "还没有分类。这些行由引擎的列表绘制。",
   "set.not-a-number": "这不是整数。",
   "set.notify-gap": "引擎目前还没有针对此项的设置。",
+  "set.timeout-and-buffer-are-not-settings-the-engine-carries": "超时和缓冲区不是引擎所具备的设置。",
   "set.packs": "语言包 — 界面跟随所选语言包",
   "set.path-hint": "留空则使用引擎自带的副本。",
   "set.pd-overrides-gap": "引擎对每个项目只保留描述和速度限制，因此每次下载的请求头、user-agent 和 referrer 无法在此编辑。",
