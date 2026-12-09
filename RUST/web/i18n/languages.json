@@ -25,10 +25,10 @@
     "native": "Français",
     "dir": "ltr",
     "target": 100,
-    "status": "partial",
+    "status": "complete",
     "coverage": 82.9,
     "floor": 82,
-    "claim": 83
+    "claim": 100
   },
   {
     "code": "zh",
