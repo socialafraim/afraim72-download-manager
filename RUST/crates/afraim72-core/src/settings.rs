@@ -474,15 +474,41 @@ impl AppSettings {
 
 /// The user's Downloads folder; None when it cannot be determined (the caller then
 /// falls back to <data>/Downloads instead of guessing).
+/// `<home>/Downloads`, resolved for the platform the home value came from.
+///
+/// Split out and pure so both branches are testable on one host. A Windows build must
+/// never hand back a POSIX path: `HOME` can be set to something like `/home/<user>` by a
+/// shell (Git Bash, MSYS), and a download folder there is not a folder Windows can open.
+fn downloads_from_home(
+    home: Option<&std::ffi::OsStr>,
+    windows: bool,
+) -> Option<std::path::PathBuf> {
+    let home = std::path::PathBuf::from(home?);
+    if windows {
+        if home.to_string_lossy().starts_with('/') || !home.is_absolute() {
+            return None;
+        }
+    }
+    let p = home.join("Downloads");
+    if p.exists() {
+        Some(p)
+    } else {
+        None
+    }
+}
+
 fn dirs_user_downloads() -> Option<std::path::PathBuf> {
-    if let Some(home) = std::env::var_os("HOME") {
-        let p = std::path::PathBuf::from(&home).join("Downloads");
-        if p.exists() {
+    #[cfg(windows)]
+    {
+        if let Some(p) = downloads_from_home(std::env::var_os("USERPROFILE").as_deref(), true) {
             return Some(p);
         }
-        return None;
+        downloads_from_home(std::env::var_os("HOME").as_deref(), true)
     }
-    None
+    #[cfg(not(windows))]
+    {
+        downloads_from_home(std::env::var_os("HOME").as_deref(), false)
+    }
 }
 
 #[allow(dead_code)]
@@ -498,6 +524,44 @@ fn unused_secret_helper(v: &str) -> String {
 #[allow(dead_code)]
 fn unused_store_helper(d: &Path) -> Store {
     Store::new(d)
+}
+
+#[cfg(test)]
+mod downloads_home_tests {
+    use super::downloads_from_home;
+    use std::ffi::OsStr;
+
+    /// The Windows build must refuse a POSIX home even when that folder exists: a Linux
+    /// path in the download settings is what a Windows user saw, and `HOME=/home/<user>`
+    /// set by a shell is exactly how it got there.
+    #[cfg(unix)]
+    #[test]
+    fn a_windows_build_refuses_a_posix_home_and_a_unix_build_uses_it() {
+        let home = std::env::temp_dir().join(format!("a72-home-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join("Downloads")).expect("home dir");
+        let text = home.to_string_lossy().into_owned();
+        let value = OsStr::new(&text);
+        assert!(
+            downloads_from_home(Some(value), true).is_none(),
+            "a POSIX home must never become a Windows download folder"
+        );
+        assert_eq!(
+            downloads_from_home(Some(value), false),
+            Some(home.join("Downloads")),
+            "on unix the same home is the right answer"
+        );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_home_without_a_downloads_folder_is_not_invented() {
+        let home = std::env::temp_dir().join(format!("a72-nodl-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).expect("home dir");
+        let text = home.to_string_lossy().into_owned();
+        assert!(downloads_from_home(Some(OsStr::new(&text)), false).is_none());
+        assert!(downloads_from_home(None, false).is_none());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }
 
 #[cfg(test)]

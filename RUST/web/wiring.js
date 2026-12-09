@@ -22,8 +22,10 @@
 
   var A72 = window.A72 || null;
   function call(method, params) {
-    if (typeof window.rpc === "function") return window.rpc(method, params || {});
-    return Promise.reject(new Error("no rpc"));
+    var fn = (typeof window.rpc === "function") ? window.rpc
+           : (window.A72 && typeof window.A72.rpc === "function") ? window.A72.rpc : null;
+    if (!fn) return Promise.reject(new Error("no rpc"));
+    return fn.call(window, method, params || {});
   }
   function $(sel) {
     return document.querySelector(sel);

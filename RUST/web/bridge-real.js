@@ -441,6 +441,7 @@ function ingestState(d){
   if (document.getElementById("app")) document.getElementById("app").classList.add("a72-live");
   connected = true; lastError = null;
   version = String(d.version||version||"");
+  paintVersion();
   speedBps = +d.speedBps||0;
   rawItems = Array.isArray(d.items) ? d.items : [];
   /* audit item 8: the engine reports a corrupt downloads.json in `state` — say it once
@@ -1698,6 +1699,26 @@ window.A72 = {
   live: live
 };
 
+/* The screen wiring (wiring.js) and the desktop shell hooks (desktop.js) call
+ * window.rpc directly. It used to live only inside this IIFE, so every one of those
+ * calls fell through to "no rpc" in the live app — the Statistics screen could not
+ * read the engine at all — while shot mode hid it behind staged data. The entry point
+ * the wiring calls now exists on window, and window.A72.rpc stays as the second seam. */
+window.rpc = rpc;
+
+
+/* The About dialog used to carry a hardcoded "Version 1.0.0 · Build 72" that no build
+ * ever produced. It now shows what the engine reports, and a dash until it answers. */
+function paintVersion(){
+  var text = version ? ("v" + version) : "—";
+  var about = q("#aboutVersion");
+  if (about) about.textContent = version ? ("Version " + version) : "Version —";
+  var inst = q("#updState-app");
+  if (inst) inst.textContent = version ? ("installed " + version) : "installed —";
+  var chip = q("#verChip-app");
+  if (chip) chip.textContent = text;
+}
+
 /* ================= boot ================= */
 if (!shotMode){
   Gset("simOn = false");                     /* the kit's fake simulation never runs again */
@@ -1706,6 +1727,7 @@ if (!shotMode){
   if (arr0){ arr0.length = 0; if (window.renderDashboard) window.renderDashboard(); }  /* clear the demo seed immediately */
   setInterval(pollOnce, POLL_MS);
   pollOnce();
+  paintVersion();
   console.log("[A72] bridge-real active — POST /rpc + 800ms state poll; simulation off; kit controls wired to the real engine");
 } else {
   console.log("[A72] shot mode (?shot=1) — bridge passive so reference screenshots keep their staged data");

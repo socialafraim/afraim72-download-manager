@@ -87,10 +87,20 @@ pub fn data_dir() -> Result<PathBuf, String> {
 
 /// A non-empty directory override from the environment, if the variable is set.
 fn env_dir(var: &str) -> Option<PathBuf> {
-    match std::env::var_os(var) {
-        Some(v) if !v.is_empty() => Some(PathBuf::from(v)),
-        _ => None,
+    let value = std::env::var_os(var)?;
+    if value.is_empty() {
+        return None;
     }
+    let path = PathBuf::from(value);
+    #[cfg(windows)]
+    {
+        // A POSIX override cannot name a Windows folder. Taking it is how a Linux path
+        // ended up as the download folder of a Windows build; the default is used instead.
+        if path.to_string_lossy().starts_with('/') {
+            return None;
+        }
+    }
+    Some(path)
 }
 
 /// Default data folder for a given executable folder (no environment involved).

@@ -22,6 +22,7 @@
   }
   function rpcCall(method, params) {
     if (typeof window.rpc === "function") return window.rpc(method, params || {});
+    if (window.A72 && typeof window.A72.rpc === "function") return window.A72.rpc(method, params || {});
     if (window.A72 && typeof window.A72.refresh === "function") return null;
     return null;
   }

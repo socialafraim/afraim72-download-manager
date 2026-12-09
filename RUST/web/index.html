@@ -98,7 +98,8 @@ textarea{resize:vertical}
     radial-gradient(700px 500px at 6% 112%, rgba(10,30,65,.10), transparent 60%),
     var(--bg-deep);
 }
-body.shot #shotnav{display:none}
+body:not(.shot) #shotnav{display:none}   /* the prototype screen-picker is a documentation tool, never part of the shell */
+body.shot #shotnav{display:flex}
 body.shot #stage{padding:0}
 
 /* ---------- Prototype navigator ---------- */
@@ -2132,7 +2133,7 @@ table.tk tr:hover td{background:#F4F7FC}
             <svg class="mark"><use href="#i-logo"/></svg>
             <b>AFRAIM72</b>
             <span>DOWNLOAD&nbsp;MANAGER</span>
-            <span class="num" style="letter-spacing:.02em;font-size:12px;color:var(--txt2)">Version 1.0.0 · Build 72</span>
+            <span class="num" id="aboutVersion" style="letter-spacing:.02em;font-size:12px;color:var(--txt2)">Version —</span>
             <span class="coded">Coded by Afraim72</span>
           </div>
           <div class="vchips">
@@ -2144,7 +2145,7 @@ table.tk tr:hover td{background:#F4F7FC}
               <svg class="icon"><use href="#i-logo"/></svg>
               <div class="ui">
                 <b>AFRAIM72</b>
-                <span class="upd-state" id="updState-app">installed 1.0.0 · Build 72</span>
+                <span class="upd-state" id="updState-app">installed —</span>
               </div>
               <button class="btn gho sm upd-btn" data-upd="app"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
             </div>
@@ -2297,7 +2298,7 @@ table.tk tr:hover td{background:#F4F7FC}
           </div>
 
           <div class="dtab on" data-tdtab="files">
-            <div class="ph"><b style="font-size:12.5px">Content — 8 items</b><span class="num">8 of 8 selected · 1.77 GiB</span></div>
+            <div class="ph"><b style="font-size:12.5px">Content — 8 items</b><span class="num" style="margin-inline-start:8px">· 8 of 8 selected · 1.77 GiB</span></div>
             <label class="check"><input type="checkbox" checked><b>Setup.exe</b><span class="num" style="margin-inline-start:auto">1.20 GiB</span></label>
             <label class="check"><input type="checkbox" checked><b>setup-1.bin</b><span class="num" style="margin-inline-start:auto">412 MB</span></label>
             <label class="check"><input type="checkbox" checked><b>setup-2.bin</b><span class="num" style="margin-inline-start:auto">86.4 MB</span></label>
@@ -2444,7 +2445,7 @@ table.tk tr:hover td{background:#F4F7FC}
           </div>
         </div>
         <div class="dlg-foot">
-          <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>لم تُضبط جدولة بعد · No schedule armed yet</div>
+          <div class="note"><span class="dot" style="width:6px;height:6px;background:var(--txt3)"></span>لم تُضبط أي جدولة بعد.</div>
                   <div class="micro" style="letter-spacing:.02em;margin-top:8px">Kit sample data — queues, plans and quotas become engine-managed after the build (10-UI-TRACEABILITY §2 row 12)</div>
           <button class="btn pri" data-act="sched-start">Start now</button>
           <button class="btn gho" data-act="sched-stop">Stop</button>
@@ -3531,7 +3532,7 @@ if(auUrl){ auUrl.addEventListener("input", runProbe); auUrl.addEventListener("pa
 /* ---------- live update checks — REAL GitHub Releases API reads; the verdict is never faked ---------- */
 const AFRAIM72_REPO = "Afraim72/AFRAIM72-Download-Manager"; /* the GitHub repo (owner/name) hosting AFRAIM72 releases */
 const UPD = {
-  app:    { label:"AFRAIM72",                      short:"AFRAIM72", disp:"1.0.0 · Build 72",  cur:"1.0.0",      repo:AFRAIM72_REPO,       rel:"https://github.com/"+AFRAIM72_REPO+"/releases/latest", pretty:v=>"v"+v },
+  app:    { label:"AFRAIM72",                      short:"AFRAIM72", disp:"—",                cur:"",           repo:AFRAIM72_REPO,       rel:"https://github.com/"+AFRAIM72_REPO+"/releases/latest", pretty:v=>"v"+v },
   ytdlp:  { label:"The video downloader (yt-dlp)", short:"yt-dlp",   disp:"stable@2026.10.30", cur:"2026.10.30", repo:"yt-dlp/yt-dlp",     rel:"https://github.com/yt-dlp/yt-dlp/releases/latest", pretty:v=>"stable@"+v },
   ffmpeg: { label:"FFmpeg",                        short:"FFmpeg",   disp:"7.1",               cur:"7.1",        repo:"GyanD/codexffmpeg", rel:"https://github.com/GyanD/codexffmpeg/releases/latest", pretty:v=>v }
 };
