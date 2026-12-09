@@ -60,17 +60,19 @@ mod imp {
         if s.is_empty() {
             return Ok(String::new());
         }
-        // R4-TR8 (AR-18): idempotency guard — see the non-Windows twin. The store save
-        // boundary re-protects on every persist; an already-DPAPI-marked value must not
-        // be wrapped again (unprotect strips exactly one layer).
-        // R4-TR8F (challenge 3-b): the guard is kept ONLY for `a72dpapi:`. DPAPI wrapping
-        // is content-agnostic — a real password starting with `a72plain:` is wrapped whole
-        // and decrypts byte-exactly, so it needs no escape here. The residual class for
-        // this guard is a real password that is exactly `a72dpapi:<valid DPAPI blob under
-        // this user's key>` — cryptographically negligible, and when it is NOT such a
-        // blob, unprotect below fails honestly (Err → the caller keeps the stored value
-        // and warns) instead of silently corrupting.
-        if s.starts_with("a72dpapi:") {
+        // Idempotency, decided by evidence rather than by a prefix. The store save
+        // boundary re-protects on every persist, so an already-wrapped value must not be
+        // wrapped again — but a value that merely STARTS with the marker is not evidence
+        // of that: it is whatever the user typed. Until 2026-12-09 this returned any
+        // `a72dpapi:`-prefixed string unchanged, so a password beginning with the marker
+        // reached downloads.json in clear text on Windows, which is the same defect
+        // R4-TR8F closed on the non-Windows twin by escaping marker-prefixed values.
+        // The test is now an actual unprotect: a genuine blob under this user's key
+        // decodes (keep it), anything else is a typed password that looks like a blob and
+        // is wrapped whole below — DPAPI is content-agnostic, so it round-trips
+        // byte-exactly. A typed password that IS a valid blob under this user's key
+        // remains the only unhandled case, and it is not a value anyone can type.
+        if s.starts_with("a72dpapi:") && Self::unprotect(Some(s)).is_ok() {
             return Ok(s.to_string());
         }
         let bytes = s.as_bytes();
@@ -285,15 +287,14 @@ pub fn at_rest_keys_from_data_dir(data_dir: &Path) -> Result<AtRestKeys, SecretE
 /// - Linux: real encryption — `a72enc:v1:` + base64(IV || ciphertext || HMAC-tag),
 ///   AES-256-CBC with PKCS7 padding from the cbc crate, HMAC-SHA256 encrypt-then-MAC.
 ///
-/// Idempotency (owner directive): an already-`a72enc:v1:`-prefixed value is passed
-/// through UNCHANGED (not double-wrapped) — the same pattern R4 used for the Windows
-/// `a72dpapi:` guard. Residual class, documented honestly: a REAL password that happens
-/// to start with `a72enc:v1:` is therefore stored raw by this guard; it still round-trips
-/// through `unprotect_with`'s literal fallback (its remainder will not decode as a valid
-/// envelope) — UNLESS the remainder happens to be a valid envelope-shaped base64, in
-/// which case unprotect refuses with an honest MAC error instead of guessing (same
-/// negligible-class shape as the Windows `a72dpapi:` residual above; never silent
-/// corruption).
+/// Idempotency (owner directive): an already-protected value is not wrapped twice — but
+/// "already protected" is decided by VERIFYING it, never by its prefix. A value that
+/// merely starts with `a72enc:v1:` (or, on Windows, `a72dpapi:`) is what the user typed,
+/// and treating the prefix as proof wrote such a password to disk in the clear on the
+/// shipping platform (found 2026-12-09; the Linux twin had the same shape). The rule now:
+/// pass a value through only when `unprotect_with` verifies it as ours — the HMAC for the
+/// envelope, a real DPAPI decode for the Windows blob — and encrypt everything else, which
+/// round-trips a typed marker-looking password byte-exactly.
 #[cfg(windows)]
 pub fn protect_with(secret: Option<&str>, keys: &AtRestKeys) -> Result<String, SecretError> {
     let _ = keys; // DPAPI derives its keys inside the OS.
@@ -558,7 +559,14 @@ mod at_rest {
             // through, NOT double-wrapped. Residual class documented at the public
             // `protect_with` (real passwords starting with the marker round-trip via
             // unprotect_with's literal fallback).
-            Some(s) if s.starts_with(MARKER) => Ok(s.to_string()),
+            // Idempotency by evidence, not by prefix (2026-12-09): a value that merely
+            // STARTS with the marker is whatever the user typed, and returning it raw put
+            // a typed password on disk in the clear. It is kept only when it verifies as
+            // one of our envelopes — the HMAC decides, not the text — and anything else is
+            // encrypted below, which still keeps the persist boundary from double-wrapping.
+            Some(s) if s.starts_with(MARKER) && unprotect_with(Some(s), keys).is_ok() => {
+                Ok(s.to_string())
+            }
             Some(s) => {
                 // Fresh OS-RNG IV per record — CBC with a repeated IV is detectable, so
                 // this is non-negotiable (work order §5; tested: fresh-IV test).
