@@ -430,6 +430,8 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "set.looks-gap",
     "set.maintenance-gap",
     "set.max-conn",
+    "set.menu-help-gap",
+    "set.menu-update-gap",
     "set.motw",
     "set.no-backing",
     "set.no-categories",
