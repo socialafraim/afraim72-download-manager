@@ -15,7 +15,7 @@ members = [
 field_reassign_with_default = "allow"
 
 [workspace.package]
-version = "2.18.3" # honest settings persistence, de-seeded screens, icon resource
+version = "2.19.0" # torrent web seeds (BEP 19), resume/checkpoint hardening, honest screens
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Eng. Afraim Malak"]

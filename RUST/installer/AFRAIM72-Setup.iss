@@ -20,7 +20,7 @@
 ; ==========================================================================================================
 
 #ifndef AppVersion
-  #define AppVersion "2.18.3"
+  #define AppVersion "2.19.0"
 #endif
 
 #define AppName "AFRAIM72 Download Manager"
