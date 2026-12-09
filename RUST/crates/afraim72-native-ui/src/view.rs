@@ -393,6 +393,8 @@ pub enum Msg {
     PickName(String),
     PickUp,
     PickGo,
+    ToggleLayout,
+    ClearNotice,
 }
 
 pub struct App {
@@ -450,6 +452,9 @@ pub struct App {
     menu: bool,
     /// The app menu's Language submenu, expanded in place (index.html .langroot.open).
     langsub: bool,
+    /// index.html body.compact-layout: cards by default, one tighter row per download when
+    /// the View menu's Layout item is switched off.
+    layout_cards: bool,
     /// The file picker behind the menu's list export and import: 0 import .a72list,
     /// 1 import .ef2, 2 export .a72list, 3 export .ef2.
     pick_mode: u8,
@@ -1497,6 +1502,26 @@ fn sidebar(app: &App) -> Element<'static, Msg> {
 }
 
 fn bottombar(app: &App) -> Element<'static, Msg> {
+    // The answer to the last action lands here instead of the command bar: the reference
+    // announces the same things in a toast, and a notice nobody can see is no notice at all.
+    if let Some((err, text)) = &app.notice {
+        return Element::from(
+            iced::widget::mouse_area(Element::from(
+                Container::new(txt_c(
+                    text.clone(),
+                    11.5,
+                    if *err { c(0xFF, 0xD5, 0xD5) } else { Color::WHITE },
+                ))
+                .padding([8, 14])
+                .style(|_t: &Theme| container::Style {
+                    background: Some(NAVY.into()),
+                    border: iced::border::rounded(14),
+                    ..Default::default()
+                }),
+            ))
+            .on_press(Msg::ClearNotice),
+        );
+    }
     let items = order(
         app.rtl(),
         vec![
@@ -1868,6 +1893,96 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
     ))
 }
 
+/// One download as a compact row (index.html body.compact-layout .acard): the badge, the
+/// name and host, the speed, the control and the bar, all on one line under the head.
+fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
+    let ext = item
+        .name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_uppercase())
+        .unwrap_or_else(|| "FILE".to_string());
+    let badge = Element::from(
+        Container::new(txt_c(ext, 9.0, Color::WHITE))
+            .width(Length::Fixed(30.0))
+            .height(Length::Fixed(30.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(9),
+                ..Default::default()
+            }),
+    );
+    let action = action_for(&item.state);
+    let mut control = button(Element::from(
+        Container::new(txt_c("\u{2161}", 11.0, TXT3))
+            .width(Length::Fixed(26.0))
+            .height(Length::Fixed(26.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    ))
+    .padding(0)
+    .style(|_t: &Theme, _s| button::Style {
+        background: Some(CHIP_BG.into()),
+        text_color: TXT3,
+        border: iced::border::rounded(99),
+        ..Default::default()
+    });
+    control = match action {
+        Some(Act::Pause) => control.on_press(Msg::TogglePause(item.id.clone(), true)),
+        Some(Act::Resume) => control.on_press(Msg::TogglePause(item.id.clone(), false)),
+        Some(Act::Open) => control.on_press(Msg::OpenItem(item.id.clone())),
+        None => control,
+    };
+    let mut sub_parts: Vec<String> = Vec::new();
+    if !item.host.is_empty() {
+        sub_parts.push(item.host.clone());
+    }
+    sub_parts.push(format!("{:.0}%", item.progress * 100.0));
+    if item.size > 0 {
+        sub_parts.push(fmt_size(item.size as u64));
+    }
+    let sub = sub_parts.join(" \u{00b7} ");
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                badge,
+                col_of(
+                    vec![
+                        bold(ltr_run(&item.name), 12.0, TXT),
+                        // The card's own facts, on the line under the name so the row stays one
+                        // line wide: host, how far along, and the size the bar is measuring.
+                        txt_c(sub, 10.5, TXT3),
+                    ],
+                    0.0,
+                ),
+                filler(),
+                if item.resumable {
+                    chip(app.tr("t.resumable"), Some(ACC))
+                } else {
+                    Element::from(text(" "))
+                },
+                chip(format!("{} {}", item.parts, app.tr("unit.parts")), None),
+                txt_c(fmt_speed(item.speed_bps), 11.5, TXT2),
+                Element::from(control),
+            ],
+        ),
+        10.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![head, pbar(item.progress)], 7.0))
+            .padding(10)
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
+}
+
 fn queue_panel(app: &App) -> Element<'static, Msg> {
     let count = |f: QueueFilter| -> u64 {
         app.items
@@ -2001,6 +2116,15 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
 
     if app.items.is_empty() {
         body = body.push(card(txt_c(app.tr("empty.downloads"), 12.0, TXT3)));
+    } else if !app.layout_cards {
+        // body.compact-layout: one column, and each card's middle row laid flat, so the rows
+        // are tighter without dropping anything the card shows.
+        for item in &app.items {
+            body = body.push(Element::from(
+                iced::widget::mouse_area(active_row(app, item))
+                    .on_press(Msg::ShowItem(item.id.clone())),
+            ));
+        }
     } else {
         for chunk in app.items.chunks(3) {
             let mut line: Vec<Element<'static, Msg>> = Vec::new();
@@ -2330,6 +2454,7 @@ impl App {
             minimon: false,
             menu: false,
             langsub: false,
+            layout_cards: true,
             pick_mode: 0,
             pick_dir: String::new(),
             pick_entries: Vec::new(),
@@ -2465,6 +2590,12 @@ impl App {
         }
         // A screenshot harness needs the app menu open without a click, and its Language
         // submenu expanded when the capture is of that state.
+        if std::env::var("AFRAIM72_LAYOUT")
+            .map(|v| v == "compact")
+            .unwrap_or(false)
+        {
+            app.layout_cards = false;
+        }
         if std::env::var("AFRAIM72_MENU").is_ok() {
             app.menu = true;
             app.langsub = std::env::var("AFRAIM72_LANGSUB").is_ok();
@@ -2553,6 +2684,20 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::PickGo => pick_go(app),
+        Msg::ToggleLayout => {
+            app.layout_cards = !app.layout_cards;
+            app.notice = Some((
+                false,
+                app.tr(if app.layout_cards {
+                    "t.layout-cards-full-previews-back"
+                } else {
+                    "t.layout-compact-list-single-column-tighter-rows"
+                })
+                .to_string(),
+            ));
+            app.menu = false;
+        }
+        Msg::ClearNotice => app.notice = None,
         Msg::ClearDone => {
             // The engine's own remove, one item at a time, and never with its files: the
             // reference's Clear completed takes the finished rows out of the list.
@@ -6426,6 +6571,7 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
         menu_line(app, "t.retry-failed", None, Some(Msg::RetryFailed)),
         menu_rule(),
         menu_group(app, "t.view"),
+        menu_line(app, "t.layout-cards", None, Some(Msg::ToggleLayout)),
         menu_line(app, "t.mini-monitor", None, Some(Msg::MiniMon(!app.minimon))),
         menu_line(app, "t.statistics", None, Some(Msg::OpenStats)),
         menu_line(app, "t.themes", None, Some(Msg::MenuPick(7))),
