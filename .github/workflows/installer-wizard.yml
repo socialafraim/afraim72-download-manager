@@ -121,6 +121,12 @@ jobs:
           Write-Host "--- language files the tree carries:"
           Get-ChildItem "RUST\installer\lang\*.isl" | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
+      # Inno Setup's controls are Delphi VCL windows (classes TNewButton, TNewRadioButton),
+      # not standard Win32 BUTTONs, so UI Automation sees the form and none of its buttons:
+      # the first UIA attempt found zero Button elements under the wizard window. The controls
+      # are ordinary child HWNDs though, so enumerate them, read their captions, and drive them
+      # with the mouse messages VCL actually handles. Every page change is verified by diffing
+      # the child-window dump before and after, not by trusting that a click landed.
       - name: run the wizard in Arabic and capture two pages
         shell: pwsh
         working-directory: .
@@ -129,19 +135,38 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           Add-Type @"
           using System;
+          using System.Text;
+          using System.Collections.Generic;
           using System.Runtime.InteropServices;
-          public class Win32Fg {
-            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+          public class W32 {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+            [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr h, EnumProc cb, IntPtr l);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            public struct RECT { public int Left, Top, Right, Bottom; }
+            public static List<IntPtr> Children(IntPtr root) {
+              var list = new List<IntPtr>();
+              EnumChildWindows(root, (h, l) => { list.Add(h); return true; }, IntPtr.Zero);
+              return list;
+            }
+            public static string ClassOf(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
+            public static string TextOf(IntPtr h) { var sb = new StringBuilder(1024); GetWindowTextW(h, sb, 1024); return sb.ToString(); }
           }
           "@
+          function Norm([string]$s) { return ($s -replace '&', '').Trim() }
           $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
           if (-not $setup) { throw "no setup exe was produced" }
           Write-Host "setup: $($setup.FullName) ($($setup.Length) bytes)"
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/LANG=arabic","/SP-" -PassThru
           # Inno extracts itself and relaunches from %TEMP% (AFRAIM72-Setup-*.tmp), so the
-          # wizard window belongs to the CHILD, not to the process we started — polling
-          # $p.MainWindowHandle alone reported "never showed a window" while two setup
-          # processes were alive. Look for any visible setup window instead.
+          # wizard window belongs to the CHILD, not to the process we started.
           $hwnd = [IntPtr]::Zero
           for ($i = 0; $i -lt 180; $i++) {
             Start-Sleep -Milliseconds 500
@@ -153,111 +178,94 @@ jobs:
           if ($hwnd -eq [IntPtr]::Zero) {
             Write-Host "--- setup processes seen:"
             Get-Process | Where-Object { $_.ProcessName -like "*AFRAIM72*" } | Select-Object Id, ProcessName, MainWindowHandle, MainWindowTitle | Format-Table | Out-String | Write-Host
-            Write-Host "--- every window title on this session:"
-            Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object Id, ProcessName, MainWindowTitle | Format-Table | Out-String | Write-Host
             if ($p.HasExited) { throw "the setup exited before showing a window (code $($p.ExitCode)) - /LANG=arabic could not be driven non-interactively here" }
             throw "the setup ran but no AFRAIM72 window appeared in 90s - no screenshot is possible on this runner"
           }
           function Shot([string]$path) {
-            [Win32Fg]::SetForegroundWindow($hwnd) | Out-Null
-            Start-Sleep -Milliseconds 1200
+            [W32]::ShowWindow($hwnd, 9) | Out-Null
+            [W32]::SetForegroundWindow($hwnd) | Out-Null
+            Start-Sleep -Milliseconds 1500
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
             $g = [System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
             $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $bmp.Dispose()
-            # Which window the shot belongs to, so an image can be attributed to a page.
             $title = (Get-Process -Id $script:winPid -ErrorAction SilentlyContinue).MainWindowTitle
             Write-Host "saved $path ($((Get-Item $path).Length) bytes) title='$title'"
           }
-          Shot "RUST\installer\Output\wizard-1-welcome.png"
-          # Driving the licence page by keystroke was a guess and it failed twice: {ENTER}
-          # refused the licence, {UP} did not move the radio either, and both captures came
-          # back byte-identical. Focus starts on the default button, not on the radio group,
-          # so the keys went to the button. UI Automation addresses the controls themselves:
-          # select the accept radio through its SelectionItemPattern, then invoke the Next
-          # button by the label the Arabic .isl gives it, so nothing depends on where focus
-          # happens to be.
-          Add-Type -AssemblyName UIAutomationClient
-          Add-Type -AssemblyName UIAutomationTypes
-          $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-          # The first page is the WELCOME page; the licence page comes after it. That is why
-          # every earlier attempt failed: there were no radio buttons to move on page one, so
-          # the keys went to a welcome page whose default button was not focused either.
-          # Find the Next button by the label the Arabic message file gives it, and press it.
+          # The wizard's own controls: class name plus caption, visible ones only, so the dump
+          # is a fingerprint of the page that is on screen.
+          function Dump([string]$tag) {
+            $rows = @()
+            foreach ($h in [W32]::Children($hwnd)) {
+              if (-not [W32]::IsWindowVisible($h)) { continue }
+              $rows += ("{0}|{1}" -f [W32]::ClassOf($h), [W32]::TextOf($h))
+            }
+            Write-Host "--- page dump [$tag]: $($rows.Count) visible controls"
+            $rows | Sort-Object -Unique | ForEach-Object { Write-Host "  $_" }
+            return ($rows | Sort-Object)
+          }
+          function Find-Ctl([string]$cls, [string]$caption) {
+            foreach ($h in [W32]::Children($hwnd)) {
+              if (-not [W32]::IsWindowVisible($h)) { continue }
+              if ([W32]::ClassOf($h) -ne $cls) { continue }
+              if ((Norm ([W32]::TextOf($h))) -eq (Norm $caption)) { return $h }
+            }
+            return [IntPtr]::Zero
+          }
+          function Click-Ctl([IntPtr]$h, [string]$what) {
+            if ($h -eq [IntPtr]::Zero) { throw "control not found: $what" }
+            if (-not [W32]::IsWindowEnabled($h)) { throw "control is disabled: $what" }
+            $r = New-Object W32+RECT
+            [W32]::GetClientRect($h, [ref]$r) | Out-Null
+            $x = [int](($r.Right - $r.Left) / 2); $y = [int](($r.Bottom - $r.Top) / 2)
+            $lp = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+            [W32]::PostMessage($h, 0x0201, [IntPtr]1, $lp) | Out-Null
+            Start-Sleep -Milliseconds 120
+            [W32]::PostMessage($h, 0x0202, [IntPtr]0, $lp) | Out-Null
+            Write-Host "clicked $what at client $x,$y"
+          }
           $nextRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^ButtonNext=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $nextLabel = ($nextRaw -replace '&', '').Trim()
-          Write-Host "next button label from ar.isl: '$nextLabel'"
-          $btnCond = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::Button)
-          function Find-Next($root) {
-            $buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
-            for ($i = 0; $i -lt $buttons.Count; $i++) {
-              if ($buttons[$i].Current.Name -eq $nextLabel) { return $buttons[$i] }
-            }
-            for ($i = 0; $i -lt $buttons.Count; $i++) { Write-Host ("  button[{0}] name='{1}'" -f $i, $buttons[$i].Current.Name) }
-            return $null
-          }
-          function Press-Next($button) {
-            try {
-              $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-              Write-Host "next invoked through InvokePattern"
-            } catch {
-              Write-Host "no InvokePattern ($($_.Exception.Message)); clicking the clickable point instead"
-              Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse -Namespace W
-              $r = $button.Current.BoundingRectangle
-              [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
-              Start-Sleep -Milliseconds 200
-              [W.Mouse]::mouse_event(0x0002, 0, 0, 0, 0)
-              [W.Mouse]::mouse_event(0x0004, 0, 0, 0, 0)
-              Write-Host "next clicked at $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))"
-            }
-          }
-          $welcomeNext = Find-Next $root
-          if (-not $welcomeNext) { throw "the welcome page's Next button ('$nextLabel' from ar.isl) was not found" }
-          Press-Next $welcomeNext
-          Start-Sleep -Seconds 2
-          $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-          $radioCond = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::RadioButton)
-          $radios = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $radioCond)
-          Write-Host "licence page radio buttons: $($radios.Count)"
-          for ($i = 0; $i -lt $radios.Count; $i++) {
-            $sel = $radios[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
-            Write-Host ("  radio[{0}] name='{1}' selected={2}" -f $i, $radios[$i].Current.Name, $sel)
-          }
-          if ($radios.Count -lt 2) {
-            Write-Host "--- every control the wizard exposes right now:"
-            $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-            for ($i = 0; $i -lt $all.Count; $i++) {
-              Write-Host ("  [{0}] type={1} name='{2}'" -f $i, $all[$i].Current.ControlType.ProgrammaticName, $all[$i].Current.Name)
-            }
-            throw "expected the licence page's two radio buttons, found $($radios.Count) - the wizard is not on the licence page"
-          }
-          # The refused radio is the one selected by default, so the accept one is the other.
-          $accept = $null
-          for ($i = 0; $i -lt $radios.Count; $i++) {
-            if (-not $radios[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { $accept = $radios[$i]; break }
-          }
-          if (-not $accept) { $accept = $radios[0] }
-          $accept.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-          Start-Sleep -Milliseconds 700
-          $nowSel = $accept.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
-          Write-Host ("selected radio: '{0}' selected={1}" -f $accept.Current.Name, $nowSel)
-          if (-not $nowSel) { throw "the accept radio did not take the selection, so the licence would still be refused" }
+          $nextLabel = Norm $nextRaw
+          $acceptRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^LicenseAccepted=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $acceptLabel = Norm $acceptRaw
+          $selectDirRaw = (Select-String -Path "RUST\installer\lang\ar.isl" -Pattern '^WizardSelectDir=(.*)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $selectDirLabel = Norm $selectDirRaw
+          Write-Host "next label from ar.isl: '$nextLabel'"
+          Write-Host "accept label from ar.isl: '$acceptLabel'"
+          Write-Host "select-dir label from ar.isl: '$selectDirLabel'"
 
-          # Now leave the licence page for the page after it.
-          $licenceNext = Find-Next $root
-          if (-not $licenceNext) { throw "the licence page's Next button ('$nextLabel') was not found" }
-          Press-Next $licenceNext
+          Shot "RUST\installer\Output\wizard-1-welcome.png"
+          $page1 = Dump "welcome"
+
+          # Page 1 is the WELCOME page: press Next to reach the licence page.
+          Click-Ctl (Find-Ctl "TNewButton" $nextLabel) "welcome Next"
+          Start-Sleep -Seconds 2
+          $page2 = Dump "licence"
+          if (($page1 -join "`n") -eq ($page2 -join "`n")) {
+            throw "the wizard did not leave the welcome page: the control dump is identical before and after Next"
+          }
+          # The licence page carries the two radio buttons the message file names. The accept
+          # radio is identified by the label, not by position, so RTL order cannot flip it.
+          Click-Ctl (Find-Ctl "TNewRadioButton" $acceptLabel) "accept radio"
+          Start-Sleep -Milliseconds 800
+          Click-Ctl (Find-Ctl "TNewButton" $nextLabel) "licence Next"
           Start-Sleep -Seconds 3
+          $page3 = Dump "after licence"
+          if (($page2 -join "`n") -eq ($page3 -join "`n")) {
+            throw "the wizard stayed on the licence page after accepting it and pressing Next"
+          }
+          foreach ($row in $page3) {
+            if ($row -like "TNewRadioButton|*") { throw "the licence radios are still on screen after Next: the licence was not accepted" }
+          }
+          if (-not ($page3 -match [regex]::Escape("|$selectDirLabel"))) {
+            Write-Host "note: no control caption equals the select-dir label '$selectDirLabel' on the page after the licence"
+          }
           Shot "RUST\installer\Output\wizard-2-middle.png"
+
           # A second page only counts if it is a second page. Two identical captures used to
-          # be uploaded as "welcome" and "middle" while the step went green, which is the
-          # same false-success class as an empty screenshot.
+          # be uploaded as "welcome" and "middle" while the step went green.
           $h1 = (Get-FileHash "RUST\installer\Output\wizard-1-welcome.png" -Algorithm SHA256).Hash
           $h2 = (Get-FileHash "RUST\installer\Output\wizard-2-middle.png" -Algorithm SHA256).Hash
           Write-Host "wizard-1 sha256 $h1"
