@@ -3742,10 +3742,12 @@ mod tests {
         let sock = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind the uTP peer");
         let utp_addr = sock.local_addr().unwrap();
         let bf_bytes = fx.meta.pieces.len().div_ceil(8);
+        let piece_count = fx.meta.pieces.len();
         let payload = fx.payload.clone();
         let seeder = std::thread::spawn(move || {
             let (mut session, _from) = crate::torrent_utp::accept(sock, 5000).expect("uTP accept");
-            session.set_io_timeout_ms(2000);
+            // generous: a slow CI machine must not be mistaken for a dead session
+            session.set_io_timeout_ms(5000);
             let mut hs = [0u8; 68];
             session.read_exact(&mut hs).expect("handshake");
             let mut reply = Vec::new();
@@ -3794,6 +3796,11 @@ mod tests {
                         return served;
                     }
                     served += 1;
+                    if served >= piece_count {
+                        // every piece is on the wire: stop reading, so the test does not sit on
+                        // the socket timeout after the leech has finished
+                        return served;
+                    }
                 }
                 // every other message (the leech's bitfield/keep-alive) is skipped honestly
             }
