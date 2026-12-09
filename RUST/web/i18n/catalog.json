@@ -10836,6 +10836,16 @@
       }
     ]
   },
+  "t.show-details": {
+    "en": "Show details »",
+    "sites": [
+      {
+        "file": "RUST/web/index.html",
+        "line": 3225,
+        "kind": "textContent"
+      }
+    ]
+  },
   "t.show-mini-monitor": {
     "en": "Show Mini Monitor",
     "sites": [

@@ -3217,9 +3217,12 @@ function flipArrows(){
   });
 }
 function hideDetailsLabel(open){
-  var rtl = (document.getElementById("app")||document.documentElement).getAttribute("dir")==="rtl";
-  if(open) return rtl ? '<span dir="ltr">Hide details \u00ab</span>' : "\u00ab Hide details";
-  return rtl ? '<span dir="ltr">\u00bb Show details</span>' : "Show details \u00bb";
+  /* v2.19.1: the label comes from the catalog like every other word on the screen. It used
+     to be two hardcoded English sentences, so French and Arabic kept reading English here
+     however complete their locale was. The chevron is part of the sentence, so each language
+     puts it on the side its own reading direction expects, and the label is no longer forced
+     into an English-direction span. */
+  return T(open ? "t.hide-details" : "t.show-details");
 }
 function tick(){
   if(!simOn) return;

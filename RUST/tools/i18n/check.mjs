@@ -67,9 +67,21 @@ for (const l of languages) {
   // ("Audio", "Menu", "Proxy"). That is not an untranslated key, so the locale names them
   // in <code>.same.json and they count as translated. Anything not listed still counts as
   // untranslated, which keeps "identical because nobody did it" visible.
+  // The same-list now has to say why. A plain list of keys still counts, so a locale that
+  // has not been converted keeps its number, but it is named in the warnings: an excuse
+  // nobody had to write down is how "identical because it was never done" stays invisible.
   let sameOK = new Set();
   try {
-    sameOK = new Set(JSON.parse(fs.readFileSync(path.join(LOCALES, l.code + '.same.json'), 'utf8')));
+    const raw = JSON.parse(fs.readFileSync(path.join(LOCALES, l.code + '.same.json'), 'utf8'));
+    if (Array.isArray(raw)) {
+      sameOK = new Set(raw);
+      warnings.push(`${l.code}: ${path.basename(LOCALES)}/${l.code}.same.json lists ${raw.length} key(s) with no reason; convert it to {key: why}`);
+    } else {
+      for (const [k, why] of Object.entries(raw)) {
+        if (typeof why === 'string' && why.trim()) sameOK.add(k);
+        else warnings.push(`${l.code}: ${k} is listed as identical but has no reason, so it does not count`);
+      }
+    }
   } catch (e) { sameOK = new Set(); }
   for (const k of translatable) {
     const v = loc[k];

@@ -49,6 +49,22 @@ function textsIn(root){
   }
   return out;
 }
+/* Every visible element's own text, in document order, including the empty ones. textsIn
+ * drops empty nodes, so a string that resolved to nothing reads there as "no string here"
+ * and a blank sails through. Comparing this list element by element against the English
+ * render is what turns "the word vanished" into a defect. */
+function cellsIn(root){
+  var out = [], all = root.querySelectorAll('*');
+  for (var i = 0; i < all.length; i++) {
+    var el = all[i];
+    if (!visible(el)) continue;
+    if (el.closest('script,style')) continue;
+    var own = '';
+    for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.nodeValue;
+    out.push(own.replace(/\s+/g, ' ').trim());
+  }
+  return out;
+}
 function once(fn, tries){
   tries = tries || 0;
   var w = f.contentWindow;
@@ -75,6 +91,7 @@ once(function(){
     setTimeout(function(){
       var root = s.kind === 'main' ? doc.body : (doc.getElementById(s.kind === 'settings' ? 'dlg-settings' : 'dlg-' + s.name) || doc.body);
       result[s.id] = textsIn(root);
+      result[s.id + '__cells'] = cellsIn(root);
       if (openError) result[s.id + '__error'] = openError;
       setTimeout(next, 30);
     }, 90);
@@ -135,6 +152,26 @@ const allow = JSON.parse(fs.readFileSync(path.join(I18N, 'allow-english.json'), 
 const allowText = new Set(Object.values(allow).map((v) => v.en));
 const isData = (t) => !/\p{L}/u.test(t) || allowText.has(t);
 
+/* A painted string that is byte-identical to its English source is a MISS. The only excuse
+ * is a written one: the language names that exact string in locales/<code>.same.json with a
+ * reason ("Audio" is the French word too), or it is on the allow-list. A same-list that is a
+ * bare array of keys excuses nothing, because nobody had to say why. */
+const enSource = JSON.parse(fs.readFileSync(path.join(I18N, 'locales', 'en.json'), 'utf8'));
+const sameTexts = {};
+for (const lang of targets) {
+  const set = new Set();
+  const file = path.join(I18N, 'locales', lang + '.same.json');
+  if (fs.existsSync(file)) {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const [k, why] of Object.entries(raw)) {
+      if (Array.isArray(raw)) break;
+      if (typeof why === 'string' && why.trim() && typeof enSource[k] === 'string') set.add(enSource[k]);
+    }
+  }
+  sameTexts[lang] = set;
+}
+const strict = args.includes('--strict');
+
 const en = await run('en');
 if (process.env.A72_DEBUG) console.error('EN:', JSON.stringify(en).slice(0, 600));
 const results = {};
@@ -144,19 +181,34 @@ server.close();
 const rows = [];
 for (const s of screens()) {
   const enTexts = new Set((Array.isArray(en[s.id]) ? en[s.id] : []).filter((t) => typeof t === 'string'));
-  const row = { screen: s.id, rendered: 0, translated: 0, allowed: 0, untranslated: [] };
-  for (const lang of targets) row[lang] = 0;
+  const row = { screen: s.id, rendered: 0, translated: 0, allowed: 0, untranslated: [], blank: {}, blankKeys: [] };
+  for (const lang of targets) { row[lang] = 0; row.blank[lang] = 0; }
   const localeTexts = results[targets[0]] && results[targets[0]][s.id];
   if (!Array.isArray(localeTexts)) { rows.push({ ...row, error: (results[targets[0]] || {}).error || 'screen missing' }); continue; }
   for (const t of new Set(localeTexts)) {
     if (isData(t)) { row.allowed++; continue; }
     row.rendered++;
     let anyTranslated = false;
+    const identical = enTexts.has(t);
     for (const lang of targets) {
-      const same = enTexts.has(t);
-      if (!same) { row[lang]++; anyTranslated = true; }
+      if (!identical || sameTexts[lang].has(t)) { row[lang]++; anyTranslated = true; }
     }
     if (!anyTranslated) row.untranslated.push(t);
+  }
+  const enCells = Array.isArray(en[s.id + '__cells']) ? en[s.id + '__cells'] : [];
+  for (const lang of targets) {
+    const raw = (results[lang] || {})[s.id + '__cells'];
+    const cells = Array.isArray(raw) ? raw : [];
+    if (enCells.length && cells.length !== enCells.length) {
+      row.blankKeys.push(lang + '  ' + s.id + '  the screen has ' + cells.length + ' elements here and the English screen has ' + enCells.length);
+    }
+    const n = Math.min(cells.length, enCells.length);
+    for (let i = 0; i < n; i++) {
+      if (enCells[i] && !cells[i]) {
+        row.blank[lang]++;
+        row.blankKeys.push(lang + '  ' + s.id + '  blank where English shows ' + JSON.stringify(enCells[i].slice(0, 60)));
+      }
+    }
   }
   rows.push(row);
 }
@@ -174,3 +226,15 @@ for (const row of rows) {
 console.log('TOTAL'.padEnd(24) + String(tot.rendered).padStart(9) + String(tot.allowed).padStart(9) + targets.map((l) => cell(tot[l] + '/' + tot.rendered)).join('') + '  ' + tot.left);
 const sample = rows.flatMap((r) => r.untranslated).slice(0, 40);
 if (sample.length) { console.log('\nleft in English (sample):'); for (const t of sample) console.log('  ' + t.slice(0, 100)); }
+
+const blanks = rows.flatMap((r) => r.blankKeys);
+console.log('\nblank where a sentence belongs: ' + blanks.length);
+for (const b of blanks.slice(0, 40)) console.log('  ' + b);
+
+const failed = blanks.length > 0 || (strict && tot.left > 0);
+if (failed) {
+  console.log('\nFAIL: ' + (blanks.length ? blanks.length + ' blank(s) where the English screen has a sentence' : '') +
+    (blanks.length && strict && tot.left ? ', ' : '') +
+    (strict && tot.left ? tot.left + ' string(s) left in English' : ''));
+}
+process.exit(failed ? 1 : 0);
