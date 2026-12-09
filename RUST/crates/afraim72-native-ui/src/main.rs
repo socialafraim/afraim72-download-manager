@@ -198,12 +198,35 @@ fn host_of(url: &str) -> String {
         Some((_, rest)) => rest,
         None => url,
     };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // Only what follows a real `//` is an authority, and only an authority carries a
+    // port. A URI without one, like `magnet:?xt=...`, has no host at all: cutting the
+    // tail at the first `:` there would take the scheme's own separator for a port.
+    let (authority, has_authority) = match rest.strip_prefix("//") {
+        Some(a) => (a, true),
+        None => (rest, false),
+    };
+    let host = authority.split(['/', '?', '#']).next().unwrap_or_default();
     let host = match host.rsplit_once('@') {
         Some((_, h)) => h,
         None => host,
     };
-    host.split(':').next().unwrap_or_default().to_string()
+    if !has_authority {
+        // `magnet:?…` reads as `magnet`: a trailing colon on its own looks like a typo,
+        // and the row is showing the source kind, not a host that does not exist.
+        return host.trim_end_matches(':').to_string();
+    }
+    match host.rsplit_once(':') {
+        // Drop a trailing `:port` only when it really is one; an IPv6 literal keeps
+        // its brackets and its colons.
+        Some((h, port))
+            if !h.ends_with(']')
+                && !port.is_empty()
+                && port.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            h.to_string()
+        }
+        _ => host.to_string(),
+    }
 }
 
 /// The state word the view compares against. The view owns the catalogue keys
@@ -331,7 +354,11 @@ mod tests {
             host_of("http://user:pw@host.example:8080/x"),
             "host.example"
         );
-        assert_eq!(host_of("magnet:?xt=urn:btih:abc"), "magnet:");
+        // No authority, so no host: the row shows the source kind. The trailing colon
+        // is dropped because a lone `magnet:` reads as a typo, not as a host.
+        assert_eq!(host_of("magnet:?xt=urn:btih:abc"), "magnet");
+        assert_eq!(host_of("https://cdn.example.com:8080/x"), "cdn.example.com");
+        assert_eq!(host_of("ftp://host/file"), "host");
         assert_eq!(host_of(""), "");
     }
 

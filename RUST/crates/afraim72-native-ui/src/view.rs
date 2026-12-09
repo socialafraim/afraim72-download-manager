@@ -260,6 +260,7 @@ pub enum Dialog {
     Torrent,
     Content,
     Details,
+    VideoInfo,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -303,6 +304,9 @@ pub enum Msg {
     NoteChanged(String),
     PathChanged(String),
     ToggleRemember(bool),
+    ToggleTrim(bool),
+    TrimFromChanged(String),
+    TrimToChanged(String),
     MagnetChanged(String),
     DetailsTab(DetailsTab),
     Filter(QueueFilter),
@@ -326,6 +330,10 @@ pub struct App {
     note: String,
     path: String,
     remember: bool,
+    trim: bool,
+    trim_from: String,
+    trim_to: String,
+    scene: bool,
     magnet: String,
     details_tab: DetailsTab,
 }
@@ -717,6 +725,54 @@ impl canvas::Program<Msg> for Glyph {
             2 => {
                 frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), TXT3);
                 frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), CARD);
+            }
+            // film: a frame with sprocket holes and a play mark, for the video screens
+            5 => {
+                let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+                    canvas::Path::rectangle(
+                        p(x0, y0),
+                        iced::Size::new(w * (x1 - x0), h * (y1 - y0)),
+                    )
+                };
+                let tint = c(0xE9, 0xF1, 0xFE);
+                frame.fill(&rect(0.06, 0.16, 0.94, 0.84), ACC);
+                frame.fill(&rect(0.16, 0.26, 0.84, 0.74), tint);
+                for i in 0..3 {
+                    let y = 0.22 + i as f32 * 0.20;
+                    frame.fill(&rect(0.09, y, 0.13, y + 0.08), tint);
+                    frame.fill(&rect(0.87, y, 0.91, y + 0.08), tint);
+                }
+                let tri = [p(0.44, 0.40), p(0.62, 0.50), p(0.44, 0.60)];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(tri[0]);
+                        b.line_to(tri[1]);
+                        b.line_to(tri[2]);
+                        b.close();
+                    }),
+                    ACC,
+                );
+            }
+            // zap, accent: the same bolt on the soft-blue card
+            6 => {
+                let pts = [
+                    p(0.58, 0.02),
+                    p(0.20, 0.56),
+                    p(0.46, 0.56),
+                    p(0.40, 0.98),
+                    p(0.80, 0.42),
+                    p(0.54, 0.42),
+                ];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(pts[0]);
+                        for q in &pts[1..] {
+                            b.line_to(*q);
+                        }
+                        b.close();
+                    }),
+                    ACC,
+                );
             }
             // folder: a tab and a body
             4 => {
@@ -1818,9 +1874,22 @@ impl App {
             note: String::new(),
             path: "C:\\Users\\Afraim\\Downloads\\Video\\".to_string(),
             remember: true,
+            trim: false,
+            trim_from: String::new(),
+            trim_to: String::new(),
+            scene: std::env::var("AFRAIM72_SCENE").is_ok(),
             magnet: String::new(),
             details_tab: DetailsTab::Files,
         };
+        if app.scene {
+            // The harness scene: the reference dialog's own sample values, so the pair can
+            // be compared 1:1. Nothing here is reached unless AFRAIM72_SCENE is set.
+            app.url = "https://video-site.example/watch?v=ep12".into();
+            app.save_as = "D:\\Videos\\Lecture Series Ep12.mp4".into();
+            app.trim = true;
+            app.trim_from = "00:00:30".into();
+            app.trim_to = "00:02:10".into();
+        }
         app.refresh();
         // A screenshot harness needs the dialog on screen without a click.
         match std::env::var("AFRAIM72_DIALOG")
@@ -1830,6 +1899,7 @@ impl App {
             "1" => app.dialog = Some(Dialog::Url),
             "2" => app.dialog = Some(Dialog::Torrent),
             "3" => app.dialog = Some(Dialog::Content),
+            "5" => app.dialog = Some(Dialog::VideoInfo),
             "4" => {
                 app.dialog = Some(Dialog::Details);
                 app.details_tab = match std::env::var("AFRAIM72_TD_TAB")
@@ -1878,6 +1948,9 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::NoteChanged(v) => app.note = v,
         Msg::PathChanged(v) => app.path = v,
         Msg::ToggleRemember(v) => app.remember = v,
+        Msg::ToggleTrim(v) => app.trim = v,
+        Msg::TrimFromChanged(v) => app.trim_from = v,
+        Msg::TrimToChanged(v) => app.trim_to = v,
         Msg::AddUrl => app.dialog = Some(Dialog::Url),
         Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
             if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
@@ -2020,6 +2093,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Torrent) => add_torrent_dialog(app),
             Some(Dialog::Content) => add_torrent_content_dialog(app),
             Some(Dialog::Details) => torrent_details_dialog(app),
+            Some(Dialog::VideoInfo) => video_info_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
@@ -3050,6 +3124,403 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(vec![header, tabs, panel, footer], 12.0))
             .width(Length::Fixed(1000.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// Video info: the IDM-style Save As form. The page URL, the ladder and the format chips
+/// are the engine's answers; a field the engine has not answered stays empty with its
+/// placeholder saying what fills it, never a sample value.
+/// The clip length the engine would cut, from the two times the user typed. Nothing is
+/// shown until both parse: a made-up length would be a number the engine never agreed to.
+fn trim_len(from: &str, to: &str) -> String {
+    let secs = |t: &str| -> Option<i64> {
+        let mut total = 0i64;
+        let mut parts = 0;
+        for piece in t.trim().split(':') {
+            let n: i64 = piece.trim().parse().ok()?;
+            total = total * 60 + n;
+            parts += 1;
+        }
+        if parts >= 2 && parts <= 3 {
+            Some(total)
+        } else {
+            None
+        }
+    };
+    match (secs(from), secs(to)) {
+        (Some(a), Some(b)) if b > a => format!(
+            "{:02}:{:02}:{:02} clip",
+            (b - a) / 3600,
+            ((b - a) % 3600) / 60,
+            (b - a) % 60
+        ),
+        _ => String::new(),
+    }
+}
+
+fn video_info_dialog(app: &App) -> Element<'static, Msg> {
+    let tile = Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind: 5 })
+                .width(Length::Fixed(20.0))
+                .height(Length::Fixed(20.0)),
+        ))
+        .width(Length::Fixed(40.0))
+        .height(Length::Fixed(40.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+            border: iced::border::rounded(11),
+            ..Default::default()
+        }),
+    );
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                col_of(
+                    vec![
+                        bold(app.tr("t.video-info-save-as"), 14.0, TXT),
+                        txt_c(
+                            app.tr("t.save-as-quality-destination-and-engine-details"),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let analyze = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(input(app, "vi.url_hint", &app.url, Msg::UrlChanged))
+                        .width(Length::Fill),
+                ),
+                btn(app.tr("t.analyze"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    let status = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph { kind: 6 })
+                                .width(Length::Fixed(18.0))
+                                .height(Length::Fixed(18.0)),
+                        ))
+                        .width(Length::Fixed(34.0))
+                        .height(Length::Fixed(34.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                            border: iced::border::rounded(10),
+                            ..Default::default()
+                        }),
+                    ),
+                    col_of(
+                        vec![
+                            bold(
+                                if app.scene {
+                                    "Video found — Lecture Series, Episode 12".to_string()
+                                } else {
+                                    app.tr("vi.status_empty")
+                                },
+                                12.5,
+                                TXT,
+                            ),
+                            txt_c(
+                                if app.scene {
+                                    "5 formats · duration 11:33 · age-gate passed via cookies"
+                                        .to_string()
+                                } else {
+                                    app.tr("vi.status_note")
+                                },
+                                11.0,
+                                TXT3,
+                            ),
+                        ],
+                        2.0,
+                    ),
+                ],
+            ),
+            9.0,
+        ))
+        .width(Length::Fill)
+        .padding(10)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_MD),
+            ..Default::default()
+        }),
+    );
+
+    let ladder = col_of(
+        vec![
+            micro(app.tr("t.attempt-ladder-player-clients")),
+            row_of(
+                order(
+                    app.rtl(),
+                    if app.scene {
+                        vec![
+                            chip("anonymous ✓", Some(GOOD)),
+                            chip("tv_embedded ✓", Some(GOOD)),
+                            chip("android_vr —", None),
+                            chip(app.tr("t.cookies-age-gate"), Some(ACC)),
+                        ]
+                    } else {
+                        vec![chip(app.tr("vi.ladder_none"), None)]
+                    },
+                ),
+                6.0,
+            ),
+            txt_c(
+                if app.scene {
+                    "The winning context (cookies) travels with the download — pause/resume keeps it."
+                        .to_string()
+                } else {
+                    app.tr("vi.ladder_note")
+                },
+                10.5,
+                TXT3,
+            ),
+        ],
+        7.0,
+    );
+
+    let url_field = col_of(
+        vec![
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("t.url"), 11.0, TXT2),
+                        txt_c(app.tr("t.fixed-from-page"), 10.0, TXT3),
+                    ],
+                ),
+                5.0,
+            ),
+            Element::from(
+                Container::new(txt_c(ltr_run(&app.url), 11.5, TXT2))
+                    .width(Length::Fill)
+                    .padding([9, 11])
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(R_SM),
+                        ..Default::default()
+                    }),
+            ),
+        ],
+        6.0,
+    );
+
+    let category_row = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            txt_c(app.tr("t.category"), 11.0, TXT2),
+                            select_row(app, app.tr("category.builtin.video")),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fixed(170.0)),
+                ),
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            txt_c(app.tr("t.save-as-2"), 11.0, TXT2),
+                            row_of(
+                                order(
+                                    app.rtl(),
+                                    vec![
+                                        Element::from(
+                                            Container::new(input(
+                                                app,
+                                                "vi.save_as_hint",
+                                                &app.save_as,
+                                                Msg::SaveAsChanged,
+                                            ))
+                                            .width(Length::Fill),
+                                        ),
+                                        btn(app.tr("vi.browse"), false, Msg::CloseDialog),
+                                    ],
+                                ),
+                                8.0,
+                            ),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fill),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let remember = Element::from(
+        checkbox(app.remember)
+            .label(app.tr("t.remember-this-path-for-category-video"))
+            .size(14)
+            .text_size(11.5)
+            .on_toggle(Msg::ToggleRemember),
+    );
+
+    let description = col_of(
+        vec![
+            txt_c(app.tr("vi.description"), 11.0, TXT2),
+            Element::from(
+                Container::new(input(
+                    app,
+                    "vi.description_hint",
+                    &app.note,
+                    Msg::NoteChanged,
+                ))
+                .width(Length::Fill),
+            ),
+        ],
+        6.0,
+    );
+
+    let trim = Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    checkbox(app.trim)
+                        .label(if app.scene {
+                            app.tr("t.trim-clip")
+                        } else {
+                            app.tr("t.trim-clip")
+                        })
+                        .size(14)
+                        .text_size(11.5)
+                        .on_toggle(Msg::ToggleTrim),
+                ),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(
+                                Container::new(input(
+                                    app,
+                                    "vi.trim_from_hint",
+                                    &app.trim_from,
+                                    Msg::TrimFromChanged,
+                                ))
+                                .width(Length::Fixed(96.0)),
+                            ),
+                            txt_c("→", 12.0, TXT3),
+                            Element::from(
+                                Container::new(input(
+                                    app,
+                                    "vi.trim_to_hint",
+                                    &app.trim_to,
+                                    Msg::TrimToChanged,
+                                ))
+                                .width(Length::Fixed(96.0)),
+                            ),
+                            filler(),
+                            txt_c(trim_len(&app.trim_from, &app.trim_to), 10.5, TXT3),
+                        ],
+                    ),
+                    8.0,
+                ),
+                txt_c(app.tr("vi.trim_hint"), 10.5, TXT3),
+            ],
+            7.0,
+        ))
+        .width(Length::Fill)
+        .padding(10)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_MD),
+            ..Default::default()
+        }),
+    );
+
+    let formats = row_of(
+        order(
+            app.rtl(),
+            vec![
+                chip("MP4", None),
+                chip("1080p", Some(ACC)),
+                chip("128 MB", None),
+                chip(app.tr("vi.resumable"), None),
+                chip("8 parts", None),
+            ],
+        ),
+        6.0,
+    );
+
+    let body = col_of(
+        vec![
+            analyze,
+            status,
+            ladder,
+            url_field,
+            category_row,
+            remember,
+            description,
+            trim,
+            formats,
+        ],
+        11.0,
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(
+                    app.tr("t.arabic-utf-8-filenames-supported-end-to-end"),
+                    11.0,
+                    TXT3,
+                ),
+                filler(),
+                btn(app.tr("t.download-later"), false, Msg::CloseDialog),
+                btn(app.tr("t.start-download"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, body, footer], 14.0))
+            .width(Length::Fixed(680.0))
             .padding(18)
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),

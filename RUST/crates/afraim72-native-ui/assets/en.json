@@ -34,5 +34,18 @@
  "td.peers_note": "Peer rows appear when the engine reports them.",
  "td.torrent_note": "Static source data only: the trackers of the .torrent and the tr= of the magnet, as the source carries them.",
  "td.no_job": "Pick a torrent job to see its details.",
- "td.foot_note": "Per-file priorities live in the Add-torrent content picker."
+ "td.foot_note": "Per-file priorities live in the Add-torrent content picker.",
+ "vi.status_empty": "No analysis yet",
+ "vi.status_note": "Paste a video page link and press Analyze — the formats come from the engine.",
+ "vi.ladder_note": "The context that wins travels with the download; pause and resume keep it.",
+ "vi.description": "Description",
+ "vi.description_hint": "Optional note shown in Properties…",
+ "vi.save_as_hint": "Save as",
+ "vi.browse": "Browse",
+ "vi.trim_hint": "The engine trims after the download, on the verified file.",
+ "vi.resumable": "Resumable",
+ "vi.url_hint": "https://video-site.example/watch?v=…",
+ "vi.ladder_none": "The engine probes with yt-dlp's own client selection — there is no ladder to report.",
+ "vi.trim_from_hint": "00:00:00",
+ "vi.trim_to_hint": "00:00:00"
 }
