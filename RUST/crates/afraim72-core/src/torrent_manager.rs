@@ -5106,6 +5106,15 @@ mod tests {
     /// A foreign client is a plain UDP socket speaking raw KRPC: if the node answers that,
     /// it answers anything.
     fn raw_krpc_ping(addr: std::net::SocketAddr) -> String {
+        // Windows refuses a send to the unspecified address (WSAEADDRNOTAVAIL, 10049) while
+        // Linux quietly treats 0.0.0.0 as loopback. The node binds 0.0.0.0:0 on purpose - a
+        // DHT node has to hear peers from anywhere - so the test addresses it as loopback and
+        // keeps the port.
+        let addr = if addr.ip().is_unspecified() {
+            std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, addr.port()))
+        } else {
+            addr
+        };
         let mut query = b"d1:ad2:id20:".to_vec();
         query.extend_from_slice(&[7u8; 20]);
         query.extend_from_slice(b"e1:q4:ping1:t2:aa1:y1:qe");
