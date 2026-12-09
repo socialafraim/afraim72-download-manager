@@ -4174,14 +4174,17 @@ mod tests {
         // name (C:\Users\RUNNER~1\...). Same directory, two spellings.
         let want_folder = std::fs::canonicalize(&new_folder).expect("canonical new folder");
         assert_eq!(std::path::Path::new(&item.folder), want_folder.as_path());
-        assert_eq!(item.full_path(), new_final);
+        // the file itself too: full_path() carries the canonical folder, so the
+        // expected value has to be canonical or this compares two spellings again.
+        let want_final = std::fs::canonicalize(&new_final).expect("canonical new file");
+        assert_eq!(item.full_path(), want_final);
         let reloaded = Store::new(&d);
         let it2 = reloaded.items().iter().find(|i| i.id == id).unwrap();
         assert_eq!(it2.file_name, "new name.bin");
         match rx.try_recv() {
             Ok(AppEvent::ItemMoved { id: ev_id, path }) => {
                 assert_eq!(ev_id, id.to_string());
-                assert_eq!(path, new_final.to_string_lossy());
+                assert_eq!(std::path::Path::new(&path), want_final.as_path());
             }
             other => panic!("expected ItemMoved, got {other:?}"),
         }
