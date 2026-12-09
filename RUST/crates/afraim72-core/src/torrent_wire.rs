@@ -160,11 +160,7 @@ impl PeerExtensions {
 /// An extended message for a protocol the peer declared. `None` when they did not: we never
 /// send under our own id and never fall back to one. This is the single gate every extended
 /// send goes through, so a new protocol cannot quietly ship with the old bug.
-pub fn extended_message_for(
-    peer: &PeerExtensions,
-    protocol: &str,
-    body: &[u8],
-) -> Option<Vec<u8>> {
+pub fn extended_message_for(peer: &PeerExtensions, protocol: &str, body: &[u8]) -> Option<Vec<u8>> {
     let id = peer.send_id(protocol)?;
     let mut payload = vec![id];
     payload.extend_from_slice(body);
@@ -516,7 +512,6 @@ pub fn handle_extended_frame(
     discovered
 }
 
-
 /// Which transport a session may open (BEP 29 peers accept uTP; the rest need TCP).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PeerTransport {
@@ -559,7 +554,10 @@ pub fn connect_peer(
     if transport == PeerTransport::PreferUtp {
         if let Ok(addr) = peer.parse::<std::net::SocketAddr>() {
             if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
-                eprintln!("[dial] utp peer={peer} thread={:?}", std::thread::current().name());
+                eprintln!(
+                    "[dial] utp peer={peer} thread={:?}",
+                    std::thread::current().name()
+                );
             }
             match crate::torrent_utp::connect(addr, timeout_ms) {
                 Ok(mut session) => {
@@ -1901,13 +1899,13 @@ mod mse_tests {
         server.join().unwrap();
     }
 
-struct Script {
+    struct Script {
         input: Vec<u8>,
         at: usize,
         written: Vec<u8>,
     }
 
-impl Script {
+    impl Script {
         fn new(input: Vec<u8>) -> Self {
             Self {
                 input,
@@ -1917,7 +1915,7 @@ impl Script {
         }
     }
 
-impl std::io::Read for Script {
+    impl std::io::Read for Script {
         fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
             let left = self.input.len() - self.at;
             if left == 0 {
@@ -1933,7 +1931,7 @@ impl std::io::Read for Script {
         }
     }
 
-impl std::io::Write for Script {
+    impl std::io::Write for Script {
         fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
             self.written.extend_from_slice(buf);
             Ok(buf.len())
@@ -1943,13 +1941,13 @@ impl std::io::Write for Script {
         }
     }
 
-fn framed(body: &[u8]) -> Vec<u8> {
+    fn framed(body: &[u8]) -> Vec<u8> {
         let mut out = (body.len() as u32).to_be_bytes().to_vec();
         out.extend_from_slice(body);
         out
     }
 
-fn written_ext_ids(written: &[u8]) -> Vec<u8> {
+    fn written_ext_ids(written: &[u8]) -> Vec<u8> {
         let mut ids = Vec::new();
         let mut at = 0usize;
         while at + 4 <= written.len() {
@@ -2085,6 +2083,9 @@ fn written_ext_ids(written: &[u8]) -> Vec<u8> {
         assert_eq!(peer.send_id("ut_holepunch"), None);
         // a handshake with no m dictionary declares nothing
         let bare = crate::torrent_meta::parse(b"d13:metadata_sizei5ee").expect("a dict");
-        assert_eq!(PeerExtensions::from_handshake(&bare), PeerExtensions::default());
+        assert_eq!(
+            PeerExtensions::from_handshake(&bare),
+            PeerExtensions::default()
+        );
     }
 }

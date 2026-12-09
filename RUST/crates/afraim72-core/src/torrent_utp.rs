@@ -1319,7 +1319,9 @@ mod tests {
             (syn.connection_id, data.connection_id)
         });
         let mut client = connect(addr, 5000).expect("the SYNACK arrives");
-        client.send(b"the ids line up", 5000).expect("the data is acked");
+        client
+            .send(b"the ids line up", 5000)
+            .expect("the data is acked");
         let (syn_id, data_id) = server.join().unwrap();
         assert_eq!(data_id, syn_id.wrapping_add(1));
     }

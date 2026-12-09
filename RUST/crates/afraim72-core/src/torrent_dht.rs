@@ -1090,7 +1090,10 @@ pub fn serving_node(bind: &str) -> Result<DhtNode, String> {
 /// as on, so a typo never silently disables serving.
 pub fn serving_enabled_from_env() -> bool {
     match std::env::var("AFRAIM72_TORRENT_DHT_SERVE") {
-        Ok(v) => !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
+        Ok(v) => !matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        ),
         Err(_) => true,
     }
 }

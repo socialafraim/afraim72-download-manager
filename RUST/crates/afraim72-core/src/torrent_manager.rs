@@ -1203,10 +1203,7 @@ impl TorrentManager {
         };
         let run_job = job.clone();
         let crypto = self.crypto_policy();
-        let dht: DhtServe = (
-            Arc::clone(&self.dht_node),
-            Arc::clone(&self.dht_serve),
-        );
+        let dht: DhtServe = (Arc::clone(&self.dht_node), Arc::clone(&self.dht_serve));
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
             .spawn(move || job_thread(run_job, cancel, gen, crypto, dht));
@@ -1370,8 +1367,7 @@ fn start_serving_node(
                 .to_string(),
         );
     }
-    let client =
-        crate::torrent_dht::DhtClient::new(crate::torrent_dht::serving_node("0.0.0.0:0")?);
+    let client = crate::torrent_dht::DhtClient::new(crate::torrent_dht::serving_node("0.0.0.0:0")?);
     let server = crate::torrent_dht::spawn_node(client, 250)?;
     let addr = server.addr();
     *slot = Some(server);
@@ -1379,7 +1375,10 @@ fn start_serving_node(
 }
 
 /// The DHT serving-node handles a job carries, so the node starts on first DHT use.
-type DhtServe = (Arc<Mutex<Option<crate::torrent_dht::DhtServer>>>, Arc<Mutex<bool>>);
+type DhtServe = (
+    Arc<Mutex<Option<crate::torrent_dht::DhtServer>>>,
+    Arc<Mutex<bool>>,
+);
 
 fn job_thread(
     job: Arc<Mutex<JobInner>>,
@@ -1592,7 +1591,11 @@ fn dht_peers(
         let evs = { lock_ok(job).events.clone() };
         if let Some(ev) = evs {
             ev.publish(AppEvent::Message {
-                text: format!("DHT: dropped {} unusable address(es): {}", dropped.len(), dropped.join(", ")),
+                text: format!(
+                    "DHT: dropped {} unusable address(es): {}",
+                    dropped.len(),
+                    dropped.join(", ")
+                ),
             });
         }
     }
@@ -2075,7 +2078,8 @@ fn download_pieces_multi(
     // The key is the socket address, not the string: a tracker hands back "ip:port" while the
     // PEX pool carries the same peer in another spelling, and a string dedupe would let both
     // through.
-    let mut seen: std::collections::HashSet<std::net::SocketAddr> = std::collections::HashSet::new();
+    let mut seen: std::collections::HashSet<std::net::SocketAddr> =
+        std::collections::HashSet::new();
     let peers: Vec<torrent_wire::PeerHint> = peers
         .iter()
         .filter(|hint| match hint.addr.parse::<std::net::SocketAddr>() {
@@ -2159,7 +2163,6 @@ fn download_pieces_multi(
                     &mut stream,
                     &torrent_wire::extension_handshake(None),
                 );
-
             }
         }
         if !unchoked {
@@ -2787,10 +2790,7 @@ pub(crate) mod live_fixtures {
                 return Ok(());
             }
             match body[0] {
-                20 if body.len() > 1
-                    && (body[1] == 0 || body[1] == b'd')
-                    && !ext_replied =>
-                {
+                20 if body.len() > 1 && (body[1] == 0 || body[1] == b'd') && !ext_replied => {
                     // the client sends its extension handshake as [20][0][dict] (BEP 10); the
                     // bare-dict shape `[20][dict]` is accepted too, for older clients
                     ext_replied = true;
@@ -3957,8 +3957,14 @@ mod tests {
         assert_eq!(mgr.dht_node_addr(), Some(addr), "one node, one endpoint");
 
         let reply = raw_krpc_ping(addr);
-        assert!(reply.contains("1:y1:r"), "the node answered a query: {reply}");
-        assert!(reply.contains("1:t2:aa"), "the transaction id is echoed: {reply}");
+        assert!(
+            reply.contains("1:y1:r"),
+            "the node answered a query: {reply}"
+        );
+        assert!(
+            reply.contains("1:t2:aa"),
+            "the transaction id is echoed: {reply}"
+        );
         assert!(
             mgr.dht_served_queries() >= 1,
             "the served counter is measured, not assumed"
@@ -4026,7 +4032,9 @@ mod tests {
     fn the_dht_serving_node_can_be_turned_off() {
         let mgr = TorrentManager::new(4);
         mgr.set_dht_serving(false);
-        let error = mgr.start_dht_node().expect_err("a turned-off node does not start");
+        let error = mgr
+            .start_dht_node()
+            .expect_err("a turned-off node does not start");
         assert!(error.contains("turned off"), "{error}");
         assert!(!mgr.dht_node_running());
         mgr.ensure_dht_node(); // the job path must never force one on
@@ -4043,7 +4051,9 @@ mod tests {
         let dir = temp_test_dir("dhtjob");
         let mgr = TorrentManager::new(4);
         assert!(!mgr.dht_node_running(), "nothing is running before a job");
-        let _id = mgr.add_from_bytes(&fx.doc, dir.to_str().expect("dir")).expect("job added");
+        let _id = mgr
+            .add_from_bytes(&fx.doc, dir.to_str().expect("dir"))
+            .expect("job added");
         assert!(
             !mgr.dht_node_running(),
             "a job with a tracker never asks the DHT, so it must not pay for a serving node"
@@ -4102,9 +4112,9 @@ mod tests {
                  the counterpart proof cannot run and must not skip silently: {}",
                 String::from_utf8_lossy(&out.stderr).trim()
             ),
-            Err(e) if std::env::var_os("AFRAIM72_REQUIRE_LIBTORRENT").is_some() => panic!(
-                "AFRAIM72_REQUIRE_LIBTORRENT is set but python3 could not be run: {e}"
-            ),
+            Err(e) if std::env::var_os("AFRAIM72_REQUIRE_LIBTORRENT").is_some() => {
+                panic!("AFRAIM72_REQUIRE_LIBTORRENT is set but python3 could not be run: {e}")
+            }
             Ok(out) => {
                 println!(
                     "SKIP: python3 with libtorrent is not installed here ({}), so the \
