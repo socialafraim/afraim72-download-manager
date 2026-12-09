@@ -61,6 +61,9 @@ pub fn handshake_bytes(infohash_hex: &str, peer_id: &[u8; 20]) -> Result<Vec<u8>
     out.extend_from_slice(&reserved);
     out.extend_from_slice(&infohash);
     out.extend_from_slice(peer_id);
+    if std::env::var_os("AFRAIM72_TORRENT_WIRE_DUMP").is_some() {
+        eprintln!("[wire-out] handshake {}", hex::encode(&out));
+    }
     Ok(out)
 }
 
@@ -70,6 +73,16 @@ pub fn message_bytes(kind: u8, payload: &[u8]) -> Vec<u8> {
     out.extend_from_slice(&((1 + payload.len()) as u32).to_be_bytes());
     out.push(kind);
     out.extend_from_slice(payload);
+    // AFRAIM72_TORRENT_WIRE_DUMP=1: every message this crate builds, as bytes. The parsed
+    // view hid a frame a foreign client read; the bytes cannot.
+    if std::env::var_os("AFRAIM72_TORRENT_WIRE_DUMP").is_some() {
+        let head = &payload[..payload.len().min(48)];
+        eprintln!(
+            "[wire-out] kind={kind} len={} head={}",
+            payload.len(),
+            hex::encode(head)
+        );
+    }
     out
 }
 
