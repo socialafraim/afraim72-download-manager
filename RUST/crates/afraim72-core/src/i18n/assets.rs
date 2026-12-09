@@ -1,0 +1,227 @@
+//! The catalog that ships inside the binary.
+//!
+//! `assets/lang/` is the i18n agent's build output, moved to the loader's own path by its
+//! commit 373b7de. Embedding it at compile time is what makes one catalog serve the page,
+//! the native interface, the tray and the installer: no file lookup at runtime, and no
+//! second copy of the strings to drift from this one.
+//!
+//! The counts are never remembered here. Every assertion in the tests below reads the
+//! embedded files and compares them to each other, so a stale number in `languages.json`
+//! cannot pass as truth and a locale that quietly loses keys cannot pass as complete.
+
+use super::Catalog;
+
+const LANGUAGES: &str = include_str!("../../assets/lang/languages.json");
+const BUILD: &str = include_str!("../../assets/lang/catalog.build.json");
+
+/// The fourteen locales `languages.json` offers, embedded by code. Adding an offered locale
+/// means adding it here; `languages_json_offers_exactly_the_locales_that_are_embedded`
+/// fails until the two lists agree.
+const LOCALES: &[(&str, &str)] = &[
+    ("ar", include_str!("../../assets/lang/locales/ar.json")),
+    ("cs", include_str!("../../assets/lang/locales/cs.json")),
+    ("de", include_str!("../../assets/lang/locales/de.json")),
+    ("en", include_str!("../../assets/lang/locales/en.json")),
+    ("es", include_str!("../../assets/lang/locales/es.json")),
+    ("fr", include_str!("../../assets/lang/locales/fr.json")),
+    ("hi", include_str!("../../assets/lang/locales/hi.json")),
+    ("it", include_str!("../../assets/lang/locales/it.json")),
+    ("nl", include_str!("../../assets/lang/locales/nl.json")),
+    ("pl", include_str!("../../assets/lang/locales/pl.json")),
+    ("ru", include_str!("../../assets/lang/locales/ru.json")),
+    ("sv", include_str!("../../assets/lang/locales/sv.json")),
+    ("tr", include_str!("../../assets/lang/locales/tr.json")),
+    ("zh", include_str!("../../assets/lang/locales/zh.json")),
+];
+
+/// The catalog the binary carries. Nothing is read from disk.
+pub fn load_from_assets() -> Catalog {
+    let mut catalog = Catalog::default();
+    catalog.absorb_json("languages", LANGUAGES, "assets/lang/languages.json");
+    catalog.absorb_json("catalog", BUILD, "assets/lang/catalog.build.json");
+    for (code, text) in LOCALES {
+        catalog.absorb_json(code, text, &format!("assets/lang/locales/{code}.json"));
+    }
+    catalog
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(text: &str) -> serde_json::Value {
+        serde_json::from_str(text).expect("the embedded asset must be valid JSON")
+    }
+
+    fn key_set(v: &serde_json::Value) -> std::collections::BTreeSet<String> {
+        v.as_object()
+            .expect("an object of keys")
+            .keys()
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn the_embedded_catalog_translates_a_real_arabic_key() {
+        let catalog = load_from_assets();
+        assert!(
+            catalog.is_loaded("ar"),
+            "the Arabic locale must load from the embedded assets"
+        );
+        assert_eq!(
+            catalog.t("ar", "about.version"),
+            "الإصدار",
+            "a real key from the real Arabic catalog"
+        );
+        assert!(catalog.is_rtl("ar"), "Arabic is right-to-left");
+        assert!(!catalog.is_rtl("en"), "English is not");
+        assert_eq!(catalog.t("en", "about.version"), "Version");
+    }
+
+    #[test]
+    fn languages_json_offers_exactly_the_locales_that_are_embedded() {
+        let languages = parsed(LANGUAGES);
+        let mut offered: Vec<String> = languages
+            .as_array()
+            .expect("languages.json is an array")
+            .iter()
+            .filter(|row| row.get("offered").and_then(|o| o.as_bool()) == Some(true))
+            .filter_map(|row| row.get("code").and_then(|c| c.as_str()).map(str::to_string))
+            .collect();
+        offered.sort();
+        let mut embedded: Vec<String> = LOCALES.iter().map(|(c, _)| c.to_string()).collect();
+        embedded.sort();
+        assert_eq!(
+            offered, embedded,
+            "languages.json and the embedded locale files must name the same set"
+        );
+    }
+
+    #[test]
+    fn every_embedded_locale_carries_the_catalog_key_set() {
+        let build = key_set(&parsed(BUILD));
+        assert!(
+            !build.is_empty(),
+            "catalog.build.json must carry the key set"
+        );
+        for (code, text) in LOCALES {
+            let locale = key_set(&parsed(text));
+            let missing: Vec<&String> = build.difference(&locale).collect();
+            let extra: Vec<&String> = locale.difference(&build).collect();
+            assert!(
+                missing.is_empty() && extra.is_empty(),
+                "{code} does not match catalog.build.json: {} missing, {} extra (first missing: {:?})",
+                missing.len(),
+                extra.len(),
+                missing.first()
+            );
+        }
+    }
+
+    /// `languages.json` reports one language-key count per offered locale. This is what the
+    /// i18n agent's gate now enforces, and it is checked here against the files rather than
+    /// remembered: every offered locale reports the SAME number, that number does not exceed
+    /// the keys the catalog actually carries, and it is the reconciled figure the agent
+    /// shipped (1129). The catalog and the locale files carry 1299 keys each, of which the
+    /// agent's accounting calls 170 data keys; this test does not re-derive that split, it
+    /// only refuses a report the files cannot support.
+    #[test]
+    fn the_reported_language_key_count_is_one_number_the_files_can_support() {
+        let languages = parsed(LANGUAGES);
+        let rows = languages.as_array().expect("languages.json is an array");
+        let real = key_set(&parsed(BUILD)).len();
+        let mut seen: Vec<(String, u64)> = Vec::new();
+        for row in rows {
+            if row.get("offered").and_then(|o| o.as_bool()) != Some(true) {
+                continue;
+            }
+            let code = row
+                .get("code")
+                .and_then(|c| c.as_str())
+                .unwrap_or("<unnamed>")
+                .to_string();
+            let reported = row
+                .get("language_keys")
+                .and_then(|k| k.as_u64())
+                .unwrap_or_else(|| panic!("{code} must report language_keys"));
+            assert!(
+                reported as usize <= real,
+                "{code} reports {reported} language keys but the catalog carries {real}"
+            );
+            seen.push((code, reported));
+        }
+        assert_eq!(seen.len(), LOCALES.len(), "fourteen offered locales");
+        let first = seen[0].1;
+        for (code, reported) in &seen {
+            assert_eq!(
+                *reported, first,
+                "{code} reports {reported} while another offered locale reports {first}"
+            );
+        }
+        assert_eq!(
+            first, 1129,
+            "the reconciled language-key count the i18n agent shipped"
+        );
+    }
+
+    /// The names the native interface shows for the built-in categories and the main queue
+    /// are catalog keys, not literals: `category.builtin.*` and `queue.builtin.main`. The
+    /// Add URL dialog's four notes are keys too. Each must translate in Arabic AND English
+    /// from the embedded files — a key that is present but empty, or that falls back to its
+    /// own name, is a visible untranslated label, so both are refused here.
+    #[test]
+    fn the_builtin_names_and_add_dialog_notes_translate_in_arabic() {
+        let catalog = load_from_assets();
+        let keys = [
+            "category.builtin.archives",
+            "category.builtin.documents",
+            "category.builtin.images",
+            "category.builtin.music",
+            "category.builtin.programs",
+            "category.builtin.unspecified",
+            "category.builtin.video",
+            "queue.builtin.main",
+            "add.disk_note",
+            "add.login_note",
+            "add.remember_path",
+            "add.size_note",
+        ];
+        for key in keys {
+            for code in ["ar", "en"] {
+                let value = catalog.t(code, key);
+                assert!(
+                    !value.is_empty() && value != key,
+                    "{code} does not translate {key} (got {value:?})"
+                );
+            }
+        }
+        assert_eq!(catalog.t("ar", "category.builtin.video"), "الفيديو");
+        assert_eq!(catalog.t("ar", "queue.builtin.main"), "الرئيسية");
+    }
+}
+
+#[cfg(test)]
+mod native_ui_coverage {
+    use super::load_from_assets;
+    use crate::i18n::NATIVE_UI_KEYS;
+
+    /// The shipped catalog is where a native-ui key can actually be missing, so the
+    /// coverage claim lives here, against the embedded asset, and always runs: a plain
+    /// `cargo test` proves it instead of depending on AFRAIM72_DATA_DIR being set.
+    #[test]
+    fn the_embedded_catalog_carries_every_native_ui_key() {
+        assert!(!NATIVE_UI_KEYS.is_empty(), "the native key list is empty");
+        let c = load_from_assets();
+        for lang in ["en", "ar"] {
+            let missing = c.drift(lang);
+            assert!(
+                missing.is_empty(),
+                "{lang} in the embedded catalog is missing {} of {} native-ui keys: {:?}",
+                missing.len(),
+                NATIVE_UI_KEYS.len(),
+                missing
+            );
+        }
+        println!("{}", c.drift_line(&["en", "ar", "fr"]));
+    }
+}

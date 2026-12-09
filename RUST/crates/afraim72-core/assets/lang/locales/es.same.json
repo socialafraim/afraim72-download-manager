@@ -1,0 +1,23 @@
+{
+  "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
+  "nav.torrents": "\"torrents\" is the Spanish word, the loanword is the ordinary term",
+  "t.5-hmac-nonce-origin": "TLS terms: HMAC, nonce and origin are used untranslated in Spanish",
+  "t.audio": "Audio is the Spanish word",
+  "t.audio-mp3": "Audio and MP3 are the Spanish words",
+  "t.general": "General is the Spanish word",
+  "t.hi-hindi": "Hindi is spelled Hindi in this language too",
+  "t.host": "host is the Spanish networking term",
+  "t.http-ms": "a format string: the only word is HTTP and the unit ms",
+  "t.manual": "Manual is the Spanish word",
+  "t.manual-2": "Manual is the Spanish word",
+  "t.normal": "Normal is the Spanish word",
+  "t.original": "Original is the Spanish word",
+  "t.proxy": "Proxy is the Spanish word",
+  "t.torrent": "Torrent is a protocol name, not a translatable word",
+  "t.torrent-magnet": "Torrent and Magnet are protocol names",
+  "t.torrents": "Torrent is a protocol name",
+  "t.torrents-2": "Torrent is a protocol name; the badge is a number",
+  "t.tracker": "Tracker is the Spanish word",
+  "t.trackers": "Tracker is the Spanish word",
+  "torrent.add.dht": "DHT is the protocol's name, written the same in Spanish"
+}

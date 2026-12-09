@@ -1,0 +1,222 @@
+//! The demo binary: the real view code and the real text layer, a fixture engine.
+
+#[path = "../../../afraim72-core/src/i18n/mod.rs"]
+pub mod i18n;
+
+pub mod paths {
+    pub fn data_dir() -> std::path::PathBuf {
+        std::env::var("AFRAIM72_DATA_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("/tmp/data"))
+    }
+}
+
+#[path = "../../src/view.rs"]
+mod view;
+
+use std::path::Path;
+
+struct Fixture;
+
+impl view::Source for Fixture {
+    fn version(&self) -> String {
+        "0.1.0".to_string()
+    }
+
+    fn items(&self) -> Vec<view::Item> {
+        vec![
+            view::Item {
+                id: "3".into(),
+                name: "documents_0.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
+                queue: "Main".into(),
+                limit_bps: 0,
+            },
+            view::Item {
+                id: "2".into(),
+                name: "music_1.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
+                queue: "Main".into(),
+                limit_bps: 0,
+            },
+            view::Item {
+                id: "1".into(),
+                name: "video_2.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
+                queue: "Main".into(),
+                limit_bps: 0,
+            },
+            view::Item {
+                id: "5".into(),
+                name: "unspecified_3.bin".into(),
+                host: "cdn.example.com".into(),
+                size: 104857600,
+                state: "Downloading".into(),
+                progress: 0.1,
+                speed_bps: 0,
+                parts: 1,
+                resumable: true,
+                queue: "Main".into(),
+                limit_bps: 0,
+            },
+            view::Item {
+                id: "4".into(),
+                name: "fixture.bin".into(),
+                host: "—".into(),
+                size: 33554432,
+                state: "Downloading".into(),
+                progress: 0.5,
+                speed_bps: 0,
+                parts: 2,
+                resumable: false,
+                queue: "Video".into(),
+                limit_bps: 0,
+            },
+        ]
+    }
+
+    fn speed_bps(&self) -> u64 {
+        // The fixture engine is offline, so the honest figure is zero.
+        0
+    }
+
+    fn torrents(&self) -> Vec<view::TorrentRow> {
+        vec![view::TorrentRow {
+            id: "t1".into(),
+            name: "debian-13-netinst".into(),
+            state: "Seeding".into(),
+        }]
+    }
+
+    fn details(&self, id: &str) -> Option<view::Details> {
+        if id != "t1" {
+            return None;
+        }
+        Some(view::Details {
+            name: "debian-13-netinst".into(),
+            state: "Seeding".into(),
+            downloaded: 682_000_000,
+            total: 682_000_000,
+            peers: 6,
+            seed_ratio: Some(1.5),
+            seed_minutes: Some(30),
+        })
+    }
+
+    fn engine_online(&self) -> bool {
+        // The fixture is the stand-in for a running engine, so the pair shows the screen
+        // the reference shows. AFRAIM72_OFFLINE=1 keeps the error path in the harness:
+        // the warning banner is shipped UI, so it must stay rendered and covered.
+        std::env::var("AFRAIM72_OFFLINE").is_err()
+    }
+
+    fn categories(&self) -> Vec<(String, u64)> {
+        vec![
+            ("unspecified".into(), 2),
+            ("documents".into(), 1),
+            ("music".into(), 1),
+        ]
+    }
+
+    fn settings(&self) -> view::SettingsView {
+        view::SettingsView {
+            folder: r"D:\Downloads".into(),
+            start_with_windows: true,
+            clipboard_monitor: true,
+            max_segments: 64,
+            max_per_host: 8,
+            user_agent: "AFRAIM72/1.0 (+https://afraim72.example)".into(),
+            mark_web_files: true,
+            auto_virus_scan: true,
+            virus_cmd: String::new(),
+            min_free_mb: 100,
+            ytdlp_enabled: true,
+            ytdlp_path: String::new(),
+            categories: vec![
+                (
+                    "Video".into(),
+                    r"D:\Downloads\Video".into(),
+                    ".mp4 .mkv .webm .mov".into(),
+                ),
+                (
+                    "Music".into(),
+                    r"D:\Downloads\Music".into(),
+                    ".mp3 .flac .m4a".into(),
+                ),
+                (
+                    "Programs".into(),
+                    r"D:\Downloads\Programs".into(),
+                    ".exe .msi".into(),
+                ),
+                (
+                    "Documents".into(),
+                    r"D:\Downloads\Documents".into(),
+                    ".pdf .docx .epub".into(),
+                ),
+                (
+                    "Compressed".into(),
+                    r"D:\Downloads\Archives".into(),
+                    ".zip .rar .7z".into(),
+                ),
+                (
+                    "Games".into(),
+                    r"D:\Downloads\Games".into(),
+                    ".iso .pak".into(),
+                ),
+            ],
+            queues: vec![
+                ("Main download queue".into(), 5, "Nothing".into()),
+                ("Synchronization queue".into(), 2, "Nothing".into()),
+                ("Video queue".into(), 2, "Nothing".into()),
+                ("Nightly backups".into(), 1, "Hibernate".into()),
+            ],
+            max_downloads: 4,
+            language: "ar".into(),
+            theme: "dark".into(),
+        }
+    }
+
+    fn rpc(&self, method: &str, _params: serde_json::Value) -> Result<serde_json::Value, String> {
+        // Layout fixture only: two windows so the scheduler editor has something to draw.
+        if method == "schedulerGet" {
+            return Ok(serde_json::json!({ "scheduler": { "windows": [
+                { "start_hm": "01:00", "end_hm": "06:00", "days": [0, 1, 2, 3, 4], "speed_limit_kbps": 512 },
+                { "start_hm": "23:00", "end_hm": "07:30", "days": [5, 6], "speed_limit_kbps": 2048 }
+            ]}}));
+        }
+        Err(format!(
+            "{method}: the demo build has no engine (this is the layout proof, not the engine proof)"
+        ))
+    }
+
+    fn set_paused(&self, _id: &str, _paused: bool) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn main() -> iced::Result {
+    let dir = std::env::var("AFRAIM72_LANG_DIR").unwrap_or_else(|_| "/tmp/data/lang".into());
+    let catalog = i18n::Catalog::load(Path::new(&dir));
+    let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or_else(|_| "en".into());
+    println!("{}", catalog.drift_line(&["en", "ar", "fr"]));
+    println!("locales loaded: {}", catalog.locales().len());
+    view::run(Box::new(Fixture), catalog, lang, "dark".into())
+}

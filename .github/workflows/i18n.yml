@@ -1,0 +1,79 @@
+name: i18n
+
+# The gates that keep the catalog honest, in order of how cheap they are to fail:
+#   1. nothing user-visible is hard-coded any more (the extractor rewrites sources, so this
+#      check is what keeps the catalog honest after future edits);
+#   2. every locale is valid, has no empty or invented keys, and meets the coverage it claims;
+#   3. every language the registry lists actually loads, applies, and has the right direction;
+#   4. every offered language renders at or above the coverage it claims, measured from the
+#      rendered page rather than from the JSON.
+#
+# The load gate is SHARDED eight ways: one job per shard, because a single job that drives
+# fourteen languages through a browser is the slowest thing in the repo and the first thing
+# to be skipped. A shard that fails names itself, and the matrix makes a missing shard
+# impossible to mistake for a green run.
+
+on:
+  push:
+    branches: [main, feat/i18n-loader]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: No hard-coded user-visible strings
+        run: node tools/i18n/extract.mjs --check
+      - name: Locale coverage and integrity
+        run: node tools/i18n/check.mjs
+      # The gate that keeps an untranslated language out of the menu: it loads the real page
+      # in English and Arabic, reads the topbar submenu and the Settings language table out
+      # of the rendered DOM, and fails if a language that is not offered appears in either
+      # list or if either count differs from languages.json. Fourteen ship, the rest stay
+      # out until they are translated.
+      - name: the language menu lists exactly the offered languages
+        env:
+          CHROME: google-chrome
+        run: node tools/i18n/menu.mjs
+
+  load:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Every listed language loads, applies and mirrors correctly (shard ${{ matrix.shard }}/8)"
+        env:
+          CHROME: google-chrome
+        run: node tools/i18n/load.mjs --shard=${{ matrix.shard }}/8
+
+  rendered:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RUST
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Every offered language renders at or above its claim
+        env:
+          CHROME: google-chrome
+        run: node tools/i18n/rendered.mjs

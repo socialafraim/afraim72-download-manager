@@ -1,0 +1,26 @@
+[
+ {
+  "code": "en",
+  "name": "English",
+  "native": "English",
+  "dir": "ltr",
+  "coverage": 100,
+  "status": "complete"
+ },
+ {
+  "code": "ar",
+  "name": "Arabic",
+  "native": "العربية",
+  "dir": "rtl",
+  "coverage": 100,
+  "status": "complete"
+ },
+ {
+  "code": "fr",
+  "name": "French",
+  "native": "Français",
+  "dir": "ltr",
+  "coverage": 100,
+  "status": "complete"
+ }
+]

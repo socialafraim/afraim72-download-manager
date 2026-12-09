@@ -27,6 +27,7 @@ pub mod headless;
 pub mod hls_job;
 pub mod host_limits;
 pub mod http_transport;
+pub mod i18n;
 pub mod integrity;
 pub mod language_packs;
 pub mod launch_host;

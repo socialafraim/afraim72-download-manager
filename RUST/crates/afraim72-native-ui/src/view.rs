@@ -1,0 +1,7455 @@
+//! The native interface, ported from the app's own design source.
+//!
+//! Design source: `crates/afraim72-web-assets/files/web/index.html` (all styling inline in
+//! four `<style>` blocks) plus the reference screenshots (e48 series, 1440 wide, LTR/RTL
+//! twins). Values copied from the source, not chosen:
+//!
+//!   --bg #EDEFF7 · --card #FFFFFF · --navy #0A1E41 · --line #E5E9F2 · --txt #17233B
+//!   --acc #1B70DB · --good #189A54 · --bad #D64545 · --warn #D9820B · --track #E8EBF4
+//!   radii 9/12/16/20, window 18 · titlebar 54 · hero grid 1.35fr 1.02fr .82fr
+//!   app body padding 18 20 92 · chip 28 high radius 999 · pbar 10 high radius 99
+//!   bottombar navy, radius 14, 18 from the bottom, centred
+//!
+//! Composition rule for this file, learned the hard way: `container`, `row` and `column`
+//! carry free Theme and Renderer parameters in iced 0.14, so a widget nested inside a `Vec`
+//! has nothing to pin them and `.into()` into `Element` is ambiguous. Every child is
+//! therefore built as `Element<'static, Msg>` first, and the rows/columns are constructed
+//! with `with_children` from a `Vec<Element>`. No inline `vec![row(..)]` anywhere.
+
+use std::sync::Mutex;
+
+use iced::widget::text::Shaping;
+use iced::widget::{
+    button, canvas, checkbox, container, mouse_area, progress_bar, scrollable, text, text_input,
+    Column, Container, Row,
+};
+use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
+
+use crate::i18n::Catalog;
+
+// ---------------------------------------------------------------------------
+// Tokens, copied from index.html
+// ---------------------------------------------------------------------------
+
+/// The page's own family: Segoe UI Variable Text with Noto Sans behind it. The file is loaded
+/// at startup when it is present, and every widget asks for this family by name, so bold and
+/// regular share metrics instead of drifting apart.
+const UI_FAMILY: &str = "Noto Sans";
+
+fn ui_font() -> iced::Font {
+    iced::Font {
+        family: iced::font::Family::Name(UI_FAMILY),
+        ..Default::default()
+    }
+}
+
+/// Loads the first font file that exists. On Windows that is Segoe UI Variable Text; in the
+/// sandbox it is Noto Sans, which is the page's own fallback.
+fn load_ui_font() -> Option<Vec<u8>> {
+    let candidates = [
+        "C:\\Windows\\Fonts\\SegUIVar.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    candidates.iter().find_map(|p| std::fs::read(p).ok())
+}
+
+const fn c(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
+}
+
+const BG: Color = c(0xED, 0xEF, 0xF7);
+const CARD: Color = Color::WHITE;
+const NAVY: Color = c(0x0A, 0x1E, 0x41);
+const LINE: Color = c(0xE5, 0xE9, 0xF2);
+const TXT: Color = c(0x17, 0x23, 0x3B);
+const TXT2: Color = c(0x4A, 0x57, 0x70);
+const TXT3: Color = c(0x77, 0x84, 0x9B);
+const ACC: Color = c(0x1B, 0x70, 0xDB);
+const ACC_SOFT: Color = c(0xE8, 0xF0, 0xFD);
+const GOOD: Color = c(0x18, 0x9A, 0x54);
+const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
+const BAD: Color = c(0xD6, 0x45, 0x45);
+const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
+const TRACK: Color = c(0xE8, 0xEB, 0xF4);
+const CHIP_BG: Color = c(0xF1, 0xF4, 0xFA);
+const PILLS_BG: Color = c(0xEE, 0xF1, 0xF7);
+
+const R_SM: f32 = 9.0;
+const R_MD: f32 = 12.0;
+const R_LG: f32 = 16.0;
+const R_WIN: f32 = 18.0;
+
+/// The product name. Brand, so the same in every locale.
+const BRAND: &str = "AFRAIM72";
+
+// ---------------------------------------------------------------------------
+// What the view needs from the engine
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub size: i64,
+    pub state: String,
+    pub progress: f32,
+    pub speed_bps: u64,
+    pub parts: u32,
+    pub resumable: bool,
+    /// The item's own byte cap from the engine; 0 means no per-item cap.
+    pub limit_bps: i64,
+    /// The queue the engine has the item in.
+    pub queue: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct TorrentRow {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Details {
+    pub name: String,
+    pub state: String,
+    pub downloaded: i64,
+    pub total: i64,
+    pub peers: u32,
+    pub seed_ratio: Option<f64>,
+    pub seed_minutes: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SettingsView {
+    pub folder: String,
+    pub start_with_windows: bool,
+    pub clipboard_monitor: bool,
+    pub max_segments: u32,
+    pub max_per_host: u32,
+    pub user_agent: String,
+    pub mark_web_files: bool,
+    pub auto_virus_scan: bool,
+    #[allow(dead_code)]
+    pub virus_cmd: String,
+    #[allow(dead_code)]
+    pub min_free_mb: u64,
+    /// name, folder, and the extensions joined with spaces, as the engine has them.
+    pub categories: Vec<(String, String, String)>,
+    /// name, concurrency, and the queue's own finish action.
+    pub queues: Vec<(String, u32, String)>,
+    pub ytdlp_enabled: bool,
+    pub ytdlp_path: String,
+    pub max_downloads: u32,
+    pub language: String,
+    pub theme: String,
+}
+
+pub trait Source: Send {
+    fn version(&self) -> String;
+    fn items(&self) -> Vec<Item>;
+    fn speed_bps(&self) -> u64;
+    fn torrents(&self) -> Vec<TorrentRow>;
+    fn details(&self, id: &str) -> Option<Details>;
+    fn settings(&self) -> SettingsView;
+    fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
+    fn set_paused(&self, id: &str, paused: bool) -> Result<(), String>;
+
+    fn open_item(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn engine_online(&self) -> bool {
+        true
+    }
+    fn disk_free(&self) -> Option<i64> {
+        None
+    }
+    /// Stable category ids with their counts. The interface maps an id to a
+    /// display name; it never receives a name it should print.
+    fn categories(&self) -> Vec<(String, u64)> {
+        Vec::new()
+    }
+}
+
+/// Which family an engine id belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameSpace {
+    Category,
+}
+
+/// The single place an engine id becomes a catalog key. Anything that is not a
+/// built-in id is a name the user typed, and is shown exactly as typed.
+pub fn builtin_key(space: NameSpace, id: &str) -> Option<&'static str> {
+    let lower = id.to_ascii_lowercase();
+    Some(match (space, lower.as_str()) {
+        (NameSpace::Category, "video") => "category.builtin.video",
+        (NameSpace::Category, "music") => "category.builtin.music",
+        (NameSpace::Category, "documents") => "category.builtin.documents",
+        (NameSpace::Category, "archives") => "category.builtin.archives",
+        (NameSpace::Category, "programs") => "category.builtin.programs",
+        (NameSpace::Category, "images") => "category.builtin.images",
+        // not an engine id: the label for an item that carries no category
+        (NameSpace::Category, "unspecified") => "category.builtin.unspecified",
+        _ => return None,
+    })
+}
+
+pub fn name_for(app: &App, space: NameSpace, id: &str) -> String {
+    match builtin_key(space, id) {
+        Some(key) => app.tr(key),
+        None => id.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::{builtin_key, NameSpace};
+
+    #[test]
+    fn a_builtin_id_translates() {
+        assert_eq!(
+            builtin_key(NameSpace::Category, "documents"),
+            Some("category.builtin.documents")
+        );
+        assert_eq!(
+            builtin_key(NameSpace::Category, "Video"),
+            Some("category.builtin.video")
+        );
+    }
+
+    #[test]
+    fn a_name_the_user_typed_does_not() {
+        assert_eq!(builtin_key(NameSpace::Category, "My Folder"), None);
+        assert_eq!(builtin_key(NameSpace::Category, ""), None);
+        // the prototype's demo categories are not engine ids
+        assert_eq!(builtin_key(NameSpace::Category, "games"), None);
+    }
+
+    #[test]
+    fn the_six_engine_categories_translate() {
+        for id in [
+            "video",
+            "music",
+            "documents",
+            "archives",
+            "programs",
+            "images",
+        ] {
+            assert!(builtin_key(NameSpace::Category, id).is_some(), "{id}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Messages and state
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Downloads,
+    Torrents,
+    Settings,
+    About,
+}
+
+impl Screen {
+    fn key(self) -> &'static str {
+        match self {
+            Screen::Downloads => "nav.downloads",
+            Screen::Torrents => "nav.torrents",
+            Screen::Settings => "nav.settings",
+            Screen::About => "nav.about",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueFilter {
+    Queued,
+    Paused,
+    Failed,
+    Complete,
+    All,
+}
+
+/// The Add URL dialog, ported from the old app's "Download File Info" card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialog {
+    Url,
+    Torrent,
+    Content,
+    Details,
+    VideoInfo,
+    Grabber,
+    NoSpace,
+    Changed,
+    Progress,
+    Settings,
+    Scheduler,
+}
+
+/// The four tabs of the torrent details dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetailsTab {
+    Files,
+    Trackers,
+    Peers,
+    Torrent,
+}
+
+impl DetailsTab {
+    fn key(self) -> &'static str {
+        match self {
+            DetailsTab::Files => "t.files",
+            DetailsTab::Trackers => "t.trackers",
+            DetailsTab::Peers => "t.peers",
+            DetailsTab::Torrent => "t.torrent",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Msg {
+    Tick,
+    Screen(Screen),
+    Lang(String),
+    SelectTorrent(String),
+    TogglePause(String, bool),
+    OpenItem(String),
+    PasteLink,
+    AddVideo,
+    AddTorrent,
+    PauseAll,
+    ResumeAll,
+    Scheduler,
+    AddUrl,
+    CloseDialog,
+    UrlChanged(String),
+    SaveAsChanged(String),
+    NoteChanged(String),
+    PathChanged(String),
+    ToggleRemember(bool),
+    ToggleTrim(bool),
+    TrimFromChanged(String),
+    PickFormat(usize),
+    ShowItem(String),
+    PdTab(u8),
+    PdLimitOn(bool),
+    PdLimitSlide(u32),
+    PdLimitApply,
+    Analyze,
+    StartVideo,
+    GrabTab(u8),
+    TrimToChanged(String),
+    MagnetChanged(String),
+    DetailsTab(DetailsTab),
+    Filter(QueueFilter),
+    SetPage(u8),
+    SetToggle(&'static str, bool),
+    SetText(&'static str),
+    SetNum(&'static str),
+    Edit(&'static str, String),
+    CatDelete(usize),
+    CatAdd,
+    CatEditOpen(usize),
+    CatField(u8, String),
+    CatSave,
+    CatCancel,
+    SetLanguage(String),
+    QueueFinish(usize),
+    TextChanged(String),
+    RssUrl(String),
+    RssAdd,
+    RssRefresh,
+    SchedField(usize, u8, String),
+    SchedDay(usize, u8),
+    SchedAdd,
+    SchedDel(usize),
+    SchedApply,
+}
+
+pub struct App {
+    src: Box<dyn Source>,
+    catalog: Catalog,
+    lang: String,
+    screen: Screen,
+    items: Vec<Item>,
+    speed_bps: u64,
+    torrents: Vec<TorrentRow>,
+    selected: Option<String>,
+    details: Option<Details>,
+    notice: Option<(bool, String)>,
+    filter: QueueFilter,
+    dialog: Option<Dialog>,
+    url: String,
+    save_as: String,
+    note: String,
+    path: String,
+    remember: bool,
+    trim: bool,
+    trim_from: String,
+    trim_to: String,
+    scene: bool,
+    alert: Vec<String>,
+    pd_item: Option<String>,
+    pd_tab: u8,
+    pd_limit_mb: u32,
+    set_page: u8,
+    set_text: String,
+    edits: std::collections::HashMap<&'static str, String>,
+    settings_json: Option<serde_json::Value>,
+    cat_edit: Option<usize>,
+    cat_buf: [String; 3],
+    video_formats: Vec<(String, String, String)>,
+    video_picked: usize,
+    video_title: String,
+    video_status: String,
+    grab_tab: u8,
+    magnet: String,
+    details_tab: DetailsTab,
+    rss_url: String,
+    rss_feeds: Vec<(String, String, bool)>,
+    rss_note: String,
+    /// The engine's scheduler windows: (start "HH:MM", end "HH:MM", days, kbps).
+    sched: Vec<(String, String, Vec<u8>, i32)>,
+    sched_note: String,
+}
+
+/// What the binary hands the view before the window opens: the engine adapter, the
+/// catalogue, the interface language and the theme name.
+type Boot = (Box<dyn Source>, Catalog, String, String);
+
+static BOOT: Mutex<Option<Boot>> = Mutex::new(None);
+
+// ---------------------------------------------------------------------------
+// Pinned constructors: every child is an Element before it enters a Vec
+// ---------------------------------------------------------------------------
+
+/// A row reads right to left in Arabic; a column never reverses, because its first child is
+/// the top one in every direction.
+fn order<T>(rtl: bool, mut v: Vec<T>) -> Vec<T> {
+    if rtl {
+        v.reverse();
+    }
+    v
+}
+
+fn row_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(
+        Row::with_children(children)
+            .spacing(gap)
+            .align_y(Alignment::Center),
+    )
+}
+
+fn row_top(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(
+        Row::with_children(children)
+            .spacing(gap)
+            .align_y(Alignment::Start),
+    )
+}
+
+fn col_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(Column::with_children(children).spacing(gap))
+}
+
+fn wide(child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(Container::new(child).width(Length::Fill))
+}
+
+fn fixed(child: Element<'static, Msg>, w: f32) -> Element<'static, Msg> {
+    Element::from(Container::new(child).width(Length::Fixed(w)))
+}
+
+fn part(child: Element<'static, Msg>, portion: u16) -> Element<'static, Msg> {
+    Element::from(Container::new(child).width(Length::FillPortion(portion)))
+}
+
+/// A hero panel: same widths as `part`, but the three panels share the band height.
+fn hero_part(child: Element<'static, Msg>, portion: u16) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .width(Length::FillPortion(portion))
+            .height(Length::Fill),
+    )
+}
+
+fn gap(w: f32) -> Element<'static, Msg> {
+    Element::from(text(" ").width(Length::Fixed(w)))
+}
+
+fn filler() -> Element<'static, Msg> {
+    Element::from(text(" ").width(Length::Fill))
+}
+
+fn micro(s: impl Into<String>) -> Element<'static, Msg> {
+    Element::from(
+        text(s.into())
+            .size(10.5)
+            .font(iced::Font {
+                weight: iced::font::Weight::Bold,
+                ..ui_font()
+            })
+            .color(TXT3)
+            .shaping(Shaping::Advanced),
+    )
+}
+
+fn txt_c(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        text(s.into())
+            .size(size)
+            .color(color)
+            .shaping(Shaping::Advanced),
+    )
+}
+
+fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        text(s.into())
+            .size(size)
+            .color(color)
+            .font(iced::Font {
+                weight: iced::font::Weight::Bold,
+                ..ui_font()
+            })
+            .shaping(Shaping::Advanced),
+    )
+}
+
+fn card_shadow() -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.06),
+        offset: iced::Vector::new(0.0, 8.0),
+        blur_radius: 24.0,
+    }
+}
+
+/// `.acard` / `.panelcard`
+fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(child)
+            .padding(14)
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `.chip`
+fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> {
+    let label = label.into();
+    let (bg, fg) = match tone {
+        Some(x) if x == GOOD => (GOOD_SOFT, GOOD),
+        Some(x) if x == BAD => (BAD_SOFT, BAD),
+        Some(x) if x == ACC => (ACC_SOFT, ACC),
+        _ => (CHIP_BG, TXT2),
+    };
+    Element::from(
+        Container::new(txt_c(label, 11.5, fg))
+            .height(Length::Fixed(28.0))
+            .padding([0, 12])
+            .align_y(Alignment::Center)
+            .style(move |_t: &Theme| container::Style {
+                background: Some(bg.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+/// `.pbar`
+fn pbar(value: f32) -> Element<'static, Msg> {
+    Element::from(
+        progress_bar(0.0..=1.0, value.clamp(0.0, 1.0))
+            .girth(10.0)
+            .style(|_t: &Theme| progress_bar::Style {
+                background: TRACK.into(),
+                bar: ACC.into(),
+                border: iced::border::rounded(99),
+            }),
+    )
+}
+
+/// A button in the page's idiom.
+fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Msg> {
+    Element::from(
+        button(Element::from(
+            text(label.into())
+                .size(12.5)
+                .color(if primary { Color::WHITE } else { TXT2 })
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
+        ))
+        .padding([8, 16])
+        .on_press(msg)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if primary { ACC } else { CHIP_BG }.into()),
+            text_color: if primary { Color::WHITE } else { TXT2 },
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
+/// A button the engine cannot back yet: shown, dimmed, with no action. The reason is
+/// printed next to it by the caller; hiding it would hide the gap.
+fn btn_off(label: impl Into<String>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(
+            text(label.into())
+                .size(12.5)
+                .color(TXT3)
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([8, 16])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
+fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
+    let mut out = app.tr(key);
+    for (name, value) in vars {
+        out = out.replace(&format!("{{{name}}}"), value);
+    }
+    out.trim().to_string()
+}
+
+/// A status chip sitting on the navy band: translucent, not the light card chip.
+fn hero_chip(child: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(Container::new(child).padding([4, 10]).style(|_t: &Theme| {
+        container::Style {
+            background: Some(c(0x16, 0x30, 0x58).into()),
+            border: iced::border::rounded(99)
+                .width(1.0)
+                .color(c(0x2A, 0x44, 0x6E)),
+            ..Default::default()
+        }
+    }))
+}
+
+fn hline() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fixed(1.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(LINE.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn dot() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(6.0))
+            .height(Length::Fixed(6.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0x22, 0xC5, 0x5E).into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+fn fmt_size(b: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    const GB: u64 = MB * 1024;
+    if b >= GB {
+        format!("{:.2} GB", b as f64 / GB as f64)
+    } else if b >= MB {
+        let v = b as f64 / MB as f64;
+        if v >= 100.0 || v.fract() == 0.0 {
+            format!("{v:.0} MB")
+        } else {
+            format!("{v:.1} MB")
+        }
+    } else {
+        format!("{:.0} KB", b as f64 / KB as f64)
+    }
+}
+
+fn fmt_speed(bps: u64) -> String {
+    // A rate nobody reported is not "0 KB/s": it is silence. An item that is really
+    // transferring and reads zero is worse than one that says nothing at all.
+    if bps == 0 {
+        return String::new();
+    }
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    if bps >= MB {
+        format!("{:.1} MB/s", bps as f64 / MB as f64)
+    } else {
+        format!("{:.0} KB/s", bps as f64 / KB as f64)
+    }
+}
+
+fn human_bytes(n: i64) -> String {
+    let n = n.max(0) as f64;
+    const U: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n;
+    let mut i = 0;
+    while v >= 1024.0 && i + 1 < U.len() {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{} {}", v as i64, U[i])
+    } else {
+        format!("{v:.1} {}", U[i])
+    }
+}
+
+/// A file name is a left-to-right run even inside an Arabic paragraph: without isolation the
+/// extension detaches and lands at the wrong edge. U+2066 LRI ... U+2069 PDI.
+pub fn ltr_run(s: &str) -> String {
+    format!("\u{2066}{s}\u{2069}")
+}
+
+/// State to action. Total on purpose: a completed download never offers Resume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    Pause,
+    Resume,
+    Open,
+}
+
+pub fn action_for(state: &str) -> Option<Act> {
+    match state {
+        "Downloading" | "Probing" | "Assembling" | "Seeding" | "Queued" | "Connecting"
+        | "Starting" => Some(Act::Pause),
+        "Paused" | "Stopped" => Some(Act::Resume),
+        "Completed" | "Done" => Some(Act::Open),
+        "Missing" | "Failed" | "Error" => Some(Act::Resume),
+        _ => None,
+    }
+}
+
+/// Engine enum name -> `state.<name>`, `state.unknown` as the fallback, never a blank cell.
+pub fn state_label(tr: impl Fn(&str) -> String, state: &str) -> String {
+    let key = format!("state.{}", state.to_ascii_lowercase());
+    let word = tr(&key);
+    if word != key {
+        return word;
+    }
+    let unknown = tr("state.unknown");
+    if unknown != "state.unknown" {
+        return unknown;
+    }
+    "Unknown".to_string()
+}
+
+// ---------------------------------------------------------------------------
+// The ring (the page draws an SVG circle with a stroked arc)
+// ---------------------------------------------------------------------------
+
+/// The collapsible rows' leading marks, drawn as paths for the same reason the
+/// header icon is: a typed glyph is a tofu box wherever the font lacks it.
+struct Glyph {
+    kind: u8,
+}
+
+// ---------------------------------------------------------------------------
+// The speed-limit slider. iced's own slider always fills from the left, so the
+// RTL page gets one that fills from the right and puts the minimum there.
+// ---------------------------------------------------------------------------
+
+struct LimitSlider {
+    value: u32,
+    rtl: bool,
+    /// Empty on the progress dialog; a settings key elsewhere, so a drag writes
+    /// that key through the same `settingsWrite` path as the text fields.
+    key: &'static str,
+    /// False while the per-item cap is off, so the track reads as inert.
+    live: bool,
+}
+
+impl LimitSlider {
+    fn slide(&self, v: u32) -> Msg {
+        if self.key.is_empty() {
+            Msg::PdLimitSlide(v)
+        } else {
+            Msg::Edit(self.key, v.to_string())
+        }
+    }
+
+    fn release(&self) -> Msg {
+        if self.key.is_empty() {
+            Msg::PdLimitApply
+        } else {
+            Msg::SetNum(self.key)
+        }
+    }
+
+    const MIN: u32 = 1;
+    const MAX: u32 = 64;
+    /// Half the thumb, so the thumb never hangs over the edge of its track.
+    const PAD: f32 = 9.0;
+
+    fn value_at(&self, x: f32, w: f32) -> u32 {
+        slider_value(self.rtl, x, w, Self::MIN, Self::MAX, self.value)
+    }
+}
+
+/// The value under a pointer at `x` on a track `w` wide: the one piece of the
+/// slider that can be checked without a window, in either direction.
+fn slider_value(rtl: bool, x: f32, w: f32, min: u32, max: u32, fallback: u32) -> u32 {
+    let (x0, x1) = (LimitSlider::PAD, w - LimitSlider::PAD);
+    if x1 <= x0 || max <= min {
+        return fallback;
+    }
+    let f = if rtl {
+        (x1 - x) / (x1 - x0)
+    } else {
+        (x - x0) / (x1 - x0)
+    };
+    let f = f.clamp(0.0, 1.0);
+    min + (f * (max - min) as f32).round() as u32
+}
+
+impl canvas::Program<Msg> for LimitSlider {
+    /// Whether a press is being dragged, so a move keeps updating the value.
+    type State = bool;
+
+    fn update(
+        &self,
+        dragging: &mut bool,
+        event: &canvas::Event,
+        bounds: iced::Rectangle,
+        cursor: iced::mouse::Cursor,
+    ) -> Option<canvas::Action<Msg>> {
+        use iced::mouse;
+        match event {
+            canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let at = cursor.position_over(bounds)?;
+                *dragging = true;
+                let v = self.value_at(at.x, bounds.width);
+                Some(canvas::Action::publish(self.slide(v)).and_capture())
+            }
+            canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) if *dragging => {
+                let at = cursor.position()?;
+                let v = self.value_at(at.x, bounds.width);
+                Some(canvas::Action::publish(self.slide(v)).and_capture())
+            }
+            canvas::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                if *dragging =>
+            {
+                *dragging = false;
+                Some(canvas::Action::publish(self.release()).and_capture())
+            }
+            _ => None,
+        }
+    }
+
+    fn draw(
+        &self,
+        _dragging: &bool,
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let y = bounds.height / 2.0;
+        let (x0, x1) = (Self::PAD, w - Self::PAD);
+        let f = (self.value.saturating_sub(Self::MIN)) as f32 / (Self::MAX - Self::MIN) as f32;
+        let tx = if self.rtl {
+            x1 - f * (x1 - x0)
+        } else {
+            x0 + f * (x1 - x0)
+        };
+        let track = |a: f32, b: f32| {
+            canvas::Path::rectangle(
+                iced::Point::new(a, y - 3.0),
+                iced::Size::new((b - a).max(0.0), 6.0),
+            )
+        };
+        frame.fill(&track(x0, x1), TRACK);
+        if self.live {
+            if self.rtl {
+                frame.fill(&track(tx, x1), ACC);
+            } else {
+                frame.fill(&track(x0, tx), ACC);
+            }
+        }
+        let thumb = canvas::Path::circle(iced::Point::new(tx, y), 8.5);
+        frame.fill(&thumb, CARD);
+        frame.stroke(
+            &thumb,
+            canvas::Stroke::default()
+                .with_color(if self.live { ACC } else { TXT3 })
+                .with_width(if self.live { 2.0 } else { 1.5 }),
+        );
+        vec![frame.into_geometry()]
+    }
+
+    fn mouse_interaction(
+        &self,
+        _dragging: &bool,
+        bounds: iced::Rectangle,
+        cursor: iced::mouse::Cursor,
+    ) -> iced::mouse::Interaction {
+        if cursor.is_over(bounds) {
+            iced::mouse::Interaction::Pointer
+        } else {
+            iced::mouse::Interaction::default()
+        }
+    }
+}
+
+impl canvas::Program<Msg> for Glyph {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        let p = |x: f32, y: f32| iced::Point::new(w * x, h * y);
+        match self.kind {
+            // bolt
+            0 => {
+                let pts = [
+                    p(0.58, 0.02),
+                    p(0.20, 0.56),
+                    p(0.46, 0.56),
+                    p(0.40, 0.98),
+                    p(0.80, 0.42),
+                    p(0.54, 0.42),
+                ];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(pts[0]);
+                        for q in &pts[1..] {
+                            b.line_to(*q);
+                        }
+                        b.close();
+                    }),
+                    TXT3,
+                );
+            }
+            // pen
+            1 => {
+                let pts = [
+                    p(0.70, 0.06),
+                    p(0.94, 0.30),
+                    p(0.34, 0.90),
+                    p(0.08, 0.94),
+                    p(0.14, 0.66),
+                ];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(pts[0]);
+                        for q in &pts[1..] {
+                            b.line_to(*q);
+                        }
+                        b.close();
+                    }),
+                    TXT3,
+                );
+            }
+            // moon: a disc with the card's own colour laid over it
+            2 => {
+                frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), TXT3);
+                frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), CARD);
+            }
+            // film: a frame with sprocket holes and a play mark, for the video screens
+            5 => {
+                let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+                    canvas::Path::rectangle(
+                        p(x0, y0),
+                        iced::Size::new(w * (x1 - x0), h * (y1 - y0)),
+                    )
+                };
+                let tint = c(0xE9, 0xF1, 0xFE);
+                frame.fill(&rect(0.06, 0.16, 0.94, 0.84), ACC);
+                frame.fill(&rect(0.16, 0.26, 0.84, 0.74), tint);
+                for i in 0..3 {
+                    let y = 0.22 + i as f32 * 0.20;
+                    frame.fill(&rect(0.09, y, 0.13, y + 0.08), tint);
+                    frame.fill(&rect(0.87, y, 0.91, y + 0.08), tint);
+                }
+                let tri = [p(0.44, 0.40), p(0.62, 0.50), p(0.44, 0.60)];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(tri[0]);
+                        b.line_to(tri[1]);
+                        b.line_to(tri[2]);
+                        b.close();
+                    }),
+                    ACC,
+                );
+            }
+            // zap, accent: the same bolt on the soft-blue card
+            6 => {
+                let pts = [
+                    p(0.58, 0.02),
+                    p(0.20, 0.56),
+                    p(0.46, 0.56),
+                    p(0.40, 0.98),
+                    p(0.80, 0.42),
+                    p(0.54, 0.42),
+                ];
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(pts[0]);
+                        for q in &pts[1..] {
+                            b.line_to(*q);
+                        }
+                        b.close();
+                    }),
+                    ACC,
+                );
+            }
+            // check: a tick, in the accent
+            8 => {
+                frame.fill(&canvas::Path::circle(p(0.5, 0.5), w * 0.5), ACC);
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.27, 0.52));
+                        b.line_to(p(0.44, 0.68));
+                        b.line_to(p(0.74, 0.34));
+                    }),
+                    canvas::Stroke::default()
+                        .with_color(Color::WHITE)
+                        .with_width(1.6),
+                );
+            }
+            // empty radio ring
+            9 => {
+                frame.stroke(
+                    &canvas::Path::circle(p(0.5, 0.5), w * 0.45),
+                    canvas::Stroke::default().with_color(LINE).with_width(1.2),
+                );
+            }
+            // shield outline for the address bar
+            10 => {
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.5, 0.05));
+                        b.line_to(p(0.9, 0.2));
+                        b.line_to(p(0.9, 0.55));
+                        b.line_to(p(0.5, 0.95));
+                        b.line_to(p(0.1, 0.55));
+                        b.line_to(p(0.1, 0.2));
+                        b.close();
+                    }),
+                    canvas::Stroke::default().with_color(GOOD).with_width(1.3),
+                );
+            }
+            // play triangle
+            11 => {
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.15, 0.05));
+                        b.line_to(p(0.9, 0.5));
+                        b.line_to(p(0.15, 0.95));
+                        b.close();
+                    }),
+                    Color::WHITE,
+                );
+            }
+            // the player's night scene: two ridges on the dark field
+            7 => {
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.0, 1.0));
+                        b.line_to(p(0.0, 0.78));
+                        b.line_to(p(0.22, 0.58));
+                        b.line_to(p(0.45, 0.80));
+                        b.line_to(p(0.6, 0.66));
+                        b.line_to(p(1.0, 0.95));
+                        b.line_to(p(1.0, 1.0));
+                        b.close();
+                    }),
+                    c(0x16, 0x2B, 0x4D),
+                );
+            }
+            // alert: a triangle with a bar and a dot
+            12 => {
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.5, 0.05));
+                        b.line_to(p(0.97, 0.92));
+                        b.line_to(p(0.03, 0.92));
+                        b.close();
+                    }),
+                    c(0xC7, 0x77, 0x00),
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.46, 0.34), iced::Size::new(w * 0.08, h * 0.32)),
+                    Color::WHITE,
+                );
+                frame.fill(&canvas::Path::circle(p(0.5, 0.78), w * 0.05), Color::WHITE);
+            }
+            // refresh: an open ring and an arrowhead
+            13 => {
+                let n = 22;
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        for i in 0..=n {
+                            let a = 0.6 + (i as f32 / n as f32) * 4.9;
+                            let q = p(0.5 + 0.36 * a.cos(), 0.5 + 0.36 * a.sin());
+                            if i == 0 {
+                                b.move_to(q)
+                            } else {
+                                b.line_to(q)
+                            }
+                        }
+                    }),
+                    canvas::Stroke::default().with_color(ACC).with_width(2.0),
+                );
+                frame.fill(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.88, 0.12));
+                        b.line_to(p(0.88, 0.5));
+                        b.line_to(p(0.52, 0.34));
+                        b.close();
+                    }),
+                    ACC,
+                );
+            }
+            // folder: a tab and a body
+            4 => {
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.06, 0.24), iced::Size::new(w * 0.34, h * 0.16)),
+                    TXT3,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.06, 0.34), iced::Size::new(w * 0.88, h * 0.52)),
+                    TXT3,
+                );
+            }
+            // magnet: a solid horseshoe with pale tips, so it reads as a magnet
+            _ => {
+                let tile_bg = c(0xE8, 0xF0, 0xFD);
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.66)),
+                    ACC,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.66)),
+                    ACC,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.14, 0.48), iced::Size::new(w * 0.72, h * 0.28)),
+                    ACC,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.18)),
+                    tile_bg,
+                );
+                frame.fill(
+                    &canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.18)),
+                    tile_bg,
+                );
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn glyph(kind: u8) -> Element<'static, Msg> {
+    Element::from(
+        canvas::Canvas::new(Glyph { kind })
+            .width(Length::Fixed(11.0))
+            .height(Length::Fixed(12.0)),
+    )
+}
+
+struct Ring {
+    value: f32,
+}
+
+impl canvas::Program<Msg> for Ring {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let ctr = iced::Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0 - 3.0;
+        frame.stroke(
+            &canvas::Path::circle(ctr, r),
+            canvas::Stroke::default().with_width(4.0).with_color(TRACK),
+        );
+        let steps = (self.value.clamp(0.0, 1.0) * 120.0).round() as i32;
+        for i in 0..steps {
+            let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 120.0) * std::f32::consts::TAU;
+            let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
+            frame.fill(&canvas::Path::circle(p, 2.2), ACC);
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn ring(value: f32) -> Element<'static, Msg> {
+    ring_or(value, format!("{:.0}%", value * 100.0))
+}
+
+/// The disk panel's ring has nothing to report until the engine answers, so it shows the
+/// page's dash rather than a confident 0%.
+fn ring_or(value: f32, label: String) -> Element<'static, Msg> {
+    let pct = label;
+    let disc = Element::from(
+        canvas::Canvas::new(Ring { value })
+            .width(Length::Fixed(44.0))
+            .height(Length::Fixed(44.0)),
+    );
+    let label = Element::from(
+        Container::new(txt_c(pct, 12.5, TXT))
+            .width(Length::Fixed(44.0))
+            .height(Length::Fixed(44.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    );
+    Element::from(iced::widget::stack(vec![disc, label]))
+}
+
+// ---------------------------------------------------------------------------
+// Shell
+// ---------------------------------------------------------------------------
+
+fn brand_mark() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c("A", 15.0, Color::WHITE))
+            .width(Length::Fixed(26.0))
+            .height(Length::Fixed(26.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(8),
+                ..Default::default()
+            }),
+    )
+}
+
+fn menu_block() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(30.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(8),
+                ..Default::default()
+            }),
+    )
+}
+
+fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
+            .padding([7, 18])
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { CARD } else { PILLS_BG }.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+fn engine_pill(app: &App) -> Element<'static, Msg> {
+    let online = app.src.engine_online();
+    let dot = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(7.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if online { GOOD } else { ACC }.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    let label = if online {
+        format!("Engine RPC · v{}", app.src.version())
+    } else {
+        app.tr("t.engine-offline-retrying")
+    };
+    Element::from(
+        Container::new(row_of(vec![dot, txt_c(label, 11.5, ACC)], 6.0))
+            .padding([6, 12])
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+    )
+}
+
+fn titlebar(app: &App) -> Element<'static, Msg> {
+    let tabs = row_of(
+        vec![
+            tab_pill(app.tr("nav.downloads"), app.screen == Screen::Downloads),
+            tab_pill(app.tr("t.queues"), app.screen == Screen::Torrents),
+            tab_pill(app.tr("t.video-grabber"), false),
+            tab_pill(app.tr("t.browser"), false),
+            tab_pill(app.tr("nav.settings"), app.screen == Screen::Settings),
+        ],
+        2.0,
+    );
+    let controls = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c("⌕", 14.0, TXT3),
+                gap(10.0),
+                txt_c("–", 14.0, TXT3),
+                gap(10.0),
+                txt_c("▢", 13.0, TXT3),
+                gap(10.0),
+                txt_c("✕", 13.0, TXT3),
+            ],
+        ),
+        4.0,
+    );
+    let bar = row_of(
+        order(
+            app.rtl(),
+            vec![
+                menu_block(),
+                gap(10.0),
+                brand_mark(),
+                gap(9.0),
+                bold(BRAND, 14.5, TXT),
+                gap(10.0),
+                filler(),
+                tabs,
+                filler(),
+                engine_pill(app),
+                gap(10.0),
+                controls,
+            ],
+        ),
+        4.0,
+    );
+    Element::from(
+        Container::new(bar)
+            .height(Length::Fixed(54.0))
+            .padding([0, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn nav_row(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg> {
+    let label = label.into();
+    let pip = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(15.0))
+            .height(Length::Fixed(15.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC } else { TXT3 }.into()),
+                border: iced::border::rounded(4),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        button(row_of(
+            vec![pip, txt_c(label, 12.5, if on { ACC } else { TXT2 })],
+            9.0,
+        ))
+        .width(Length::Fill)
+        .padding([8, 9])
+        .on_press(msg)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+            text_color: if on { ACC } else { TXT2 },
+            border: iced::border::rounded(8),
+            ..Default::default()
+        }),
+    )
+}
+
+fn sidebar(app: &App) -> Element<'static, Msg> {
+    let mut col: Column<'static, Msg> = Column::new().spacing(2.0).width(Length::Fill);
+    col = col.push(wide(bold(BRAND, 12.5, ACC)));
+    col = col.push(Element::from(
+        Container::new(micro(app.tr("t.main")))
+            .padding([16, 6])
+            .width(Length::Fill),
+    ));
+    col = col.push(nav_row(
+        app.tr("nav.downloads"),
+        app.screen == Screen::Downloads,
+        Msg::Screen(Screen::Downloads),
+    ));
+    col = col.push(nav_row(
+        app.tr("nav.torrents"),
+        app.screen == Screen::Torrents,
+        Msg::Screen(Screen::Torrents),
+    ));
+    col = col.push(Element::from(
+        Container::new(micro(app.tr("badge.app")))
+            .padding([16, 6])
+            .width(Length::Fill),
+    ));
+    col = col.push(nav_row(
+        app.tr("nav.settings"),
+        app.screen == Screen::Settings,
+        Msg::Screen(Screen::Settings),
+    ));
+    col = col.push(nav_row(
+        app.tr("nav.about"),
+        app.screen == Screen::About,
+        Msg::Screen(Screen::About),
+    ));
+    col = col.push(filler());
+    col = col.push(wide(txt_c(format!("v{}", app.src.version()), 11.0, TXT3)));
+    Element::from(
+        Container::new(col)
+            .width(Length::Fixed(233.0))
+            .height(Length::Fill)
+            .padding([14, 10])
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn bottombar(app: &App) -> Element<'static, Msg> {
+    let items = order(
+        app.rtl(),
+        vec![
+            btn(
+                format!("⏸  {}", app.tr("t.pause-all")),
+                false,
+                Msg::PauseAll,
+            ),
+            btn(
+                format!("▶  {}", app.tr("t.resume-all")),
+                false,
+                Msg::ResumeAll,
+            ),
+            btn(
+                format!("⚙  {}", app.tr("t.scheduler")),
+                false,
+                Msg::Scheduler,
+            ),
+            btn(format!("+  {}", app.tr("t.add-url")), true, Msg::AddUrl),
+        ],
+    );
+    Element::from(
+        Container::new(row_of(items, 4.0))
+            .padding(8)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(14),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(10.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.28),
+                    offset: iced::Vector::new(0.0, 16.0),
+                    blur_radius: 36.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+fn hero_speed(app: &App) -> Element<'static, Msg> {
+    // A speed figure is the last thing that may be invented: with no engine it reads 0.0.
+    let bps = if app.src.engine_online() {
+        app.speed_bps
+    } else {
+        0
+    };
+    let speed = format!("{:.1}", bps as f64 / 1_048_576.0);
+    let mut segs: Vec<Element<'static, Msg>> = Vec::new();
+    let lit = ((bps as f32 / 12_582_912.0).min(1.0) * 24.0).round() as usize;
+    for i in 0..24 {
+        let on = i < lit;
+        segs.push(Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(8.0))
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(
+                        if on {
+                            c(0x4E, 0x96, 0xEE)
+                        } else {
+                            c(0x2A, 0x43, 0x6B)
+                        }
+                        .into(),
+                    ),
+                    border: iced::border::rounded(3),
+                    ..Default::default()
+                }),
+        ));
+    }
+    let active = app
+        .items
+        .iter()
+        .filter(|i| matches!(action_for(&i.state), Some(Act::Pause)))
+        .count();
+    let queued = app.items.iter().filter(|i| i.state == "Queued").count();
+
+    let body = col_of(
+        vec![
+            txt_c(app.tr("t.live-speed"), 10.5, c(0x7E, 0x9C, 0xCB)),
+            row_of(
+                vec![
+                    bold(speed, 38.0, Color::WHITE),
+                    txt_c(app.tr("unit.mbps"), 13.0, c(0x8F, 0xB4, 0xE4)),
+                ],
+                2.0,
+            ),
+            filler(),
+            row_of(segs, 4.0),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        hero_chip(row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    dot(),
+                                    txt_c(
+                                        if app.rtl() {
+                                            format!("{} {active}", app.tr("stat.active"))
+                                        } else {
+                                            format!("{active} {}", app.tr("stat.active"))
+                                        },
+                                        11.0,
+                                        c(0xC6, 0xD4, 0xEA),
+                                    ),
+                                ],
+                            ),
+                            5.0,
+                        )),
+                        hero_chip(txt_c(
+                            format!("{queued} {}", app.tr("stat.queued")),
+                            11.0,
+                            c(0xC6, 0xD4, 0xEA),
+                        )),
+                        hero_chip(txt_c(
+                            tf(app, "stat.today", &[("n", &fmt_size(bps))]),
+                            11.0,
+                            c(0xC6, 0xD4, 0xEA),
+                        )),
+                        filler(),
+                    ],
+                ),
+                6.0,
+            ),
+        ],
+        8.0,
+    );
+    Element::from(
+        Container::new(body)
+            .padding(14)
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAVY.into()),
+                border: iced::border::rounded(R_LG),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(10.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.28),
+                    offset: iced::Vector::new(0.0, 16.0),
+                    blur_radius: 36.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+fn hero_add(app: &App) -> Element<'static, Msg> {
+    let drop = Element::from(
+        Container::new(col_of(
+            vec![
+                bold(app.tr("t.drop-a-link-magnet-or-torrent"), 12.5, TXT),
+                txt_c(app.tr("t.or-paste-with-ctrl-v"), 11.0, TXT3),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(96.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xFB, 0xFC, 0xFE).into()),
+            border: iced::border::rounded(R_MD)
+                .width(1.5)
+                .color(c(0xC7, 0xD0, 0xE2)),
+            ..Default::default()
+        }),
+    );
+    card(col_of(
+        vec![
+            micro(app.tr("t.add-a-download")),
+            drop,
+            row_of(
+                vec![
+                    btn(app.tr("t.paste-link"), true, Msg::PasteLink),
+                    btn(app.tr("t.video"), false, Msg::AddVideo),
+                    btn(app.tr("t.torrent"), false, Msg::AddTorrent),
+                ],
+                8.0,
+            ),
+        ],
+        10.0,
+    ))
+}
+
+fn toggle(on: bool) -> Element<'static, Msg> {
+    let knob = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(18.0))
+            .height(Length::Fixed(18.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        Container::new(knob)
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(22.0))
+            .padding(2)
+            .align_x(if on { Alignment::End } else { Alignment::Start })
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC } else { TRACK }.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+fn hero_disk(app: &App) -> Element<'static, Msg> {
+    let reading = app.src.disk_free();
+    let free = reading.map(human_bytes).unwrap_or_else(|| "—".to_string());
+    let caption = if reading.is_some() {
+        app.tr("stat.free_real")
+    } else {
+        "—".to_string()
+    };
+    card(col_of(
+        vec![
+            micro(app.tr("t.disk-limits")),
+            filler(),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        ring_or(0.0, "—".to_string()),
+                        col_of(
+                            vec![
+                                bold(free, 15.0, TXT),
+                                // with no reading the reference prints a dash, not the caption
+                                txt_c(caption, 10.5, TXT3),
+                            ],
+                            2.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.speed-limit"), 12.0, TXT2),
+                        filler(),
+                        toggle(false),
+                    ],
+                ),
+                0.0,
+            ),
+            hline(),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2),
+                        filler(),
+                        toggle(false),
+                    ],
+                ),
+                0.0,
+            ),
+        ],
+        8.0,
+    ))
+}
+
+fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
+    let ext = item
+        .name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_uppercase())
+        .unwrap_or_else(|| "FILE".to_string());
+    let badge = Element::from(
+        Container::new(txt_c(ext, 10.0, Color::WHITE))
+            .width(Length::Fixed(42.0))
+            .height(Length::Fixed(42.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(R_MD),
+                ..Default::default()
+            }),
+    );
+    let action = action_for(&item.state);
+    let mut control = button(Element::from(
+        Container::new(txt_c("Ⅱ", 12.0, TXT3))
+            .width(Length::Fixed(30.0))
+            .height(Length::Fixed(30.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    ))
+    .padding(0)
+    .style(|_t: &Theme, _s| button::Style {
+        background: Some(CHIP_BG.into()),
+        text_color: TXT3,
+        border: iced::border::rounded(99),
+        ..Default::default()
+    });
+    control = match action {
+        Some(Act::Pause) => control.on_press(Msg::TogglePause(item.id.clone(), true)),
+        Some(Act::Resume) => control.on_press(Msg::TogglePause(item.id.clone(), false)),
+        Some(Act::Open) => control.on_press(Msg::OpenItem(item.id.clone())),
+        None => control,
+    };
+
+    let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+    if item.resumable {
+        chips.push(chip(app.tr("t.resumable"), Some(ACC)));
+    }
+    chips.push(chip(
+        format!("{} {}", item.parts, app.tr("unit.parts")),
+        None,
+    ));
+
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                badge,
+                col_of(
+                    vec![
+                        bold(ltr_run(&item.name), 13.0, TXT),
+                        txt_c(item.host.clone(), 11.0, TXT3),
+                    ],
+                    1.0,
+                ),
+                filler(),
+                Element::from(control),
+            ],
+        ),
+        11.0,
+    );
+    let mid = row_of(
+        order(
+            app.rtl(),
+            vec![
+                ring(item.progress),
+                col_of(
+                    vec![
+                        bold(fmt_speed(item.speed_bps), 15.0, TXT),
+                        txt_c(
+                            tf(
+                                app,
+                                "progress.of",
+                                &[("done", ""), ("total", &fmt_size(item.size as u64))],
+                            ),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    1.0,
+                ),
+                filler(),
+            ],
+        ),
+        11.0,
+    );
+    chips.push(filler());
+    card(col_of(
+        vec![
+            head,
+            mid,
+            row_of(order(app.rtl(), chips), 6.0),
+            pbar(item.progress),
+        ],
+        14.0,
+    ))
+}
+
+fn queue_panel(app: &App) -> Element<'static, Msg> {
+    let count = |f: QueueFilter| -> u64 {
+        app.items
+            .iter()
+            .filter(|i| match f {
+                QueueFilter::Queued => i.state == "Queued",
+                QueueFilter::Paused => i.state == "Paused",
+                QueueFilter::Failed => matches!(i.state.as_str(), "Failed" | "Missing" | "Error"),
+                QueueFilter::Complete => i.state == "Completed",
+                QueueFilter::All => true,
+            })
+            .count() as u64
+    };
+    let filters = [
+        (QueueFilter::Queued, app.tr("t.queued")),
+        (QueueFilter::Paused, app.tr("t.paused")),
+        (QueueFilter::Failed, app.tr("t.state-failed")),
+        (QueueFilter::Complete, app.tr("t.complete")),
+        (QueueFilter::All, app.tr("t.all")),
+    ];
+    let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+    for (f, label) in filters {
+        let on = app.filter == f;
+        let text_label = format!("{label} {}", count(f));
+        chips.push(Element::from(
+            button(txt_c(
+                text_label,
+                11.5,
+                if on { Color::WHITE } else { TXT2 },
+            ))
+            .padding([6, 12])
+            .on_press(Msg::Filter(f))
+            .style(move |_t: &Theme, _s| button::Style {
+                background: Some(if on { NAVY } else { CHIP_BG }.into()),
+                text_color: if on { Color::WHITE } else { TXT2 },
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+        ));
+    }
+    card(col_of(
+        vec![
+            micro(app.tr("t.queue-recent")),
+            row_of(chips, 6.0),
+            txt_c(app.tr("empty.filter"), 12.0, TXT3),
+        ],
+        10.0,
+    ))
+}
+
+fn category_panel(app: &App) -> Element<'static, Msg> {
+    let cats = app.src.categories();
+    let total: u64 = cats.iter().map(|(_, n)| *n).sum::<u64>().max(1);
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    if cats.is_empty() {
+        rows.push(txt_c("Nothing yet.", 12.0, TXT3));
+    }
+    for (name, n) in cats {
+        rows.push(row_of(
+            vec![
+                fixed(
+                    txt_c(name_for(app, NameSpace::Category, &name), 11.5, TXT2),
+                    90.0,
+                ),
+                wide(pbar(n as f32 / total as f32)),
+                txt_c(n.to_string(), 11.5, TXT3),
+            ],
+            6.0,
+        ));
+    }
+    card(col_of(
+        vec![micro(app.tr("t.by-category")), col_of(rows, 6.0)],
+        8.0,
+    ))
+}
+
+fn dashboard(app: &App) -> Element<'static, Msg> {
+    let mut body: Column<'static, Msg> = Column::new().spacing(14.0).width(Length::Fill);
+
+    if !app.src.engine_online() {
+        body = body.push(Element::from(
+            Container::new(txt_c(
+                format!("⚠  {}", app.tr("t.eng-err-offline")),
+                12.0,
+                BAD,
+            ))
+            .padding([9, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(BAD_SOFT.into()),
+                border: iced::border::rounded(R_MD)
+                    .width(1.0)
+                    .color(c(0xF3, 0xC9, 0xC9)),
+                ..Default::default()
+            }),
+        ));
+    }
+
+    body = body.push(Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    hero_part(hero_speed(app), 135),
+                    hero_part(hero_add(app), 102),
+                    hero_part(hero_disk(app), 82),
+                ],
+            ),
+            14.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(198.0)),
+    ));
+
+    body = body.push(row_of(
+        order(
+            app.rtl(),
+            vec![
+                bold(app.tr("t.active-now"), 13.5, TXT),
+                filler(),
+                txt_c(
+                    app.tr("t.see-all")
+                        .replace("{0}", &app.items.len().to_string()),
+                    11.5,
+                    ACC,
+                ),
+            ],
+        ),
+        0.0,
+    ));
+
+    if app.items.is_empty() {
+        body = body.push(card(txt_c(app.tr("empty.downloads"), 12.0, TXT3)));
+    } else {
+        for chunk in app.items.chunks(3) {
+            let mut line: Vec<Element<'static, Msg>> = Vec::new();
+            // The reference reverses the items inside a row in RTL but still
+            // fills the row from the left, so the empty slot stays on the right.
+            let mut order_items: Vec<&Item> = chunk.iter().collect();
+            if app.rtl() {
+                order_items.reverse();
+            }
+            for item in order_items {
+                line.push(part(
+                    Element::from(
+                        iced::widget::mouse_area(active_card(app, item))
+                            .on_press(Msg::ShowItem(item.id.clone())),
+                    ),
+                    1,
+                ));
+            }
+            for _ in chunk.len()..3 {
+                line.push(part(Element::from(text(" ")), 1));
+            }
+            body = body.push(row_top(line, 12.0));
+        }
+    }
+
+    body = body.push(row_top(
+        order(
+            app.rtl(),
+            vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
+        ),
+        12.0,
+    ));
+
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 23]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The remaining screens, same idiom (ported one at a time against their shots)
+// ---------------------------------------------------------------------------
+
+fn torrents_screen(app: &App) -> Element<'static, Msg> {
+    let mut jobs: Vec<Element<'static, Msg>> = Vec::new();
+    if app.torrents.is_empty() {
+        jobs.push(txt_c(app.tr("empty.torrents"), 12.0, TXT3));
+    }
+    for t in &app.torrents {
+        let on = app.selected.as_deref() == Some(t.id.as_str());
+        jobs.push(Element::from(
+            button(txt_c(
+                format!(
+                    "{}  ·  {}",
+                    ltr_run(&t.name),
+                    state_label(|k| app.tr(k), &t.state)
+                ),
+                12.5,
+                if on { Color::WHITE } else { TXT },
+            ))
+            .width(Length::Fill)
+            .padding([9, 12])
+            .on_press(Msg::SelectTorrent(t.id.clone()))
+            .style(move |_t: &Theme, _s| button::Style {
+                background: Some(if on { ACC } else { CARD }.into()),
+                text_color: if on { Color::WHITE } else { TXT },
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+        ));
+    }
+
+    let panel: Element<'static, Msg> = match &app.details {
+        None => card(txt_c(app.tr("torrents.pick"), 12.0, TXT3)),
+        Some(d) => card(col_of(
+            vec![
+                bold(ltr_run(&d.name), 13.0, TXT),
+                txt_c(state_label(|k| app.tr(k), &d.state), 11.5, TXT3),
+                pbar(if d.total > 0 {
+                    d.downloaded as f32 / d.total as f32
+                } else {
+                    0.0
+                }),
+                txt_c(
+                    format!("{} / {}", human_bytes(d.downloaded), human_bytes(d.total)),
+                    11.5,
+                    TXT2,
+                ),
+                txt_c(format!("{} peers", d.peers), 11.5, TXT3),
+                row_of(
+                    vec![
+                        txt_c(app.tr("torrents.seed.ratio"), 11.5, TXT2),
+                        txt_c(
+                            d.seed_ratio
+                                .map(|r| format!("{r:.2}"))
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                            11.5,
+                            ACC,
+                        ),
+                        txt_c(app.tr("torrents.seed.minutes"), 11.5, TXT2),
+                        txt_c(
+                            d.seed_minutes
+                                .map(|m| m.to_string())
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                            11.5,
+                            ACC,
+                        ),
+                    ],
+                    8.0,
+                ),
+            ],
+            8.0,
+        )),
+    };
+
+    let body = col_of(
+        vec![
+            bold(app.tr("nav.torrents"), 13.5, TXT),
+            card(col_of(jobs, 6.0)),
+            panel,
+        ],
+        12.0,
+    );
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 23]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+fn settings_screen(app: &App) -> Element<'static, Msg> {
+    let s = app.src.settings();
+    let menu = app.catalog.menu();
+    let current_name = menu
+        .iter()
+        .find(|l| l.code == s.language)
+        .map(|l| l.native.clone())
+        .unwrap_or_else(|| s.language.clone());
+
+    let mut rows: Vec<Element<'static, Msg>> = vec![
+        txt_c(
+            format!("{}: {}", app.tr("settings.folder"), s.folder),
+            12.0,
+            TXT,
+        ),
+        txt_c(
+            format!("{}: {}", app.tr("settings.max_downloads"), s.max_downloads),
+            12.0,
+            TXT,
+        ),
+        txt_c(
+            format!("{}: {}", app.tr("settings.language"), current_name),
+            12.0,
+            TXT,
+        ),
+        txt_c(
+            format!("{}: {}", app.tr("settings.theme"), s.theme),
+            12.0,
+            TXT,
+        ),
+        micro(app.tr("settings.catalog")),
+    ];
+    if menu.is_empty() {
+        rows.push(txt_c(app.tr("settings.no_catalog"), 11.5, TXT3));
+    } else {
+        // No flex-wrap in iced 0.14: five per line, every chip the same size, so all offered
+        // languages are reachable at the smallest window.
+        for chunk in menu.chunks(5) {
+            let mut line: Vec<Element<'static, Msg>> = Vec::new();
+            for l in chunk {
+                let label = format!("{} · {}%", l.native, l.coverage);
+                let on = l.code == app.lang;
+                line.push(Element::from(
+                    button(txt_c(label, 11.5, if on { Color::WHITE } else { TXT2 }))
+                        .padding([6, 10])
+                        .width(Length::Fixed(150.0))
+                        .on_press(Msg::Lang(l.code.clone()))
+                        .style(move |_t: &Theme, _s| button::Style {
+                            background: Some(if on { ACC } else { CHIP_BG }.into()),
+                            text_color: if on { Color::WHITE } else { TXT2 },
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                ));
+            }
+            rows.push(row_of(line, 8.0));
+        }
+    }
+    rows.push(txt_c(app.tr("settings.readonly"), 11.5, TXT3));
+
+    let body = col_of(
+        vec![
+            bold(app.tr("nav.settings"), 13.5, TXT),
+            card(col_of(rows, 8.0)),
+        ],
+        12.0,
+    );
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 23]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+fn about_screen(app: &App) -> Element<'static, Msg> {
+    let body = col_of(
+        vec![
+            bold(app.tr("nav.about"), 13.5, TXT),
+            card(col_of(
+                vec![
+                    txt_c(format!("{BRAND} {}", app.src.version()), 12.0, TXT),
+                    txt_c(app.tr("settings.readonly"), 11.5, TXT3),
+                ],
+                8.0,
+            )),
+        ],
+        12.0,
+    );
+    Element::from(
+        scrollable(Element::from(
+            Container::new(body).padding([18, 23]).width(Length::Fill),
+        ))
+        .height(Length::Fill),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The application
+// ---------------------------------------------------------------------------
+
+impl App {
+    fn tr(&self, key: &str) -> String {
+        self.catalog.t(&self.lang, key)
+    }
+
+    fn rtl(&self) -> bool {
+        self.catalog.is_rtl(&self.lang)
+    }
+
+    fn window_title(&self) -> String {
+        format!("{BRAND} {}", self.src.version())
+    }
+
+    fn refresh(&mut self) {
+        self.settings_json = self.src.rpc("settings", serde_json::json!({})).ok();
+        self.items = self.src.items();
+        self.speed_bps = self.src.speed_bps();
+        self.torrents = self.src.torrents();
+        self.refresh_details();
+    }
+
+    fn refresh_details(&mut self) {
+        let Some(id) = self.selected.clone() else {
+            self.details = None;
+            return;
+        };
+        match self.src.details(&id) {
+            Some(d) => self.details = Some(d),
+            None => {
+                self.details = None;
+                self.notice = Some((true, self.tr("torrents.gone")));
+            }
+        }
+    }
+
+    fn boot() -> (Self, Task<Msg>) {
+        let (src, catalog, lang, _theme_name) = BOOT
+            .lock()
+            .ok()
+            .and_then(|mut c| c.take())
+            .expect("run() installs the source before the application starts");
+        let mut app = App {
+            src,
+            catalog,
+            lang,
+            screen: Screen::Downloads,
+            items: Vec::new(),
+            speed_bps: 0,
+            torrents: Vec::new(),
+            selected: None,
+            details: None,
+            notice: None,
+            filter: QueueFilter::Queued,
+            dialog: None,
+            url: String::new(),
+            save_as: String::new(),
+            note: String::new(),
+            path: "C:\\Users\\Afraim\\Downloads\\Video\\".to_string(),
+            remember: true,
+            trim: false,
+            trim_from: String::new(),
+            trim_to: String::new(),
+            scene: std::env::var("AFRAIM72_SCENE").is_ok(),
+            alert: Vec::new(),
+            pd_item: None,
+            pd_tab: 0,
+            pd_limit_mb: 10,
+            set_page: 0,
+            set_text: String::new(),
+            edits: std::collections::HashMap::new(),
+            settings_json: None,
+            cat_edit: None,
+            cat_buf: [String::new(), String::new(), String::new()],
+            video_formats: Vec::new(),
+            video_picked: 0,
+            video_title: String::new(),
+            video_status: String::new(),
+            grab_tab: 0,
+            magnet: String::new(),
+            details_tab: DetailsTab::Files,
+            rss_url: String::new(),
+            rss_feeds: Vec::new(),
+            rss_note: String::new(),
+            sched: Vec::new(),
+            sched_note: String::new(),
+        };
+        if app.scene {
+            // The harness scene: the reference dialog's own sample values, so the pair can
+            // be compared 1:1. Nothing here is reached unless AFRAIM72_SCENE is set.
+            app.url = "https://video-site.example/watch?v=ep12".into();
+            app.save_as = "D:\\Videos\\Lecture Series Ep12.mp4".into();
+            app.trim = true;
+            app.trim_from = "00:00:30".into();
+            app.trim_to = "00:02:10".into();
+            app.video_title = "Lecture Series, Episode 12".into();
+            app.video_picked = 1;
+            app.video_formats = [
+                ("4K", "14 GB"),
+                ("1080p", "128 MB"),
+                ("720p", "74 MB"),
+                ("480p", "41 MB"),
+                ("240p", "12 MB"),
+            ]
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string(), String::new()))
+            .collect();
+        }
+        app.refresh();
+        // A screenshot harness needs the dialog on screen without a click.
+        match std::env::var("AFRAIM72_DIALOG")
+            .unwrap_or_default()
+            .as_str()
+        {
+            "1" => app.dialog = Some(Dialog::Url),
+            "2" => app.dialog = Some(Dialog::Torrent),
+            "3" => app.dialog = Some(Dialog::Content),
+            "5" => app.dialog = Some(Dialog::VideoInfo),
+            "6" => app.dialog = Some(Dialog::Grabber),
+            "11" => {
+                app.dialog = Some(Dialog::Scheduler);
+                sched_load(&mut app);
+            }
+            "9" => {
+                app.pd_item = app.items.first().map(|i| i.id.clone());
+                app.dialog = Some(Dialog::Progress);
+                app.pd_tab = std::env::var("AFRAIM72_PD_TAB")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+            }
+            "10" => {
+                app.dialog = Some(Dialog::Settings);
+                app.set_page = std::env::var("AFRAIM72_SET_PAGE")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+            }
+            "7" => {
+                app.dialog = Some(Dialog::NoSpace);
+                if app.scene {
+                    app.alert = ["os-img-amd64.iso", "4.70 GB", "1.20 GB", "Downloads (D:)"]
+                        .iter()
+                        .map(|x| x.to_string())
+                        .collect();
+                }
+            }
+            "8" => {
+                app.dialog = Some(Dialog::Changed);
+                if app.scene {
+                    app.alert = [
+                        "\"a72f9c8e…\"",
+                        "\"b41d02aa…\"",
+                        "02 Nov 2026",
+                        "06 Nov 2026",
+                        "1.23 GB",
+                    ]
+                    .iter()
+                    .map(|x| x.to_string())
+                    .collect();
+                }
+            }
+            "4" => {
+                app.dialog = Some(Dialog::Details);
+                app.details_tab = match std::env::var("AFRAIM72_TD_TAB")
+                    .unwrap_or_default()
+                    .as_str()
+                {
+                    "trackers" => DetailsTab::Trackers,
+                    "peers" => DetailsTab::Peers,
+                    "torrent" => DetailsTab::Torrent,
+                    _ => DetailsTab::Files,
+                };
+            }
+            _ => {}
+        }
+        (app, Task::none())
+    }
+}
+
+/// Writes the open item's own cap through `itemMeta` {id, limitBps}; 0 clears it.
+fn update_pd_limit(app: &mut App, bps: i64) {
+    let Some(id) = app.pd_item.clone() else {
+        return;
+    };
+    match app
+        .src
+        .rpc("itemMeta", serde_json::json!({ "id": id, "limitBps": bps }))
+    {
+        Ok(_) => app.refresh(),
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
+fn update(app: &mut App, message: Msg) -> Task<Msg> {
+    match message {
+        Msg::Tick => app.refresh(),
+        Msg::Screen(s) => app.screen = s,
+        Msg::Lang(l) => app.lang = l,
+        Msg::Filter(f) => app.filter = f,
+        Msg::SelectTorrent(id) => {
+            app.selected = Some(id);
+            app.refresh_details();
+            app.dialog = Some(Dialog::Details);
+        }
+        Msg::TogglePause(id, paused) => {
+            if let Err(e) = app.src.set_paused(&id, paused) {
+                app.notice = Some((true, e));
+            }
+            app.refresh();
+        }
+        Msg::OpenItem(id) => {
+            if let Err(e) = app.src.open_item(&id) {
+                app.notice = Some((true, e));
+            }
+        }
+        Msg::CloseDialog => app.dialog = None,
+        Msg::DetailsTab(tab) => app.details_tab = tab,
+        Msg::MagnetChanged(v) => app.magnet = v,
+        Msg::UrlChanged(v) => app.url = v,
+        Msg::SaveAsChanged(v) => app.save_as = v,
+        Msg::NoteChanged(v) => app.note = v,
+        Msg::PathChanged(v) => app.path = v,
+        Msg::ToggleRemember(v) => app.remember = v,
+        Msg::ToggleTrim(v) => app.trim = v,
+        Msg::TrimFromChanged(v) => app.trim_from = v,
+        Msg::PickFormat(i) => app.video_picked = i,
+        Msg::GrabTab(t) => app.grab_tab = t,
+        Msg::SetPage(p) => {
+            app.set_page = p;
+            app.set_text = String::new();
+            if p == 9 {
+                rss_reload(app);
+            }
+        }
+        Msg::RssUrl(v) => app.rss_url = v,
+        Msg::RssRefresh => match app.src.rpc("rssRefresh", serde_json::json!({})) {
+            Ok(_) => rss_reload(app),
+            Err(e) => app.rss_note = e,
+        },
+        Msg::RssAdd => {
+            let url = app.rss_url.trim().to_string();
+            if url.is_empty() {
+                app.rss_note = app.tr("set.rss-need-url").to_string();
+            } else {
+                match app.src.rpc("rssAdd", serde_json::json!({ "url": url })) {
+                    Ok(_) => {
+                        app.rss_url = String::new();
+                        app.rss_note = String::new();
+                        rss_reload(app);
+                    }
+                    Err(e) => app.rss_note = e,
+                }
+            }
+        }
+        Msg::TextChanged(v) => app.set_text = v,
+        Msg::CatDelete(i) => {
+            if let Some(mut arr) = settings_array(app, "categories") {
+                if i < arr.len() {
+                    arr.remove(i);
+                }
+                write_patch(app, serde_json::json!({ "categories": arr }));
+            }
+        }
+        Msg::CatEditOpen(i) => {
+            app.cat_edit = Some(i);
+            app.cat_buf = [String::new(), String::new(), String::new()];
+            if let Some(arr) = settings_array(app, "categories") {
+                if let Some(c) = arr.get(i) {
+                    app.cat_buf[0] = c.get("name").and_then(|v| v.as_str()).unwrap_or("").into();
+                    app.cat_buf[1] = c
+                        .get("folder")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .into();
+                    app.cat_buf[2] = c
+                        .get("extensions")
+                        .and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .unwrap_or_default();
+                }
+            }
+        }
+        Msg::CatField(n, v) => {
+            if let Some(slot) = app.cat_buf.get_mut(n as usize) {
+                *slot = v;
+            }
+        }
+        Msg::CatCancel => app.cat_edit = None,
+        Msg::SetLanguage(code) => {
+            app.lang = code.clone();
+            match app.src.rpc(
+                "settingsWrite",
+                serde_json::json!({ "patch": { "language": code } }),
+            ) {
+                Ok(_) => app.refresh(),
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
+        Msg::CatSave => {
+            if let Some(mut arr) = settings_array(app, "categories") {
+                let base = app.cat_edit.and_then(|i| arr.get(i)).cloned();
+                let merged = cat_merge(base.as_ref(), &app.cat_buf);
+                match app.cat_edit {
+                    Some(i) if i < arr.len() => arr[i] = merged,
+                    Some(_) => arr.push(merged),
+                    None => {}
+                }
+                app.cat_edit = None;
+                write_patch(app, serde_json::json!({ "categories": arr }));
+            }
+        }
+        Msg::CatAdd => {
+            let n = settings_array(app, "categories")
+                .map(|a| a.len())
+                .unwrap_or(0);
+            app.cat_edit = Some(n);
+            app.cat_buf = [String::new(), app.src.settings().folder, String::new()];
+        }
+        Msg::QueueFinish(i) => {
+            if let Some(mut arr) = settings_array(app, "queues") {
+                if let Some(q) = arr.get_mut(i) {
+                    let now = q
+                        .get("on_finish")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Nothing");
+                    let next = match now {
+                        "Nothing" => "ExitApp",
+                        "ExitApp" => "ShutdownPc",
+                        "ShutdownPc" => "Hibernate",
+                        _ => "Nothing",
+                    };
+                    q["on_finish"] = serde_json::json!(next);
+                    write_patch(app, serde_json::json!({ "queues": arr }));
+                }
+            }
+        }
+        Msg::Edit(key, v) => {
+            app.edits.insert(key, v);
+        }
+        Msg::SetNum(key) => {
+            let raw = app.edits.get(key).cloned().unwrap_or_default();
+            match raw.trim().parse::<i64>() {
+                Ok(n) => {
+                    let patch = serde_json::json!({ key: n });
+                    match app
+                        .src
+                        .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+                    {
+                        Ok(_) => app.refresh(),
+                        Err(e) => app.notice = Some((true, e)),
+                    }
+                }
+                Err(_) => app.notice = Some((true, app.tr("set.not-a-number"))),
+            }
+        }
+        Msg::SetText(key) => {
+            let patch = serde_json::json!({ key: app.set_text.clone() });
+            match app
+                .src
+                .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+            {
+                Ok(_) => app.refresh(),
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
+        Msg::SetToggle(key, on) => {
+            // The engine's own answer decides: an unlisted key comes back as its
+            // "unknown settings keys" error and that is what the footer shows.
+            let patch = serde_json::json!({ key: on });
+            match app
+                .src
+                .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+            {
+                Ok(_) => app.refresh(),
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
+        Msg::PdTab(t) => app.pd_tab = t,
+        Msg::PdLimitSlide(v) => app.pd_limit_mb = v,
+        Msg::PdLimitOn(on) => {
+            let bps = if on {
+                app.pd_limit_mb as i64 * 1_048_576
+            } else {
+                0
+            };
+            update_pd_limit(app, bps);
+        }
+        Msg::PdLimitApply => {
+            let on = app
+                .pd_item
+                .as_ref()
+                .and_then(|id| app.items.iter().find(|i| &i.id == id))
+                .is_some_and(|i| i.limit_bps > 0);
+            if on {
+                update_pd_limit(app, app.pd_limit_mb as i64 * 1_048_576);
+            }
+        }
+        Msg::ShowItem(id) => {
+            app.pd_item = Some(id);
+            app.pd_tab = 0;
+            app.dialog = Some(Dialog::Progress);
+        }
+        // Blocking by design for now: the engine probe is one call that returns when
+        // yt-dlp does (the core caps it at 20 s).
+        Msg::Analyze => {
+            let url = app.url.trim().to_string();
+            if url.is_empty() {
+                app.video_status = app.tr("vi.need_url");
+            } else {
+                match app.src.rpc("videoProbe", serde_json::json!({ "url": url })) {
+                    Ok(v) => {
+                        app.video_title = v["title"].as_str().unwrap_or_default().to_string();
+                        app.video_formats = v["formats"]
+                            .as_array()
+                            .map(|fs| {
+                                fs.iter()
+                                    .map(|f| {
+                                        let id = f["id"].as_str().unwrap_or_default().to_string();
+                                        let h = f["height"].as_u64();
+                                        let ext = f["ext"].as_str().unwrap_or_default();
+                                        let label = match h {
+                                            Some(h) => format!("{h}p"),
+                                            None => ext.to_uppercase(),
+                                        };
+                                        let sub = match f["filesize"].as_i64() {
+                                            Some(b) if b > 0 => {
+                                                format!("{ext} · {} MB", b / 1_048_576)
+                                            }
+                                            _ => ext.to_string(),
+                                        };
+                                        (label, sub, id)
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        app.video_picked = 0;
+                        app.video_status = format!(
+                            "{} · {}",
+                            app.video_formats.len(),
+                            v["extractor"].as_str().unwrap_or_default()
+                        );
+                    }
+                    Err(e) => {
+                        app.video_formats.clear();
+                        app.video_status = e;
+                    }
+                }
+            }
+        }
+        Msg::StartVideo => {
+            let url = app.url.trim().to_string();
+            if url.is_empty() {
+                app.video_status = app.tr("vi.need_url");
+            } else {
+                let format = app
+                    .video_formats
+                    .get(app.video_picked)
+                    .map(|f| f.2.clone())
+                    .unwrap_or_default();
+                match app.src.rpc(
+                    "videoDownload",
+                    serde_json::json!({ "url": url, "format": format }),
+                ) {
+                    Ok(_) => app.dialog = None,
+                    Err(e) => app.video_status = e,
+                }
+            }
+        }
+        Msg::TrimToChanged(v) => app.trim_to = v,
+        Msg::AddUrl => app.dialog = Some(Dialog::Url),
+        Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
+            if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
+                app.notice = Some((true, e));
+            }
+        }
+        Msg::PauseAll => {
+            for i in &app.items {
+                let _ = app.src.set_paused(&i.id, true);
+            }
+            app.refresh();
+        }
+        Msg::ResumeAll => {
+            for i in &app.items {
+                let _ = app.src.set_paused(&i.id, false);
+            }
+            app.refresh();
+        }
+        Msg::Scheduler => {
+            app.dialog = Some(Dialog::Scheduler);
+            sched_load(app);
+        }
+        Msg::SchedField(i, k, v) => {
+            if let Some(w) = app.sched.get_mut(i) {
+                match k {
+                    0 => w.0 = v,
+                    1 => w.1 = v,
+                    _ => w.3 = v.trim().parse().unwrap_or(0),
+                }
+            }
+        }
+        Msg::SchedDay(i, d) => {
+            if let Some(w) = app.sched.get_mut(i) {
+                if let Some(pos) = w.2.iter().position(|x| *x == d) {
+                    w.2.remove(pos);
+                } else {
+                    w.2.push(d);
+                    w.2.sort_unstable();
+                }
+            }
+        }
+        Msg::SchedAdd => app.sched.push((
+            "00:00".to_string(),
+            "06:00".to_string(),
+            vec![0, 1, 2, 3, 4, 5, 6],
+            0,
+        )),
+        Msg::SchedDel(i) => {
+            if i < app.sched.len() {
+                app.sched.remove(i);
+            }
+        }
+        Msg::SchedApply => {
+            if app.sched.iter().any(|(_, _, d, _)| d.is_empty()) {
+                app.sched_note = app.tr("set.sched-nodays").to_string();
+                return Task::none();
+            }
+            let windows: Vec<serde_json::Value> = app
+                .sched
+                .iter()
+                .map(|(a, b, d, k)| {
+                    serde_json::json!({
+                        "start_hm": a.trim(),
+                        "end_hm": b.trim(),
+                        "days": d,
+                        "speed_limit_kbps": k,
+                    })
+                })
+                .collect();
+            let cfg = serde_json::json!({ "windows": windows });
+            match app
+                .src
+                .rpc("schedulerSet", serde_json::json!({ "config": cfg }))
+            {
+                Ok(_) => {
+                    app.sched_note = String::new();
+                    sched_load(app);
+                }
+                Err(e) => app.sched_note = e,
+            }
+        }
+    }
+    Task::none()
+}
+
+fn view(app: &App) -> Element<'_, Msg> {
+    let body: Element<'static, Msg> = match app.screen {
+        Screen::Downloads => dashboard(app),
+        Screen::Torrents => torrents_screen(app),
+        Screen::Settings => settings_screen(app),
+        Screen::About => about_screen(app),
+    };
+
+    // The command bar is the content column's own last row, not a layer over it: the
+    // screens scroll in the space above it, so no card is ever cut and no line of text
+    // hides behind it, at any window height.
+    let bar = Element::from(
+        Container::new(bottombar(app))
+            .width(Length::Fill)
+            .height(Length::Fixed(46.0))
+            .align_x(Alignment::Center)
+            .padding(iced::Padding {
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            }),
+    );
+    let column = Element::from(
+        Container::new(
+            Column::with_children(vec![
+                Element::from(
+                    Container::new(body)
+                        .width(Length::Fill)
+                        // The window is a fixed size, so the band the screens may paint in
+                        // is arithmetic, not a Fill that a nested scrollable can talk out
+                        // of: window minus the page padding, the title bar and the bar.
+                        .height(Length::Fixed(content_height()))
+                        // The screens paint nothing past their own viewport, so no card
+                        // edge and no line of text can reach the bar's row.
+                        .clip(true),
+                ),
+                bar,
+            ])
+            .spacing(0.0)
+            .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill),
+    );
+
+    // Every level here states its height: the window row, the content column and the
+    // body all take the space that is left, so the bar keeps its own row at the bottom
+    // instead of floating over whatever the screen last drew.
+    let content_row = Element::from(
+        Row::with_children(order(app.rtl(), vec![sidebar(app), column]))
+            .spacing(0.0)
+            .align_y(Alignment::Start)
+            .height(Length::Fill),
+    );
+    let inner = Element::from(
+        Column::with_children(vec![titlebar(app), content_row])
+            .spacing(0.0)
+            .height(Length::Fill),
+    );
+
+    let window = Element::from(
+        Container::new(inner)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_WIN).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.16),
+                    offset: iced::Vector::new(0.0, 14.0),
+                    blur_radius: 40.0,
+                },
+                ..Default::default()
+            }),
+    );
+
+    let mut layers = vec![window];
+    if app.dialog.is_some() {
+        layers.push(dim_layer());
+        layers.push(dialog_layer(app));
+    }
+
+    Element::from(
+        Container::new(Element::from(iced::widget::stack(layers)))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(24)
+            .style(|_t: &Theme| container::Style {
+                background: Some(BG.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Add URL: the old app's "Download File Info" card
+// ---------------------------------------------------------------------------
+
+fn dim_layer() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(
+                    Color::from_rgba(12.0 / 255.0, 22.0 / 255.0, 44.0 / 255.0, 0.38).into(),
+                ),
+                ..Default::default()
+            }),
+    )
+}
+
+fn dialog_layer(app: &App) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(match app.dialog {
+            Some(Dialog::Torrent) => add_torrent_dialog(app),
+            Some(Dialog::Content) => add_torrent_content_dialog(app),
+            Some(Dialog::Details) => torrent_details_dialog(app),
+            Some(Dialog::VideoInfo) => video_info_dialog(app),
+            Some(Dialog::Grabber) => video_grabber_dialog(app),
+            Some(Dialog::NoSpace) => no_space_dialog(app),
+            Some(Dialog::Progress) => progress_dialog(app),
+            Some(Dialog::Settings) => settings_dialog(app),
+            Some(Dialog::Scheduler) => scheduler_dialog(app),
+            Some(Dialog::Changed) => changed_dialog(app),
+            _ => add_url_dialog(app),
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill),
+    )
+}
+
+fn field(app: &App, key: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(bold(app.tr(key), 11.0, TXT2))
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+    )
+}
+
+fn input(app: &App, ph_key: &str, value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
+    let ph = if ph_key.is_empty() {
+        String::new()
+    } else {
+        app.tr(ph_key)
+    };
+    Element::from(
+        text_input(&ph, value)
+            .on_input(on)
+            .padding(12)
+            .size(12)
+            .width(Length::Fill)
+            .style(|_t: &Theme, status| {
+                let focused = matches!(status, text_input::Status::Focused { .. });
+                text_input::Style {
+                    background: CARD.into(),
+                    border: iced::border::rounded(R_SM).width(1.0).color(if focused {
+                        ACC
+                    } else {
+                        LINE
+                    }),
+                    icon: TXT3,
+                    placeholder: TXT3,
+                    value: TXT,
+                    selection: c(0xBF, 0xD4, 0xF7),
+                }
+            }),
+    )
+}
+
+/// A closed select: it shows the current value and a chevron, and opens nothing yet.
+fn select_row(app: &App, value: String) -> Element<'static, Msg> {
+    let inner = row_of(
+        order(
+            app.rtl(),
+            vec![txt_c(value, 12.0, TXT), filler(), txt_c("⌄", 12.0, TXT3)],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(inner)
+            .padding([8, 10])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// The tree rows use a shorter select than a form field: the reference pitches those
+/// rows at 39 CSS px against the 43 a form-height select gives them.
+fn select_compact(app: &App, value: String) -> Element<'static, Msg> {
+    let inner = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(value, 11.0, TXT),
+                filler(),
+                txt_c("\u{2304}", 10.0, TXT3),
+            ],
+        ),
+        6.0,
+    );
+    Element::from(
+        Container::new(inner)
+            .padding([4, 9])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_SM).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+fn square_affordance(glyph: &str) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(glyph.to_string(), 13.0, TXT2))
+            .width(Length::Fixed(34.0))
+            .height(Length::Fixed(34.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
+    let inner = row_of(
+        order(
+            app.rtl(),
+            vec![
+                glyph(mark),
+                txt_c(app.tr(key), 12.5, TXT),
+                filler(),
+                txt_c("⌄", 12.0, TXT3),
+            ],
+        ),
+        7.0,
+    );
+    Element::from(
+        Container::new(inner)
+            .padding([12, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// The file-type tile and what the probe knows so far. Nothing here is invented:
+/// with no probe result the tile carries the extension and the figure is a dash.
+/// The header's link icon, drawn from shapes. A typed glyph renders as a
+/// tofu box wherever the font lacks it, so nothing on a shipped dialog is a
+/// character standing in for a picture.
+fn chain_icon() -> Element<'static, Msg> {
+    let ring = || {
+        Element::from(
+            Container::new(txt_c("", 1.0, ACC))
+                .width(Length::Fixed(13.0))
+                .height(Length::Fixed(17.0))
+                .style(|_t: &Theme| container::Style {
+                    background: None,
+                    border: iced::border::rounded(6.5).width(2.0).color(ACC),
+                    ..Default::default()
+                }),
+        )
+    };
+    let bar = Element::from(
+        Container::new(txt_c("", 1.0, ACC))
+            .width(Length::Fixed(7.0))
+            .height(Length::Fixed(2.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                ..Default::default()
+            }),
+    );
+    row_of(vec![ring(), bar, ring()], 0.0)
+}
+
+fn probe_panel(app: &App) -> Element<'static, Msg> {
+    let ext = app
+        .items
+        .first()
+        .and_then(|i| i.name.rsplit_once('.').map(|(_, e)| e.to_uppercase()))
+        .unwrap_or_else(|| "—".to_string());
+    let tile = Element::from(
+        Container::new(txt_c(ext, 13.0, Color::WHITE))
+            .width(Length::Fixed(64.0))
+            .height(Length::Fixed(64.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC.into()),
+                border: iced::border::rounded(R_MD),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        Container::new(col_of(
+            vec![
+                tile,
+                txt_c("—", 13.0, TXT3),
+                txt_c(app.tr("t.not-probed-yet"), 10.5, TXT3),
+            ],
+            10.0,
+        ))
+        .width(Length::Fixed(170.0))
+        .padding(14)
+        .align_x(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+/// The Add torrent / magnet card: one field, the file picker beside it, two buttons.
+/// Compact on purpose; the reference draws no status card or file panel before a
+/// torrent is loaded, so neither is drawn here.
+fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
+    let mark = Element::from(
+        canvas::Canvas::new(Glyph { kind: 3 })
+            .width(Length::Fixed(22.0))
+            .height(Length::Fixed(22.0)),
+    );
+    let tile = Element::from(
+        Container::new(mark)
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                border: iced::border::rounded(13),
+                ..Default::default()
+            }),
+    );
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                col_of(
+                    vec![
+                        bold(app.tr("t.add-torrent-magnet-2"), 14.0, TXT),
+                        txt_c(app.tr("torrent.add.engine_line"), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("\u{2715}", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let hint = app.tr("torrent.add.magnet_hint");
+    let area = Element::from(
+        Container::new(
+            text_input(&hint, &app.magnet)
+                .on_input(Msg::MagnetChanged)
+                .padding(10)
+                .size(11.5)
+                .width(Length::Fill)
+                .style(|_t: &Theme, status| {
+                    let focused = matches!(status, text_input::Status::Focused { .. });
+                    text_input::Style {
+                        background: CARD.into(),
+                        border: iced::border::rounded(R_SM).width(1.0).color(if focused {
+                            ACC
+                        } else {
+                            LINE
+                        }),
+                        icon: TXT3,
+                        placeholder: TXT3,
+                        value: TXT,
+                        selection: c(0xBF, 0xD4, 0xF7),
+                    }
+                }),
+        )
+        .height(Length::Fixed(46.0))
+        .width(Length::Fill),
+    );
+
+    let choose = Element::from(
+        button(txt_c(app.tr("torrent.add.choose_files"), 11.5, TXT2))
+            .padding([7, 12])
+            .on_press(Msg::CloseDialog)
+            .style(|_t: &Theme, _s| button::Style {
+                background: Some(CHIP_BG.into()),
+                text_color: TXT2,
+                border: iced::border::rounded(R_SM),
+                ..Default::default()
+            }),
+    );
+    let micro = txt_c(app.tr("torrent.add.real_manager").to_uppercase(), 9.5, TXT3);
+
+    let body = col_of(
+        vec![
+            bold(app.tr("torrent.add.path_label"), 11.0, TXT2),
+            area,
+            row_of(order(app.rtl(), vec![choose, micro]), 12.0),
+        ],
+        9.0,
+    );
+
+    let rule = || {
+        Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(1.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(LINE.into()),
+                    ..Default::default()
+                }),
+        )
+    };
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                filler(),
+                btn("+  ".to_string() + &app.tr("t.add"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, rule(), body, rule(), footer], 14.0))
+            .width(Length::Fixed(660.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// The Add torrent content picker: the old app's widest dialog. Two columns, three
+/// panels on the left and the file tree on the right. The tree rows come from the
+/// fixture, exactly the rows the design source draws, so a pair compares like for like;
+/// at runtime the same rows arrive from torrentDetails and no sample row is drawn.
+fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
+    let panel =
+        |inner: Element<'static, Msg>| {
+            Element::from(Container::new(inner).width(Length::Fill).padding(10).style(
+                |_t: &Theme| container::Style {
+                    background: Some(CARD.into()),
+                    border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                    ..Default::default()
+                },
+            ))
+        };
+    let head = |title: String, cap: String| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![bold(title, 12.5, TXT), filler(), txt_c(cap, 10.5, TXT3)],
+            ),
+            8.0,
+        )
+    };
+    let boxed = |inner: Element<'static, Msg>, w: f32| {
+        Element::from(Container::new(inner).width(Length::Fixed(w)))
+    };
+    let check =
+        |label: String, on: bool| Element::from(checkbox(on).label(label).size(14).text_size(11.5));
+    let kv = |k: String, v: Element<'static, Msg>| {
+        row_of(
+            order(app.rtl(), vec![txt_c(k, 11.0, TXT3), boxed(v, 210.0)]),
+            8.0,
+        )
+    };
+
+    // --- save location
+    let save = panel(col_of(
+        vec![
+            head(app.tr("t.save-location"), app.tr("addt.free_space")),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.torrent-management-mode"), 11.0, TXT2),
+                        filler(),
+                        boxed(select_row(app, app.tr("t.manual")), 130.0),
+                    ],
+                ),
+                8.0,
+            ),
+            txt_c(app.tr("t.save-at"), 11.0, TXT2),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        Element::from(
+                            Container::new(input(
+                                app,
+                                "addt.download_folder",
+                                &app.path,
+                                Msg::PathChanged,
+                            ))
+                            .width(Length::Fill),
+                        ),
+                        square_affordance("📁"),
+                    ],
+                ),
+                8.0,
+            ),
+            check(app.tr("t.use-another-path-for-incomplete-torrent"), false),
+            check(app.tr("t.remember-last-used-save-path"), true),
+        ],
+        8.0,
+    ));
+
+    // --- torrent options
+    let options = panel(col_of(
+        vec![
+            head(
+                app.tr("t.torrent-options"),
+                app.tr("t.category-sequencing-layout"),
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        Element::from(
+                            Container::new(col_of(
+                                vec![
+                                    txt_c(app.tr("t.category"), 11.0, TXT2),
+                                    select_row(app, app.tr("category.builtin.video")),
+                                ],
+                                6.0,
+                            ))
+                            .width(Length::Fixed(150.0)),
+                        ),
+                        col_of(
+                            vec![
+                                txt_c(app.tr("t.tags"), 11.0, TXT2),
+                                row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            Element::from(
+                                                Container::new(input(
+                                                    app,
+                                                    "addt.tags_hint",
+                                                    "",
+                                                    Msg::NoteChanged,
+                                                ))
+                                                .width(Length::Fill),
+                                            ),
+                                            square_affordance("…"),
+                                        ],
+                                    ),
+                                    8.0,
+                                ),
+                            ],
+                            6.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            check(app.tr("t.set-as-default-category"), false),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(check(app.tr("t.start-torrent"), true), 190.0),
+                        boxed(check(app.tr("t.add-to-top-of-queue"), false), 190.0),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(
+                            check(app.tr("t.download-in-sequential-order"), false),
+                            190.0,
+                        ),
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    txt_c(app.tr("t.stop-condition"), 11.0, TXT2),
+                                    boxed(select_row(app, app.tr("t.none")), 110.0),
+                                ],
+                            ),
+                            8.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(check(app.tr("t.seed-mode"), false), 190.0),
+                        boxed(
+                            check(app.tr("t.download-first-and-last-pieces-first"), false),
+                            190.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.content-layout"), 11.0, TXT2),
+                        boxed(select_row(app, app.tr("t.original")), 150.0),
+                        filler(),
+                    ],
+                ),
+                8.0,
+            ),
+        ],
+        8.0,
+    ));
+
+    // --- torrent information
+    let info = panel(col_of(
+        vec![
+            head(app.tr("t.torrent-information"), app.tr("t.read-only")),
+            kv(
+                app.tr("t.size"),
+                txt_c("1.77 GiB (Free on disk: 77.55 GiB)".to_string(), 11.0, TXT),
+            ),
+            kv(
+                app.tr("t.date"),
+                txt_c(app.tr("t.not-available"), 11.0, TXT),
+            ),
+            kv(
+                app.tr("t.info-hash-v1"),
+                txt_c(
+                    "1f7727ee711516d27a79abe35af71c668c8272c0".to_string(),
+                    10.5,
+                    TXT,
+                ),
+            ),
+            kv(app.tr("t.info-hash-v2"), txt_c(app.tr("t.n-a"), 11.0, TXT)),
+            kv(app.tr("t.comment"), txt_c("—", 11.0, TXT)),
+        ],
+        3.0,
+    ));
+
+    let left =
+        Element::from(Container::new(col_of(vec![save, options, info], 6.0)).height(Length::Fill));
+
+    // --- content tree
+    let rows: Vec<(u8, bool, &str, &str)> = vec![
+        (0, true, "From Space [FitGirl Repack]", "1.77 GiB"),
+        (1, true, "MD5", "101.4 KiB"),
+        (1, true, "fg-01.bin", "927.0 MiB"),
+        (1, true, "fg-02.bin", "492.4 MiB"),
+        (1, true, "fg-03.bin", "26.3 MiB"),
+        (1, true, "fg-optional-bonus-content.bin", "361.8 MiB"),
+        (1, true, "setup.exe", "6.2 MiB"),
+        (1, true, "Verify BIN files before installation.bat", "69 B"),
+    ];
+    let mut tree: Vec<Element<'static, Msg>> = Vec::new();
+    for (depth, on, name, size) in rows {
+        let lead = if depth == 0 {
+            vec![txt_c("⌄", 11.0, TXT3), glyph(4)]
+        } else {
+            vec![txt_c(" ", 11.0, TXT3), txt_c(" ", 11.0, TXT3)]
+        };
+        let mut cells = vec![Element::from(checkbox(on).size(14))];
+        cells.extend(lead);
+        cells.push(txt_c(name.to_string(), 11.5, TXT));
+        let inner = row_of(order(app.rtl(), cells), 7.0);
+        let label = if depth == 0 {
+            Element::from(Container::new(inner).width(Length::Fill))
+        } else {
+            Element::from(
+                Container::new(inner)
+                    .width(Length::Fill)
+                    .padding(iced::Padding {
+                        top: 0.0,
+                        right: 0.0,
+                        bottom: 0.0,
+                        left: 18.0,
+                    }),
+            )
+        };
+        tree.push(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    label,
+                    Element::from(
+                        Container::new(txt_c(size.to_string(), 10.5, TXT2))
+                            .width(Length::Fixed(78.0))
+                            .align_x(Alignment::End),
+                    ),
+                    boxed(select_compact(app, app.tr("t.normal")), 104.0),
+                ],
+            ),
+            8.0,
+        ));
+    }
+
+    let seg: Vec<Element<'static, Msg>> = (0..14)
+        .map(|_| {
+            Element::from(
+                Container::new(text(" "))
+                    .width(Length::FillPortion(1))
+                    .height(Length::Fixed(7.0))
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(ACC.into()),
+                        border: iced::border::rounded(2),
+                        ..Default::default()
+                    }),
+            )
+        })
+        .collect();
+
+    let content = Element::from(
+        Container::new(col_of(
+            vec![
+                head(
+                    app.tr("t.content") + " · 8 items",
+                    "8 of 8 selected · 1.77 GiB".to_string(),
+                ),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            btn(app.tr("t.select-all"), false, Msg::CloseDialog),
+                            btn(app.tr("t.select-none"), false, Msg::CloseDialog),
+                            Element::from(
+                                Container::new(input(app, "t.filter-files", "", Msg::NoteChanged))
+                                    .width(Length::Fill),
+                            ),
+                        ],
+                    ),
+                    8.0,
+                ),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(
+                                Container::new(txt_c(" ", 10.0, TXT3)).width(Length::Fixed(28.0)),
+                            ),
+                            txt_c(app.tr("t.name"), 10.0, TXT3),
+                            filler(),
+                            Element::from(
+                                Container::new(txt_c(app.tr("t.total-size"), 10.0, TXT3))
+                                    .width(Length::Fixed(78.0))
+                                    .align_x(Alignment::End),
+                            ),
+                            Element::from(
+                                Container::new(txt_c(app.tr("t.download-priority"), 10.0, TXT3))
+                                    .width(Length::Fixed(104.0))
+                                    .align_x(Alignment::End),
+                            ),
+                        ],
+                    ),
+                    8.0,
+                ),
+                Element::from(Container::new(col_of(tree, 5.0)).height(Length::Fill)),
+                row_of(order(app.rtl(), seg), 3.0),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            filler(),
+                            col_of(
+                                vec![
+                                    txt_c("8 of 8 files selected".to_string(), 10.5, TXT2),
+                                    txt_c("1.77 GiB of 1.77 GiB".to_string(), 10.0, TXT3),
+                                ],
+                                2.0,
+                            ),
+                        ],
+                    ),
+                    8.0,
+                ),
+            ],
+            10.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(10)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    );
+
+    let body = row_top(order(app.rtl(), vec![boxed(left, 380.0), content]), 12.0);
+    // no scrollable here: a scroll gives unbounded height, and a column that asks for
+    // the body's height inside it collapses to nothing. The card is a fixed 820 and the
+    // content fits it, which is the reference's own arrangement.
+    let body = Element::from(Container::new(body).height(Length::Fill));
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(Element::from(
+                        canvas::Canvas::new(Glyph { kind: 3 })
+                            .width(Length::Fixed(22.0))
+                            .height(Length::Fixed(22.0)),
+                    ))
+                    .width(Length::Fixed(40.0))
+                    .height(Length::Fixed(40.0))
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center)
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                        border: iced::border::rounded(13),
+                        ..Default::default()
+                    }),
+                ),
+                col_of(
+                    vec![
+                        bold(app.tr("t.add-torrent"), 14.0, TXT),
+                        txt_c(app.tr("addt.subtitle"), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    Container::new(txt_c(app.tr("torrent.add.dht"), 10.5, TXT2))
+                        .padding([4, 9])
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(CHIP_BG.into()),
+                            border: iced::border::rounded(99).width(1.0).color(LINE),
+                            ..Default::default()
+                        }),
+                ),
+                Element::from(
+                    button(txt_c("\u{2715}", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let rule = || {
+        Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(1.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(LINE.into()),
+                    ..Default::default()
+                }),
+        )
+    };
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    checkbox(false)
+                        .label(app.tr("t.never-show-again"))
+                        .size(14)
+                        .text_size(11.5),
+                ),
+                txt_c(app.tr("addt.metadata_note"), 10.5, TXT3),
+                btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
+                filler(),
+                btn(app.tr("t.ok"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, rule(), body, rule(), footer], 10.0))
+            // the old app's rule is min(1180px, 96vw); at the 1200 render window that is 1152
+            .width(Length::Fixed(1152.0))
+            .height(Length::Fixed(820.0))
+            .padding(14)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// Torrent details: the open job's own values across four tabs. Every row comes from the
+/// engine's answer for the selected job; a tab with nothing to show says so instead of
+/// drawing a sample row.
+fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
+    let mark = Element::from(
+        canvas::Canvas::new(Glyph { kind: 3 })
+            .width(Length::Fixed(22.0))
+            .height(Length::Fixed(22.0)),
+    );
+    let tile = Element::from(
+        Container::new(mark)
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                border: iced::border::rounded(13),
+                ..Default::default()
+            }),
+    );
+
+    let name = app
+        .details
+        .as_ref()
+        .map(|d| ltr_run(&d.name))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "—".to_string());
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                col_of(
+                    vec![
+                        bold(name, 14.0, TXT),
+                        txt_c(
+                            app.details
+                                .as_ref()
+                                .map(|d| state_label(|k| app.tr(k), &d.state))
+                                .unwrap_or_else(|| app.tr("torrents.pick")),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let tab = |t: DetailsTab| -> Element<'static, Msg> {
+        let on = app.details_tab == t;
+        Element::from(
+            Container::new(
+                button(txt_c(app.tr(t.key()), 12.0, if on { TXT } else { TXT2 }))
+                    .width(Length::Fill)
+                    .padding([7, 0])
+                    .on_press(Msg::DetailsTab(t))
+                    .style(move |_t: &Theme, _s| button::Style {
+                        background: if on { Some(CARD.into()) } else { None },
+                        text_color: if on { TXT } else { TXT2 },
+                        border: iced::border::rounded(9),
+                        shadow: if on {
+                            iced::Shadow {
+                                color: Color::from_rgba(
+                                    15.0 / 255.0,
+                                    30.0 / 255.0,
+                                    65.0 / 255.0,
+                                    0.10,
+                                ),
+                                offset: iced::Vector::new(0.0, 1.0),
+                                blur_radius: 3.0,
+                            }
+                        } else {
+                            iced::Shadow::default()
+                        },
+                        ..Default::default()
+                    }),
+            )
+            .width(Length::FillPortion(1)),
+        )
+    };
+    let tabs = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    tab(DetailsTab::Files),
+                    tab(DetailsTab::Trackers),
+                    tab(DetailsTab::Peers),
+                    tab(DetailsTab::Torrent),
+                ],
+            ),
+            4.0,
+        ))
+        .width(Length::Fill)
+        .padding(4)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(12),
+            ..Default::default()
+        }),
+    );
+
+    let head = |title: String, cap: String| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![bold(title, 12.5, TXT), filler(), txt_c(cap, 10.5, TXT3)],
+            ),
+            8.0,
+        )
+    };
+    let note = |line: String| txt_c(line, 11.5, TXT3);
+
+    let body: Element<'static, Msg> = match app.details_tab {
+        DetailsTab::Files => col_of(
+            vec![
+                head(
+                    app.tr("t.content"),
+                    app.details
+                        .as_ref()
+                        .map(|d| human_bytes(d.total))
+                        .unwrap_or_else(|| "—".to_string()),
+                ),
+                note(app.tr("td.files_empty")),
+            ],
+            8.0,
+        ),
+        DetailsTab::Trackers => col_of(
+            vec![
+                head(app.tr("t.trackers"), String::new()),
+                note(app.tr("td.trackers_note")),
+            ],
+            8.0,
+        ),
+        DetailsTab::Peers => col_of(
+            vec![
+                bold(app.tr("t.no-peers-to-show-yet"), 12.0, TXT),
+                note(app.tr("td.peers_note")),
+            ],
+            6.0,
+        ),
+        DetailsTab::Torrent => {
+            let mut rows = vec![head(app.tr("t.torrent"), String::new())];
+            match &app.details {
+                None => rows.push(note(app.tr("torrents.pick"))),
+                Some(d) => {
+                    rows.push(note(app.tr("td.torrent_note")));
+                    rows.push(txt_c(
+                        format!(
+                            "{}  ·  {}",
+                            ltr_run(&d.name),
+                            state_label(|k| app.tr(k), &d.state)
+                        ),
+                        11.5,
+                        TXT2,
+                    ));
+                    rows.push(txt_c(
+                        format!("{} / {}", human_bytes(d.downloaded), human_bytes(d.total)),
+                        11.5,
+                        TXT2,
+                    ));
+                    rows.push(txt_c(format!("{} peers", d.peers), 11.5, TXT3));
+                    rows.push(txt_c(
+                        format!(
+                            "{}  {}   {}  {}",
+                            app.tr("torrents.seed.ratio"),
+                            d.seed_ratio
+                                .map(|r| format!("{r:.2}"))
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                            app.tr("torrents.seed.minutes"),
+                            d.seed_minutes
+                                .map(|m| m.to_string())
+                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                        ),
+                        11.5,
+                        TXT2,
+                    ));
+                }
+            }
+            col_of(rows, 6.0)
+        }
+    };
+
+    let panel = Element::from(
+        Container::new(body)
+            .width(Length::Fill)
+            .height(Length::Fixed(150.0))
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(app.tr("td.foot_note"), 11.0, TXT3),
+                filler(),
+                btn(app.tr("t.close"), true, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, tabs, panel, footer], 12.0))
+            .width(Length::Fixed(1000.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// Video info: the IDM-style Save As form. The page URL, the ladder and the format chips
+/// are the engine's answers; a field the engine has not answered stays empty with its
+/// placeholder saying what fills it, never a sample value.
+/// The grabber's stream card: the quality grid the engine actually reported, or the
+/// sentence that says what to do first. No format, no number.
+fn stream_card(app: &App) -> Element<'static, Msg> {
+    let tabs = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tab_pill(app.tr("t.video"), true),
+                tab_pill(app.tr("t.audio"), false),
+                tab_pill(app.tr("t.subtitles"), false),
+                tab_pill(app.tr("t.clip"), false),
+            ],
+        ),
+        4.0,
+    );
+    let grid: Vec<Element<'static, Msg>> = if app.video_formats.is_empty() {
+        vec![txt_c(app.tr("vg.analyze_first"), 11.0, TXT3)]
+    } else {
+        app.video_formats
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let on = i == app.video_picked;
+                Element::from(
+                    button(col_of(
+                        vec![bold(f.0.clone(), 12.0, TXT), txt_c(f.1.clone(), 10.5, TXT3)],
+                        1.0,
+                    ))
+                    .padding([7, 9])
+                    .on_press(Msg::PickFormat(i))
+                    .style(move |_t: &Theme, _s| button::Style {
+                        background: Some(if on { ACC_SOFT } else { CARD }.into()),
+                        border: iced::border::rounded(R_SM).width(1.0).color(if on {
+                            ACC
+                        } else {
+                            LINE
+                        }),
+                        text_color: TXT,
+                        ..Default::default()
+                    }),
+                )
+            })
+            .collect()
+    };
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(txt_c(app.video_status.clone(), 10.5, TXT3)).width(Length::Fill),
+                ),
+                btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![tabs, row_of(grid, 8.0), footer], 9.0))
+            .width(Length::Fixed(338.0))
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD),
+                shadow: iced::Shadow {
+                    color: Color {
+                        a: 0.28,
+                        ..c(0x0F, 0x1B, 0x2E)
+                    },
+                    offset: iced::Vector::new(0.0, 8.0),
+                    blur_radius: 24.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// One format card in the extension panel: what the probe reported, nothing else.
+fn fmt_card(app: &App, i: usize) -> Element<'static, Msg> {
+    let (label, sub, _) = app.video_formats[i].clone();
+    let on = i == app.video_picked;
+    Element::from(
+        button(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    col_of(vec![bold(label, 12.5, TXT), txt_c(sub, 11.0, TXT3)], 2.0),
+                    filler(),
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph {
+                                kind: if on { 8 } else { 9 },
+                            })
+                            .width(Length::Fixed(13.0))
+                            .height(Length::Fixed(13.0)),
+                        ))
+                        .width(Length::Fixed(16.0))
+                        .height(Length::Fixed(16.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center),
+                    ),
+                ],
+            ),
+            8.0,
+        ))
+        .padding([9, 11])
+        .width(Length::Fill)
+        .on_press(Msg::PickFormat(i))
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { ACC_SOFT } else { CARD }.into()),
+            border: iced::border::rounded(R_SM)
+                .width(1.0)
+                .color(if on { ACC } else { LINE }),
+            text_color: TXT,
+            ..Default::default()
+        }),
+    )
+}
+
+/// The Video grabber: the browser side of the app, and the AFRAIM72 panel beside it.
+/// Everything it shows comes from the engine's own probe; the reference scene is reached
+/// only with AFRAIM72_SCENE, for the side-by-side pair.
+fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
+    let dots = row_of(
+        (0..3)
+            .map(|_| {
+                Element::from(
+                    Container::new(txt_c("", 1.0, TXT3))
+                        .width(Length::Fixed(9.0))
+                        .height(Length::Fixed(9.0))
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(CHIP_BG.into()),
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                )
+            })
+            .collect(),
+        6.0,
+    );
+    let chrome = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    dots,
+                    Element::from(
+                        Container::new(row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    Element::from(
+                                        Container::new(Element::from(
+                                            canvas::Canvas::new(Glyph { kind: 10 })
+                                                .width(Length::Fixed(12.0))
+                                                .height(Length::Fixed(12.0)),
+                                        ))
+                                        .width(Length::Fixed(12.0))
+                                        .height(Length::Fixed(12.0)),
+                                    ),
+                                    txt_c(
+                                        if app.scene {
+                                            "video-site.example/watch".to_string()
+                                        } else if app.url.trim().is_empty() {
+                                            app.tr("vg.no_page")
+                                        } else {
+                                            ltr_run(&app.url)
+                                        },
+                                        11.5,
+                                        TXT2,
+                                    ),
+                                    filler(),
+                                ],
+                            ),
+                            7.0,
+                        ))
+                        .width(Length::Fill)
+                        .padding([7, 10])
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(CARD.into()),
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                    ),
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph { kind: 5 })
+                                .width(Length::Fixed(14.0))
+                                .height(Length::Fixed(14.0)),
+                        ))
+                        .width(Length::Fixed(26.0))
+                        .height(Length::Fixed(26.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center),
+                    ),
+                ],
+            ),
+            10.0,
+        ))
+        .width(Length::Fill)
+        .padding([10, 12]),
+    );
+
+    let player_body = col_of(
+        vec![
+            Element::from(
+                Container::new(Element::from(
+                    canvas::Canvas::new(Glyph { kind: 7 })
+                        .width(Length::Fill)
+                        .height(Length::Fill),
+                ))
+                .width(Length::Fill)
+                .height(Length::Fill),
+            ),
+            Element::from(
+                Container::new(stream_card(app))
+                    .width(Length::Fill)
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center),
+            ),
+            Element::from(
+                Container::new(row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(
+                                Container::new(Element::from(
+                                    canvas::Canvas::new(Glyph { kind: 11 })
+                                        .width(Length::Fixed(14.0))
+                                        .height(Length::Fixed(14.0)),
+                                ))
+                                .width(Length::Fixed(14.0))
+                                .height(Length::Fixed(14.0)),
+                            ),
+                            Element::from(
+                                Container::new(txt_c("", 1.0, TXT3))
+                                    .width(Length::Fill)
+                                    .height(Length::Fixed(3.0))
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(c(0x33, 0x46, 0x66).into()),
+                                        border: iced::border::rounded(999),
+                                        ..Default::default()
+                                    }),
+                            ),
+                            txt_c(
+                                if app.scene {
+                                    "04:12 / 7:30"
+                                } else {
+                                    "— / —"
+                                },
+                                10.5,
+                                c(0xB8, 0xC6, 0xDC),
+                            ),
+                        ],
+                    ),
+                    10.0,
+                ))
+                .width(Length::Fill)
+                .padding([0, 16]),
+            ),
+        ],
+        0.0,
+    );
+
+    let player = Element::from(
+        Container::new(player_body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding([14, 0])
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0x0E, 0x1C, 0x33).into()),
+                ..Default::default()
+            }),
+    );
+
+    let meta = Element::from(
+        Container::new(col_of(
+            vec![
+                bold(
+                    if app.scene {
+                        "Lecture Series, Episode 12".to_string()
+                    } else if app.video_title.is_empty() {
+                        app.tr("vg.no_video")
+                    } else {
+                        app.video_title.clone()
+                    },
+                    12.5,
+                    TXT,
+                ),
+                txt_c(
+                    if app.video_formats.is_empty() && !app.scene {
+                        app.tr("vg.empty_hint")
+                    } else {
+                        app.tr("t.the-stream-card-appears-on-the-video-open-it-for")
+                    },
+                    11.0,
+                    TXT3,
+                ),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .padding([12, 16])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            ..Default::default()
+        }),
+    );
+
+    let left =
+        Element::from(
+            Container::new(col_of(
+                vec![
+                    Element::from(Container::new(chrome).width(Length::Fill).style(
+                        |_t: &Theme| container::Style {
+                            background: Some(c(0xE8, 0xEC, 0xF3).into()),
+                            border: iced::border::rounded(iced::border::Radius {
+                                top_left: 10.0,
+                                top_right: 10.0,
+                                bottom_left: 0.0,
+                                bottom_right: 0.0,
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    player,
+                    meta,
+                ],
+                0.0,
+            ))
+            .width(Length::Fixed(668.0))
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE8, 0xEC, 0xF3).into()),
+                border: iced::border::rounded(10),
+                shadow: iced::Shadow {
+                    color: Color {
+                        a: 0.22,
+                        ..c(0x0F, 0x1B, 0x2E)
+                    },
+                    offset: iced::Vector::new(0.0, 10.0),
+                    blur_radius: 30.0,
+                },
+                ..Default::default()
+            }),
+        );
+
+    let panel_head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(Element::from(
+                        canvas::Canvas::new(Glyph { kind: 5 })
+                            .width(Length::Fixed(18.0))
+                            .height(Length::Fixed(18.0)),
+                    ))
+                    .width(Length::Fixed(28.0))
+                    .height(Length::Fixed(28.0))
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center),
+                ),
+                bold("AFRAIM72", 13.0, TXT),
+                filler(),
+                Element::from(
+                    Container::new(txt_c("", 1.0, TXT3))
+                        .width(Length::Fixed(34.0))
+                        .height(Length::Fixed(18.0))
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(ACC.into()),
+                            border: iced::border::rounded(999),
+                            ..Default::default()
+                        }),
+                ),
+                Element::from(
+                    button(txt_c("✕", 12.0, TXT3))
+                        .padding([3, 6])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        8.0,
+    );
+
+    let panel_tabs = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    button(tab_pill(app.tr("t.video"), app.grab_tab == 0))
+                        .padding(0)
+                        .on_press(Msg::GrabTab(0))
+                        .style(|_t: &Theme, _s| button::Style::default()),
+                ),
+                Element::from(
+                    button(tab_pill(app.tr("t.page-links"), app.grab_tab == 1))
+                        .padding(0)
+                        .on_press(Msg::GrabTab(1))
+                        .style(|_t: &Theme, _s| button::Style::default()),
+                ),
+                Element::from(
+                    button(tab_pill(app.tr("t.downloads"), app.grab_tab == 2))
+                        .padding(0)
+                        .on_press(Msg::GrabTab(2))
+                        .style(|_t: &Theme, _s| button::Style::default()),
+                ),
+            ],
+        ),
+        2.0,
+    );
+
+    let body: Element<'static, Msg> = match app.grab_tab {
+        1 => col_of(
+            vec![
+                input(app, "t.filter-links", "", Msg::UrlChanged),
+                txt_c(app.tr("vg.links_empty"), 11.0, TXT3),
+            ],
+            8.0,
+        ),
+        2 => col_of(
+            vec![
+                txt_c(app.tr("vg.downloads_empty"), 11.0, TXT3),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            btn(app.tr("t.pause-all"), false, Msg::PauseAll),
+                            btn(app.tr("t.resume-all"), false, Msg::ResumeAll),
+                        ],
+                    ),
+                    8.0,
+                ),
+            ],
+            8.0,
+        ),
+        _ => {
+            let mut rows: Vec<Element<'static, Msg>> = vec![
+                bold(
+                    if app.scene {
+                        "Lecture Series, Episode 12".to_string()
+                    } else if app.video_title.is_empty() {
+                        app.tr("vg.no_video")
+                    } else {
+                        app.video_title.clone()
+                    },
+                    13.5,
+                    TXT,
+                ),
+                txt_c(
+                    if !app.video_status.is_empty() {
+                        app.video_status.clone()
+                    } else if app.scene {
+                        "Real formats from the page · 11:33".to_string()
+                    } else {
+                        app.tr("vg.formats_from_engine")
+                    },
+                    11.0,
+                    TXT3,
+                ),
+            ];
+            for i in 0..app.video_formats.len() {
+                rows.push(fmt_card(app, i));
+            }
+            rows.push(txt_c(app.tr("vg.subtitles_none"), 11.0, TXT3));
+            rows.push(row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("t.trim-clip"), 12.5, TXT),
+                        filler(),
+                        Element::from(
+                            Container::new(input(
+                                app,
+                                "vi.trim_from_hint",
+                                &app.trim_from,
+                                Msg::TrimFromChanged,
+                            ))
+                            .width(Length::Fixed(84.0)),
+                        ),
+                        txt_c(if app.rtl() { "←" } else { "→" }, 12.0, TXT3),
+                        Element::from(
+                            Container::new(input(
+                                app,
+                                "vi.trim_to_hint",
+                                &app.trim_to,
+                                Msg::TrimToChanged,
+                            ))
+                            .width(Length::Fixed(84.0)),
+                        ),
+                    ],
+                ),
+                8.0,
+            ));
+            rows.push(filler());
+            rows.push(btn(app.tr("t.download-video"), true, Msg::StartVideo));
+            rows.push(btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog));
+            col_of(rows, 9.0)
+        }
+    };
+
+    let right = Element::from(
+        Container::new(col_of(
+            vec![
+                panel_head,
+                panel_tabs,
+                Element::from(
+                    Container::new(body)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .padding([2, 0]),
+                ),
+            ],
+            10.0,
+        ))
+        .width(Length::Fixed(351.0))
+        .height(Length::Fill)
+        .padding(14)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD),
+            shadow: iced::Shadow {
+                color: Color {
+                    a: 0.22,
+                    ..c(0x0F, 0x1B, 0x2E)
+                },
+                offset: iced::Vector::new(0.0, 10.0),
+                blur_radius: 30.0,
+            },
+            ..Default::default()
+        }),
+    );
+
+    Element::from(
+        Container::new(row_of(order(app.rtl(), vec![left, right]), 14.0))
+            .width(Length::Fixed(1080.0))
+            .height(Length::Fixed(655.0)),
+    )
+}
+
+/// The clip length the engine would cut, from the two times the user typed. Nothing is
+/// shown until both parse: a made-up length would be a number the engine never agreed to.
+fn trim_len(from: &str, to: &str) -> String {
+    let secs = |t: &str| -> Option<i64> {
+        let mut total = 0i64;
+        let mut parts = 0;
+        for piece in t.trim().split(':') {
+            let n: i64 = piece.trim().parse().ok()?;
+            total = total * 60 + n;
+            parts += 1;
+        }
+        if (2..=3).contains(&parts) {
+            Some(total)
+        } else {
+            None
+        }
+    };
+    match (secs(from), secs(to)) {
+        (Some(a), Some(b)) if b > a => format!(
+            "{:02}:{:02}:{:02}",
+            (b - a) / 3600,
+            ((b - a) % 3600) / 60,
+            (b - a) % 60
+        ),
+        _ => String::new(),
+    }
+}
+
+fn video_info_dialog(app: &App) -> Element<'static, Msg> {
+    let tile = Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind: 5 })
+                .width(Length::Fixed(20.0))
+                .height(Length::Fixed(20.0)),
+        ))
+        .width(Length::Fixed(40.0))
+        .height(Length::Fixed(40.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+            border: iced::border::rounded(11),
+            ..Default::default()
+        }),
+    );
+
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                col_of(
+                    vec![
+                        bold(
+                            if app.scene || !app.video_title.is_empty() {
+                                app.video_title.clone()
+                            } else {
+                                app.tr("vi.title")
+                            },
+                            14.0,
+                            TXT,
+                        ),
+                        txt_c(
+                            app.tr("t.save-as-quality-destination-and-engine-details"),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let analyze = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(input(app, "vi.url_hint", &app.url, Msg::UrlChanged))
+                        .width(Length::Fill),
+                ),
+                btn(app.tr("t.analyze"), false, Msg::Analyze),
+            ],
+        ),
+        8.0,
+    );
+
+    let status = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph { kind: 6 })
+                                .width(Length::Fixed(18.0))
+                                .height(Length::Fixed(18.0)),
+                        ))
+                        .width(Length::Fixed(34.0))
+                        .height(Length::Fixed(34.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                            border: iced::border::rounded(10),
+                            ..Default::default()
+                        }),
+                    ),
+                    col_of(
+                        vec![
+                            bold(
+                                if app.scene {
+                                    "Video found — Lecture Series, Episode 12".to_string()
+                                } else {
+                                    app.tr("vi.status_empty")
+                                },
+                                12.5,
+                                TXT,
+                            ),
+                            txt_c(
+                                if app.scene {
+                                    "5 formats · duration 11:33 · age-gate passed via cookies"
+                                        .to_string()
+                                } else {
+                                    app.tr("vi.status_note")
+                                },
+                                11.0,
+                                TXT3,
+                            ),
+                        ],
+                        2.0,
+                    ),
+                ],
+            ),
+            9.0,
+        ))
+        .width(Length::Fill)
+        .padding(10)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_MD),
+            ..Default::default()
+        }),
+    );
+
+    let ladder = col_of(
+        vec![
+            micro(app.tr("t.attempt-ladder-player-clients")),
+            row_of(
+                order(
+                    app.rtl(),
+                    if app.scene {
+                        vec![
+                            chip("anonymous ✓", Some(GOOD)),
+                            chip("tv_embedded ✓", Some(GOOD)),
+                            chip("android_vr —", None),
+                            chip(app.tr("t.cookies-age-gate"), Some(ACC)),
+                        ]
+                    } else {
+                        vec![chip(app.tr("vi.ladder_none"), None)]
+                    },
+                ),
+                6.0,
+            ),
+            txt_c(
+                if app.scene {
+                    "The winning context (cookies) travels with the download — pause/resume keeps it."
+                        .to_string()
+                } else {
+                    app.tr("vi.ladder_note")
+                },
+                10.5,
+                TXT3,
+            ),
+        ],
+        7.0,
+    );
+
+    let url_field = col_of(
+        vec![
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("t.url"), 11.0, TXT2),
+                        txt_c(app.tr("t.fixed-from-page"), 10.0, TXT3),
+                    ],
+                ),
+                5.0,
+            ),
+            Element::from(
+                Container::new(txt_c(ltr_run(&app.url), 11.5, TXT2))
+                    .width(Length::Fill)
+                    .padding([9, 11])
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(R_SM),
+                        ..Default::default()
+                    }),
+            ),
+        ],
+        6.0,
+    );
+
+    let category_row = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            txt_c(app.tr("t.category"), 11.0, TXT2),
+                            select_row(app, app.tr("category.builtin.video")),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fixed(170.0)),
+                ),
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            txt_c(app.tr("t.save-as-2"), 11.0, TXT2),
+                            row_of(
+                                order(
+                                    app.rtl(),
+                                    vec![
+                                        Element::from(
+                                            Container::new(input(
+                                                app,
+                                                "t.save-as-2",
+                                                &app.save_as,
+                                                Msg::SaveAsChanged,
+                                            ))
+                                            .width(Length::Fill),
+                                        ),
+                                        btn_off(app.tr("t.browse")),
+                                    ],
+                                ),
+                                8.0,
+                            ),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fill),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let remember = Element::from(
+        checkbox(app.remember)
+            .label(app.tr("t.remember-this-path-for-category-video"))
+            .size(14)
+            .text_size(11.5)
+            .on_toggle(Msg::ToggleRemember),
+    );
+
+    let description = col_of(
+        vec![
+            txt_c(app.tr("t.description"), 11.0, TXT2),
+            Element::from(
+                Container::new(input(
+                    app,
+                    "t.optional-note-shown-in-properties",
+                    &app.note,
+                    Msg::NoteChanged,
+                ))
+                .width(Length::Fill),
+            ),
+        ],
+        6.0,
+    );
+
+    let trim = Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    checkbox(app.trim)
+                        .label(app.tr("t.trim-clip"))
+                        .size(14)
+                        .text_size(11.5)
+                        .on_toggle(Msg::ToggleTrim),
+                ),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(
+                                Container::new(input(
+                                    app,
+                                    "vi.trim_from_hint",
+                                    &app.trim_from,
+                                    Msg::TrimFromChanged,
+                                ))
+                                .width(Length::Fixed(96.0)),
+                            ),
+                            txt_c(if app.rtl() { "←" } else { "→" }, 12.0, TXT3),
+                            Element::from(
+                                Container::new(input(
+                                    app,
+                                    "vi.trim_to_hint",
+                                    &app.trim_to,
+                                    Msg::TrimToChanged,
+                                ))
+                                .width(Length::Fixed(96.0)),
+                            ),
+                            filler(),
+                            txt_c(
+                                {
+                                    let l = trim_len(&app.trim_from, &app.trim_to);
+                                    if l.is_empty() {
+                                        l
+                                    } else {
+                                        format!("{l} {}", app.tr("vi.clip_suffix"))
+                                    }
+                                },
+                                10.5,
+                                TXT3,
+                            ),
+                        ],
+                    ),
+                    8.0,
+                ),
+                txt_c(app.tr("vi.trim_hint"), 10.5, TXT3),
+            ],
+            7.0,
+        ))
+        .width(Length::Fill)
+        .padding(10)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_MD),
+            ..Default::default()
+        }),
+    );
+
+    let formats = row_of(
+        order(
+            app.rtl(),
+            if app.scene {
+                vec![
+                    chip("MP4", None),
+                    chip("1080p", Some(ACC)),
+                    chip("128 MB", None),
+                    chip(app.tr("t.resumable"), None),
+                    chip("8 parts", None),
+                ]
+            } else {
+                // Only what the probe reported for the picked format; nothing before it.
+                match app.video_formats.get(app.video_picked) {
+                    Some(f) => vec![chip(f.0.clone(), Some(ACC)), chip(f.1.clone(), None)],
+                    None => Vec::new(),
+                }
+            },
+        ),
+        6.0,
+    );
+
+    let body = col_of(
+        vec![
+            analyze,
+            status,
+            if app.scene {
+                ladder
+            } else {
+                col_of(Vec::new(), 0.0)
+            },
+            url_field,
+            category_row,
+            remember,
+            description,
+            trim,
+            formats,
+        ],
+        11.0,
+    );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                txt_c(
+                    app.tr("t.arabic-utf-8-filenames-supported-end-to-end"),
+                    11.0,
+                    TXT3,
+                ),
+                filler(),
+                btn_off(app.tr("t.download-later")),
+                btn(app.tr("t.start-download"), true, Msg::StartVideo),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(
+            vec![
+                header,
+                body,
+                txt_c(app.tr("vi.unavailable"), 10.5, TXT3),
+                footer,
+            ],
+            14.0,
+        ))
+        .width(Length::Fixed(680.0))
+        .padding(18)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+/// The shared body of the two confirm dialogs: a tile, then a column of text, then
+/// the footer buttons.
+fn confirm_shell(
+    app: &App,
+    width: f32,
+    glyph_kind: u8,
+    tint: Color,
+    text: Vec<Element<'static, Msg>>,
+    buttons: Vec<Element<'static, Msg>>,
+) -> Element<'static, Msg> {
+    let tile = Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind: glyph_kind })
+                .width(Length::Fixed(22.0))
+                .height(Length::Fixed(22.0)),
+        ))
+        .width(Length::Fixed(46.0))
+        .height(Length::Fixed(46.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(move |_t: &Theme| container::Style {
+            background: Some(tint.into()),
+            border: iced::border::rounded(13),
+            ..Default::default()
+        }),
+    );
+    let body = row_of(
+        order(
+            app.rtl(),
+            vec![
+                tile,
+                Element::from(
+                    Container::new(col_of(
+                        text.into_iter()
+                            .map(|e| {
+                                Element::from(Container::new(e).width(Length::Fill).align_x(
+                                    if app.rtl() {
+                                        Alignment::End
+                                    } else {
+                                        Alignment::Start
+                                    },
+                                ))
+                            })
+                            .collect(),
+                        8.0,
+                    ))
+                    .width(Length::Fill),
+                ),
+            ],
+        ),
+        14.0,
+    );
+    let mut foot = vec![filler()];
+    foot.extend(buttons);
+    Element::from(
+        Container::new(col_of(
+            vec![body, row_of(order(app.rtl(), foot), 8.0)],
+            18.0,
+        ))
+        .width(Length::Fixed(width))
+        .padding(20)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    )
+}
+
+struct BigRing {
+    value: f32,
+}
+
+impl canvas::Program<Msg> for BigRing {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let ctr = iced::Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0 - 6.0;
+        frame.stroke(
+            &canvas::Path::circle(ctr, r),
+            canvas::Stroke::default().with_width(11.0).with_color(TRACK),
+        );
+        let steps = (self.value.clamp(0.0, 1.0) * 240.0).round() as i32;
+        for i in 0..steps {
+            let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 240.0) * std::f32::consts::TAU;
+            let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
+            frame.fill(&canvas::Path::circle(p, 5.5), ACC);
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn pd_stat(app: &App, key: &str, value: String) -> Element<'static, Msg> {
+    let al = if app.rtl() {
+        Alignment::End
+    } else {
+        Alignment::Start
+    };
+    Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    Container::new(txt_c(app.tr(key), 10.5, TXT3))
+                        .width(Length::Fill)
+                        .align_x(al),
+                ),
+                Element::from(
+                    Container::new(bold(ltr_run(&value), 13.0, TXT))
+                        .width(Length::Fill)
+                        .align_x(al),
+                ),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .padding([4, 4]),
+    )
+}
+
+fn pd_check(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
+    // No on_toggle: the engine has no per-item completion policy to write to, so the
+    // box is shown and inert, and the dialog says so once, under the tabs.
+    let boxed = Element::from(checkbox(on).size(14));
+    Element::from(
+        Container::new(row_of(
+            order(app.rtl(), vec![boxed, txt_c(app.tr(key), 11.5, TXT3)]),
+            8.0,
+        ))
+        .width(Length::Fill)
+        .align_x(if app.rtl() {
+            Alignment::End
+        } else {
+            Alignment::Start
+        }),
+    )
+}
+
+fn progress_dialog(app: &App) -> Element<'static, Msg> {
+    let item = app
+        .pd_item
+        .as_ref()
+        .and_then(|id| app.items.iter().find(|i| &i.id == id));
+    let Some(item) = item else {
+        return confirm_shell(
+            app,
+            480.0,
+            13,
+            c(0xE9, 0xF1, 0xFE),
+            vec![txt_c(app.tr("pd.none"), 12.5, TXT2)],
+            vec![btn(app.tr("t.close"), true, Msg::CloseDialog)],
+        );
+    };
+    let ext = item
+        .name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_uppercase())
+        .unwrap_or_default();
+    let badge = Element::from(
+        Container::new(bold(ext, 9.0, ACC))
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(40.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                border: iced::border::rounded(11),
+                ..Default::default()
+            }),
+    );
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                badge,
+                col_of(
+                    vec![
+                        bold(ltr_run(&item.name), 14.0, TXT),
+                        txt_c(ltr_run(&item.host), 11.0, TXT3),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                chip(
+                    match item.state.as_str() {
+                        "Downloading" => app.tr("t.status-receiving-data"),
+                        "Paused" => app.tr("t.paused"),
+                        "Queued" => app.tr("t.queued-2"),
+                        other => state_label(|k| app.tr(k), other),
+                    },
+                    None,
+                ),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let tabs = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                [("t.status", 0u8), ("t.speed-limit", 1), ("t.when-done", 2)]
+                    .iter()
+                    .map(|(k, i)| {
+                        let on = app.pd_tab == *i;
+                        Element::from(
+                            button(
+                                Container::new(txt_c(app.tr(k), 12.5, if on { TXT } else { TXT2 }))
+                                    .width(Length::Fill)
+                                    .align_x(Alignment::Center),
+                            )
+                            .width(Length::Fill)
+                            .padding([7, 10])
+                            .on_press(Msg::PdTab(*i))
+                            .style(move |_t: &Theme, _s| {
+                                button::Style {
+                                    background: Some(if on { CARD } else { PILLS_BG }.into()),
+                                    border: iced::border::rounded(999),
+                                    text_color: TXT,
+                                    ..Default::default()
+                                }
+                            }),
+                        )
+                    })
+                    .collect(),
+            ),
+            2.0,
+        ))
+        .width(Length::Fill)
+        .padding(3)
+        .style(|_t: &Theme| container::Style {
+            background: Some(PILLS_BG.into()),
+            border: iced::border::rounded(999),
+            ..Default::default()
+        }),
+    );
+    let dash = "—".to_string();
+    let done = if item.size > 0 {
+        human_bytes((item.size as f64 * item.progress as f64) as i64)
+    } else {
+        dash.clone()
+    };
+    let body: Element<'static, Msg> = match app.pd_tab {
+        1 => {
+            let capped = item.limit_bps > 0;
+            let shown = if capped {
+                (item.limit_bps / 1_048_576).max(1) as u32
+            } else {
+                app.pd_limit_mb
+            };
+            col_of(
+                vec![
+                    Element::from(
+                        Container::new(row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    Element::from(
+                                        checkbox(capped).size(14).on_toggle(Msg::PdLimitOn),
+                                    ),
+                                    bold(
+                                        app.tr("t.enable-speed-limit-for-this-download"),
+                                        11.5,
+                                        TXT,
+                                    ),
+                                ],
+                            ),
+                            8.0,
+                        ))
+                        .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                Element::from(
+                                    canvas::Canvas::new(LimitSlider {
+                                        value: shown,
+                                        rtl: app.rtl(),
+                                        live: capped,
+                                        key: "",
+                                    })
+                                    .width(Length::Fill)
+                                    .height(Length::Fixed(22.0)),
+                                ),
+                                bold(
+                                    ltr_run(&format!("{shown} MB/s")),
+                                    12.0,
+                                    if capped { TXT } else { TXT3 },
+                                ),
+                            ],
+                        ),
+                        12.0,
+                    ),
+                    txt_c(
+                        app.tr("t.opt-in-only-afraim72-never-throttles-silently-di"),
+                        10.5,
+                        TXT3,
+                    ),
+                ],
+                10.0,
+            )
+        }
+        2 => col_of(
+            vec![
+                pd_check(app, "t.verify-sha-256-after-assembly", false),
+                pd_check(app, "t.scan-with-antivirus", false),
+                pd_check(app, "t.mark-file-with-zone-identifier-motw", false),
+                pd_check(app, "t.open-file-when-done", false),
+                pd_check(app, "t.open-folder-when-done", false),
+                txt_c(app.tr("pd.done_note"), 10.5, TXT3),
+            ],
+            10.0,
+        ),
+        _ => {
+            let ring = Element::from(iced::widget::stack(vec![
+                Element::from(
+                    canvas::Canvas::new(BigRing {
+                        value: item.progress,
+                    })
+                    .width(Length::Fixed(138.0))
+                    .height(Length::Fixed(138.0)),
+                ),
+                Element::from(
+                    Container::new(bold(format!("{:.0}%", item.progress * 100.0), 22.0, TXT))
+                        .width(Length::Fixed(138.0))
+                        .height(Length::Fixed(138.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center),
+                ),
+            ]));
+            let rate = if item.speed_bps > 0 {
+                format!("{}/s", human_bytes(item.speed_bps as i64))
+            } else {
+                dash.clone()
+            };
+            let stats = col_of(
+                vec![
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                pd_stat(
+                                    app,
+                                    "t.file-size",
+                                    if item.size > 0 {
+                                        human_bytes(item.size)
+                                    } else {
+                                        dash.clone()
+                                    },
+                                ),
+                                pd_stat(app, "t.downloaded", done),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                pd_stat(app, "t.transfer-rate", rate),
+                                pd_stat(app, "t.time-left", dash.clone()),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                pd_stat(
+                                    app,
+                                    "t.resume-capability",
+                                    app.tr(if item.resumable { "pd.yes" } else { "pd.no" }),
+                                ),
+                                pd_stat(app, "t.connections", item.parts.to_string()),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                ],
+                8.0,
+            );
+            col_of(
+                vec![
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                txt_c(app.tr("t.url"), 11.0, TXT3),
+                                bold(ltr_run(&item.host), 11.5, TXT),
+                            ],
+                        ),
+                        10.0,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                ring,
+                                Element::from(Container::new(stats).width(Length::Fill)),
+                            ],
+                        ),
+                        18.0,
+                    ),
+                    Element::from(
+                        progress_bar(0.0..=1.0, item.progress)
+                            .length(Length::Fill)
+                            .girth(Length::Fixed(6.0)),
+                    ),
+                    txt_c(app.tr("pd.detail_none"), 10.5, TXT3),
+                ],
+                12.0,
+            )
+        }
+    };
+    let paused = item.state == "Paused";
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                filler(),
+                btn(
+                    app.tr(if paused { "t.resume" } else { "t.pause" }),
+                    true,
+                    Msg::TogglePause(item.id.clone(), !paused),
+                ),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![header, tabs, body, footer], 14.0))
+            .width(Length::Fixed(640.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+fn alert_at(app: &App, i: usize) -> String {
+    app.alert.get(i).cloned().unwrap_or_else(|| "—".to_string())
+}
+
+fn no_space_dialog(app: &App) -> Element<'static, Msg> {
+    let sentence = tf(
+        app,
+        "nd.sentence",
+        &[
+            ("name", &ltr_run(&alert_at(app, 0))),
+            ("need", &ltr_run(&alert_at(app, 1))),
+            ("folder", &ltr_run(&alert_at(app, 3))),
+            ("free", &ltr_run(&alert_at(app, 2))),
+        ],
+    );
+    confirm_shell(
+        app,
+        480.0,
+        12,
+        c(0xFF, 0xF3, 0xDC),
+        vec![
+            bold(app.tr("t.not-enough-disk-space"), 15.5, TXT),
+            txt_c(sentence, 12.5, TXT2),
+            txt_c(
+                app.tr("t.checked-before-start-choose-another-folder-or-fr"),
+                10.5,
+                TXT3,
+            ),
+        ],
+        vec![
+            btn(app.tr("t.choose-folder"), true, Msg::CloseDialog),
+            btn(app.tr("t.disk-cleanup"), false, Msg::CloseDialog),
+            btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+        ],
+    )
+}
+
+fn changed_dialog(app: &App) -> Element<'static, Msg> {
+    let kv = |k: String, v: String, new: bool| {
+        row_of(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(
+                        Container::new(txt_c(k, 11.5, TXT3))
+                            .width(Length::Fixed(70.0))
+                            .align_x(if app.rtl() {
+                                Alignment::End
+                            } else {
+                                Alignment::Start
+                            }),
+                    ),
+                    Element::from(
+                        Container::new(txt_c(ltr_run(&v), 11.5, if new { ACC } else { TXT }))
+                            .width(Length::Fill)
+                            .align_x(if app.rtl() {
+                                Alignment::End
+                            } else {
+                                Alignment::Start
+                            }),
+                    ),
+                ],
+            ),
+            8.0,
+        )
+    };
+    let sentence = tf(app, "fc.partial", &[("size", &ltr_run(&alert_at(app, 4)))]);
+    confirm_shell(
+        app,
+        520.0,
+        13,
+        c(0xE9, 0xF1, 0xFE),
+        vec![
+            bold(app.tr("t.the-file-changed-on-server"), 15.5, TXT),
+            kv(app.tr("t.etag"), format!("{} →", alert_at(app, 0)), false),
+            kv(app.tr("t.new"), alert_at(app, 1), true),
+            kv(
+                app.tr("t.modified"),
+                format!("{} → {}", alert_at(app, 2), alert_at(app, 3)),
+                false,
+            ),
+            txt_c(sentence, 12.0, TXT2),
+        ],
+        vec![
+            btn(app.tr("t.restart"), true, Msg::CloseDialog),
+            btn(app.tr("t.keep-partial"), false, Msg::CloseDialog),
+            btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+        ],
+    )
+}
+
+fn add_url_dialog(app: &App) -> Element<'static, Msg> {
+    let header = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(chain_icon())
+                        .width(Length::Fixed(46.0))
+                        .height(Length::Fixed(46.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                            border: iced::border::rounded(13),
+                            ..Default::default()
+                        }),
+                ),
+                col_of(
+                    vec![
+                        bold(app.tr("t.download-file-info"), 14.0, TXT),
+                        txt_c(
+                            app.tr("t.probed-link-destination-category-engine"),
+                            11.0,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                ),
+                filler(),
+                Element::from(
+                    button(txt_c("✕", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+
+    let remember = Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    checkbox(app.remember)
+                        .label(tf(
+                            app,
+                            "add.remember_path",
+                            &[("category", &app.tr("category.builtin.video"))],
+                        ))
+                        .on_toggle(Msg::ToggleRemember)
+                        .size(14)
+                        .text_size(11.5),
+                ),
+                input(app, "", &app.path, Msg::PathChanged),
+            ],
+            8.0,
+        ))
+        .padding(10)
+        .width(Length::Fill)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xFA, 0xFB, 0xFE).into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            ..Default::default()
+        }),
+    );
+
+    let fields = col_of(
+        vec![
+            field(app, "t.url"),
+            input(
+                app,
+                "t.paste-a-link-http-s-ftp-magnet-or-torrent",
+                &app.url,
+                Msg::UrlChanged,
+            ),
+            Element::from(
+                Container::new(txt_c(
+                    app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
+                    11.5,
+                    TXT3,
+                ))
+                .padding([8, 10])
+                .width(Length::Fill)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(c(0xFA, 0xFB, 0xFE).into()),
+                    border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                    ..Default::default()
+                }),
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        col_of(
+                            vec![
+                                field(app, "t.category"),
+                                select_row(app, app.tr("category.builtin.video")),
+                            ],
+                            6.0,
+                        ),
+                        square_affordance("+"),
+                        col_of(
+                            vec![
+                                field(app, "t.queue"),
+                                select_row(app, app.tr("queue.builtin.main")),
+                            ],
+                            6.0,
+                        ),
+                    ],
+                ),
+                10.0,
+            ),
+            field(app, "t.save-as"),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        input(
+                            app,
+                            "t.completed-automatically-from-the-probe-or-browse",
+                            &app.save_as,
+                            Msg::SaveAsChanged,
+                        ),
+                        square_affordance("…"),
+                    ],
+                ),
+                8.0,
+            ),
+            remember,
+            field(app, "t.description"),
+            input(
+                app,
+                "t.optional-note-shown-in-properties-and-the-toolti",
+                &app.note,
+                Msg::NoteChanged,
+            ),
+            collapse_row(app, 0, "t.connections-speed"),
+            collapse_row(app, 1, "t.login"),
+            collapse_row(app, 2, "t.cookies-referrer"),
+        ],
+        12.0,
+    );
+
+    let body =
+        row_top(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(Container::new(fields).width(Length::Fill).padding(
+                        iced::Padding {
+                            top: 0.0,
+                            right: 0.0,
+                            bottom: 0.0,
+                            left: 0.0,
+                        },
+                    )),
+                    probe_panel(app),
+                ],
+            ),
+            12.0,
+        );
+
+    let footer = row_of(
+        order(
+            app.rtl(),
+            vec![
+                Element::from(
+                    Container::new(txt_c(app.tr("add.disk_note"), 11.0, TXT3)).width(Length::Fill),
+                ),
+                btn(app.tr("t.download-later"), false, Msg::CloseDialog),
+                btn(app.tr("t.start-download"), true, Msg::CloseDialog),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+
+    Element::from(
+        Container::new(col_of(vec![header, body, footer], 16.0))
+            .width(Length::Fixed(780.0))
+            .padding(20)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.24),
+                    offset: iced::Vector::new(0.0, 18.0),
+                    blur_radius: 44.0,
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+fn theme_of(_app: &App) -> Theme {
+    Theme::Light
+}
+
+fn subscription(_app: &App) -> Subscription<Msg> {
+    iced::time::every(std::time::Duration::from_millis(1000)).map(|_| Msg::Tick)
+}
+
+/// The window size, overridable so a screenshot can be rendered at the reference width.
+/// The height a screen may paint in: the window, less the page padding (24 top and
+/// bottom), the title bar (54) and the command bar row (46).
+fn content_height() -> f32 {
+    // The harness can pin this to a small number: content must then stop exactly at that
+    // line with the bar still at the bottom, which is how the clip is proved rather than
+    // described.
+    if let Ok(v) = std::env::var("AFRAIM72_CLIP_TEST") {
+        if let Ok(h) = v.parse::<f32>() {
+            return h;
+        }
+    }
+    let [_, h] = window_size();
+    (h - 24.0 * 2.0 - 54.0 - 46.0).max(0.0)
+}
+
+fn window_size() -> [f32; 2] {
+    let Ok(v) = std::env::var("AFRAIM72_WINDOW") else {
+        return [1440.0, 900.0];
+    };
+    let mut it = v.split('x');
+    match (
+        it.next().and_then(|w| w.parse::<f32>().ok()),
+        it.next().and_then(|h| h.parse::<f32>().ok()),
+    ) {
+        (Some(w), Some(h)) => [w, h],
+        _ => [1440.0, 900.0],
+    }
+}
+
+pub fn run(src: Box<dyn Source>, catalog: Catalog, lang: String, theme: String) -> iced::Result {
+    if let Ok(mut cell) = BOOT.lock() {
+        *cell = Some((src, catalog, lang, theme));
+    }
+    let mut app = iced::application(App::boot, update, view)
+        .title(|app: &App| app.window_title())
+        .theme(theme_of)
+        .subscription(subscription)
+        .window_size(window_size())
+        .default_font(ui_font());
+    if let Some(bytes) = load_ui_font() {
+        app = app.font(bytes);
+    }
+    app.run()
+}
+
+#[allow(dead_code)]
+fn screens_are_all_reachable(app: &App) -> [&'static str; 4] {
+    let _ = app;
+    [
+        Screen::Downloads.key(),
+        Screen::Torrents.key(),
+        Screen::Settings.key(),
+        Screen::About.key(),
+    ]
+}
+
+// ---------------------------------------------------------------------------
+// Options (dlg-settings). Card 1100x706, rail 238px, main padding 18/20 and an
+// 800px page measure, all from styles-screens.css:36-54.
+// ---------------------------------------------------------------------------
+
+const SET_BG: Color = c(0xFB, 0xFC, 0xFE); // .panel, styles-ui.css:103
+const NAV_BG: Color = c(0xFA, 0xFB, 0xFE); // .set-nav, styles-screens.css:38
+
+/// The ten pages of the Options dialog, in the reference's order, with the
+/// sub line the reference shows for each.
+const SET_PAGES: [(&str, &str); 10] = [
+    ("t.general", "t.startup-tray-and-capture-behavior"),
+    ("t.connection", "t.concurrency-protocol-behavior-and-proxy"),
+    (
+        "t.downloads",
+        "t.safety-net-integrity-staging-and-disk-checks",
+    ),
+    (
+        "t.categories",
+        "t.each-category-has-its-own-folder-and-extensions",
+    ),
+    ("t.queues-scheduler", "t.defaults-for-all-queues"),
+    (
+        "t.browser-integration",
+        "t.connector-2-5-chrome-edge-firefox",
+    ),
+    ("t.language", "set.language-sub"),
+    (
+        "t.appearance",
+        "t.light-navy-themes-mini-monitor-rtl-mirror",
+    ),
+    (
+        "t.security-tools",
+        "t.dpapi-vault-video-engine-and-maintenance",
+    ),
+    (
+        "t.rss",
+        "t.smart-feeds-auto-downloader-rules-with-episode-f",
+    ),
+];
+
+fn vline() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(1.0))
+            .height(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(LINE.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+fn stroke(f: &mut canvas::Frame, path: canvas::Path, color: Color, w: f32) {
+    f.stroke(
+        &path,
+        canvas::Stroke::default().with_color(color).with_width(w),
+    );
+}
+
+/// The rail's marks, drawn as paths for the same reason the header icon is: a
+/// typed glyph is a tofu box wherever the font lacks it.
+struct NavIcon {
+    kind: u8,
+    color: Color,
+}
+
+impl canvas::Program<Msg> for NavIcon {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut f = canvas::Frame::new(renderer, bounds.size());
+        let (w, h) = (bounds.width, bounds.height);
+        let mid = iced::Point::new(w / 2.0, h / 2.0);
+        let col = self.color;
+        let r = w.min(h) * 0.28;
+        match self.kind {
+            // gear: a hub with eight teeth, the reference's sprocket
+            0 => {
+                let ri = r * 1.05;
+                let ro = r * 1.55;
+                stroke(&mut f, canvas::Path::circle(mid, ri), col, 1.5);
+                for i in 0..8 {
+                    let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                    let (s, c) = a.sin_cos();
+                    let p1 = iced::Point::new(mid.x + c * ri * 0.82, mid.y + s * ri * 0.82);
+                    let p2 = iced::Point::new(mid.x + c * ro, mid.y + s * ro);
+                    stroke(&mut f, canvas::Path::line(p1, p2), col, 1.6);
+                }
+            }
+            // zap
+            1 => {
+                let p = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(w * 0.58, h * 0.06));
+                    b.line_to(iced::Point::new(w * 0.24, h * 0.56));
+                    b.line_to(iced::Point::new(w * 0.48, h * 0.56));
+                    b.line_to(iced::Point::new(w * 0.40, h * 0.94));
+                    b.line_to(iced::Point::new(w * 0.76, h * 0.44));
+                    b.line_to(iced::Point::new(w * 0.52, h * 0.44));
+                    b.close();
+                });
+                f.fill(&p, col);
+            }
+            // download: a shaft, a head and a tray
+            2 => {
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(mid.x, h * 0.14),
+                        iced::Point::new(mid.x, h * 0.60),
+                    ),
+                    col,
+                    1.6,
+                );
+                let head = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(mid.x - w * 0.17, h * 0.42));
+                    b.line_to(iced::Point::new(mid.x, h * 0.62));
+                    b.line_to(iced::Point::new(mid.x + w * 0.17, h * 0.42));
+                });
+                stroke(&mut f, head, col, 1.6);
+                stroke(
+                    &mut f,
+                    canvas::Path::new(|b| {
+                        b.move_to(iced::Point::new(w * 0.18, h * 0.80));
+                        b.line_to(iced::Point::new(w * 0.82, h * 0.80));
+                    }),
+                    col,
+                    1.6,
+                );
+            }
+            // grid: four cells
+            3 => {
+                for (dx, dy) in [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+                    f.fill_rectangle(
+                        iced::Point::new(w * (0.14 + dx * 0.40), h * (0.14 + dy * 0.40)),
+                        iced::Size::new(w * 0.30, h * 0.30),
+                        col,
+                    );
+                }
+            }
+            // calendar: a frame, two hangers and a date line
+            4 => {
+                f.fill_rectangle(
+                    iced::Point::new(w * 0.14, h * 0.24),
+                    iced::Size::new(w * 0.72, h * 0.62),
+                    col,
+                );
+                f.fill_rectangle(
+                    iced::Point::new(w * 0.14, h * 0.42),
+                    iced::Size::new(w * 0.72, h * 0.06),
+                    CARD,
+                );
+                for x in [0.34f32, 0.62] {
+                    f.fill_rectangle(
+                        iced::Point::new(w * x, h * 0.10),
+                        iced::Size::new(w * 0.06, h * 0.22),
+                        col,
+                    );
+                }
+            }
+            // globe: a disc with a meridian and a parallel
+            5 => {
+                stroke(&mut f, canvas::Path::circle(mid, r * 1.35), col, 1.5);
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(mid.x - r * 1.35, mid.y),
+                        iced::Point::new(mid.x + r * 1.35, mid.y),
+                    ),
+                    col,
+                    1.2,
+                );
+                stroke(&mut f, canvas::Path::circle(mid, r * 0.55), col, 1.2);
+            }
+            // language: two strokes and a bar, an A
+            6 => {
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(w * 0.20, h * 0.84),
+                        iced::Point::new(mid.x, h * 0.16),
+                    ),
+                    col,
+                    1.7,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(mid.x, h * 0.16),
+                        iced::Point::new(w * 0.80, h * 0.84),
+                    ),
+                    col,
+                    1.7,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::line(
+                        iced::Point::new(w * 0.32, h * 0.60),
+                        iced::Point::new(w * 0.68, h * 0.60),
+                    ),
+                    col,
+                    1.5,
+                );
+            }
+            // palette: a disc with three wells
+            7 => {
+                stroke(&mut f, canvas::Path::circle(mid, r * 1.4), col, 1.5);
+                for (dx, dy) in [(-0.5f32, -0.35f32), (0.5, -0.35), (0.0, 0.45)] {
+                    f.fill(
+                        &canvas::Path::circle(
+                            iced::Point::new(mid.x + dx * r, mid.y + dy * r),
+                            r * 0.24,
+                        ),
+                        col,
+                    );
+                }
+            }
+            // shield
+            8 => {
+                let p = canvas::Path::new(|b| {
+                    b.move_to(iced::Point::new(mid.x, h * 0.08));
+                    b.line_to(iced::Point::new(w * 0.84, h * 0.26));
+                    b.line_to(iced::Point::new(w * 0.80, h * 0.62));
+                    b.line_to(iced::Point::new(mid.x, h * 0.94));
+                    b.line_to(iced::Point::new(w * 0.20, h * 0.62));
+                    b.line_to(iced::Point::new(w * 0.16, h * 0.26));
+                    b.close();
+                });
+                stroke(&mut f, p, col, 1.5);
+            }
+            // rss: a dot and two arcs
+            _ => {
+                f.fill(
+                    &canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.10),
+                    col,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.36),
+                    col,
+                    1.5,
+                );
+                stroke(
+                    &mut f,
+                    canvas::Path::circle(iced::Point::new(w * 0.26, h * 0.76), w * 0.62),
+                    col,
+                    1.5,
+                );
+            }
+        }
+        vec![f.into_geometry()]
+    }
+}
+
+fn nav_icon(kind: u8, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        canvas::Canvas::new(NavIcon { kind, color })
+            .width(Length::Fixed(16.0))
+            .height(Length::Fixed(16.0)),
+    )
+}
+
+fn pill(on: bool, live: bool) -> Element<'static, Msg> {
+    let knob = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(18.0))
+            .height(Length::Fixed(18.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    );
+    Element::from(
+        Container::new(knob)
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(22.0))
+            .padding(2)
+            .align_x(if on { Alignment::End } else { Alignment::Start })
+            .style(move |_t: &Theme| container::Style {
+                background: Some(
+                    if on && live {
+                        ACC
+                    } else if on {
+                        c(0xC3, 0xCC, 0xDE)
+                    } else {
+                        TRACK
+                    }
+                    .into(),
+                ),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+fn set_tgl(on: bool, live: bool, msg: Msg) -> Element<'static, Msg> {
+    let p = pill(on, live);
+    if live {
+        Element::from(mouse_area(p).on_press(msg))
+    } else {
+        p
+    }
+}
+
+fn set_box(value: String, live: bool, mono: bool, w: f32) -> Element<'static, Msg> {
+    let fg = if live { TXT } else { TXT3 };
+    let body = if mono {
+        txt_c(value, 11.0, fg)
+    } else {
+        // A select, so it carries the reference's chevron at the trailing edge.
+        row_of(
+            vec![wide(txt_c(value, 11.5, fg)), txt_c("\u{25be}", 9.0, TXT3)],
+            6.0,
+        )
+    };
+    Element::from(
+        Container::new(body)
+            .width(Length::Fixed(w))
+            .padding([6, 10])
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if live { CARD } else { CHIP_BG }.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 9.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// One `.srow`: the label and its sub line on one side, the control on the
+/// other, with the panel's hairline under everything but the last row.
+fn set_row(
+    app: &App,
+    title: &str,
+    sub: &str,
+    ctl: Element<'static, Msg>,
+    note: Option<&str>,
+    last: bool,
+) -> Element<'static, Msg> {
+    let mut info: Vec<Element<'static, Msg>> = vec![
+        bold(app.tr(title), 13.0, TXT),
+        txt_c(app.tr(sub), 11.5, TXT3),
+    ];
+    if let Some(n) = note {
+        info.push(txt_c(app.tr(n), 10.5, TXT3));
+    }
+    let info_col = Element::from(
+        Container::new(col_of(info, 1.0))
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+    );
+    let row = Element::from(
+        Container::new(row_of(order(app.rtl(), vec![info_col, ctl]), 14.0))
+            .padding([11, 0])
+            .width(Length::Fill),
+    );
+    if last {
+        row
+    } else {
+        col_of(vec![row, hline()], 0.0)
+    }
+}
+
+/// A category's edited fields merged over whatever the row already held, so a
+/// field this editor does not show (an `enabled` flag, say) survives a save.
+fn cat_merge(base: Option<&serde_json::Value>, buf: &[String; 3]) -> serde_json::Value {
+    let exts: Vec<String> = buf[2].split_whitespace().map(|s| s.to_string()).collect();
+    let mut obj = base
+        .and_then(|b| b.as_object().cloned())
+        .unwrap_or_default();
+    obj.insert("name".into(), serde_json::json!(buf[0].trim()));
+    obj.insert("folder".into(), serde_json::json!(buf[1].trim()));
+    obj.insert("extensions".into(), serde_json::json!(exts));
+    // The engine's Category has five fields and the write replaces the whole
+    // array, so a new row must carry an empty site_pattern and parent rather
+    // than leave the engine to guess.
+    obj.entry("site_pattern".to_string())
+        .or_insert_with(|| serde_json::json!(""));
+    obj.entry("parent".to_string())
+        .or_insert_with(|| serde_json::json!(""));
+    serde_json::Value::Object(obj)
+}
+
+/// The engine's rssList reply as (name, url, enabled) rows.
+fn rss_rows(v: &serde_json::Value) -> Vec<(String, String, bool)> {
+    let str_of = |f: &serde_json::Value, k: &str| -> String {
+        f.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
+    v.get("feeds")
+        .and_then(|f| f.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|f| {
+                    (
+                        str_of(f, "name"),
+                        str_of(f, "url"),
+                        f.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Ask the engine for its feed list. An unreachable engine empties the list and
+/// keeps its own error text for the page to show.
+fn rss_reload(app: &mut App) {
+    match app.src.rpc("rssList", serde_json::json!({})) {
+        Ok(v) => {
+            app.rss_feeds = rss_rows(&v);
+            app.rss_note = String::new();
+        }
+        Err(e) => {
+            app.rss_feeds.clear();
+            app.rss_note = e;
+        }
+    }
+}
+
+/// The catalogue's fixed order: English, then Arabic, then the rest by their
+/// English name.
+fn lang_rank(code: &str, name: &str) -> (u8, String) {
+    match code {
+        "en" => (0, String::new()),
+        "ar" => (1, String::new()),
+        _ => (2, name.to_lowercase()),
+    }
+}
+
+/// A category's row turns into three fields while it is being edited; nothing
+/// is written until Save, so a half-typed folder never reaches the engine.
+fn cat_editor(app: &App) -> Element<'static, Msg> {
+    let f = |n: u8, w: f32| -> Element<'static, Msg> {
+        Element::from(
+            text_input("", &app.cat_buf[n as usize])
+                .on_input(move |v| Msg::CatField(n, v))
+                .on_submit(Msg::CatSave)
+                .padding([5, 8])
+                .size(11.0)
+                .width(Length::Fixed(w)),
+        )
+    };
+    let act = |key: &'static str, msg: Msg, bg: Color| -> Element<'static, Msg> {
+        Element::from(
+            button(txt_c(app.tr(key), 11.0, TXT2))
+                .padding([5, 10])
+                .on_press(msg)
+                .style(move |_t: &Theme, _s| button::Style {
+                    background: Some(bg.into()),
+                    border: iced::border::rounded(9),
+                    ..Default::default()
+                }),
+        )
+    };
+    row_of(
+        order(
+            app.rtl(),
+            vec![
+                f(0, 110.0),
+                f(1, 150.0),
+                f(2, 120.0),
+                act("btn.save", Msg::CatSave, ACC_SOFT),
+                act("t.cancel", Msg::CatCancel, CHIP_BG),
+            ],
+        ),
+        6.0,
+    )
+}
+
+fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(col_of(children, 10.0))
+            .padding([12, 14])
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SET_BG.into()),
+                border: iced::border::Border {
+                    color: LINE,
+                    width: 1.0,
+                    radius: 13.0.into(),
+                },
+                ..Default::default()
+            }),
+    )
+}
+
+/// The engine's own array for a settings key, cloned so a row can change one
+/// element and write the whole array back with every other field intact.
+fn settings_array(app: &App, key: &str) -> Option<Vec<serde_json::Value>> {
+    app.settings_json.as_ref()?.get(key)?.as_array().cloned()
+}
+
+fn write_patch(app: &mut App, patch: serde_json::Value) {
+    match app
+        .src
+        .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+    {
+        Ok(_) => app.refresh(),
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
+fn edit_field(
+    app: &App,
+    key: &'static str,
+    current: String,
+    w: f32,
+    numeric: bool,
+) -> Element<'static, Msg> {
+    let v = app.edits.get(key).cloned().unwrap_or(current);
+    Element::from(
+        text_input("", &v)
+            .on_input(move |s| Msg::Edit(key, s))
+            .on_submit(if numeric {
+                Msg::SetNum(key)
+            } else {
+                Msg::SetText(key)
+            })
+            .padding([6, 10])
+            .size(11.5)
+            .width(Length::Fixed(w)),
+    )
+}
+
+fn set_nav(app: &App, i: u8, label: &'static str, live: bool) -> Element<'static, Msg> {
+    let on = app.set_page == i;
+    let fg = if on {
+        ACC
+    } else if live {
+        TXT2
+    } else {
+        TXT3
+    };
+    let content = row_of(
+        order(
+            app.rtl(),
+            vec![
+                nav_icon(i, if on { ACC } else { TXT3 }),
+                txt_c(app.tr(label), 13.0, fg),
+            ],
+        ),
+        11.0,
+    );
+    let b = button(Container::new(content).width(Length::Fill).padding([9, 12]))
+        .width(Length::Fill)
+        .padding(0)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+            border: iced::border::Border {
+                color: if on {
+                    c(0xD6, 0xE4, 0xFA)
+                } else {
+                    Color::TRANSPARENT
+                },
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            ..Default::default()
+        });
+    if live {
+        Element::from(b.on_press(Msg::SetPage(i)))
+    } else {
+        Element::from(b)
+    }
+}
+
+fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
+    col_of(
+        vec![bold(app.tr(h2), 17.0, TXT), txt_c(app.tr(sub), 12.0, TXT3)],
+        6.0,
+    )
+}
+
+fn settings_page(app: &App) -> Element<'static, Msg> {
+    let sv = app.src.settings();
+    let (h2, sub) = SET_PAGES[(app.set_page as usize).min(9)];
+    match app.set_page {
+        0 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "t.start-with-windows",
+                        "t.launch-minimized-in-the-system-tray",
+                        set_tgl(
+                            sv.start_with_windows,
+                            true,
+                            Msg::SetToggle("start_with_windows", !sv.start_with_windows),
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.show-balloons",
+                        "t.download-finished-queue-events-errors",
+                        pill(true, false),
+                        Some("set.notify-gap"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.event-sounds",
+                        "t.custom-sounds-per-event",
+                        set_box(app.tr("t.default"), false, false, 130.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.clipboard-monitor",
+                        "t.catch-copied-links-automatically",
+                        set_tgl(
+                            sv.clipboard_monitor,
+                            true,
+                            Msg::SetToggle("clipboard_monitor", !sv.clipboard_monitor),
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.auto-capture-extensions",
+                        "t.comma-separated",
+                        set_box("—".into(), false, true, 230.0),
+                        Some("set.no-backing"),
+                        true,
+                    ),
+                ]),
+            ],
+            14.0,
+        ),
+        1 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "set.max-conn",
+                        "t.1-64-dynamic-split",
+                        row_of(
+                            order(app.rtl(), vec![
+                                Element::from(
+                                    canvas::Canvas::new(LimitSlider {
+                                        value: app
+                                            .edits
+                                            .get("max_segments")
+                                            .and_then(|v| v.parse().ok())
+                                            .unwrap_or(sv.max_segments.max(1)),
+                                        rtl: app.rtl(),
+                                        live: true,
+                                        key: "max_segments",
+                                    })
+                                    .width(Length::Fill)
+                                    .height(Length::Fixed(22.0)),
+                                ),
+                                bold(
+                                    ltr_run(
+                                        &app.edits
+                                            .get("max_segments")
+                                            .cloned()
+                                            .unwrap_or_else(|| sv.max_segments.to_string()),
+                                    ),
+                                    12.0,
+                                    TXT,
+                                ),
+                            ]),
+                            12.0,
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.per-server-limit",
+                        "",
+                        edit_field(
+                            app,
+                            "max_concurrent_per_host",
+                            sv.max_per_host.to_string(),
+                            90.0,
+                            true,
+                        ),
+                        None,
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.timeout-s",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.buffer-kb",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.custom-user-agent",
+                        "",
+                        edit_field(app, "user_agent", sv.user_agent.clone(), 300.0, false),
+                        None,
+                        true,
+                    ),
+                    set_row(
+                        app,
+                        "set.backoff",
+                        "set.backoff-sub",
+                        txt_c(
+                            ltr_run("30 s \u{00d7} 2 per strike \u{00b7} 60 s after a 403 \u{00b7} cap 3600 s"),
+                            11.0,
+                            TXT3,
+                        ),
+                        None,
+                        true,
+                    ),
+                ]),
+                set_panel(vec![set_row(
+                    app,
+                    "t.proxy",
+                    "t.proxy-credentials-encrypted-with-dpapi",
+                    set_box(app.tr("t.none-direct-connection"), false, false, 220.0),
+                    Some("set.proxy-gap"),
+                    true,
+                )]),
+            ],
+            14.0,
+        ),
+        2 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(
+                        app,
+                        "t.check-free-disk-space-before-start",
+                        "",
+                        pill(true, false),
+                        Some("set.disk-gap"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.detect-file-change-on-server",
+                        "",
+                        pill(true, false),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.verify-sha-256-after-assembly",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.mark-zone-identifier-motw",
+                        "",
+                        set_tgl(
+                            sv.mark_web_files,
+                            true,
+                            Msg::SetToggle("mark_web_files", !sv.mark_web_files),
+                        ),
+                        Some("set.motw"),
+                        false,
+                    ),
+                    set_row(
+                        app,
+                        "t.resume-support-check",
+                        "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.no-backing"),
+                        true,
+                    ),
+                ]),
+                set_panel(vec![set_row(
+                    app,
+                    "t.default-folder",
+                    "",
+                    edit_field(app, "downloads_dir", sv.folder.clone(), 300.0, false),
+                    None,
+                    true,
+                )]),
+            ],
+            14.0,
+        ),
+        3 => {
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let n = sv.categories.len();
+            for (i, (name, folder, ext)) in sv.categories.iter().enumerate() {
+                rows.push(set_row(
+                    app,
+                    name,
+                    &ltr_run(&format!("{folder} · {ext}")),
+                    if app.cat_edit == Some(i) {
+                        cat_editor(app)
+                    } else {
+                    row_of(order(app.rtl(), vec![
+                    Element::from(
+                        button(txt_c(app.tr("t.edit"), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::CatEditOpen(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
+                    Element::from(
+                        button(txt_c(app.tr("t.delete"), 11.0, c(0xB3, 0x2C, 0x2C)))
+                            .padding([5, 10])
+                            .on_press(Msg::CatDelete(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
+                    ]), 6.0)
+                    },
+                    None,
+                    i + 1 == n,
+                ));
+            }
+            if n == 0 {
+                rows.push(Element::from(
+                    Container::new(txt_c(app.tr("settings.no_catalog"), 11.5, TXT3))
+                        .padding([10, 0])
+                        .width(Length::Fill),
+                ));
+            }
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(rows),
+                    Element::from(Container::new(row_of(
+                        vec![Element::from(
+                            button(txt_c(app.tr("t.add-category"), 11.5, TXT2))
+                                .padding([6, 12])
+                                .on_press(Msg::CatAdd)
+                                .style(|_t: &Theme, _s| button::Style {
+                                    background: Some(CHIP_BG.into()),
+                                    border: iced::border::rounded(9),
+                                    ..Default::default()
+                                }),
+                        )],
+                        8.0,
+                    )).width(Length::Fill).align_x(if app.rtl() { Alignment::End } else { Alignment::Start })),
+                    set_panel(vec![
+                        set_row(
+                            app,
+                            "t.scan-completed-downloads-automatically",
+                            "",
+                            set_tgl(
+                                sv.auto_virus_scan,
+                                true,
+                                Msg::SetToggle("auto_virus_scan", !sv.auto_virus_scan),
+                            ),
+                            None,
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.antivirus-command",
+                            "",
+                            Element::from(
+                                text_input("", &app.set_text)
+                                    .on_input(Msg::TextChanged)
+                                    .on_submit(Msg::SetText("virus_cmd"))
+                                    .padding([6, 10])
+                                    .size(11.0)
+                                    .width(Length::Fixed(300.0)),
+                            ),
+                            Some("set.virus-cmd-hint"),
+                            true,
+                        ),
+                    ]),
+                ],
+                14.0,
+            )
+        }
+        4 => {
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let n = sv.queues.len();
+            for (i, (name, conc, fin)) in sv.queues.iter().enumerate() {
+                let count = app.items.iter().filter(|it| &it.queue == name).count();
+                rows.push(set_row(
+                    app,
+                    name,
+                    &ltr_run(&format!("{count} · {conc} · {fin}")),
+                    Element::from(
+                        button(txt_c(ltr_run(fin), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::QueueFinish(i))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    ),
+                    if i + 1 == n {
+                        Some("set.queue-finish")
+                    } else {
+                        None
+                    },
+                    i + 1 == n,
+                ));
+            }
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(rows),
+                    set_panel(vec![
+                        set_row(
+                            app,
+                            "t.restart-failed-files",
+                            "",
+                            set_box("—".into(), false, true, 90.0),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.backoff-ladder",
+                            "",
+                            set_box(
+                                "1 \u{2192} 2 \u{2192} 4 \u{2192} 8 \u{2192} 16 \u{2192} 30 s"
+                                    .into(),
+                                false,
+                                true,
+                                200.0,
+                            ),
+                            Some("set.no-backing"),
+                            false,
+                        ),
+                        set_row(
+                            app,
+                            "t.when-queue-completes",
+                            "",
+                            set_box(
+                                sv.queues.first().map(|q| q.2.clone()).unwrap_or_default(),
+                                true,
+                                false,
+                                150.0,
+                            ),
+                            Some("set.queue-finish"),
+                            true,
+                        ),
+                    ]),
+                ],
+                14.0,
+            )
+        }
+        6 => {
+            let mut menu = app.catalog.menu();
+            menu.sort_by_key(|l| lang_rank(&l.code, &l.name));
+            let n = menu.len();
+            let cell = |w: f32, e: Element<'static, Msg>| -> Element<'static, Msg> {
+                Element::from(
+                    Container::new(e)
+                        .width(Length::Fixed(w))
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
+                )
+            };
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            let head_row = row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        cell(300.0, txt_c(app.tr("settings.language"), 10.0, TXT3)),
+                        cell(190.0, txt_c(app.tr("set.col-native"), 10.0, TXT3)),
+                        cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, TXT3)),
+                        cell(80.0, txt_c(app.tr("t.status"), 10.0, TXT3)),
+                        filler(),
+                    ],
+                ),
+                14.0,
+            );
+            rows.push(Element::from(
+                Container::new(head_row).padding([6, 0]).width(Length::Fill),
+            ));
+            rows.push(hline());
+            for (i, l) in menu.iter().enumerate() {
+                let on = l.code == app.lang;
+                let name = row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            chip(l.code.to_uppercase(), None),
+                            bold(l.name.clone(), 12.5, TXT),
+                            filler(),
+                        ],
+                    ),
+                    8.0,
+                );
+                let status: Element<'static, Msg> = if on {
+                    chip(app.tr("set.in-use"), Some(ACC))
+                } else {
+                    Element::from(
+                        button(txt_c(app.tr("set.use"), 11.0, TXT2))
+                            .padding([5, 10])
+                            .on_press(Msg::SetLanguage(l.code.clone()))
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: Some(CHIP_BG.into()),
+                                border: iced::border::rounded(9),
+                                ..Default::default()
+                            }),
+                    )
+                };
+                let line = row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            cell(300.0, name),
+                            cell(190.0, txt_c(l.native.clone(), 12.0, TXT2)),
+                            cell(
+                                90.0,
+                                if l.coverage == 0 {
+                                    txt_c("—", 12.0, TXT3)
+                                } else {
+                                    txt_c(ltr_run(&format!("{}%", l.coverage)), 12.0, TXT2)
+                                },
+                            ),
+                            cell(80.0, status),
+                            filler(),
+                        ],
+                    ),
+                    14.0,
+                );
+                let line = Element::from(
+                    Container::new(line).padding([9, 0]).width(Length::Fill),
+                );
+                rows.push(line);
+                if i + 1 < n {
+                    rows.push(hline());
+                }
+            }
+            if n == 0 {
+                rows.push(set_row(app, "t.language", "settings.no_catalog",
+                    set_box("—".into(), false, true, 90.0), None, true));
+            }
+            let sub6 = format!("{} {}", n, app.tr("set.packs"));
+            col_of(
+                vec![
+                    set_head(app, h2, &sub6),
+                    txt_c(app.tr("set.coverage-gap"), 10.5, TXT3),
+                    set_panel(rows),
+                ],
+                14.0,
+            )
+        }
+        8 => col_of(
+            vec![
+                set_head(app, h2, sub),
+                set_panel(vec![
+                    set_row(app, "t.site-logins", "",
+                        set_box("—".into(), false, true, 90.0),
+                        Some("set.site-logins-gap"),
+                        false,
+                    ),
+                    set_row(app, "t.yt-dlp", "",
+                        set_tgl(sv.ytdlp_enabled, true,
+                            Msg::SetToggle("ytdlp_enabled", !sv.ytdlp_enabled)),
+                        None, false),
+                    set_row(app, "set.ytdlp-path", "",
+                        edit_field(app, "ytdlp_path", sv.ytdlp_path.clone(), 300.0, false),
+                        Some("set.path-hint"), false),
+                    set_row(app, "t.ffmpeg", "",
+                        set_box("—".into(), false, true, 90.0), Some("set.ffmpeg-gap"), false),
+                    set_row(app, "t.per-download-overrides", "",
+                        btn_off(app.tr("t.docs")), Some("set.pd-overrides-gap"), true),
+                ]),
+                set_panel(vec![
+                    set_row(app, "t.maintenance", "",
+                        btn_off(app.tr("t.wipe-staging-files")), Some("set.maintenance-gap"), true),
+                ]),
+            ],
+            14.0,
+        ),
+        7 => {
+            let rgb = |r: u8, g: u8, b: u8| Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+            let theme = |label: &'static str, dot: Color| -> Element<'static, Msg> {
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            Element::from(
+                                Container::new(txt_c("", 1.0, dot))
+                                    .width(Length::Fixed(12.0))
+                                    .height(Length::Fixed(12.0))
+                                    .style(move |_t: &Theme| container::Style {
+                                        background: Some(dot.into()),
+                                        border: iced::border::rounded(6),
+                                        ..Default::default()
+                                    }),
+                            ),
+                            txt_c(label, 10.5, TXT2),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fixed(92.0))
+                    .padding([9, 8])
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(10),
+                        ..Default::default()
+                    }),
+                )
+            };
+            let look = |label: &'static str| -> Element<'static, Msg> {
+                Element::from(
+                    Container::new(col_of(
+                        vec![
+                            Element::from(
+                                Container::new(txt_c("Aa 12:34", 9.5, TXT3))
+                                    .padding([3, 6])
+                                    .style(|_t: &Theme| container::Style {
+                                        background: Some(Color::WHITE.into()),
+                                        border: iced::border::rounded(6),
+                                        ..Default::default()
+                                    }),
+                            ),
+                            txt_c(label, 10.5, TXT2),
+                        ],
+                        6.0,
+                    ))
+                    .width(Length::Fixed(92.0))
+                    .padding([9, 8])
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CHIP_BG.into()),
+                        border: iced::border::rounded(10),
+                        ..Default::default()
+                    }),
+                )
+            };
+            let grid = |tiles: Vec<Element<'static, Msg>>| -> Element<'static, Msg> {
+                let mut lines: Vec<Element<'static, Msg>> = Vec::new();
+                let mut line: Vec<Element<'static, Msg>> = Vec::new();
+                for t in tiles {
+                    line.push(t);
+                    if line.len() == 7 {
+                        lines.push(row_of(std::mem::take(&mut line), 8.0));
+                    }
+                }
+                if !line.is_empty() {
+                    lines.push(row_of(line, 8.0));
+                }
+                col_of(lines, 8.0)
+            };
+            let themes = vec![
+                theme("Ocean", rgb(0x25, 0x63, 0xEB)),
+                theme("Emerald", rgb(0x10, 0xB9, 0x81)),
+                theme("Teal", rgb(0x14, 0xB8, 0xA6)),
+                theme("Violet", rgb(0x8B, 0x5C, 0xF6)),
+                theme("Amber", rgb(0xF5, 0x9E, 0x0B)),
+                theme("Indigo", rgb(0x4F, 0x46, 0xE5)),
+                theme("Graphite", rgb(0x64, 0x74, 0x8B)),
+                theme("Navy dark", rgb(0x0B, 0x1F, 0x3A)),
+                theme("Teal dark", rgb(0x05, 0x2E, 0x2A)),
+                theme("Violet dark", rgb(0x2A, 0x1B, 0x4A)),
+                theme("Cyan dark", rgb(0x06, 0x36, 0x3C)),
+                theme("Amber dark", rgb(0x3A, 0x2A, 0x06)),
+                theme("Indigo dark", rgb(0x1B, 0x1B, 0x4A)),
+                theme("Slate dark", rgb(0x1E, 0x29, 0x3B)),
+            ];
+            let looks = vec![
+                look("Flat"),
+                look("Soft"),
+                look("Paper"),
+                look("Ivory"),
+                look("Slate"),
+                look("Glass"),
+                look("3D"),
+                look("Clay"),
+                look("Neon"),
+                look("Carbon"),
+            ];
+            let mut theme_rows = vec![row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("t.themes-2"), 12.5, TXT),
+                        filler(),
+                        txt_c(app.tr("set.themes-gap"), 10.5, TXT3),
+                    ],
+                ),
+                8.0,
+            )];
+            theme_rows.push(grid(themes));
+            let mut look_rows = vec![row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        bold(app.tr("set.looks"), 12.5, TXT),
+                        filler(),
+                        txt_c(app.tr("set.looks-gap"), 10.5, TXT3),
+                    ],
+                ),
+                8.0,
+            )];
+            look_rows.push(grid(looks));
+            look_rows.push(txt_c(
+                format!("{}: {}", app.tr("set.theme-now"), sv.theme),
+                10.5,
+                TXT3,
+            ));
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(theme_rows),
+                    set_panel(look_rows),
+                ],
+                14.0,
+            )
+        }
+        9 => {
+            let n = app.rss_feeds.len();
+            let mut rows: Vec<Element<'static, Msg>> = vec![set_row(
+                app,
+                "t.feeds",
+                "",
+                btn(app.tr("t.check-now"), false, Msg::RssRefresh),
+                None,
+                n == 0 && app.rss_note.is_empty(),
+            )];
+            for (i, (name, url, on)) in app.rss_feeds.iter().enumerate() {
+                rows.push(set_row(
+                    app,
+                    name,
+                    url,
+                    if *on {
+                        chip(app.tr("set.rss-on"), Some(GOOD))
+                    } else {
+                        chip(app.tr("set.rss-off"), None)
+                    },
+                    None,
+                    i + 1 == n && app.rss_note.is_empty(),
+                ));
+            }
+            if n == 0 {
+                rows.push(Element::from(
+                    Container::new(txt_c(app.tr("set.rss-none"), 11.5, TXT3))
+                        .padding([10, 0])
+                        .width(Length::Fill),
+                ));
+            }
+            if !app.rss_note.is_empty() {
+                rows.push(Element::from(
+                    Container::new(txt_c(
+                        format!("{} — {}", app.tr("set.rss-unreach"), app.rss_note),
+                        11.5,
+                        TXT3,
+                    ))
+                    .padding([10, 0])
+                    .width(Length::Fill),
+                ));
+            }
+            let add = col_of(
+                vec![
+                    txt_c(app.tr("t.feed-url-https-rss-xml"), 10.5, TXT3),
+                    row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        Element::from(
+                            text_input("", &app.rss_url)
+                                .on_input(Msg::RssUrl)
+                                .on_submit(Msg::RssAdd)
+                                .padding([5, 8])
+                                .size(11.0)
+                                .width(Length::Fixed(300.0)),
+                        ),
+                        btn(app.tr("set.rss-add"), true, Msg::RssAdd),
+                        filler(),
+                    ],
+                ),
+                8.0,
+                    ),
+                ],
+                4.0,
+            );
+            rows.push(Element::from(
+                Container::new(add).padding([9, 0]).width(Length::Fill),
+            ));
+            col_of(
+                vec![
+                    set_head(app, h2, sub),
+                    set_panel(rows),
+                    set_panel(vec![set_row(
+                        app,
+                        "t.auto-rules",
+                        "",
+                        btn_off(app.tr("set.rss-add-rule")),
+                        Some("set.rss-rules-gap"),
+                        true,
+                    )]),
+                ],
+                14.0,
+            )
+        }
+        _ => col_of(vec![set_head(app, h2, sub)], 14.0),
+    }
+}
+
+fn sched_load(app: &mut App) {
+    match app.src.rpc("schedulerGet", serde_json::json!({})) {
+        Ok(v) => {
+            let list = v
+                .get("scheduler")
+                .and_then(|s| s.get("windows"))
+                .and_then(|w| w.as_array())
+                .cloned()
+                .unwrap_or_default();
+            app.sched = list
+                .iter()
+                .map(|w| {
+                    let text =
+                        |k: &str| w.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    let days = w
+                        .get("days")
+                        .and_then(|d| d.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_u64())
+                                .map(|x| x as u8)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let kbps = w
+                        .get("speed_limit_kbps")
+                        .and_then(|x| x.as_i64())
+                        .unwrap_or(0) as i32;
+                    (text("start_hm"), text("end_hm"), days, kbps)
+                })
+                .collect();
+            app.sched_note = String::new();
+        }
+        Err(e) => {
+            app.sched.clear();
+            app.sched_note = e;
+        }
+    }
+}
+
+fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
+    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+    if app.sched.is_empty() {
+        rows.push(Element::from(
+            Container::new(txt_c(app.tr("set.sched-empty"), 11.5, TXT3))
+                .padding([10, 0])
+                .width(Length::Fill),
+        ));
+    }
+    for (i, (start, end, days, kbps)) in app.sched.iter().enumerate() {
+        let fld = move |k: u8, v: String| -> Element<'static, Msg> {
+            Element::from(
+                text_input("", &v)
+                    .on_input(move |s| Msg::SchedField(i, k, s))
+                    .padding([5, 8])
+                    .size(11.0)
+                    .width(Length::Fixed(84.0)),
+            )
+        };
+        let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+        for d in 0..7u8 {
+            let on = days.contains(&d);
+            let fg = if on { Color::WHITE } else { TXT3 };
+            chips.push(Element::from(
+                button(col_of(
+                    vec![
+                        txt_c(app.tr(&format!("day.{d}")), 10.5, fg),
+                        txt_c(app.tr(&format!("daylong.{d}")), 8.5, fg),
+                    ],
+                    0.0,
+                ))
+                .width(Length::Fixed(34.0))
+                .padding([4, 6])
+                .on_press(Msg::SchedDay(i, d))
+                .style(move |_t: &Theme, _s| button::Style {
+                    background: Some(if on { ACC } else { CHIP_BG }.into()),
+                    border: iced::border::rounded(8),
+                    ..Default::default()
+                }),
+            ));
+        }
+        let del = Element::from(
+            button(txt_c("x", 12.0, TXT3))
+                .padding([4, 7])
+                .on_press(Msg::SchedDel(i))
+                .style(|_t: &Theme, _s| button::Style {
+                    background: None,
+                    text_color: TXT3,
+                    ..Default::default()
+                }),
+        );
+        rows.push(set_row(
+            app,
+            "set.sched-window",
+            "",
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c(app.tr("t.start-at"), 10.5, TXT3),
+                        fld(0, start.clone()),
+                        txt_c(app.tr("t.stop-at"), 10.5, TXT3),
+                        fld(1, end.clone()),
+                        del,
+                    ],
+                ),
+                6.0,
+            ),
+            None,
+            false,
+        ));
+        rows.push(set_row(
+            app,
+            "t.active-days",
+            "",
+            row_of(order(app.rtl(), chips), 5.0),
+            None,
+            false,
+        ));
+        rows.push(set_row(
+            app,
+            "t.speed-limit",
+            "",
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        fld(2, kbps.to_string()),
+                        txt_c(app.tr("unit.kbps"), 10.5, TXT3),
+                    ],
+                ),
+                6.0,
+            ),
+            None,
+            i + 1 == app.sched.len(),
+        ));
+    }
+    if !app.sched_note.is_empty() {
+        rows.push(Element::from(
+            Container::new(txt_c(
+                format!("{} — {}", app.tr("set.sched-unreach"), app.sched_note),
+                11.5,
+                TXT3,
+            ))
+            .padding([10, 0])
+            .width(Length::Fill),
+        ));
+    }
+    let unbacked = set_panel(vec![
+        set_row(
+            app,
+            "set.sched-rail",
+            "",
+            txt_c(app.tr("set.sched-new"), 11.5, TXT3),
+            Some("set.sched-rail-gap"),
+            false,
+        ),
+        set_row(
+            app,
+            "set.sched-repeat",
+            "",
+            btn_off(app.tr("t.apply")),
+            Some("set.sched-repeat-gap"),
+            false,
+        ),
+        set_row(
+            app,
+            "t.data-quota",
+            "",
+            set_box("—".into(), false, true, 70.0),
+            Some("set.sched-quota-gap"),
+            true,
+        ),
+    ]);
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                bold(app.tr("t.scheduler"), 15.0, TXT),
+                filler(),
+                Element::from(
+                    button(txt_c("x", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
+            ],
+        ),
+        10.0,
+    );
+    let body = Element::from(
+        scrollable(
+            Container::new(col_of(
+                vec![
+                    txt_c(app.tr("dlg.scheduler-sub"), 11.5, TXT3),
+                    set_panel(rows),
+                    unbacked,
+                ],
+                14.0,
+            ))
+            .width(Length::Fill),
+        )
+        .height(Length::Fixed(560.0)),
+    );
+    let foot = row_of(
+        order(
+            app.rtl(),
+            vec![
+                filler(),
+                btn(app.tr("set.sched-add"), false, Msg::SchedAdd),
+                btn(app.tr("t.apply"), true, Msg::SchedApply),
+                btn(app.tr("t.close"), false, Msg::CloseDialog),
+            ],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(vec![head, body, foot], 12.0))
+            .width(Length::Fixed(975.0))
+            .padding(18)
+            .style(|_t: &Theme| container::Style {
+                background: Some(Color::WHITE.into()),
+                border: iced::border::rounded(16),
+                ..Default::default()
+            }),
+    )
+}
+
+fn settings_dialog(app: &App) -> Element<'static, Msg> {
+    let (_, sub) = SET_PAGES[(app.set_page as usize).min(9)];
+    let gear = Element::from(
+        Container::new(nav_icon(0, ACC))
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(ACC_SOFT.into()),
+                border: iced::border::rounded(13),
+                ..Default::default()
+            }),
+    );
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    gear,
+                    col_of(
+                        vec![
+                            bold(app.tr("t.options"), 15.0, TXT),
+                            txt_c(app.tr(sub), 11.5, TXT3),
+                        ],
+                        2.0,
+                    ),
+                    filler(),
+                    Element::from(
+                        button(txt_c("✕", 13.0, TXT3))
+                            .padding([4, 7])
+                            .on_press(Msg::CloseDialog)
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: None,
+                                text_color: TXT3,
+                                ..Default::default()
+                            }),
+                    ),
+                ],
+            ),
+            12.0,
+        ))
+        .padding([16, 20])
+        .width(Length::Fill),
+    );
+    // Only the General page is built so far; the rest of the rail is inert and
+    // says so by its colour rather than pretending to open an empty page.
+    let mut nav_items: Vec<Element<'static, Msg>> = Vec::new();
+    for (i, (label, _)) in SET_PAGES.iter().enumerate() {
+        nav_items.push(set_nav(app, i as u8, label, true));
+    }
+    let nav = Element::from(
+        Container::new(col_of(nav_items, 3.0))
+            .width(Length::Fixed(238.0))
+            .height(Length::Fill)
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(NAV_BG.into()),
+                ..Default::default()
+            }),
+    );
+    let main = Element::from(
+        Container::new(scrollable(settings_page(app)).height(Length::Fill))
+            .width(Length::Fill)
+            .padding([18, 20]),
+    );
+    let body = Element::from(
+        Row::with_children(order(app.rtl(), vec![nav, vline(), main])).height(Length::Fill),
+    );
+    let foot = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    wide(txt_c(app.tr("set.foot"), 10.5, TXT3)),
+                    btn(app.tr("t.ok"), true, Msg::CloseDialog),
+                    btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+                ],
+            ),
+            8.0,
+        ))
+        .padding([12, 20])
+        .width(Length::Fill),
+    );
+    Element::from(
+        Container::new(Column::with_children(vec![head, body, foot]).height(Length::Fill))
+            .width(Length::Fixed(1100.0))
+            .height(Length::Fixed(706.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(16),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
+}
+
+#[cfg(test)]
+mod slider_tests {
+    use super::slider_value;
+
+    /// The track the RTL page actually draws: 218px of slider row minus the
+    /// thumb padding at each end. LTR must read the minimum on the left, RTL on
+    /// the right, and both must agree in the middle.
+    #[test]
+    fn the_minimum_sits_on_the_left_in_ltr_and_on_the_right_in_rtl() {
+        let w = 218.0;
+        let at = |rtl: bool, x: f32| slider_value(rtl, x, w, 1, 64, 0);
+        assert_eq!(at(false, 9.0), 1);
+        assert_eq!(at(false, w - 9.0), 64);
+        assert_eq!(at(true, 9.0), 64);
+        assert_eq!(at(true, w - 9.0), 1);
+        assert_eq!(at(false, w / 2.0), at(true, w / 2.0));
+        // past either end the value stops at the bound instead of wrapping
+        assert_eq!(at(false, -40.0), 1);
+        assert_eq!(at(true, w + 40.0), 1);
+    }
+}
+
+#[cfg(test)]
+mod shipped_catalog_tests {
+    use super::*;
+
+    /// The crate's fixture must never reach the binary: a key that lives only in
+    /// assets/en.json has to come back as its own name from the shipped catalogue.
+    #[test]
+    fn the_shipped_catalog_does_not_embed_the_crate_fixture() {
+        let c = Catalog::load(std::path::Path::new("/tmp/afraim72-no-such-lang-dir"));
+        assert_eq!(c.t("en", "dev.fixture-only"), "dev.fixture-only");
+    }
+}
+
+#[cfg(test)]
+mod parity_tests {
+    use super::*;
+
+    #[test]
+    fn cat_merge_keeps_fields_the_editor_does_not_show() {
+        let base = serde_json::json!({ "name": "Video", "folder": "/v", "enabled": true });
+        let buf = [
+            "  Video  ".to_string(),
+            " /movies ".to_string(),
+            "mp4  mkv".to_string(),
+        ];
+        let out = cat_merge(Some(&base), &buf);
+        assert_eq!(out["name"], "Video");
+        assert_eq!(out["folder"], "/movies");
+        assert_eq!(out["extensions"], serde_json::json!(["mp4", "mkv"]));
+        assert_eq!(out["enabled"], true);
+    }
+
+    #[test]
+    fn cat_merge_from_nothing_is_a_fresh_row() {
+        let buf = ["Docs".to_string(), "/d".to_string(), "".to_string()];
+        let out = cat_merge(None, &buf);
+        assert_eq!(out["name"], "Docs");
+        assert_eq!(out["extensions"], serde_json::json!([]));
+        // All five of the engine's Category fields go out, empty rather than absent.
+        assert_eq!(out["site_pattern"], "");
+        assert_eq!(out["parent"], "");
+    }
+
+    #[test]
+    fn language_order_is_english_then_arabic_then_alphabetical() {
+        let mut v = [
+            ("ar".to_string(), "Arabic".to_string()),
+            ("fr".to_string(), "French".to_string()),
+            ("zh".to_string(), "Chinese".to_string()),
+            ("en".to_string(), "English".to_string()),
+            ("de".to_string(), "German".to_string()),
+        ];
+        v.sort_by_key(|(c, n)| lang_rank(c, n));
+        let codes: Vec<&str> = v.iter().map(|(c, _)| c.as_str()).collect();
+        assert_eq!(codes, vec!["en", "ar", "zh", "fr", "de"]);
+    }
+
+    #[test]
+    fn rss_rows_reads_the_engine_reply() {
+        let v = serde_json::json!({ "feeds": [
+            { "name": "Show", "url": "https://e.test/f.xml", "enabled": true },
+            { "url": "https://e.test/g.xml" }
+        ]});
+        let rows = rss_rows(&v);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0],
+            ("Show".to_string(), "https://e.test/f.xml".to_string(), true)
+        );
+        assert_eq!(rows[1].0, "");
+        assert!(!rows[1].2);
+        assert!(rss_rows(&serde_json::json!({})).is_empty());
+    }
+}

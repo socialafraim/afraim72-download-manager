@@ -1,0 +1,15 @@
+{
+  "handshake": "the protocol step keeps its English name in this UI, as in the engine log",
+  "token": "protocol term kept in Latin script in this language, as the engine prints it",
+  "nonce": "cryptographic term with no accepted local spelling; kept as the engine prints it",
+  "origin": "the HTTP Origin header name; kept in Latin script",
+  "port": "the socket number is labelled with this word in this UI",
+  "magnet": "the magnet: link type name; kept in Latin script",
+  "torrent": "the file type name; kept in Latin script",
+  "hmac": "the algorithm name; never translated",
+  "desktop": "loanword in this language for the desktop app",
+  "app": "loanword in this language for the application",
+  "native": "loanword in this language for native OS dialogs",
+  "shadow": "DOM term (shadow root); kept in Latin script",
+  "roots": "DOM term (shadow root); kept in Latin script"
+}
