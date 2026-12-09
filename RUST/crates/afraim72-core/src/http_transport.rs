@@ -95,15 +95,12 @@ impl HttpTransport {
     pub fn with_settings(s: &AppSettings) -> Self {
         let mut proxy = None;
         if s.proxy.enabled {
-            match s.proxy.address() {
-                Ok(address) => match reqwest::Proxy::all(address.clone()) {
-                    Ok(p) => proxy = Some(p),
-                    Err(e) => crate::app_log::warn(&format!(
-                        "proxy {address} is not supported by this build and is ignored: {e}"
-                    )),
-                },
+            // the SAME decision the transport tests exercise: building the proxy here by
+            // hand is how the credential handling was left as dead code once already
+            match proxy_from_settings(&s.proxy) {
+                Ok(p) => proxy = Some(p),
                 Err(e) => crate::app_log::warn(&format!(
-                    "the enabled proxy is invalid and is ignored: {e}"
+                    "the enabled proxy is not usable by this build and is ignored: {e}"
                 )),
             }
         }
