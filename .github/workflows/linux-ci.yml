@@ -89,3 +89,11 @@ jobs:
         env:
           AFRAIM72_DATA_DIR: ${{ github.workspace }}/RUST/crates/afraim72-core/assets
         run: set -o pipefail; cargo test --workspace 2>&1 | tee /tmp/test.log
+
+      # libtest captures a passing test's stdout, so the drift line the catalog test prints
+      # never reached this log even with the asset in place. Run that one test uncaptured,
+      # which is what makes the number readable in the run rather than only assertable.
+      - name: the v7 catalog drift line, uncaptured
+        env:
+          AFRAIM72_DATA_DIR: ${{ github.workspace }}/RUST/crates/afraim72-core/assets
+        run: set -o pipefail; cargo test -p afraim72-core the_v7_asset_answers_in_arabic_and_french -- --nocapture 2>&1 | tee /tmp/drift.log
