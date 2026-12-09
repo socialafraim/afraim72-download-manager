@@ -59,6 +59,48 @@
       "native-ui"
     ]
   },
+  "category.builtin.archives": {
+    "en": "Archives",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.documents": {
+    "en": "Documents",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.images": {
+    "en": "Images",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.music": {
+    "en": "Music",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.programs": {
+    "en": "Programs",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.unspecified": {
+    "en": "Unspecified",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "category.builtin.video": {
+    "en": "Video",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "col.progress": {
     "en": "In progress",
     "sites": [
@@ -115,6 +157,12 @@
   },
   "progress.of": {
     "en": "{done} of {total}",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "queue.builtin.main": {
+    "en": "Main",
     "sites": [
       "native-ui"
     ]

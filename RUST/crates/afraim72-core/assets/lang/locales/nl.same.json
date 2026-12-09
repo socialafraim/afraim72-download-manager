@@ -1,5 +1,6 @@
 {
   "badge.app": "APP is the app's own badge, written in Latin capitals in this language",
+  "category.builtin.video": "Video is the Dutch word for this built-in name",
   "nav.downloads": "\"Downloads\" is the ordinary Dutch plural",
   "nav.torrents": "\"Torrents\" is the ordinary Dutch plural of the loanword",
   "t.5-hmac-nonce-origin": "TLS terms: HMAC, nonce and origin are used untranslated in Dutch",
