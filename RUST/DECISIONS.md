@@ -168,3 +168,14 @@ Versions are cargo-resolved; exact resolved versions recorded in Cargo.lock.
   arrives on and data uses the id above it; a `ST_STATE` consumes no sequence number, so the
   SYNACK's own seq is never acknowledged). A red run of this test blocks the port from being
   called complete — it is not ignored and not skipped.
+
+- **R10-f — Every source a torrent names is tried before the job fails.**
+  A dead or junk peer address from the DHT used to fail a torrent that also carried a web
+  seed, because the BEP 19 fill ran only when `peer_strs.is_empty()`, and any address at all
+  made that list non-empty. The fill now runs when no usable peer address is left — after
+  `dht_peers` drops what cannot be a peer (`usable_dht_peer`: port 0, unspecified, multicast,
+  broadcast, our own serving endpoint) — and once more after the peer path has failed
+  (`web_seed_fallback` in `download_phase`). The rule this records: a job fails only after
+  every source it was given has been tried. Implemented by `0009` (the fallback and the DHT
+  filter) and documented with the BEP 29 handshake rules in `0014`, on the torrent agent's
+  port series that landed on r10.

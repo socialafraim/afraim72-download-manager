@@ -1753,11 +1753,17 @@ fn download_phase(
             }
         }
         // BEP 19 (web seeds): the document's own HTTP roots are a source that needs no
-        // peers at all. When the swarm gives nobody, the roots are tried for the pieces
-        // still missing on disk; every piece is SHA-1 verified before it is written, and
-        // the job completes here without a single peer. Honest scope: web seeds are used
-        // when the swarm is EMPTY — mixing them into a live peer session is not
-        // implemented, and this comment says so instead of implying otherwise.
+        // peers at all. The roots are tried for the pieces still missing on disk; every
+        // piece is SHA-1 verified before it is written, and the job completes here without
+        // a single peer. The condition is not "the swarm is empty": it is "no usable peer
+        // address is left". `peers` comes from the tracker answer, and when that is empty
+        // from `dht_peers`, which drops what cannot be a peer at all (port 0, unspecified,
+        // multicast, broadcast, our own serving endpoint) and reports what it dropped. So a
+        // DHT answer that survives the filter is what suppresses the web seed, and before
+        // that filter existed a single dead address did suppress it and failed the job.
+        // The roots are also tried once more after the peer path itself has failed
+        // (`web_seed_fallback`). They are never mixed into a live peer session, and this
+        // comment says so instead of implying otherwise.
         if (peer_strs.is_empty() || web_seed_fallback) && !meta.web_seeds.is_empty() {
             let folder_dir = std::path::Path::new(&folder).to_path_buf();
             let root = if multi {
