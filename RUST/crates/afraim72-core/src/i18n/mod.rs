@@ -514,15 +514,34 @@ mod tests {
     }
 }
 
-/// The real packaged asset, when the build has one: `AFRAIM72_DATA_DIR` pointing at a
-/// tree whose `lang/` holds the v7 catalog. Skips (does not fail) when absent, so a
-/// plain `cargo test` on a machine without the asset is still green.
+/// The real packaged asset: `AFRAIM72_DATA_DIR` pointing at a tree whose `lang/` holds the
+/// v7 catalog. Under CI a missing asset is a failure, not a skip: a test that returns early
+/// in CI prints no drift line and gates nothing, which is how the rendered gate came to
+/// default to two languages unnoticed. On a machine without the asset it still skips.
 #[test]
 fn the_v7_asset_answers_in_arabic_and_french() {
-    let Ok(dir) = std::env::var("AFRAIM72_DATA_DIR") else {
-        return;
+    let in_ci = std::env::var("CI").map(|v| v != "false").unwrap_or(false);
+    let dir = match std::env::var("AFRAIM72_DATA_DIR") {
+        Ok(dir) => dir,
+        Err(_) => {
+            assert!(
+                !in_ci,
+                "AFRAIM72_DATA_DIR is unset under CI: this test would print no drift line and gate nothing"
+            );
+            return;
+        }
     };
-    let c = Catalog::load(&Path::new(&dir).join("lang"));
+    let lang = Path::new(&dir).join("lang");
+    assert!(
+        !in_ci || lang.is_dir(),
+        "AFRAIM72_DATA_DIR={dir} has no lang/ directory under CI"
+    );
+    let c = Catalog::load(&lang);
+    assert!(
+        !in_ci || c.is_loaded("ar"),
+        "the catalog at {} does not carry arabic under CI, so the drift line would be skipped",
+        lang.display()
+    );
     if !c.is_loaded("ar") {
         return;
     }

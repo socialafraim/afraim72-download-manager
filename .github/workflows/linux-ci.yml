@@ -82,5 +82,10 @@ jobs:
       - name: Clippy (warnings are errors)
         run: set -o pipefail; cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
 
+      # The v7 catalog test reads AFRAIM72_DATA_DIR/lang and prints the drift line. Pointing
+      # it at the source asset makes that line real in the log; the test fails, rather than
+      # returning early, when CI has no asset to read.
       - name: cargo test (this is where the cfg(not(windows)) tests run)
+        env:
+          AFRAIM72_DATA_DIR: ${{ github.workspace }}/RUST/crates/afraim72-core/assets
         run: set -o pipefail; cargo test --workspace 2>&1 | tee /tmp/test.log
