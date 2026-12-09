@@ -495,5 +495,23 @@ fn fixture_dir() -> std::path::PathBuf {
     if let Ok(dir) = std::env::var("AFRAIM72_FIXTURE_DIR") {
         return std::path::PathBuf::from(dir);
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/i18n/testdata/lang")
+    // This module is also compiled by path from the native-ui demo crate, where
+    // CARGO_MANIFEST_DIR is that crate, not this one. Walk up from the crate root
+    // and take the first place the fixture actually is.
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut candidates: Vec<std::path::PathBuf> = vec![manifest.join("src/i18n/testdata/lang")];
+    let mut base = manifest.to_path_buf();
+    for _ in 0..5 {
+        candidates.push(base.join("crates/afraim72-core/src/i18n/testdata/lang"));
+        candidates.push(base.join("afraim72-core/src/i18n/testdata/lang"));
+        if !base.pop() {
+            break;
+        }
+    }
+    for candidate in &candidates {
+        if candidate.is_dir() {
+            return candidate.clone();
+        }
+    }
+    manifest.join("src/i18n/testdata/lang")
 }

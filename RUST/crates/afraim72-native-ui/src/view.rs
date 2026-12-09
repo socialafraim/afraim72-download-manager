@@ -142,8 +142,72 @@ pub trait Source: Send {
     fn disk_free(&self) -> Option<i64> {
         None
     }
+    /// Stable category ids with their counts. The interface maps an id to a
+    /// display name; it never receives a name it should print.
     fn categories(&self) -> Vec<(String, u64)> {
         Vec::new()
+    }
+}
+
+/// Which family an engine id belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameSpace {
+    Category,
+    Queue,
+}
+
+/// The single place an engine id becomes a catalog key. Anything that is not a
+/// built-in id is a name the user typed, and is shown exactly as typed.
+pub fn builtin_key(space: NameSpace, id: &str) -> Option<&'static str> {
+    let lower = id.to_ascii_lowercase();
+    Some(match (space, lower.as_str()) {
+        (NameSpace::Category, "video") => "category.builtin.video",
+        (NameSpace::Category, "music") => "category.builtin.music",
+        (NameSpace::Category, "documents") => "category.builtin.documents",
+        (NameSpace::Category, "archives") => "category.builtin.archives",
+        (NameSpace::Category, "programs") => "category.builtin.programs",
+        (NameSpace::Category, "images") => "category.builtin.images",
+        // not an engine id: the label for an item that carries no category
+        (NameSpace::Category, "unspecified") => "category.builtin.unspecified",
+        (NameSpace::Queue, "main") => "queue.builtin.main",
+        _ => return None,
+    })
+}
+
+pub fn name_for(app: &App, space: NameSpace, id: &str) -> String {
+    match builtin_key(space, id) {
+        Some(key) => app.tr(key),
+        None => id.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::{builtin_key, NameSpace};
+
+    #[test]
+    fn a_builtin_id_translates() {
+        assert_eq!(builtin_key(NameSpace::Category, "documents"), Some("category.builtin.documents"));
+        assert_eq!(builtin_key(NameSpace::Queue, "main"), Some("queue.builtin.main"));
+        assert_eq!(builtin_key(NameSpace::Category, "Video"), Some("category.builtin.video"));
+    }
+
+    #[test]
+    fn a_name_the_user_typed_does_not() {
+        assert_eq!(builtin_key(NameSpace::Category, "My Folder"), None);
+        assert_eq!(builtin_key(NameSpace::Queue, "Nightly backup 2"), None);
+        assert_eq!(builtin_key(NameSpace::Category, ""), None);
+        // the prototype's demo categories are not engine ids
+        assert_eq!(builtin_key(NameSpace::Category, "games"), None);
+        assert_eq!(builtin_key(NameSpace::Queue, "sync"), None);
+    }
+
+    #[test]
+    fn the_six_engine_categories_and_the_one_queue() {
+        for id in ["video", "music", "documents", "archives", "programs", "images"] {
+            assert!(builtin_key(NameSpace::Category, id).is_some(), "{id}");
+        }
+        assert_eq!(builtin_key(NameSpace::Queue, "main"), Some("queue.builtin.main"));
     }
 }
 
@@ -1133,7 +1197,7 @@ fn category_panel(app: &App) -> Element<'static, Msg> {
     for (name, n) in cats {
         rows.push(row_of(
             vec![
-                fixed(txt_c(name, 11.5, TXT2), 90.0),
+                fixed(txt_c(name_for(app, NameSpace::Category, &name), 11.5, TXT2), 90.0),
                 wide(pbar(n as f32 / total as f32)),
                 txt_c(n.to_string(), 11.5, TXT3),
             ],

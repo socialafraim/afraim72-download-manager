@@ -117,9 +117,9 @@ impl view::Source for Fixture {
 
     fn categories(&self) -> Vec<(String, u64)> {
         vec![
-            ("Unspecified".into(), 2),
-            ("Documents".into(), 1),
-            ("Music".into(), 1),
+            ("unspecified".into(), 2),
+            ("documents".into(), 1),
+            ("music".into(), 1),
         ]
     }
 
