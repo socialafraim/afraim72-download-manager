@@ -2348,15 +2348,20 @@ fn serve_seed_connection(
     // BEP 8: an encrypted connection opens with a byte that may be anything, so 0x13 (the
     // plaintext handshake's length prefix) is the only unambiguous marker there is. peek()
     // rather than read(): the byte belongs to whichever handshake follows.
-    let mut first = [0u8; 1];
-    let encrypted = match stream.peek(&mut first) {
-        Ok(1) => first[0] != 19,
-        _ => return,
+    let mut head = [0u8; 96];
+    let seen = match stream.peek(&mut head) {
+        Ok(0) => return,
+        Ok(n) => n,
+        Err(_) => return,
     };
+    if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
+        eprintln!("[seed] first {seen} bytes: {}", hex::encode(&head[..seen]));
+    }
+    let encrypted = head[0] != 19;
     if std::env::var_os("AFRAIM72_TORRENT_DIAL_LOG").is_some() {
         eprintln!(
             "[seed] inbound first byte {:#04x} -> {}",
-            first[0],
+            head[0],
             if encrypted { "mse" } else { "plaintext" }
         );
     }

@@ -19,13 +19,16 @@ settings = {
     "enable_upnp": False, "enable_natpmp": False,
 }
 if enc == "plain":
-    settings["out_enc_policy"] = 0   # pe_disabled: no MSE attempt, plaintext BT only
-    settings["in_enc_policy"] = 0
+    settings["out_enc_policy"] = int(lt.enc_policy.pe_disabled)
+    settings["in_enc_policy"] = int(lt.enc_policy.pe_disabled)
 elif enc == "forced":
     # pe_forced: libtorrent will not speak to a peer that cannot encrypt, so a successful
-    # download is proof the session really was encrypted, not a fallback
-    settings["out_enc_policy"] = 2
-    settings["in_enc_policy"] = 2
+    # download is proof the session really was encrypted, not a fallback.
+    # Take the number from the binding, never from the C++ header: in this binding
+    # pe_forced is 0 and pe_disabled is 2, the reverse of the header's order, and a literal
+    # 2 here silently meant "never encrypt".
+    settings["out_enc_policy"] = int(lt.enc_policy.pe_forced)
+    settings["in_enc_policy"] = int(lt.enc_policy.pe_forced)
 ses = lt.session(settings)
 logline("libtorrent " + lt.version)
 ti = lt.torrent_info(torrent)
@@ -55,7 +58,12 @@ while time.time() < deadline:
     if s.is_seeding:
         break
     for a in ses.pop_alerts():
-        logline("alert: " + a.message())
+        if isinstance(a, lt.peer_log_alert):
+            # mse.cpp names every stage of the encrypted handshake here; it is the only
+            # place that says where a failed handshake stopped
+            logline("peerlog: " + str(a).replace("\n", " "))
+        else:
+            logline("alert: " + a.message())
     time.sleep(0.2)
 logline("state=%s progress=%.4f done=%d peers=%d down=%d up=%d" % (
     s.state, s.progress, s.total_done, s.num_peers, s.total_download, s.total_upload))

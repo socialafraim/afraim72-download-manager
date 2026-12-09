@@ -117,7 +117,19 @@ deadline = time.time() + 120
 while time.time() < deadline and not os.path.exists(log + ".stop"):
     s = h.status()
     for a in ses.pop_alerts():
-        logline("alert: " + a.message())
+        if isinstance(a, lt.peer_log_alert):
+            logline("peerlog: " + str(a).replace("\n", " "))
+        else:
+            logline("alert: " + a.message())
     logline("state=%s peers=%d up=%d down=%d" % (s.state, s.num_peers, s.total_upload, s.total_download))
+    try:
+        infos = h.get_peer_info()
+    except Exception as error:
+        infos = []
+        logline("peer info unavailable: %s" % error)
+    for peer in infos:
+        # libtorrent's own verdict on this connection: "encrypted" in the flags is its
+        # statement that the session is MSE, not ours
+        logline("peer %s flags=%s" % (peer.ip, peer.flags))
     time.sleep(1.0)
 logline("done")
