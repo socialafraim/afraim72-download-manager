@@ -2589,10 +2589,7 @@ pub(crate) mod live_fixtures {
                 return Ok(());
             }
             match body[0] {
-                20 if body.len() > 1
-                    && (body[1] == 0 || body[1] == b'd')
-                    && !ext_replied =>
-                {
+                20 if body.len() > 1 && (body[1] == 0 || body[1] == b'd') && !ext_replied => {
                     // the client sends its extension handshake as [20][0][dict] (BEP 10); the
                     // bare-dict shape `[20][dict]` is accepted too, for older clients
                     ext_replied = true;
