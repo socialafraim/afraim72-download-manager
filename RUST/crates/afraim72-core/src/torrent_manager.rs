@@ -109,6 +109,12 @@ pub struct TorrentJobState {
     /// How many DHT lookups this job has actually run. A private torrent must show 0 —
     /// the counter is the measurement behind that claim, not an assumption.
     pub dht_lookups: u64,
+    /// The seed rule in force for this item and the measured numbers behind it, so the
+    /// interface can show "seeding until 2.0 or 60 min" instead of a bare Seeding badge.
+    pub seed_ratio: f64,
+    pub seed_minutes: i32,
+    pub seeded_bytes: i64,
+    pub seed_elapsed_secs: i64,
 }
 
 /// One row of a job's file list as `torrentDetails` reports it
@@ -147,6 +153,13 @@ struct JobInner {
     pex_peers: Arc<Mutex<Vec<torrent_wire::PeerHint>>>,
     /// DHT lookups actually performed for this job (see [`TorrentJobState::dht_lookups`]).
     dht_lookups: u64,
+    /// The per-item seed rule (`seed_policy`): stop once the upload reaches this ratio or the
+    /// clock reaches this many minutes, whichever comes first; 0 on either means "no rule
+    /// from that half". [`TorrentManager::set_seed_rule`] is the only writer.
+    seed_ratio: f64,
+    seed_minutes: i32,
+    /// When this seeding session began, for the minute budget. `None` while not seeding.
+    seed_started: Option<Instant>,
     state: String,
     error: Option<String>,
     pieces_done: usize,
@@ -672,6 +685,9 @@ impl TorrentManager {
             sequential: true, // R7-4: the first-party planner is index-ordered by construction
             pex_peers: Arc::new(Mutex::new(Vec::new())),
             dht_lookups: 0,
+            seed_ratio: 0.0,
+            seed_minutes: 0,
+            seed_started: None,
             state: ST_FETCHING.to_string(),
             error: None,
             pieces_done: 0,
@@ -730,6 +746,9 @@ impl TorrentManager {
             sequential: true,                                                 // R7-4
             pex_peers: Arc::new(Mutex::new(Vec::new())),
             dht_lookups: 0,
+            seed_ratio: 0.0,
+            seed_minutes: 0,
+            seed_started: None,
             state: ST_DOWNLOADING.to_string(),
             error: None,
             pieces_done: 0,
@@ -1359,6 +1378,7 @@ impl TorrentManager {
             }
             g.seed_cancel = seed_cancel.clone();
             g.listen_port = Some(port);
+            g.seed_started = Some(Instant::now());
             g.state = ST_SEEDING.to_string();
             g.error = None;
             g.last_activity = Some(now_rfc3339());
@@ -1379,6 +1399,31 @@ impl TorrentManager {
             state: ST_SEEDING.to_string(),
         });
         Ok(port)
+    }
+
+    /// Sets the seed rule for one item (0 on either half means "no rule from that half") and
+    /// reports what is now in force. The rule is consulted by the seeding loop itself, so a
+    /// change applies to a session already running — no restart, and nothing is claimed that
+    /// the loop does not check.
+    pub fn set_seed_rule(&self, id: &str, ratio: f64, minutes: i32) -> Result<(f64, i32), String> {
+        let job = {
+            let jobs = lock_ok(&self.jobs);
+            jobs.get(id)
+                .cloned()
+                .ok_or_else(|| format!("no torrent job {id}"))?
+        };
+        let (ratio, minutes) = crate::seed_policy::normalize(Some(ratio), Some(minutes));
+        {
+            let mut g = lock_ok(&job);
+            g.seed_ratio = ratio;
+            g.seed_minutes = minutes;
+            if g.state == ST_SEEDING {
+                // the clock half of the rule measures this session, so a fresh rule starts
+                // its clock now rather than inheriting the previous rule's elapsed time
+                g.seed_started = Some(Instant::now());
+            }
+        }
+        Ok((ratio, minutes))
     }
 
     /// Copies one job's measured numbers into its mirror row, for callers that already hold
@@ -1452,6 +1497,13 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
         last_activity: g.last_activity.clone(),
         private: meta.as_ref().map(|m| m.private).unwrap_or(false),
         dht_lookups: g.dht_lookups,
+        seed_ratio: g.seed_ratio,
+        seed_minutes: g.seed_minutes,
+        seeded_bytes: g.uploaded_bytes.load(Ordering::SeqCst) as i64,
+        seed_elapsed_secs: g
+            .seed_started
+            .map(|t| t.elapsed().as_secs() as i64)
+            .unwrap_or(0),
         files: match meta.as_ref() {
             Some(m) => {
                 let prios = g
@@ -2491,6 +2543,50 @@ fn seed_thread(
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(_) => return, // listener is dead: stop seeding instead of pretending
         }
+        // The seed rule (seed_policy::should_stop): the session ends when the upload reaches
+        // the ratio or the clock reaches the minute budget, measured from this job's own
+        // counters. With no rule set it never stops — elapsed time alone is not a rule.
+        {
+            let (stop, seeded, total, ratio, minutes, elapsed) = {
+                let g = lock_ok(&job);
+                let seeded = g.uploaded_bytes.load(Ordering::SeqCst) as i64;
+                let total = g.meta.as_ref().map(|m| m.total_size).unwrap_or(0);
+                let elapsed = g
+                    .seed_started
+                    .map(|t| t.elapsed().as_secs_f64() / 60.0)
+                    .unwrap_or(0.0);
+                (
+                    crate::seed_policy::should_stop(
+                        seeded,
+                        total,
+                        g.seed_ratio,
+                        g.seed_minutes,
+                        elapsed,
+                    ),
+                    seeded,
+                    total,
+                    g.seed_ratio,
+                    g.seed_minutes,
+                    elapsed,
+                )
+            };
+            if stop {
+                let (id, state, evs) = {
+                    let mut g = lock_ok(&job);
+                    g.seed_started = None;
+                    g.state = ST_COMPLETED.to_string();
+                    g.last_activity = Some(now_rfc3339());
+                    g.error = None;
+                    (g.id.clone(), g.state.clone(), g.events.clone())
+                };
+                let _ = (seeded, total, ratio, minutes, elapsed);
+                if let Some(ev) = evs {
+                    ev.publish(AppEvent::ItemStateChanged { id, state });
+                }
+                cancel.store(true, Ordering::SeqCst);
+                return;
+            }
+        }
         let interval = { lock_ok(&job).announce_interval.unwrap_or(30).max(5) } as u64;
         if last_announce.elapsed() >= Duration::from_secs(interval) {
             last_announce = Instant::now();
@@ -3368,6 +3464,55 @@ mod tests {
         assert_eq!(std::fs::read(&path).expect("leech file"), fx.payload);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&leech_dir);
+    }
+
+    /// The guide's per-item seed rule: seeding continues until the upload reaches the ratio
+    /// or the clock reaches the minute budget. Before this the rule existed in seed_policy
+    /// and nothing consulted it, so the badge said Seeding while nothing could end it.
+    #[test]
+    fn the_seed_rule_ends_the_session_when_the_ratio_is_reached() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-rule");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = crate::torrent_manager::TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        mgr.seed(&id)
+            .expect("seeding accepted with a verified file");
+
+        // negatives are "off", not "unlimited", and a rule is stored as given
+        assert_eq!(mgr.set_seed_rule(&id, -1.0, -5).expect("rule"), (0.0, 0));
+        assert_eq!(mgr.set_seed_rule(&id, 1.5, 0).expect("rule"), (1.5, 0));
+        let d = mgr.details(&id).expect("job listed");
+        assert_eq!(d.seed_ratio, 1.5);
+        assert_eq!(d.seed_minutes, 0);
+
+        // the ratio is measured from the job's own upload counter: push it past 1.5x the
+        // payload and the loop must end the session on its next pass
+        let job = {
+            let jobs = lock_ok(&mgr.jobs);
+            jobs.get(&id).cloned().expect("job present")
+        };
+        {
+            let g = lock_ok(&job);
+            g.uploaded_bytes
+                .store((fx.payload.len() as u64) * 2, Ordering::SeqCst);
+        }
+        let mut state = String::new();
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(100));
+            state = mgr.details(&id).expect("job listed").state;
+            if state != "Seeding" {
+                break;
+            }
+        }
+        assert_ne!(
+            state, "Seeding",
+            "a met seed ratio must end the session, not leave the badge saying Seeding"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ─────────────────── multi-file swarm tests (R5-TR-A-E) ───────────────────
