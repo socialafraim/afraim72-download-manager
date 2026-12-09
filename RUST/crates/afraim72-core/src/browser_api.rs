@@ -6735,7 +6735,6 @@ mod tests {
         let _ = d;
     }
 
-
     #[cfg(unix)]
     fn fake_tool(tag: &str, body: &str) -> std::path::PathBuf {
         use std::os::unix::fs::PermissionsExt as _;
@@ -6751,7 +6750,6 @@ mod tests {
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
         p
     }
-
 
     #[cfg(unix)]
     #[test]
