@@ -1,0 +1,30 @@
+[package]
+name = "afraim72-native-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "afraim72-native"
+path = "src/main.rs"
+
+# The native interface (owner decision, Dec 9 2026 08:55): the interface is Rust.
+# This crate is the replacement for the WebView2 page, built beside it so the two can
+# be compared screen by screen until the switchover. It talks to the engine in-process
+# through the same RPC functions the page's HTTP dispatcher calls
+# (afraim72_core::browser_api), so behaviour parity is structural, not retyped.
+#
+# It is deliberately NOT inside afraim72-ui yet: that crate is Windows-only
+# (#[cfg(windows)] throughout) and the builder is mid-batch there. At switchover this
+# module set moves into afraim72-ui and replaces its wry window; the tray, the
+# single-instance guard, autostart, the clipboard watcher and the dialogs stay.
+[dependencies]
+afraim72-core = { path = "../afraim72-core" }
+iced = "0.14"
+serde_json.workspace = true
+uuid.workspace = true
+
+
+[target.'cfg(target_os = "linux")'.dependencies]
+openssl-sys = { version = "0.9", features = ["vendored"] }
