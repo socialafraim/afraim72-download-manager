@@ -8141,7 +8141,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.scan-completed-downloads-automatically",
-                            "",
+                            "t.antivirus-runs-right-after-assembly",
                             set_tgl(
                                 sv.auto_virus_scan,
                                 true,
@@ -8153,16 +8153,16 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row(
                             app,
                             "t.antivirus-command",
-                            "",
+                            "t.executed-with-the-file-path",
                             Element::from(
                                 text_input("", &app.set_text)
                                     .on_input(Msg::TextChanged)
                                     .on_submit(Msg::SetText("virus_cmd"))
                                     .padding([6, 10])
                                     .size(11.0)
-                                    .width(Length::Fixed(300.0)),
+                                    .width(Length::Fixed(230.0)),
                             ),
-                            Some("set.virus-cmd-hint"),
+                            None,
                             true,
                         ),
                     ]),
