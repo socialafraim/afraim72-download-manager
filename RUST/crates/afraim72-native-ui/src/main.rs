@@ -71,6 +71,10 @@ fn main() -> Result<(), String> {
     // No shell in this binary: the sending half is dropped before the window opens, so
     // the window's shell channel is closed from its first frame and it has to cope.
     let (_shell_tx, shell_rx) = channel();
+    // This binary has no shell either: the request receiver is dropped, so every
+    // autostart request is refused and the settings row puts its stored value back
+    // instead of showing a registry change that did not happen.
+    let (req_tx, _req_rx) = channel();
 
     run_window(
         engine,
@@ -80,5 +84,6 @@ fn main() -> Result<(), String> {
         theme_name,
         ShellPrefs::default(),
         shell_rx,
+        req_tx,
     )
 }

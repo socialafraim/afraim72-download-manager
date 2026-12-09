@@ -32,7 +32,7 @@ use crate::i18n::Catalog;
 /// version feeds (0.1.0), never typed into the source.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub use crate::view::{ShellEvent, ShellPrefs};
+pub use crate::view::{ShellEvent, ShellPrefs, ShellRequest};
 
 /// Open the window on the engine the shell booted, and stay until it closes.
 ///
@@ -47,6 +47,7 @@ pub fn run_window(
     theme: String,
     prefs: ShellPrefs,
     events: Receiver<ShellEvent>,
+    requests: std::sync::mpsc::Sender<ShellRequest>,
 ) -> Result<(), String> {
     view::run(
         Box::new(EngineSource::new(engine, torrents)),
@@ -55,6 +56,7 @@ pub fn run_window(
         theme,
         prefs,
         events,
+        requests,
     )
     .map_err(|e| e.to_string())
 }
