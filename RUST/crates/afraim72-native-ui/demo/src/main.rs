@@ -221,6 +221,16 @@ impl view::Source for Fixture {
 
     fn rpc(&self, method: &str, _params: serde_json::Value) -> Result<serde_json::Value, String> {
         // Layout fixture only: two windows so the scheduler editor has something to draw.
+        if method == "statsGet" {
+            // The five fields the engine really returns (download_engine.rs session_stats).
+            return Ok(serde_json::json!({
+                "bootAt": "2026-12-09T11:05:12+00:00",
+                "itemsByState": { "downloading": 1 },
+                "sessionReceivedBytes": 1_946_576_466u64,
+                "speedBps": 19_084_083u64,
+                "inFlightBytes": 1_048_576u64
+            }));
+        }
         if method == "schedulerGet" {
             return Ok(serde_json::json!({ "scheduler": { "windows": [
                 { "start_hm": "01:00", "end_hm": "06:00", "days": [0, 1, 2, 3, 4], "speed_limit_kbps": 512 },
