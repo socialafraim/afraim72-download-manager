@@ -58,10 +58,26 @@ OutputDir=Output
 OutputBaseFilename=AFRAIM72-Setup-0.1.0-win64
 
 [Languages]
-; الرسائل الجاهزة إنجليزية (Default.isl مضمّن في Inno نفسه). واجهة المنتج نفسها عربية
-; RTL من جداول اللغة المولدة (1,831 AR) داخل الثنائيات — لا تحتاج ملف رسائل عربي هنا.
-; ملف Arabic.isl موجود فقط في حزمة «Unofficial translations» — لا يُفترَض وجوده.
+; Only the languages the product offers in languages.json are declared here, and only those
+; Inno ships a message file for. Inno's official set covers nine of the fourteen; Arabic,
+; Chinese (Simplified), Hindi and Swedish have no official .isl, so their wizard text would
+; stay English until a .isl is added here — a visible gap rather than a silent one. Arabic
+; ships its own translated file (lang\ar.isl); the rest use Inno's own.
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "czech"; MessagesFile: "compiler:Languages\Czech.isl"
+Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+; Arabic ships its own message file because Inno has no official .isl for it. The text is
+; translated; the wizard's layout direction is NOT claimed to be right-to-left, because
+; 6.7.3's [LangOptions] exposes no such switch. The built wizard decides that, and the
+; screenshot decides it.
+Name: "arabic"; MessagesFile: "lang\ar.isl"
 
 [Tasks]
 ; أيقونة سطح المكتب — مفعّلة افتراضيًا (المالك أعتمد عرف C# فيها).

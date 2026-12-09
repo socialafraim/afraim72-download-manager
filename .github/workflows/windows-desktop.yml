@@ -122,6 +122,17 @@ jobs:
           if ($missing.Count -gt 0) {
             throw "the .iss promises files that are not staged: $($missing -join ', ')"
           }
+          # Every language the wizard declares must have its message file: Inno's own set
+          # is named `compiler:...` and lives in the Inno install, anything else is a repo
+          # file and must resolve here — so the package cannot declare a language whose
+          # text is missing and fall back to English without saying so.
+          $missingLang = Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern 'MessagesFile: "([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
+            Where-Object { $_ -notlike 'compiler:*' } |
+            Where-Object { -not (Test-Path (Join-Path "RUST\installer" $_)) }
+          if ($missingLang) {
+            throw "the .iss declares languages whose message file is missing: $($missingLang -join ', ')"
+          }
           Get-ChildItem $bin | Select-Object Name, Length
 
       # The installer is a shipped artifact of this workflow, so a missing compiler is a
@@ -319,6 +330,17 @@ jobs:
             }
           if ($missing.Count -gt 0) {
             throw "the .iss promises files that are not staged: $($missing -join ', ')"
+          }
+          # Every language the wizard declares must have its message file: Inno's own set
+          # is named `compiler:...` and lives in the Inno install, anything else is a repo
+          # file and must resolve here — so the package cannot declare a language whose
+          # text is missing and fall back to English without saying so.
+          $missingLang = Select-String -Path "RUST\installer\AFRAIM72-Setup.iss" -Pattern 'MessagesFile: "([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
+            Where-Object { $_ -notlike 'compiler:*' } |
+            Where-Object { -not (Test-Path (Join-Path "RUST\installer" $_)) }
+          if ($missingLang) {
+            throw "the .iss declares languages whose message file is missing: $($missingLang -join ', ')"
           }
           Get-ChildItem $bin | Select-Object Name, Length
 
