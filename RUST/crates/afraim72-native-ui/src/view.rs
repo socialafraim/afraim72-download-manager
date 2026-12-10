@@ -10099,7 +10099,6 @@ fn browser_card(
     state: &str,
     tone: Color,
     first: &str,
-    live: bool,
 ) -> Element<'static, Msg> {
     let icon = Element::from(
         Container::new(nav_icon(5, ACC))
@@ -10136,11 +10135,9 @@ fn browser_card(
         ),
         7.0,
     );
-    let first_btn = if live {
-        btn(app.tr(first), false, Msg::BridgeProbe)
-    } else {
-        btn_off(app.tr(first))
-    };
+    // A probe is most useful right after one failed, so the button that answers the
+    // unreachable line stays live in both states instead of going off with the bridge.
+    let first_btn = btn(app.tr(first), false, Msg::BridgeProbe);
     let acts = row_of(
         order(
             app.rtl(),
@@ -11688,7 +11685,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             };
             let tone = if live { GOOD } else { c(0xD9, 0x9B, 0x1C) };
             let state = strip_dot(&app.tr(state_key));
-            let card = |name: &str, first: &str| browser_card(app, name, &state, tone, first, live);
+            let card = |name: &str, first: &str| browser_card(app, name, &state, tone, first);
             col_of(
                 vec![
                     set_head(app, h2, sub),
