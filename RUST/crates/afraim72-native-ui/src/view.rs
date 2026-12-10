@@ -684,6 +684,40 @@ fn col_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Ms
     Element::from(Column::with_children(children).spacing(gap))
 }
 
+/// A row that takes the height it is given instead of the height of its children. A Fill child
+/// inside a row that shrinks to its content resolves to zero, which is how a scrollable ends up
+/// with no height and paints nothing.
+fn row_top_fill(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(
+        Row::with_children(children)
+            .spacing(gap)
+            .align_y(Alignment::Start)
+            .height(Length::Fill),
+    )
+}
+
+/// The same for a column: Fill children only get space when the column itself is Fill.
+fn col_fill(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(
+        Column::with_children(children)
+            .spacing(gap)
+            .height(Length::Fill),
+    )
+}
+
+fn scroll_fill(inner: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        scrollable(Element::from(Container::new(inner).width(Length::Fill)))
+            .height(Length::Fill)
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new()
+                    .width(6)
+                    .margin(0)
+                    .scroller_width(6),
+            )),
+    )
+}
+
 /// A column whose children start from the leading edge, so an Arabic window stacks them on the
 /// right instead of the left. `col_of` leaves the cross axis at its default, which is the left
 /// edge in both directions.
@@ -5187,7 +5221,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     ));
 
     let left =
-        Element::from(Container::new(col_of(vec![save, options, info], 6.0)).height(Length::Fill));
+        // .ta-col scrolls its own stack of panels (index.html:1052).
+        Element::from(
+            Container::new(scroll_fill(col_of(vec![save, options, info], 6.0)))
+                .height(Length::Fill),
+        );
 
     // --- content tree
     // Every row here comes from the source: the engine's own file list, not a fixture
@@ -5318,10 +5356,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     ),
                     8.0,
                 ),
-                // The tree is its content's height, not Fill: a Fill child inside the
-                // scrolling body has no height of its own and paints nothing, which is how
-                // this panel came up with its header and no rows.
-                Element::from(col_of(tree, 5.0)),
+                // #taTree is the scroller in the reference (index.html:1080:
+                // flex:1;min-height:0;overflow-y:auto), not the dialog body. It is bounded by
+                // the panel column, which fills the body row.
+                scroll_fill(col_of(tree, 5.0)),
                 row_of(order(app.rtl(), seg), 3.0),
                 row_of(
                     order(
@@ -5374,7 +5412,14 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         }),
     );
 
-    let body = row_top(order(app.rtl(), vec![boxed(left, 380.0), content]), 12.0);
+    // The reference's body does not scroll: .ta-body is overflow:hidden (index.html:1051) and
+    // the two columns inside it are the scrollers (.ta-col:1052 and .tf-scroll:1080, both
+    // flex:1;min-height:0;overflow-y:auto). So the row takes the height it is given and each
+    // column scrolls inside it.
+    // The left column is 446px: .ta-body{grid-template-columns:446px minmax(0,1fr)} at
+    // index.html:1051. At 380 the tree got 66px the reference does not give it and every name
+    // that the reference ellipsises fitted.
+    let body = row_top_fill(order(app.rtl(), vec![boxed(left, 446.0), content]), 12.0);
     // The body scrolls: index.html:377 is `.dlg-body{overflow-y:auto;flex:1;min-height:0}`,
     // a flex child that scrolls inside the dialog's capped height. A scrollable at Fill is
     // bounded here because the card's height is fixed and the header, rules and footer are
@@ -5459,7 +5504,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     Element::from(
-        Container::new(col_of(vec![header, rule(), body, rule(), footer], 10.0))
+        Container::new(col_fill(vec![header, rule(), body, rule(), footer], 10.0))
             // the old app's rule is min(1180px, 96vw); at the 1200 render window that is 1152
             .width(Length::Fixed(1152.0))
             .height(Length::Fixed(820.0))
