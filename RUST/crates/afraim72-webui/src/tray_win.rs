@@ -62,6 +62,9 @@ struct TrayCtx {
     port: u16,
     events: Arc<AppEvents>,
     ico_bytes: &'static [u8],
+    /// The three menu words for this process's language — catalogue sentences, resolved
+    /// once at startup by `crate::tray::MenuLabels::for_lang`.
+    labels: crate::tray::MenuLabels,
 }
 
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -74,8 +77,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 win32::GetCursorPos(&mut pt);
                 let menu = win32::CreatePopupMenu();
                 if !menu.is_null() {
-                    // the owner-named menu, in order: إظهار · إخفاء · خروج
-                    for (label, id) in crate::tray::MENU_ITEMS {
+                    // the owner-named menu, in order, in the user's language
+                    for (label, id) in crate::tray::menu_items(&(*ptr).labels) {
                         win32::AppendMenuW(
                             menu,
                             win32::MF_STRING,
@@ -208,11 +211,12 @@ unsafe fn tray_add(hwnd: HWND, ctx: &TrayCtx) -> Result<(), ()> {
 /// Spawn the tray on a dedicated thread. Never takes the server down: every
 /// failure prints a stderr note (visible in serve.log) and the bridge keeps
 /// running — a tray that cannot appear must not kill the downloader.
-pub fn spawn_tray(port: u16, events: Arc<AppEvents>) {
+pub fn spawn_tray(port: u16, events: Arc<AppEvents>, labels: crate::tray::MenuLabels) {
     let ctx = Box::leak(Box::new(TrayCtx {
         port,
         events,
         ico_bytes: ICON_BYTES,
+        labels,
     }));
     std::thread::spawn(move || unsafe {
         let hinstance = GetModuleHandleW(std::ptr::null());
@@ -291,15 +295,20 @@ mod tests {
     use super::*;
     use crate::tray::{self, TrayAction};
 
+    fn arabic_labels() -> tray::MenuLabels {
+        tray::MenuLabels {
+            show: "إظهار".to_string(),
+            hide: "إخفاء".to_string(),
+            exit: "خروج".to_string(),
+        }
+    }
+
     #[test]
-    fn tray_menu_is_exactly_the_owner_named_three_commands() {
-        let labels: Vec<&str> = tray::MENU_ITEMS.iter().map(|(l, _)| *l).collect();
-        assert_eq!(
-            labels,
-            ["إظهار", "إخفاء", "خروج"],
-            "the owner's exact menu words"
-        );
-        let ids: Vec<usize> = tray::MENU_ITEMS.iter().map(|(_, i)| *i).collect();
+    fn tray_menu_appends_the_three_labels_with_their_stable_ids() {
+        let items = tray::menu_items(&arabic_labels());
+        let labels: Vec<&str> = items.iter().map(|(l, _)| *l).collect();
+        assert_eq!(labels, ["إظهار", "إخفاء", "خروج"]);
+        let ids: Vec<usize> = items.iter().map(|(_, i)| *i).collect();
         assert_eq!(
             ids,
             [tray::MENU_SHOW_ID, tray::MENU_HIDE_ID, tray::MENU_EXIT_ID]
@@ -312,7 +321,7 @@ mod tests {
 
     #[test]
     fn tray_menu_labels_encode_as_nul_terminated_utf16_for_appendmenuw() {
-        for (label, _) in tray::MENU_ITEMS {
+        for (label, _) in tray::menu_items(&arabic_labels()) {
             let w = tray::wide_vec(label);
             assert!(
                 w.len() >= 2 && *w.last().unwrap() == 0,

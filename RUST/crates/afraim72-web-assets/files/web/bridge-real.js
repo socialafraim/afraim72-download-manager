@@ -1676,7 +1676,7 @@ function bindVideoReal(){
   dl.addEventListener("click", function(e){
     if (shotMode) return;
     var vt = e.target.closest("[data-vtab]");
-    if (vt){ videoTabReal(vt.dataset.vtab); return; }
+    if (vt){ if (vt.disabled) return; videoTabReal(vt.dataset.vtab); return; }
     var va = e.target.closest("[data-vadd]");
     if (va){ videoDownloadFlow(dl, false); return; }
     var qm = e.target.closest("#btnQualityMenu");
@@ -1689,6 +1689,25 @@ function bindVideoReal(){
     }
   });
 }
+
+/* ---- the Clip tab: kept in the row, switched off ---- */
+/* This shell sends only {url, format} to videoDownload, so a clip range typed in that tab
+   would be dropped on the floor by the engine. A control that does nothing is worse than a
+   control that is off, so the tab stays where the design puts it and is disabled: no click,
+   no note, no promise. The engine can clip since ec781596 - this shell does not pass the
+   range yet, and that is the whole of it. */
+function disableClipTabReal(){
+  var btns = document.querySelectorAll('#dlg-video [data-vtab="clip"]');
+  for (var i = 0; i < btns.length; i++){
+    var b = btns[i];
+    b.disabled = true;
+    b.setAttribute("aria-disabled", "true");
+    b.style.opacity = ".55";          /* the app's own disabled look (.bcard .acts button:disabled) */
+    b.style.pointerEvents = "none";
+  }
+}
+document.addEventListener("DOMContentLoaded", disableClipTabReal);
+setTimeout(disableClipTabReal, 300);
 
 /* ---- ctx menu + settings buttons + scheduler buttons + maintenance bindings ---- */
 document.addEventListener("click", function(e){

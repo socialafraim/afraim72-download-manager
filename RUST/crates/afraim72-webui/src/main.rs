@@ -50,15 +50,47 @@ const MAX_TORRENT_JOBS: usize = 16;
 /// R6-1: the pure menu/action table — cross-platform, tested everywhere.
 /// The Win32 plumbing that consumes it lives in tray_win.rs (cfg(windows)).
 pub mod tray {
-    /// The three menu commands the owner named — exact words, stable ids.
+    /// The three menu commands the owner named — stable ids, and words that are the
+    /// catalogue's now instead of literals (a French user used to get an Arabic tray).
     pub const MENU_SHOW_ID: usize = 1001;
     pub const MENU_HIDE_ID: usize = 1002;
     pub const MENU_EXIT_ID: usize = 1003;
-    pub const MENU_ITEMS: &[(&str, usize)] = &[
-        ("إظهار", MENU_SHOW_ID),
-        ("إخفاء", MENU_HIDE_ID),
-        ("خروج", MENU_EXIT_ID),
-    ];
+
+    /// The three menu words for one language, resolved through
+    /// `afraim72_core::i18n::t` — the same lookup the page's keys go through, reading
+    /// the same data dir, so the tray and the page cannot disagree.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct MenuLabels {
+        pub show: String,
+        pub hide: String,
+        pub exit: String,
+    }
+
+    impl MenuLabels {
+        pub fn for_lang(lang: &str) -> MenuLabels {
+            MenuLabels::resolved(|key| afraim72_core::i18n::t(lang, key))
+        }
+
+        /// The key-to-label mapping on its own, so a test can pin which three keys the
+        /// tray asks for without needing a catalogue loaded in the test process.
+        pub(crate) fn resolved(lookup: impl Fn(&str) -> String) -> MenuLabels {
+            MenuLabels {
+                show: lookup("t.tray-show"),
+                hide: lookup("t.tray-hide"),
+                exit: lookup("t.tray-exit"),
+            }
+        }
+    }
+
+    /// The menu in order, borrowed from the labels: the Win32 layer appends these
+    /// straight into AppendMenuW and never owns a string.
+    pub fn menu_items(labels: &MenuLabels) -> [(&str, usize); 3] {
+        [
+            (labels.show.as_str(), MENU_SHOW_ID),
+            (labels.hide.as_str(), MENU_HIDE_ID),
+            (labels.exit.as_str(), MENU_EXIT_ID),
+        ]
+    }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum TrayAction {
@@ -104,6 +136,22 @@ pub mod tray {
 mod tray_win;
 
 pub const SERVE_PIDFILE: &str = "serve.pid";
+
+/// The language the tray's words come from: the `AFRAIM72_UI_LANG` override first (the
+/// same one the iced shell honours), then the language the engine has in its settings —
+/// which is the field the page's own language switcher writes.
+#[cfg(windows)]
+fn tray_language(engine: &Arc<Mutex<DownloadEngine>>) -> String {
+    if let Ok(lang) = std::env::var("AFRAIM72_UI_LANG") {
+        if !lang.trim().is_empty() {
+            return lang;
+        }
+    }
+    engine
+        .lock()
+        .map(|g| g.settings.language.clone())
+        .unwrap_or_else(|_| "en".to_string())
+}
 
 /// The serve.pid record. (serde_json only in this crate — no derive feature —
 /// so serialization is an explicit json! mapping below, shape locked by tests.)
@@ -408,15 +456,6 @@ fn main() {
     std::fs::create_dir_all(&data_dir).ok();
 
     let events = Arc::new(AppEvents::default());
-    // R6-1: the real Windows tray — spawned AFTER the event bus exists so the
-    // menu's خروج publishes ExitRequested (the same graceful shutdown the
-    // bridge rpc uses). Spawn failures never take the server down (stderr note
-    // only, the archive's failure contract kept verbatim).
-    #[cfg(windows)]
-    if tray {
-        tray_win::spawn_tray(port, events.clone());
-        println!("--tray: real tray icon running (Shell_NotifyIconW; menu: إظهار/إخفاء/خروج) — serve hidden + serve.pid");
-    }
     let engine = match DownloadEngine::new(data_dir.clone(), events.clone()) {
         Ok(e) => Arc::new(Mutex::new(e)),
         Err(e) => {
@@ -424,6 +463,21 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // R6-1: the real Windows tray — spawned after the event bus (so the menu's Exit
+    // publishes ExitRequested, the same graceful shutdown the bridge rpc uses) and after
+    // the engine, because the three menu words are catalogue sentences now and the
+    // language lives in the engine's settings. Spawn failures never take the server down
+    // (stderr note only, the archive's failure contract kept verbatim).
+    #[cfg(windows)]
+    if tray {
+        let lang = tray_language(&engine);
+        let labels = tray::MenuLabels::for_lang(&lang);
+        println!(
+            "--tray: real tray icon running (Shell_NotifyIconW; menu: {}/{}/{}) — serve hidden + serve.pid",
+            labels.show, labels.hide, labels.exit
+        );
+        tray_win::spawn_tray(port, events.clone(), labels);
+    }
     // the pump loop that drives jobs to completion
     {
         let engine = engine.clone();
@@ -1582,14 +1636,16 @@ mod tests {
     // unit tests for the menu and the actions are compile-gated on Windows
     // inside tray_win.rs, exactly as the archive did before).
     #[test]
-    fn tray_menu_items_are_exactly_the_owner_named_three_commands() {
-        let labels: Vec<&str> = tray::MENU_ITEMS.iter().map(|(l, _)| *l).collect();
+    fn tray_menu_asks_the_catalogue_for_exactly_the_three_words_in_order() {
+        let labels = tray::MenuLabels::resolved(|key| format!("<{key}>"));
+        let items = tray::menu_items(&labels);
+        let asked: Vec<&str> = items.iter().map(|(l, _)| *l).collect();
         assert_eq!(
-            labels,
-            ["إظهار", "إخفاء", "خروج"],
-            "the owner's exact menu words, in order"
+            asked,
+            ["<t.tray-show>", "<t.tray-hide>", "<t.tray-exit>"],
+            "the tray's three words come from these keys, in this order — never literals"
         );
-        let ids: Vec<usize> = tray::MENU_ITEMS.iter().map(|(_, i)| *i).collect();
+        let ids: Vec<usize> = items.iter().map(|(_, i)| *i).collect();
         assert_eq!(ids, [1001, 1002, 1003], "stable menu ids");
     }
 
@@ -1643,7 +1699,12 @@ mod tests {
 
     #[test]
     fn tray_wide_vec_is_nul_terminated_utf16_that_round_trips() {
-        for (label, _) in tray::MENU_ITEMS {
+        let labels = tray::MenuLabels {
+            show: "إظهار".to_string(),
+            hide: "Hide".to_string(),
+            exit: "خروج".to_string(),
+        };
+        for (label, _) in tray::menu_items(&labels) {
             let w = tray::wide_vec(label);
             assert!(
                 !w.is_empty() && *w.last().unwrap() == 0,
