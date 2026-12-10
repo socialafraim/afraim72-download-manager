@@ -231,6 +231,10 @@ pub struct DownloadItem {
     pub cookies: String,
     #[serde(default)]
     pub expected_hash: String,
+    /// True once the checksum-sidecar search has run for this item (found or not), so a
+    /// resume does not repeat it against the same host.
+    #[serde(default)]
+    pub sidecar_searched: bool,
     #[serde(default)]
     pub created_at: Option<DateTime<Utc>>,
     #[serde(default)]
@@ -352,6 +356,7 @@ impl Default for DownloadItem {
             referer: String::new(),
             cookies: String::new(),
             expected_hash: String::new(),
+            sidecar_searched: false,
             created_at: Some(Utc::now()),
             finished_at: None,
             error: String::new(),

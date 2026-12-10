@@ -493,7 +493,19 @@ fn parts_digest(paths: &[PathBuf]) -> Option<String> {
 /// together. A sidecar is a bonus, never a precondition for starting a download, so the
 /// search gets one short budget instead of one per candidate: four 5 s timeouts in a row
 /// (what a host that hangs on unknown paths produced, live) is a stall, not a feature.
-pub const SIDECAR_BUDGET_MS: u64 = 1500;
+///
+/// Measured (hanging host that accepts and never answers): 1,562 ms against the old 1,500
+/// budget, 235 ms against a host that refuses at once. 400 ms is the same shape of answer —
+/// a small file on the same host answers in one round trip or it is not there — and it is
+/// now paid CONCURRENTLY with the probe, so the item waits for the slower of the two.
+pub const SIDECAR_BUDGET_MS: u64 = 400;
+
+/// The budget is a product decision, not a knob: raising it is a compile error, so it
+/// cannot be undone quietly inside an unrelated change.
+const _: () = assert!(
+    SIDECAR_BUDGET_MS <= 400,
+    "the sidecar budget is a product decision: raising it needs its own decision"
+);
 
 /// Looks for a checksum sidecar next to the link — `url.sha256` / `url.sha512` /
 /// `url.sha1`, or a SHA256SUMS in the same directory naming this file. Returns
@@ -594,6 +606,9 @@ pub struct StartProbeContext {
     pub proxy_override: Option<String>,
     pub item_user: String,
     pub item_pass: String,
+    /// Look for a checksum sidecar next to the link, concurrently with the probe. False
+    /// when the caller supplied a hash of its own: a caller hash always wins.
+    pub search_sidecar: bool,
 }
 
 /// What [`probe_start`] brings back: the probe the planning half needs and the auth header
@@ -601,6 +616,11 @@ pub struct StartProbeContext {
 pub struct StartProbeOutcome {
     pub probe: ProbeResult,
     pub auth_header: Option<String>,
+    /// `(algo, hex)` found next to the link, when the search ran and found one.
+    pub sidecar_hash: Option<(String, String)>,
+    /// Whether the search ran at all this time (it did not when the caller supplied a hash
+    /// or an earlier start already searched).
+    pub sidecar_ran: bool,
 }
 
 /// What [`DownloadEngine::begin_start`] decided: either the item is already under way (ftp,
@@ -619,6 +639,19 @@ pub fn probe_start(
     probe_budget_ms: u64,
 ) -> Result<StartProbeOutcome, String> {
     let referer = ctx.referer.as_deref();
+    // The sidecar search runs CONCURRENTLY with the probe, not before it. It is a bonus
+    // lookup against the same host, and a host that hangs on unknown paths used to cost the
+    // whole budget ON TOP of the probe (measured 1,562 ms of pure wait at add() time, with
+    // the engine lock held). Now the item waits for the slower of the two, not the sum.
+    let sidecar = if ctx.search_sidecar {
+        let url = ctx.url.clone();
+        let ua = ctx.user_agent.clone();
+        Some(std::thread::spawn(move || {
+            sidecar_checksum(&url, &ua, SIDECAR_BUDGET_MS)
+        }))
+    } else {
+        None
+    };
     let mut probe_opt: Option<ProbeResult> = None;
     let mut probe_last_err = String::new();
     for cu in &ctx.candidate_urls {
@@ -722,7 +755,17 @@ pub fn probe_start(
     } else {
         probe
     };
-    Ok(StartProbeOutcome { probe, auth_header })
+    let sidecar_ran = sidecar.is_some();
+    let sidecar_hash = match sidecar {
+        Some(h) => h.join().ok().flatten(),
+        None => None,
+    };
+    Ok(StartProbeOutcome {
+        probe,
+        auth_header,
+        sidecar_hash,
+        sidecar_ran,
+    })
 }
 
 impl DownloadEngine {
@@ -949,20 +992,12 @@ impl DownloadEngine {
         // total budget (SIDECAR_BUDGET_MS) for all four candidates together: the search used
         // to allow 5 s each, so a host that hung on unknown paths stalled the caller for 20 s
         // — with the engine lock held. Nothing is invented when no sidecar exists.
-        let expected_hash = if !nd.sidecar_searched
-            && nd.expected_hash.trim().is_empty()
-            && (lower.starts_with("http://") || lower.starts_with("https://"))
-        {
-            match sidecar_checksum(&nd.url, &self.settings.user_agent, SIDECAR_BUDGET_MS) {
-                Some((algo, hash)) => {
-                    app_log::info(&format!("sidecar checksum found ({algo}) for {}", nd.url));
-                    hash
-                }
-                None => nd.expected_hash.clone(),
-            }
-        } else {
-            nd.expected_hash.clone()
-        };
+        // The sidecar search does NOT run here any more: `add` holds the engine lock and
+        // the search is network I/O against a host that may hang on unknown paths. It moved
+        // to `probe_start`, where it runs concurrently with the probe and with no lock held
+        // (see SIDECAR_BUDGET_MS). What the caller supplied is what the item starts with;
+        // anything found next to the link is adopted in `finish_start`.
+        let expected_hash = nd.expected_hash.clone();
 
         let segments = if nd.segments_planned > 0 {
             nd.segments_planned
@@ -983,6 +1018,7 @@ impl DownloadEngine {
             referer: nd.referer.clone(),
             cookies: nd.cookies.clone(),
             expected_hash,
+            sidecar_searched: nd.sidecar_searched,
             limit_bps: nd.limit_bps,
             is_torrent: nd.is_torrent,
             infohash: nd.infohash.clone(),
@@ -1282,7 +1318,11 @@ impl DownloadEngine {
                 candidate_urls.push(m);
             }
         }
+        let search_sidecar = !item.sidecar_searched
+            && item.expected_hash.trim().is_empty()
+            && (url.starts_with("http://") || url.starts_with("https://"));
         Ok(StartProbeContext {
+            search_sidecar,
             url,
             candidate_urls,
             referer,
@@ -1329,7 +1369,35 @@ impl DownloadEngine {
                 Some(p)
             }
         };
-        let StartProbeOutcome { probe, auth_header } = outcome;
+        let StartProbeOutcome {
+            probe,
+            auth_header,
+            sidecar_hash,
+            sidecar_ran,
+        } = outcome;
+        // The search is a once-per-item cost, not a once-per-start cost: a resume must not
+        // ask the same host the same four questions again.
+        if sidecar_ran {
+            if let Some(item) = self.store.find_mut(id) {
+                item.sidecar_searched = true;
+            }
+            self.persist_store()?;
+        }
+        // The sidecar search ran concurrently with the probe. Its result is adopted only
+        // when the caller supplied no hash of its own.
+        if let Some((algo, hex)) = sidecar_hash {
+            let needs = self
+                .store
+                .find(id)
+                .map(|i| i.expected_hash.trim().is_empty())
+                .unwrap_or(false);
+            if needs {
+                if let Some(item) = self.store.find_mut(id) {
+                    item.expected_hash = hex.clone();
+                    app_log::info(&format!("sidecar checksum adopted ({algo}) for {id}"));
+                }
+            }
+        }
         // R3 transfer (R9 line: content-type guard): never save a web page as a
         // download — refuse with zero bytes written.
         if let Some(ct) = probe.content_type.as_deref() {
@@ -5302,13 +5370,157 @@ mod tests {
             file_name: "file.zip".into(),
             ..Default::default()
         };
-        nd.auto_start = false; // the sidecar is discovered at add() time
+        nd.auto_start = false; // the search runs at START time now, not at add() time
         let id = e.add(nd).unwrap();
+        assert_eq!(
+            e.store.find(id).unwrap().expected_hash,
+            "",
+            "add() must not spend the caller's time on the sidecar search"
+        );
+        e.start(id).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
         let item = e.store.find(id).unwrap();
         assert_eq!(
-            item.expected_hash, sha_expected,
-            "the sidecar hash was adopted"
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
         );
+        assert_eq!(
+            item.expected_hash, sha_expected,
+            "the sidecar hash was adopted at start and the bytes verified against it"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn the_sidecar_search_cannot_stall_the_add_or_the_download() {
+        // The property is a GATE, not a clock: this host takes the sidecar request and holds
+        // it open until the test opens the gate. No wall-clock assertion anywhere.
+        //   - if the search runs inside add(), add() blocks on the gate and the hit counter
+        //     is non-zero the moment it returns;
+        //   - if the search runs at start(), add() returns with zero sidecar requests and the
+        //     download still finishes while the host is holding the request.
+        let payload = vec![0x5au8; 4096];
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let gate = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        let gate_srv = gate.clone();
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let hits_srv = hits.clone();
+        // One thread per connection: the sidecar connection parks on the gate, and the probe
+        // and the pump must still be served while it is parked.
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let gate_one = gate_srv.clone();
+                let hits_one = hits_srv.clone();
+                let body = payload.clone();
+                std::thread::spawn(move || {
+                    use std::io::{BufRead, BufReader, Write as _};
+                    let mut s = stream;
+                    let mut reader = BufReader::new(s.try_clone().unwrap());
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).is_err() {
+                        return;
+                    }
+                    loop {
+                        let mut h = String::new();
+                        if reader.read_line(&mut h).is_err() || h.trim_end().is_empty() {
+                            break;
+                        }
+                    }
+                    let is_sidecar = [".sha256", ".sha512", ".sha1", "SHA256SUMS"]
+                        .iter()
+                        .any(|p| line.contains(p));
+                    if is_sidecar {
+                        hits_one.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let (lock, cv) = &*gate_one;
+                        let mut open = lock.lock().unwrap();
+                        while !*open {
+                            open = cv.wait(open).unwrap();
+                        }
+                        let _ = s.write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                    } else {
+                        let _ = s.write_all(
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        );
+                        let _ = s.write_all(&body);
+                    }
+                });
+            }
+        });
+        let d = temp_dir("sidecar-gate");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload {
+            url: format!("http://127.0.0.1:{port}/gate.bin"),
+            file_name: "gate.bin".into(),
+            ..Default::default()
+        };
+        nd.auto_start = false;
+        let id = e.add(nd).unwrap();
+        assert_eq!(
+            hits.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "add() contacted the sidecar paths while the host was holding them: the search must not run in the add path"
+        );
+        // The budget itself is pinned at compile time next to the constant (see the
+        // `const _` assert there), so raising it cannot pass this test by editing a number.
+        e.start(id).unwrap();
+        assert!(
+            wait_until(|| {
+                e.tick();
+                e.store
+                    .find(id)
+                    .map(|i| {
+                        i.state == DownloadState::Completed || i.state == DownloadState::Failed
+                    })
+                    .unwrap_or(false)
+            }),
+            "the download never finished while the host held the sidecar request open"
+        );
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        assert_eq!(item.total_size, 4096);
+        assert_eq!(
+            item.expected_hash, "",
+            "a request the host never answered must not produce a hash"
+        );
+        assert!(
+            item.sidecar_searched,
+            "the item must remember that the search ran, so a resume does not ask again"
+        );
+        // once per item, not once per start: a second start must not reach the host again
+        let hits_before_resume = hits.load(std::sync::atomic::Ordering::SeqCst);
+        e.start(id).unwrap();
+        assert_eq!(
+            hits.load(std::sync::atomic::Ordering::SeqCst),
+            hits_before_resume,
+            "a second start asked the sidecar paths again: the search is not once-per-item"
+        );
+        // release the held socket
+        {
+            let (lock, cv) = &*gate;
+            *lock.lock().unwrap() = true;
+            cv.notify_all();
+        }
         std::fs::remove_dir_all(d).ok();
     }
 
@@ -8236,6 +8448,9 @@ mod tests {
             file_name: "s.bin".into(),
             folder: dl.to_string_lossy().into_owned(),
             auto_start: false,
+            // this test counts requests to prove no worker ran; the sidecar search is a
+            // different subject, so it declares that it already ran
+            sidecar_searched: true,
             ..Default::default()
         };
         let id = e.add(nd).unwrap();
@@ -9378,6 +9593,9 @@ mod tests {
                 url: format!("http://127.0.0.1:{port}/c.bin"),
                 file_name: "c.bin".into(),
                 auto_start: false,
+                // this server answers EVERY path with the full body, so a sidecar search
+                // would eat the pump's window; speed sampling is the subject here
+                sidecar_searched: true,
                 ..Default::default()
             })
             .unwrap();
