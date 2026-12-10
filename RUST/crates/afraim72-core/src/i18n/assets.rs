@@ -37,12 +37,19 @@ const LOCALES: &[(&str, &str)] = &[
 /// The catalog the binary carries. Nothing is read from disk.
 pub fn load_from_assets() -> Catalog {
     let mut catalog = Catalog::default();
+    absorb_into(&mut catalog);
+    catalog
+}
+
+/// Puts the embedded catalog into an existing one. This is the base every load starts from,
+/// so an installed app with no `lang` folder still paints words, and a file the user writes
+/// on top of it wins key by key instead of replacing the lot.
+pub(crate) fn absorb_into(catalog: &mut Catalog) {
     catalog.absorb_json("languages", LANGUAGES, "assets/lang/languages.json");
     catalog.absorb_json("catalog", BUILD, "assets/lang/catalog.build.json");
     for (code, text) in LOCALES {
         catalog.absorb_json(code, text, &format!("assets/lang/locales/{code}.json"));
     }
-    catalog
 }
 
 #[cfg(test)]

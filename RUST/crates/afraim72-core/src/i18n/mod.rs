@@ -1,11 +1,12 @@
 //! The text layer, shared: catalog, direction, menu, templates.
 //!
 //! This module is the one place a key becomes words, so the interface, the tray, the
-//! native shell and the installer cannot disagree about a string. It reads the same
-//! catalog the page reads, at the same path (`<data dir>/lang`), and embeds no copy of it:
-//! the only built-in text is the native interface's own small English fallback, and
-//! [`Catalog::drift`] reports any key that resolves from it while the catalog also carries
-//! it, so a second copy shows up as a number instead of a silent divergence.
+//! native shell and the installer cannot disagree about a string. The catalog the binary
+//! embeds ([`assets`]) is the base it always starts from, and `<data dir>/lang` is laid on
+//! top of it key by key: an installed app whose `lang` folder is missing or empty still
+//! paints words, and a file the user writes changes only the keys it names. [`Catalog::drift`]
+//! reports any key that resolves from the built-in English fallback while the catalog also
+//! carries it, so a second copy shows up as a number instead of a silent divergence.
 
 //! The text layer: a keyed catalog, English fallback, direction from data.
 //!
@@ -16,11 +17,19 @@
 //!
 //! Where the catalog lives
 //! -----------------------
-//! `<data dir>/lang/` — one file per locale, `<code>.json`, plus optionally a single
-//! `catalog.json` holding `{ "ar": { "key": "…" }, "he": { … } }`. Both shapes load; a
-//! flat `{"key": "value"}` file and a wrapped `{"strings": {…}}` file are both accepted,
-//! and keys starting with `_` or `$` are treated as metadata (direction, coverage,
-//! generator notes) rather than strings.
+//! Two layers, in this order:
+//!
+//! 1. The embedded catalog in [`assets`] — the fourteen locales and their 1250 keys, compiled
+//!    into the binary. This is the base, so a fresh install with no `lang` folder paints
+//!    words instead of key names.
+//! 2. `<data dir>/lang/` — one file per locale, `<code>.json`, plus optionally a single
+//!    `catalog.json` holding `{ "ar": { "key": "…" }, "he": { … } }`. Whatever it names
+//!    wins over the embedded entry for that key, and keys it does not name keep the embedded
+//!    value; a locale is never replaced wholesale by a partial file. A `languages.json` here
+//!    replaces the offered-language list rather than extending it. Both shapes load; a
+//!    flat `{"key": "value"}` file and a wrapped `{"strings": {…}}` file are both accepted,
+//!    and keys starting with `_` or `$` are treated as metadata (direction, coverage,
+//!    generator notes) rather than strings.
 //!
 //! How a locale is selected
 //! ------------------------
@@ -68,20 +77,34 @@ pub struct Catalog {
     dirs: BTreeMap<String, Dir>,
     /// Where each locale was loaded from, so About can say it instead of guessing.
     origins: BTreeMap<String, String>,
+    /// Whether the embedded catalog has already been laid down, so a second `load_into`
+    /// adds the disk files again instead of stacking the embedded base on top of itself.
+    builtin: bool,
 }
 
 impl Catalog {
-    /// Loads every locale it can find. A missing folder is not an error: the built-in
-    /// 23-key vocabulary still answers.
+    /// Loads every locale it can find: the embedded catalog first, then the folder on top of
+    /// it. A missing folder is not an error — the embedded catalog still answers.
     pub fn load(dir: &Path) -> Catalog {
         let mut catalog = Catalog::default();
         catalog.load_into(dir);
         catalog
     }
 
-    /// Adds every locale found in `dir`, leaving what is already loaded in place, so the
-    /// packaged bundle wins over the built-in defaults instead of replacing them.
+    /// Lays down the embedded catalog unless it is already there. Called at the start of
+    /// every load so that no caller can end up with an empty catalog by forgetting it.
+    fn absorb_builtin(&mut self) {
+        if self.builtin {
+            return;
+        }
+        self.builtin = true;
+        assets::absorb_into(self);
+    }
+
+    /// Adds every locale found in `dir`, leaving what is already loaded in place, so a file
+    /// the user writes wins key by key over the embedded catalog instead of replacing it.
     pub fn load_into(&mut self, dir: &Path) {
+        self.absorb_builtin();
         let catalog = self;
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
@@ -146,6 +169,9 @@ impl Catalog {
         }
         if name == "languages" {
             if let Some(list) = v.as_array() {
+                // One document about the menu: the newest one wins whole, so a bundle that
+                // offers three languages offers three and not seventeen.
+                self.offered.clear();
                 for e in list {
                     let code = e.get("code").and_then(|c| c.as_str()).unwrap_or("");
                     if code.is_empty() {
@@ -619,6 +645,109 @@ mod tests {
         let mut c = Catalog::default();
         c.absorb_json("xx", "{not json", "test");
         assert!(c.locales().is_empty());
+    }
+
+    /// A scratch `lang` folder of this test's own, so the overlay tests never read or write
+    /// the machine's real data dir.
+    fn scratch_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("afraim72-i18n-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch lang folder");
+        dir
+    }
+
+    fn key_count(c: &Catalog, lang: &str) -> usize {
+        c.locales()
+            .into_iter()
+            .find(|(l, _)| l == lang)
+            .map(|(_, n)| n)
+            .unwrap_or(0)
+    }
+
+    /// The installed app has no `lang` folder until something writes one, and the smoke test
+    /// of the real installer caught it painting key names (`nav.downloads`, `t.active-now`)
+    /// instead of words. The embedded catalog is the base now, so an empty folder still paints.
+    #[test]
+    fn an_empty_lang_folder_still_paints_words() {
+        let dir = scratch_dir("empty");
+        let c = Catalog::load(&dir);
+        assert!(
+            c.is_loaded("en"),
+            "the embedded English locale is always there"
+        );
+        for key in ["nav.downloads", "t.active-now", "empty.downloads"] {
+            assert_ne!(c.t("en", key), key, "en must resolve {key} with no folder");
+            assert_ne!(c.t("ar", key), key, "ar must resolve {key} with no folder");
+        }
+        assert_eq!(
+            c.locales(),
+            assets::load_from_assets().locales(),
+            "an empty folder adds nothing and loses nothing"
+        );
+        assert!(c.is_rtl("ar"), "direction survives with no folder");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The disk is an overlay, not a replacement: the keys a user file names change, and every
+    /// key it does not name keeps coming from the embedded catalog.
+    #[test]
+    fn a_user_file_changes_only_the_keys_it_names() {
+        let dir = scratch_dir("overlay");
+        std::fs::write(dir.join("en.json"), r#"{"nav.downloads":"My Downloads"}"#)
+            .expect("write the user file");
+        let c = Catalog::load(&dir);
+        let embedded = assets::load_from_assets();
+        assert_eq!(c.t("en", "nav.downloads"), "My Downloads");
+        assert_eq!(
+            c.t("en", "t.queues"),
+            embedded.t("en", "t.queues"),
+            "a key the file does not name still comes from the embedded catalog"
+        );
+        assert_ne!(c.t("en", "t.queues"), "t.queues");
+        assert_eq!(
+            key_count(&c, "en"),
+            key_count(&embedded, "en"),
+            "one edited key does not shrink or duplicate the catalog"
+        );
+        assert_eq!(
+            key_count(&c, "ar"),
+            key_count(&embedded, "ar"),
+            "another locale is untouched"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `languages.json` on disk is one document about the menu: it replaces the embedded list
+    /// instead of appending to it.
+    #[test]
+    fn a_disk_languages_json_replaces_the_offered_list() {
+        let dir = scratch_dir("offered");
+        std::fs::write(
+            dir.join("languages.json"),
+            r#"[{"code":"en","name":"English","native":"English","dir":"ltr","coverage":100,"status":"complete"}]"#,
+        )
+        .expect("write languages.json");
+        let c = Catalog::load(&dir);
+        assert_eq!(
+            c.menu().len(),
+            1,
+            "one offered locale, not the embedded fourteen plus one"
+        );
+        assert_eq!(c.menu()[0].code, "en");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Loading twice must not stack the embedded catalog on top of itself.
+    #[test]
+    fn loading_twice_does_not_duplicate_the_embedded_catalog() {
+        let dir = scratch_dir("twice");
+        let mut c = Catalog::default();
+        c.load_into(&dir);
+        let once = c.locales();
+        c.load_into(&dir);
+        assert_eq!(c.locales(), once, "a second load changes no counts");
+        assert_eq!(c.menu().len(), assets::load_from_assets().menu().len());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
