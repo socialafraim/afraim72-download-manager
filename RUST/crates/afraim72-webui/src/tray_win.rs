@@ -82,7 +82,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                         win32::AppendMenuW(
                             menu,
                             win32::MF_STRING,
-                            *id,
+                            id,
                             crate::tray::wide_vec(label).as_ptr(),
                         );
                     }
