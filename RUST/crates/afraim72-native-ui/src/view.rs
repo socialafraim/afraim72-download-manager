@@ -188,6 +188,10 @@ pub struct SettingsView {
     pub folder: String,
     pub start_with_windows: bool,
     pub clipboard_monitor: bool,
+    /// The capture list as the Options field shows it: the engine's list, joined with ", ".
+    /// Empty means the watcher offers no copied link at all, which is what the field then
+    /// shows - the honest reading of an unset list.
+    pub capture_extensions: String,
     pub max_segments: u32,
     pub max_per_host: u32,
     pub user_agent: String,
@@ -468,6 +472,9 @@ pub enum Msg {
     MonitorSize(Option<iced::Size>),
     BridgeProbe,
     SetToggle(&'static str, bool),
+    /// Submit the field's own buffer (`app.edits[key]`) - the per-field counterpart of
+    /// `SetText`, which sends the one shared `set_text` buffer.
+    SetEdit(&'static str),
     SetText(&'static str),
     SetNum(&'static str),
     Edit(&'static str, String),
@@ -3481,6 +3488,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             | Msg::CatField(..)
             | Msg::SchedField(..)
             | Msg::SetText(..)
+            | Msg::SetEdit(..)
             | Msg::SetNum(..)
             | Msg::UrlChanged(..)
             | Msg::NoteChanged(..)
@@ -3929,6 +3937,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         Msg::SetText(key) => {
             write_patch(app, serde_json::json!({ key: app.set_text.clone() }));
+        }
+        Msg::SetEdit(key) => {
+            let v = app.edits.get(key).cloned().unwrap_or_default();
+            write_patch(app, serde_json::json!({ key: v }));
         }
         Msg::SetToggle(key, on) => {
             // The engine's own answer decides: an unlisted key comes back as its
@@ -11956,6 +11968,21 @@ fn set_box_fill(value: &str) -> Element<'static, Msg> {
     )
 }
 
+/// The same live input as `edit_field_fill` at a measured width: the reference's `.srow`
+/// controls are 230px fields, not stretched ones, and a row whose value the engine keeps has
+/// to be editable rather than painted.
+fn edit_field_w(app: &App, key: &'static str, current: String, w: f32) -> Element<'static, Msg> {
+    let v = app.edits.get(key).cloned().unwrap_or(current);
+    Element::from(
+        text_input("", &v)
+            .on_input(move |s| Msg::Edit(key, s))
+            .on_submit(Msg::SetEdit(key))
+            .padding([6, 10])
+            .size(11.0)
+            .width(Length::Fixed(w)),
+    )
+}
+
 /// The same input as `edit_field`, stretched across its column so the three-field row and
 /// the full-width fields fill the panel as the reference's inputs do.
 fn edit_field_fill(
@@ -12117,8 +12144,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.auto-capture-extensions",
                         "t.comma-separated",
-                        set_box("—".into(), false, true, 230.0),
-                        Some("set.no-backing"),
+                        edit_field_w(
+                            app,
+                            "capture_extensions",
+                            sv.capture_extensions.clone(),
+                            230.0,
+                        ),
+                        None,
                         true,
                     ),
                 ]),
@@ -14372,6 +14404,7 @@ mod dialog_reachability_tests {
                 folder: String::new(),
                 start_with_windows: false,
                 clipboard_monitor: false,
+                capture_extensions: String::new(),
                 max_segments: 0,
                 max_per_host: 0,
                 user_agent: String::new(),
@@ -14710,6 +14743,7 @@ mod settings_write_tests {
                 folder: "D:\\Downloads".to_string(),
                 start_with_windows: false,
                 clipboard_monitor: false,
+                capture_extensions: String::new(),
                 max_segments: 8,
                 max_per_host: 4,
                 user_agent: "afraim72".to_string(),

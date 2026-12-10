@@ -40,6 +40,14 @@ pub struct AppSettings {
     pub close_to_tray: bool,
     pub start_with_windows: bool,
     pub clipboard_monitor: bool,
+    /// The file extensions the clipboard watcher may offer, normalised
+    /// (`afraim72_core::capture::normalize_extensions`). The default is the reference's own
+    /// list, so the "Catch copied links automatically" row is telling the truth the moment it
+    /// is on; a file written before this key existed loads that same list rather than failing.
+    /// A user who CLEARS the field empties the list, and an empty list captures nothing -
+    /// that silence is the deliberate safe direction.
+    #[serde(default = "default_capture_extensions")]
+    pub capture_extensions: Vec<String>,
     pub confirm_delete: bool,
     pub double_click_action: String,
     pub post_download_script: String,
@@ -90,6 +98,15 @@ fn default_min_free_mb() -> u64 {
     100
 }
 
+/// The reference's own list (`mp4, .zip, .iso, .pdf, .exe`), used for a fresh install and for
+/// a settings file written before the key existed.
+fn default_capture_extensions() -> Vec<String> {
+    ["mp4", "zip", "iso", "pdf", "exe"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -112,6 +129,7 @@ impl Default for AppSettings {
             close_to_tray: false,
             start_with_windows: false,
             clipboard_monitor: false,
+            capture_extensions: default_capture_extensions(),
             confirm_delete: true,
             double_click_action: "Open".into(),
             post_download_script: String::new(),
@@ -574,6 +592,27 @@ mod tests {
 
     fn cleanup(d: std::path::PathBuf) {
         std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_settings_file_without_the_capture_list_gets_the_default_list() {
+        // A file written before `capture_extensions` existed is not an error: the key loads
+        // as the reference's own list, so the monitor row keeps working after an upgrade.
+        let d = temp_dir("capture-missing");
+        std::fs::write(
+            d.join("settings.json"),
+            r#"{"language":"ar","downloads_dir":"D:\\Downloads"}"#,
+        )
+        .unwrap();
+        let s = AppSettings::load(&d, true);
+        assert_eq!(
+            s.capture_extensions,
+            vec!["mp4", "zip", "iso", "pdf", "exe"],
+            "{:?}",
+            s.capture_extensions
+        );
+        assert_eq!(s.language, "ar", "the rest of the file still loads");
+        cleanup(d);
     }
 
     #[test]

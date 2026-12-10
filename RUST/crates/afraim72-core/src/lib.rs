@@ -8,6 +8,7 @@ pub mod autostart;
 pub mod bridge_signing;
 pub mod browser_api;
 pub mod browser_integration;
+pub mod capture;
 pub mod cli;
 pub mod cookie_jar;
 pub mod crash_reports;

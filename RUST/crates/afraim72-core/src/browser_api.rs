@@ -3192,11 +3192,13 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// `settings` read gives). Field shapes mirror the existing AppSettings contract:
 /// categories = [{name, folder, extensions, site_pattern}], queues =
 /// [{name, max_concurrent, speed_limit_kbps, on_finish, enabled}], scheduler =
-/// {windows: [{start_hm, end_hm, days, speed_limit_kbps}]}, saved_sites = [string].
+/// {windows: [{start_hm, end_hm, days, speed_limit_kbps}]}, saved_sites = [string],
+/// capture_extensions = [string] (or the one comma-separated string the field types; it is
+/// normalised on the way in).
 /// R7-8: the whitelist lives at module level so the settings backup module can name
 /// the same list — an export that picked keys from anywhere else would be a second,
 /// drifting definition of "what a settings write may touch".
-pub(crate) const SETTINGS_WHITELIST: [&str; 24] = [
+pub(crate) const SETTINGS_WHITELIST: [&str; 25] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -3221,6 +3223,10 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 24] = [
     "ytdlp_enabled",
     "ytdlp_path",
     "clipboard_monitor",
+    // The clipboard watcher's own filter (the reference's "Auto-capture extensions" row).
+    // Without this entry every write of it would be refused as an unknown key, which is how
+    // a connected Options row can still do nothing at all.
+    "capture_extensions",
     // Second pass: the settings pages write these. `theme` and `look` are bounded strings
     // on purpose: the interface draws the themes and owns their names, so a list here
     // would drift from it.
@@ -3477,6 +3483,37 @@ pub(crate) fn apply_settings_patch(
     let auto_extract_archives = bool_key("auto_extract_archives")?;
     let ytdlp_enabled = bool_key("ytdlp_enabled")?;
     let clipboard_monitor = bool_key("clipboard_monitor")?;
+    // The capture list arrives either as the one comma-separated string the reference's
+    // field types or as an array (a settings backup writes the stored list). Both are the
+    // same answer once normalised, so both are accepted and stored the same way.
+    let mut capture_extensions: Option<Vec<String>> = None;
+    if let Some(v) = obj.get("capture_extensions") {
+        let raw: Vec<String> = match v {
+            serde_json::Value::String(s) => vec![s.clone()],
+            serde_json::Value::Array(a) => {
+                let mut items = Vec::with_capacity(a.len());
+                for item in a {
+                    items.push(
+                        item.as_str()
+                            .ok_or_else(|| {
+                                "capture_extensions entries must be strings".to_string()
+                            })?
+                            .to_string(),
+                    );
+                }
+                items
+            }
+            _ => {
+                return Err(
+                    "capture_extensions must be a list of strings or a comma-separated string"
+                        .to_string(),
+                )
+            }
+        };
+        // An empty string (or an empty array) empties the list: the watcher then captures
+        // nothing, which is the safe direction.
+        capture_extensions = Some(crate::capture::normalize_extensions(&raw));
+    }
     // an empty string CLEARS the optional path/command (honest "not set", not a fake path)
     // null, "" and a missing key all mean "not set": a settings export writes the
     // Option as null, and restoring that backup must not be refused as a type error
@@ -3651,6 +3688,9 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = clipboard_monitor {
         e.settings.clipboard_monitor = v;
+    }
+    if let Some(v) = capture_extensions {
+        e.settings.capture_extensions = v;
     }
     if let Some(v) = max_downloads {
         e.settings.max_downloads = v;
@@ -4740,6 +4780,75 @@ mod tests {
         );
         // the settings backup picks its keys from this same list
         assert!(SETTINGS_WHITELIST.contains(&"scheduler_enabled"));
+    }
+
+    #[test]
+    fn the_capture_list_is_writable_normalised_and_persisted() {
+        let (_d, engine, torrents, events) = rig("capture-ext");
+        // The key must be on the whitelist, or every write below is refused as unknown.
+        assert!(SETTINGS_WHITELIST.contains(&"capture_extensions"));
+
+        // The reference's field is one comma-separated string.
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "capture_extensions": " MP4, .Zip ,, .iso " } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["result"].is_object(), "{v}");
+        assert_eq!(
+            v["result"]["capture_extensions"],
+            serde_json::json!(["mp4", "zip", "iso"]),
+            "{v}"
+        );
+        {
+            let e = engine.lock().unwrap();
+            assert_eq!(e.settings.capture_extensions, vec!["mp4", "zip", "iso"]);
+            let saved = std::fs::read_to_string(e.data_dir.join("settings.json")).unwrap();
+            assert!(
+                saved.contains("\"capture_extensions\"") && saved.contains("\"mp4\""),
+                "the list reached settings.json: {saved}"
+            );
+        }
+
+        // A list is the same answer as the string.
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "capture_extensions": ["pdf", ".EXE"] } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(
+            v["result"]["capture_extensions"],
+            serde_json::json!(["pdf", "exe"]),
+            "{v}"
+        );
+
+        // An empty string empties the list — and an empty list captures nothing.
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "capture_extensions": "" } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(
+            v["result"]["capture_extensions"],
+            serde_json::json!([]),
+            "{v}"
+        );
+        assert!(engine
+            .lock()
+            .unwrap()
+            .settings
+            .capture_extensions
+            .is_empty());
+        assert!(!crate::capture::matches_capture_extensions(
+            "https://example.com/file.mp4",
+            &engine.lock().unwrap().settings.capture_extensions
+        ));
     }
 
     #[test]

@@ -234,6 +234,7 @@ impl view::Source for Fixture {
             folder: r"D:\Downloads".into(),
             start_with_windows: true,
             clipboard_monitor: true,
+            capture_extensions: "mp4, .zip, .iso, .pdf, .exe".into(),
             max_segments: 64,
             max_per_host: 8,
             user_agent: "AFRAIM72/1.0 (+https://afraim72.example)".into(),

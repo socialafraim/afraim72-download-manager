@@ -3,8 +3,8 @@
 //! Order matters here and is the whole design:
 //!   1. the single-instance guard decides whether this process owns the app;
 //!   2. the channel is created before any thread that posts on it;
-//!   3. the tray, the activation watcher and the clipboard watcher start as threads —
-//!      none of them owns an event loop;
+//!   3. the tray and the activation watcher start as threads — neither owns an event loop —
+//!      and the clipboard watcher follows the engine, whose setting is its filter;
 //!   4. the engine boots once, in this process;
 //!   5. the iced interface is handed the engine handle and the receiving end of the
 //!      channel, and it owns the loop from there;
@@ -53,11 +53,6 @@ pub fn run() -> i32 {
             let _ = tx.send(ShellEvent::Show);
         });
     }
-    crate::clipboard::start(
-        tx.clone(),
-        Arc::new(AtomicBool::new(config.clipboard_monitor)),
-    );
-
     // 3b. The engine's own event bus, subscribed BEFORE the engine exists so that no
     //     event published during boot is missed. This is the same bus the page's shell
     //     read: hide-to-tray and exit requests become window commands, and a finished or
@@ -93,6 +88,15 @@ pub fn run() -> i32 {
         Err(e) => (None, Some(e)),
     };
     torrents.set_events(events.clone());
+
+    // 3c. The clipboard watcher starts here, not with the other threads: its capture list is
+    //     the engine's setting, and it reads it per copy. The sender is the tray's clone
+    //     because the shell's own copy is dropped above on purpose.
+    crate::clipboard::start(
+        tray_tx.clone(),
+        Arc::new(AtomicBool::new(config.clipboard_monitor)),
+        engine.clone(),
+    );
 
     // 4b. The browser bridge on 127.0.0.1:7272, started by the app the shortcuts launch.
     //     The extension talks to this port and used to reach it only when `afraim72-webui`

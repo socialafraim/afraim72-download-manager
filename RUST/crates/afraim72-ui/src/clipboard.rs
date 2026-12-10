@@ -3,7 +3,10 @@
 //!
 //! Polling (700 ms) instead of a clipboard-viewer chain: it needs no window, it
 //! cannot wedge another app's clipboard open, and a missed frame costs nothing.
-//! Only plain text that parses as a download URL is ever surfaced.
+//! Only plain text that parses as a download URL AND names a file whose extension is on the
+//! capture list is ever surfaced. The list is the engine's `capture_extensions` setting, read
+//! at the moment of each copy, so the Options row takes effect on the next link instead of at
+//! the next start. An empty list captures nothing — the deliberate safe direction.
 //!
 //! Event loop: this thread owns nothing but its timer. A found link is posted as
 //! `ShellEvent::ClipboardUrl` on the shell's channel; the window decides whether to
@@ -12,9 +15,10 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use afraim72_core::download_engine::DownloadEngine;
 use afraim72_native_ui::ShellEvent;
 use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
@@ -62,7 +66,14 @@ pub fn is_download_url(s: &str) -> bool {
         && !lower.contains("javascript:")
 }
 
-pub fn start(tx: Sender<ShellEvent>, enabled: Arc<AtomicBool>) {
+/// The engine handle is how the watcher knows which extensions to offer: it is read on every
+/// candidate rather than copied once at boot, so an edit in the Options dialog is live. No
+/// engine (a boot that failed) means no list, and no list captures nothing.
+pub fn start(
+    tx: Sender<ShellEvent>,
+    enabled: Arc<AtomicBool>,
+    engine: Option<Arc<Mutex<DownloadEngine>>>,
+) {
     std::thread::spawn(move || {
         let mut last = String::new();
         loop {
@@ -78,7 +89,17 @@ pub fn start(tx: Sender<ShellEvent>, enabled: Arc<AtomicBool>) {
                 continue;
             }
             last = text.clone();
-            if is_download_url(&text) {
+            if !is_download_url(&text) {
+                continue;
+            }
+            let exts = match &engine {
+                Some(e) => match e.lock() {
+                    Ok(g) => g.settings.capture_extensions.clone(),
+                    Err(_) => Vec::new(),
+                },
+                None => Vec::new(),
+            };
+            if afraim72_core::capture::matches_capture_extensions(&text, &exts) {
                 let _ = tx.send(ShellEvent::ClipboardUrl(text));
             }
         }
