@@ -91,6 +91,13 @@ impl view::Source for EngineSource {
                 // per-item number here would be a guess dressed as a reading.
                 speed_bps: 0,
                 parts: i.segments_planned.max(0) as u32,
+                // Each part's own fraction, from the engine's segments: the row's bars are
+                // painted from these, the way the reference paints them from `parts[].frac`.
+                seg_frac: i
+                    .seg
+                    .iter()
+                    .map(|s| (s.received as f32 / s.span().max(1) as f32).clamp(0.0, 1.0))
+                    .collect(),
                 // `DownloadItem` carries no resumability field, so there is nothing here to
                 // report and the flag is false: the part count is not evidence, because a
                 // single-stream item with range support resumes and a segmented item is not

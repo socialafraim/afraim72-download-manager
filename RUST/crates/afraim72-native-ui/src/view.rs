@@ -158,6 +158,11 @@ pub struct Item {
     pub progress: f32,
     pub speed_bps: u64,
     pub parts: u32,
+    /// How far each part has got, 0..=1, in the engine's own order. The reference paints one
+    /// bar per part from this (`seg8Html`, index.html:3073: `frac>=1` filled, `frac>0` active),
+    /// and the engine has the figure in `DownloadItem.seg`. Without it every bar on a
+    /// multi-part row is grey at any progress, which reads as a stalled item.
+    pub seg_frac: Vec<f32>,
     pub resumable: bool,
     /// The item's own byte cap from the engine; 0 means no per-item cap.
     pub limit_bps: i64,
@@ -846,13 +851,38 @@ fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> 
 /// `.seg8`: one track per part, 8px tall, 4px apart, each part filled to its own share. The
 /// reference has a fraction per part; the source seam gives a count and one progress figure,
 /// so the figure is spread across the tracks in order - the same total in the same shape.
-fn parts_bar(parts: u32, progress: f32) -> Element<'static, Msg> {
-    let n = parts.max(1);
-    // A one-part download IS the whole item, so the item's own progress is that part's
-    // fraction and the track is filled from it. With more than one part the source seam
-    // carries no fraction per part, and the reference draws those tracks empty rather than
-    // spreading one figure across them, so they stay empty here too.
-    if n == 1 {
+/// The two tones of `.seg8 i.on.act` (index.html:447), the reference's stripe for a part that
+/// is transferring.
+const SEG_STRIPE_A: Color = c(0x4E, 0x96, 0xEE);
+const SEG_STRIPE_B: Color = c(0xA9, 0xCB, 0xF4);
+
+/// How one part's bar is painted, from the reference's own three states (index.html:3073).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SegFill {
+    /// `frac>=1`: the part is done.
+    Full,
+    /// `frac>0`: the part is transferring.
+    Active,
+    /// `frac==0`: nothing yet.
+    Off,
+}
+
+fn seg_fill(frac: f32) -> SegFill {
+    if frac >= 1.0 {
+        SegFill::Full
+    } else if frac > 0.0 {
+        SegFill::Active
+    } else {
+        SegFill::Off
+    }
+}
+
+/// The row of part bars. One bar per part, painted from that part's own fraction; a single
+/// part IS the whole item, so its bar is the item's progress. The reference draws a
+/// transferring part as diagonal stripes (`i.on.act`, index.html:447); a static render has no
+/// animation, so the stripes are drawn as fixed alternating blocks in the same two blues.
+fn parts_bar(seg_frac: &[f32], parts: u32, progress: f32) -> Element<'static, Msg> {
+    if seg_frac.len() <= 1 && parts <= 1 {
         return Element::from(
             progress_bar(0.0..=1.0, progress.clamp(0.0, 1.0))
                 .girth(8.0)
@@ -863,21 +893,76 @@ fn parts_bar(parts: u32, progress: f32) -> Element<'static, Msg> {
                 }),
         );
     }
+    let fracs: Vec<f32> = if seg_frac.is_empty() {
+        // No per-part figures from the source: the bars stay empty rather than spreading one
+        // figure across them, which is what the row did before it could read them.
+        vec![0.0; parts.max(1) as usize]
+    } else {
+        seg_frac.to_vec()
+    };
     let mut cells: Vec<Element<'static, Msg>> = Vec::new();
-    for _ in 0..n {
-        cells.push(part(
-            Element::from(
-                Container::new(text(" "))
-                    .width(Length::Fill)
-                    .height(Length::Fixed(8.0))
-                    .style(|_t: &Theme| container::Style {
-                        background: Some(TRACK.into()),
-                        border: iced::border::rounded(99),
-                        ..Default::default()
-                    }),
+    for frac in &fracs {
+        let cell: Element<'static, Msg> = match seg_fill(*frac) {
+            SegFill::Off => part(
+                Element::from(
+                    Container::new(text(" "))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(8.0))
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(TRACK.into()),
+                            border: iced::border::rounded(99),
+                            ..Default::default()
+                        }),
+                ),
+                1,
             ),
-            1,
-        ));
+            SegFill::Full => part(
+                Element::from(
+                    Container::new(text(" "))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(8.0))
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(ACC.into()),
+                            border: iced::border::rounded(99),
+                            ..Default::default()
+                        }),
+                ),
+                1,
+            ),
+            SegFill::Active => {
+                // Six alternating blocks: the reference's 45-degree stripes, held still.
+                let mut blocks: Vec<Element<'static, Msg>> = Vec::new();
+                for i in 0..6 {
+                    let c = if i % 2 == 0 {
+                        SEG_STRIPE_A
+                    } else {
+                        SEG_STRIPE_B
+                    };
+                    blocks.push(Element::from(
+                        Container::new(text(" "))
+                            .width(Length::FillPortion(1))
+                            .height(Length::Fixed(8.0))
+                            .style(move |_t: &Theme| container::Style {
+                                background: Some(c.into()),
+                                ..Default::default()
+                            }),
+                    ));
+                }
+                part(
+                    Element::from(
+                        Container::new(row_of(blocks, 0.0))
+                            .width(Length::Fill)
+                            .height(Length::Fixed(8.0))
+                            .style(|_t: &Theme| container::Style {
+                                border: iced::border::rounded(99),
+                                ..Default::default()
+                            }),
+                    ),
+                    1,
+                )
+            }
+        };
+        cells.push(cell);
     }
     row_of(cells, 4.0)
 }
@@ -2489,7 +2574,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                 head,
                 mid,
                 row_of(order(app.rtl(), chips), 6.0),
-                parts_bar(item.parts, item.progress),
+                parts_bar(&item.seg_frac, item.parts, item.progress),
             ],
             14.0,
         )))
@@ -2570,7 +2655,7 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
     );
     Element::from(
         Container::new(col_of(
-            vec![head, parts_bar(item.parts, item.progress)],
+            vec![head, parts_bar(&item.seg_frac, item.parts, item.progress)],
             7.0,
         ))
         .padding(10)
@@ -12875,8 +12960,14 @@ mod size_tests {
         assert_eq!(fmt_size(1_099_511_627_776), "1024.00 GB");
     }
 
-    /// A total the engine has not named yet is a dash, never a number. The engine's -1 cast
-    /// to u64 wrapped to u64::MAX and printed "17179869184.00 GB" on a downloading row.
+    /// A total the engine has not named yet is a dash, never a number.
+    ///
+    /// -1 is not a theoretical value: the engine reports it for a downloading item until the
+    /// total is known, and it is why this case exists at all. Casting it to u64 wrapped to
+    /// u64::MAX, which divided by 1024^3 is exactly 17179869184.00, and that is what a
+    /// downloading row printed beside a GB label while the same row read "30 MB" once the
+    /// item finished. Any fixture that carries only real sizes cannot show this case: keep
+    /// one item with an unknown total in the render data, or the dash is never on screen.
     #[test]
     fn an_unknown_total_is_a_dash_and_never_a_byte_count() {
         assert_eq!(fmt_size_known(-1), "—");
@@ -12885,6 +12976,23 @@ mod size_tests {
         assert_eq!(fmt_size_known(16 * 1_073_741_824), "16.00 GB");
         // The value the wrapped cast produced must not be reachable through this door.
         assert_ne!(fmt_size_known(-1), fmt_size(u64::MAX));
+    }
+}
+
+#[cfg(test)]
+mod seg_tests {
+    use super::{seg_fill, SegFill};
+
+    /// The reference paints one bar per part from that part's own fraction (index.html:3073),
+    /// so the three states are read from the fraction and nothing else.
+    #[test]
+    fn a_part_bar_reads_its_own_fraction() {
+        assert_eq!(seg_fill(0.0), SegFill::Off);
+        assert_eq!(seg_fill(0.001), SegFill::Active);
+        assert_eq!(seg_fill(0.5), SegFill::Active);
+        assert_eq!(seg_fill(0.999), SegFill::Active);
+        assert_eq!(seg_fill(1.0), SegFill::Full);
+        assert_eq!(seg_fill(2.0), SegFill::Full);
     }
 }
 
