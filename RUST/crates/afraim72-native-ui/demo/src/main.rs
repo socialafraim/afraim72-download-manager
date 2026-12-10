@@ -237,9 +237,9 @@ impl view::Source for Fixture {
                 { "start_hm": "23:00", "end_hm": "07:30", "days": [5, 6], "speed_limit_kbps": 2048 }
             ]}}));
         }
-        Err(format!(
-            "{method}: the demo build has no engine (this is the layout proof, not the engine proof)"
-        ))
+        // The demo's own words, not a note to the person reading a screenshot: a fixture
+        // error should read like an engine that is not there, which is what it is.
+        Err(format!("{method}: no engine in this demo build"))
     }
 
     fn set_paused(&self, _id: &str, _paused: bool) -> Result<(), String> {

@@ -6592,17 +6592,26 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
         vec![
             bold(app.tr("t.update-check"), 15.5, TXT),
             txt_c(app.tr("t.afraim72"), 11.0, TXT3),
-            txt_c(msg, 12.0, if failed { BAD } else { TXT2 }),
-            Element::from(
-                Container::new(txt_c(raw, 11.5, TXT2))
-                    .width(Length::Fill)
-                    .padding(10)
-                    .style(|_t: &Theme| container::Style {
-                        background: Some(c(0xFB, 0xFC, 0xFE).into()),
-                        border: iced::border::rounded(10).width(1.0).color(LINE),
-                        ..Default::default()
-                    }),
-            ),
+            txt_c(msg.clone(), 12.0, if failed { BAD } else { TXT2 }),
+            // The raw answer gets its own element only when it carries something the
+            // sentence above does not - two versions, a status, a structured reply. When the
+            // engine answers with nothing but a message, that message IS the raw answer and
+            // the box would print the same sentence twice, which is exactly the state a
+            // failing check puts the reader in.
+            if failed || raw.trim() == msg.trim() || raw.trim().is_empty() {
+                Element::from(Container::new(txt_c(" ", 1.0, TXT3)))
+            } else {
+                Element::from(
+                    Container::new(txt_c(raw, 11.5, TXT2))
+                        .width(Length::Fill)
+                        .padding(10)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xFB, 0xFC, 0xFE).into()),
+                            border: iced::border::rounded(10).width(1.0).color(LINE),
+                            ..Default::default()
+                        }),
+                )
+            },
             txt_c(
                 app.tr("t.updates-checked-live-against-github-releases"),
                 10.0,
