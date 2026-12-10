@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { WEB, META } from './paths.mjs';
+import { WEB, META, LANG } from './paths.mjs';
 const extraPath = path.join(META, 'dnt.json');
 let extra = [];
 try { extra = JSON.parse(fs.readFileSync(extraPath, 'utf8')); } catch (e) { extra = []; }
@@ -15,6 +15,12 @@ try {
   for (const k of Object.keys(allow.strings || {})) extra.push(k);
 } catch (e) { /* no allow-list yet */ }
 const EXTRA = new Set(extra);
+let LANGS = new Set();
+try {
+  for (const row of JSON.parse(fs.readFileSync(path.join(LANG, 'languages.json'), 'utf8'))) {
+    if (row && typeof row.code === 'string') LANGS.add(row.code.toLowerCase());
+  }
+} catch (e) { LANGS = new Set(); }
 
 const UNIT = /^[\d.,:\s/+-]*\s?(B|KB|KiB|MB|MiB|GB|GiB|TB|TiB|PB|%|s|ms|h|min|m|k|M|G|fps|kbps|Mbps|MB\/s|KiB\/s|GB\/s|p|K|k)$/i;
 
@@ -36,8 +42,10 @@ export function isDNT(key, text) {
   if (/^[0-9a-f]{16,}$/i.test(t)) return true;
   if (/^v?\d+(\.\d+)+$/.test(t)) return true;
   if (/^Connector \d+(\.\d+)*$/.test(t)) return true;
-  // two-letter language chips and the "ar · en" pair
-  if (/^[A-Z]{2}$/.test(t)) return true;
+  // two-letter language chips and the "ar · en" pair. A chip is a code this catalog ships a
+  // language for: "OK" is two capital letters too, and calling a button a language code is how a
+  // Latin OK shipped inside an Arabic window.
+  if (/^[A-Z]{2}$/.test(t) && LANGS.has(t.toLowerCase())) return true;
   if (/^[a-z]{2,3}(-[A-Za-z]{2,4})?\s·\s[a-z]{2,3}$/.test(t)) return true;
   // digits and arrows, plus a unit of two letters or fewer: "1→2→4→8→16→30 s".
   // A digit is required: without one, a short value is a word, not a measurement, and "On" is a

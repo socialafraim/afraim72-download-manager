@@ -195,8 +195,8 @@ mod tests {
                 "{code} reports {reported} while another offered locale reports {first}"
             );
         }
-        let pinned: u64 = 1266;
-        let previous_pin: u64 = 1252;
+        let pinned: u64 = 1267;
+        let previous_pin: u64 = 1266;
         assert_eq!(
             first,
             pinned,

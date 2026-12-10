@@ -701,11 +701,6 @@
       "en": "N/A",
       "why": "content the engine reports (a proper name or a demo value)"
     },
-    "t.ok": {
-      "category": "code",
-      "en": "OK",
-      "why": "a language code"
-    },
     "t.os-img-amd64-iso": {
       "category": "code",
       "en": "os-img-amd64.iso",
