@@ -46,6 +46,7 @@
   "state.probing": "探测中",
   "state.queued": "已排队",
   "state.seeding": "做种中",
+  "state.seeded": "已做种",
   "state.stopped": "已停止",
   "state.unknown": "未知",
   "t.0-b": "0 B",

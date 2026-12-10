@@ -46,6 +46,7 @@
   "state.probing": "Zjišťování",
   "state.queued": "Ve frontě",
   "state.seeding": "Seedování",
+  "state.seeded": "Naseedováno",
   "state.stopped": "Zastaveno",
   "state.unknown": "Neznámé",
   "t.0-b": "0 B",

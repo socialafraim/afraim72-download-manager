@@ -46,6 +46,7 @@
   "state.probing": "Probing",
   "state.queued": "Queued",
   "state.seeding": "Seeding",
+  "state.seeded": "Seeded",
   "state.stopped": "Stopped",
   "state.unknown": "Unknown",
   "t.0-b": "0 B",

@@ -46,6 +46,7 @@
   "state.probing": "Sondeando",
   "state.queued": "En cola",
   "state.seeding": "Siembra",
+  "state.seeded": "Sembrado",
   "state.stopped": "Detenido",
   "state.unknown": "Desconocido",
   "t.0-b": "0 B",

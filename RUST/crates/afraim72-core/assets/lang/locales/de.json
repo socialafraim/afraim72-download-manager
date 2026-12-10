@@ -46,6 +46,7 @@
   "state.probing": "Prüfen",
   "state.queued": "In Warteschlange",
   "state.seeding": "Seeding",
+  "state.seeded": "Geseedet",
   "state.stopped": "Gestoppt",
   "state.unknown": "Unbekannt",
   "t.0-b": "0 B",

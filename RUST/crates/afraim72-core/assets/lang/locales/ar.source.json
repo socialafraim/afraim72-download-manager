@@ -1427,5 +1427,6 @@
   "t.every-number-comes-from-the-engine": "a888037df45f9c33",
   "t.engine-counters-all-time-totals-this-session-and-the-run-log": "96a412db283ae27e",
   "t.peers.one": "004a33c06667064a",
-  "t.peers.other": "933e8a4330cdb9c3"
+  "t.peers.other": "933e8a4330cdb9c3",
+  "state.seeded": "0bdff5f34767bffa"
 }

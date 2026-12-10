@@ -46,6 +46,7 @@
   "state.probing": "जाँच हो रही है",
   "state.queued": "कतार में",
   "state.seeding": "सीडिंग",
+  "state.seeded": "सीडिंग पूर्ण",
   "state.stopped": "रुका हुआ",
   "state.unknown": "अज्ञात",
   "t.0-b": "0 B",

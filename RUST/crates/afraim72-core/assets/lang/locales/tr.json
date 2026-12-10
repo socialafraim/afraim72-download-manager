@@ -46,6 +46,7 @@
   "state.probing": "Sorgulanıyor",
   "state.queued": "Kuyrukta",
   "state.seeding": "Seed",
+  "state.seeded": "Seed tamamlandı",
   "state.stopped": "Durduruldu",
   "state.unknown": "Bilinmiyor",
   "t.0-b": "0 B",

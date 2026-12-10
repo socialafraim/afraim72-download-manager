@@ -46,6 +46,7 @@
   "state.probing": "Söker",
   "state.queued": "I kö",
   "state.seeding": "Seedning",
+  "state.seeded": "Seedad",
   "state.stopped": "Stoppad",
   "state.unknown": "Okänd",
   "t.0-b": "0 B",

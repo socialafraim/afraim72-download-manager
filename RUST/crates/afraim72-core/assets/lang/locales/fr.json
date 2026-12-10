@@ -46,6 +46,7 @@
   "state.probing": "Analyse",
   "state.queued": "En file",
   "state.seeding": "Partage",
+  "state.seeded": "Partagé",
   "state.stopped": "Arrêté",
   "state.unknown": "Inconnu",
   "t.0-b": "0 B",

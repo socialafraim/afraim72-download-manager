@@ -408,6 +408,7 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "state.paused",
     "state.queued",
     "state.seeding",
+    "state.seeded",
     "state.stopped",
     "state.unknown",
     "torrent.add.choose_files",

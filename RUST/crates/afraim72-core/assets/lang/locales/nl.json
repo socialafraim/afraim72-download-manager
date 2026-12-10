@@ -46,6 +46,7 @@
   "state.probing": "Peilen",
   "state.queued": "In wachtrij",
   "state.seeding": "Seeden",
+  "state.seeded": "Seeden voltooid",
   "state.stopped": "Gestopt",
   "state.unknown": "Onbekend",
   "t.0-b": "0 B",

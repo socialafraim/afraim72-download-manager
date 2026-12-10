@@ -46,6 +46,7 @@
   "state.probing": "Проверка",
   "state.queued": "В очереди",
   "state.seeding": "Раздача",
+  "state.seeded": "Роздано",
   "state.stopped": "Остановлено",
   "state.unknown": "Неизвестно",
   "t.0-b": "0 B",

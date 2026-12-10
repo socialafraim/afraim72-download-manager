@@ -114,6 +114,7 @@
   "state.probing",
   "state.queued",
   "state.seeding",
+  "state.seeded",
   "state.stopped",
   "state.unknown",
   "t.90-safe",

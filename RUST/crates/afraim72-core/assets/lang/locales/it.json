@@ -46,6 +46,7 @@
   "state.probing": "Analisi",
   "state.queued": "In coda",
   "state.seeding": "Seeding",
+  "state.seeded": "Seeding completato",
   "state.stopped": "Fermato",
   "state.unknown": "Sconosciuto",
   "t.0-b": "0 B",

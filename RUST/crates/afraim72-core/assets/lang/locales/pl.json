@@ -46,6 +46,7 @@
   "state.probing": "Sonduję",
   "state.queued": "W kolejce",
   "state.seeding": "Seedowanie",
+  "state.seeded": "Zaseedowane",
   "state.stopped": "Zatrzymane",
   "state.unknown": "Nieznany",
   "t.0-b": "0 B",
