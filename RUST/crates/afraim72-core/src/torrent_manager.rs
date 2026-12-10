@@ -3414,6 +3414,16 @@ pub(crate) mod live_fixtures {
     use std::sync::Arc;
     use std::time::Duration;
 
+    /// The counterpart proofs all need the loopback interface and a core to themselves, and a
+    /// CI runner has two. Running the libtorrent proof beside the web-seed proof starved the
+    /// web-seed download: it sat in `Downloading` for its whole 120 s deadline while libtorrent
+    /// hashed on the other core, twice in a row on 10 Dec. One at a time is the honest fix; a
+    /// longer deadline would only hide the starvation.
+    pub(crate) fn long_counterpart_guard() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     // ───────────────────────────── loopback fixtures ─────────────────────────────
 
     /// Deterministic pseudo-random payload (xorshift64), stable across runs.
@@ -3607,6 +3617,7 @@ pub(crate) mod live_fixtures {
     /// finish from its web seed alone, byte-exact, with zero peers.
     #[test]
     fn a_web_seeded_torrent_completes_with_no_peers_and_no_tracker() {
+        let _serial = long_counterpart_guard();
         let name = "webseed-fixture.bin";
         let fx0 = build_fixture(name, &[]);
         let payload = fx0.payload.clone();
@@ -3617,7 +3628,8 @@ pub(crate) mod live_fixtures {
         std::fs::create_dir_all(&dir).unwrap();
         let mgr = crate::torrent_manager::TorrentManager::new(4);
         let id = mgr.add_from_bytes(&fx.doc, &dir.to_string_lossy()).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(120);
+        let started = std::time::Instant::now();
+        let deadline = started + Duration::from_secs(120);
         while std::time::Instant::now() < deadline {
             if let Some(d) = mgr.details(&id) {
                 if d.state == crate::torrent_manager::ST_COMPLETED
@@ -3632,7 +3644,8 @@ pub(crate) mod live_fixtures {
         assert_eq!(
             d.state,
             crate::torrent_manager::ST_COMPLETED,
-            "error: {:?}",
+            "after {:.1}s of waiting, error: {:?}",
+            started.elapsed().as_secs_f64(),
             d.error
         );
         assert_eq!(d.peers_known, 0, "no peer ever took part");
@@ -4541,6 +4554,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let fx = build_fixture_sized("fixture.bin", 8 * 16384, 16384, &[]);
         let dir = temp_test_dir("superseed-lt");
@@ -5691,6 +5705,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let mgr = TorrentManager::new(4);
         mgr.set_dht_serving(true);
@@ -6005,6 +6020,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         let fx = build_fixture("fixture.bin", &[]);
         let share = temp_test_dir("lt-seed-share");
         let save = temp_test_dir("lt-download-save");
@@ -6058,6 +6074,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         let fx = build_fixture("fixture.bin", &[]);
         let share = temp_test_dir("lt-seed-share-2nd-addr");
         let save = temp_test_dir("lt-download-save-2nd-addr");
@@ -6122,6 +6139,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let save = temp_test_dir("lt-seed-source");
         let ours = temp_test_dir("lt-download-ours");
@@ -6220,6 +6238,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let save = temp_test_dir("lt-ipv6-seed-source");
         let ours = temp_test_dir("lt-ipv6-download-ours");
@@ -6344,6 +6363,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         let fx = build_fixture("fixture-lsd-a.bin", &[]);
         let share = temp_test_dir("lsd-seed-share");
         let save = temp_test_dir("lsd-leech-save");
@@ -6423,6 +6443,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let save = temp_test_dir("lsd-lt-seed");
         let ours = temp_test_dir("lsd-ours");
@@ -6536,6 +6557,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         let fx = build_fixture("fixture.bin", &[]);
         let share = temp_test_dir("lt-mse-refuse-share");
         let save = temp_test_dir("lt-mse-refuse-save");
@@ -6597,6 +6619,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let save = temp_test_dir("lt-mse-plain-source");
         let ours = temp_test_dir("lt-mse-require-ours");
@@ -6720,6 +6743,7 @@ mod tests {
         if !libtorrent_available() {
             return;
         }
+        let _serial = live_fixtures::long_counterpart_guard();
         use std::io::BufRead as _;
         let save = temp_test_dir("lt-utp-source");
         let ours = temp_test_dir("lt-utp-ours");
