@@ -4568,6 +4568,53 @@ mod tests {
         assert_eq!(v["result"]["min_free_mb"], 0, "{v}");
     }
 
+    /// The Options dialog's footer promises that every change is written to the engine as
+    /// it is made. A write that only lives in the running engine keeps that promise until
+    /// the process ends and breaks it afterwards, so the check is a restart: write through
+    /// the same RPC the window calls, drop the engine, boot a second one on the same folder
+    /// and read the value back. Nothing here reaches into the settings struct between the
+    /// two boots, so the only way the value survives is through the file on disk.
+    #[test]
+    fn a_setting_written_through_the_rpc_survives_a_restart_of_the_engine() {
+        let d = std::env::temp_dir().join(format!("a72-restart-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let wanted = d.join("downloads-elsewhere");
+        std::fs::create_dir_all(&wanted).unwrap();
+        let wanted_s = wanted.to_string_lossy().into_owned();
+
+        let events = Arc::new(AppEvents::default());
+        let engine = Arc::new(Mutex::new(
+            DownloadEngine::new(d.clone(), events.clone()).unwrap(),
+        ));
+        let torrents = Arc::new(TorrentManager::new(8));
+        torrents.set_events(events.clone());
+        let v = call(
+            "settingsWrite",
+            serde_json::json!({ "patch": { "downloads_dir": wanted_s.clone() } }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["downloads_dir"], wanted_s.as_str(), "{v}");
+
+        // Drop, not unlock: the second engine may only see what reached the disk.
+        let e = Arc::try_unwrap(engine)
+            .map_err(|_| "the engine is still shared, so it was not dropped")
+            .unwrap()
+            .into_inner()
+            .expect("the engine mutex was poisoned");
+        drop(e);
+        drop(torrents);
+
+        let again = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        assert_eq!(
+            again.settings.downloads_dir, wanted_s,
+            "downloads_dir did not survive the restart"
+        );
+        drop(again);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
     #[test]
     fn the_four_second_pass_settings_and_the_list_shapes_refuse_by_name() {
         let (_d, engine, torrents, events) = rig("four-refuse");
