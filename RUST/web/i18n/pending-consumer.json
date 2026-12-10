@@ -10,6 +10,16 @@
       "page": "RUST/web/index.html, the Settings screen the interface is rebuilding",
       "since": "2026-12-09",
       "reason": "asked for in round 14: says only the app checks for updates and component updates are not in this version"
+    },
+    "set.dark": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Themes grid the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 18: view.rs prints the engine's stored theme value raw under the grid, so the Arabic page reads \"dark\"; the interface replaces it with this key and keeps the raw string for any third state"
+    },
+    "set.light": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Themes grid the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 18: the same label for the light state; the interface replaces the raw engine value with this key"
     }
   }
 }

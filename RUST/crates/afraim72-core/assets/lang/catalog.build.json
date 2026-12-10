@@ -257,6 +257,9 @@
       "native-ui"
     ]
   },
+  "set.dark": {
+    "en": "Dark"
+  },
   "set.delete-this-category-and-its-folder-mapping": {
     "en": "Delete this category? Its folder mapping goes with it.",
     "sites": [
@@ -298,6 +301,9 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "set.light": {
+    "en": "Light"
   },
   "set.looks": {
     "en": "Looks",
