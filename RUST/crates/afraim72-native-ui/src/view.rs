@@ -13176,7 +13176,7 @@ mod dialog_reachability_tests {
         /// Nothing opens it, for the reason written here. The old interface is the authority
         /// on whether that is a gap: two of these are dialogs the old interface cannot open
         /// either, and the rest are parked work with their own todo.
-        NoRoute(&'static str, usize),
+        Missing(&'static str, usize),
     }
 
     fn route(d: Dialog) -> Route {
@@ -13193,28 +13193,28 @@ mod dialog_reachability_tests {
             Dialog::Stats => Route::Message("OpenStats", || Msg::OpenStats),
             Dialog::Picker => Route::Message("PickOpen", || Msg::PickOpen(0)),
             Dialog::Delete => Route::Key,
-            Dialog::Details => Route::NoRoute(
+            Dialog::Details => Route::Missing(
                 "the old interface cannot open torrent details either: #dlg-torrentdetails \
                  (index.html:2294) is a prototype shot, the only data-open=\"torrentdetails\" \
                  anywhere is wiring.js:599, and no element in the page carries that attribute",
                 0,
             ),
-            Dialog::Settings => Route::NoRoute(
+            Dialog::Settings => Route::Missing(
                 "open_settings() is called only from the render harness (view.rs:3239, 3386); \
                  the Settings screen is a screen, and this is the Options dialog, which no \
                  control in the window opens",
                 2,
             ),
-            Dialog::VideoInfo => Route::NoRoute(
+            Dialog::VideoInfo => Route::Missing(
                 "parked: the video info dialog has no trigger in either interface \
                  (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
                 0,
             ),
-            Dialog::NoSpace => Route::NoRoute(
+            Dialog::NoSpace => Route::Missing(
                 "parked: the engine reports no disk space yet (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
                 0,
             ),
-            Dialog::Changed => Route::NoRoute(
+            Dialog::Changed => Route::Missing(
                 "parked: the engine reports no ETag or If-Range yet \
                  (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
                 0,
@@ -13336,7 +13336,7 @@ mod dialog_reachability_tests {
     #[test]
     fn a_dialog_with_no_route_has_one_construction_site_and_it_is_the_harness() {
         for d in every_dialog() {
-            let Route::NoRoute(reason, sites) = route(d) else {
+            let Route::Missing(reason, sites) = route(d) else {
                 continue;
             };
             assert!(
