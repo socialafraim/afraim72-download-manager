@@ -300,6 +300,10 @@ const nativeKeys = enKeys.filter((k) => !used.has(k) && nativeSet.has(k) && !dnt
 const bothKeys = enKeys.filter((k) => used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
 // A form is claimed wherever its base is claimed: `tr_n` builds `<base>.<category>` at runtime, so
 // no source names the form and a source scan can never see it. The base carries the claim.
+// A key built whole at run time is the same problem one step further out: `format!("day.{d}")`
+// leaves no literal anywhere, so the fourteen day keys are declared in NATIVE_UI_KEYS in
+// afraim72-core/src/i18n/mod.rs rather than found by any scan here. A key this checker cannot see
+// painted may still be alive - check that list before calling one dead.
 const claimed = (k) => used.has(k) || nativeSet.has(k) || nativeUiUses.has(k) || dntKeys.has(k);
 const neitherKeys = enKeys.filter((k) => {
   if (claimed(k)) return false;
