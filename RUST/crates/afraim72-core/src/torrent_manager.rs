@@ -1874,9 +1874,14 @@ fn maybe_auto_seed(job: &Arc<Mutex<JobInner>>, gen: u64, ctx: &SeedCtx) {
 }
 
 /// Per-peer metadata timeout. Peers are tried in parallel now, so a silent peer costs a
-/// fraction of a round instead of the whole round: short enough that it cannot stall the
-/// swarm, long enough for a handshake and one extension exchange on a real link.
-const MAGNET_PEER_TIMEOUT_MS: u64 = 2000;
+/// fraction of a round instead of the whole round — but the budget still has to cover a REAL
+/// link, not a loopback one: a TCP connect (1 RTT), the BitTorrent handshake (1 RTT), the
+/// extension handshake (1 RTT) and the metadata request/response (1-2 RTT) are 4-6 round trips,
+/// and an ordinary peer on a 150-250 ms path is 0.6-1.5 s before any retransmit or MSE/PE
+/// negotiation (2-3 extra round trips under `RequireEncrypted`). 2 s would have thrown such a
+/// peer away; 5 s keeps it, and with a pool of 8 the worst case for the 248 peers the Debian
+/// magnet produced is 248/8 x 5 s ≈ 2.6 minutes instead of the serial 41.
+const MAGNET_PEER_TIMEOUT_MS: u64 = 5000;
 
 /// How many peers the metadata phase talks to at once. Sized against the connection ceiling
 /// the engine already enforces rather than a free-floating number: one twenty-fifth of
@@ -3940,6 +3945,7 @@ pub(crate) mod live_fixtures {
     use sha1::{Digest as _, Sha1};
     use std::io::{Read as _, Write as _};
     use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -4297,6 +4303,62 @@ pub(crate) mod live_fixtures {
         }
     }
 
+    pub struct ShySeeder {
+        pub addr: String,
+        /// Every connection the listener has accepted, refused ones included.
+        pub seen: Arc<AtomicUsize>,
+    }
+
+    impl ShySeeder {
+        pub fn connections(&self) -> usize {
+            self.seen.load(Ordering::SeqCst)
+        }
+    }
+
+    /// A seeder that drops its first `refuse` connections and serves the rest: the harness for
+    /// "the round has to come back around", since a single pass over the swarm would give up on
+    /// this peer and never see the healthy connection behind it.
+    pub fn start_shy_loop_seeder(fx: &FixtureTorrent, refuse: usize) -> ShySeeder {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("shy seeder bind");
+        let port = listener.local_addr().expect("shy seeder addr").port();
+        let infohash = fx.meta.infohash.clone();
+        let info_bytes = Arc::new(fx.info_bytes.clone());
+        let payload = Arc::new(fx.payload.clone());
+        let piece_len = fx.piece_len;
+        let total = fx.payload.len();
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_thread = seen.clone();
+        std::thread::Builder::new()
+            .name("shy-seeder".into())
+            .spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    let n = seen_thread.fetch_add(1, Ordering::SeqCst);
+                    if n < refuse {
+                        drop(stream); // refuse: the peer hangs up instead of answering
+                        continue;
+                    }
+                    let (ih, info, payload) =
+                        (infohash.clone(), info_bytes.clone(), payload.clone());
+                    std::thread::spawn(move || {
+                        let _ = seeder_conn(
+                            stream,
+                            &ih,
+                            &info,
+                            &payload,
+                            piece_len,
+                            total,
+                            Duration::ZERO,
+                        );
+                    });
+                }
+            })
+            .expect("spawn shy seeder thread");
+        ShySeeder {
+            addr: format!("127.0.0.1:{port}"),
+            seen,
+        }
+    }
+
     fn tracker_reply(
         mut s: TcpStream,
         peers: &[SocketAddr],
@@ -4549,6 +4611,47 @@ mod tests {
     }
 
     // ───────────────────────────── tests ─────────────────────────────
+
+    /// The metadata round must keep cycling, not walk the swarm once and give up: this peer
+    /// refuses the first connection and serves the second, so the metadata only arrives if the
+    /// loop comes back around with the peers it already knows. A single-pass fetch would sit at
+    /// FetchingMetadata with a healthy peer in hand, which is the old complaint in new clothes.
+    #[test]
+    fn a_metadata_round_keeps_cycling_until_a_peer_delivers() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let shy = start_shy_loop_seeder(&fx, 1);
+        let tracker = start_loop_tracker(
+            vec![shy.addr.parse::<SocketAddr>().expect("shy addr")],
+            1,
+            0,
+            60,
+        );
+        let uri = format!(
+            "magnet:?xt=urn:btih:{}&dn=fixture.bin&tr={}",
+            fx.meta.infohash,
+            percent_encode(&tracker.url)
+        );
+        let dir = temp_test_dir("cycle");
+        let mgr = TorrentManager::new(8);
+        let id = mgr
+            .add_from_magnet(&uri, dir.to_str().expect("dir"))
+            .expect("magnet accepted");
+        let done = wait_for(&mgr, &id, 60, |s| {
+            s.state == "Completed" || s.state == "Failed"
+        });
+        let connections = shy.connections();
+        assert_eq!(done.state, "Completed", "honest error: {:?}", done.error);
+        assert!(
+            connections >= 2,
+            "the round must come back around to the same peer: only {connections} connection(s) \
+             were attempted, so the swarm was walked once and abandoned"
+        );
+        println!(
+            "MAGNET CYCLE PROOF: connections={connections} state={} peers_known={}",
+            done.state, done.peers_known
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// The metadata phase has to be concurrent, not merely eventually successful: a peer that
     /// stalls for ten seconds sits in front of a healthy one, and the metadata still arrives in
