@@ -10082,9 +10082,6 @@ fn set_row_extra(
         txt_c(app.tr(sub), 11.5, TXT3)
     };
     let mut info: Vec<Element<'static, Msg>> = vec![bold(app.tr(title), 13.0, TXT), sub_el];
-    if let Some(n) = note {
-        info.push(txt_c(app.tr(n), 10.5, TXT3));
-    }
     if let Some(x) = extra.filter(|x| !x.trim().is_empty()) {
         info.push(txt_c(x, 10.5, TXT3));
     }
@@ -10103,10 +10100,31 @@ fn set_row_extra(
     // back - and sizing to content made the list change rhythm as it was read, 67 then 80
     // then 81 then 65. The height is the pitch instead: 69 plus the hairline, with the body
     // centred, so a two-line row breathes and a three-line row still fits.
+    // A note is the build's own statement about the setting - "not in this version" - not
+    // part of the description above it. It sits in the control column, where every other row
+    // puts its control, so the description stays a description and the row keeps the pitch.
+    let mut tail: Vec<Element<'static, Msg>> = Vec::new();
+    if let Some(n) = note {
+        tail.push(Element::from(
+            Container::new(txt_c(app.tr(n), 10.5, TXT3))
+                .height(Length::Fixed(24.0))
+                .padding([0, 9])
+                .align_y(Alignment::Center)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(CHIP_BG.into()),
+                    border: iced::border::rounded(999),
+                    ..Default::default()
+                }),
+        ));
+    }
+    tail.push(ctl);
     let row = Element::from(
-        Container::new(row_of(order(app.rtl(), vec![info_col, ctl]), 14.0))
-            .height(Length::Fixed(69.0))
-            .width(Length::Fill),
+        Container::new(row_of(
+            order(app.rtl(), vec![info_col].into_iter().chain(tail).collect()),
+            10.0,
+        ))
+        .height(Length::Fixed(69.0))
+        .width(Length::Fill),
     );
     if last {
         row
