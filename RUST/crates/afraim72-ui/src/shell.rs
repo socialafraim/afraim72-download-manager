@@ -92,7 +92,15 @@ pub fn run() -> i32 {
         Ok(e) => (Some(Arc::new(Mutex::new(e))), None),
         Err(e) => (None, Some(e)),
     };
-    torrents.set_events(events);
+    torrents.set_events(events.clone());
+
+    // 4b. The browser bridge on 127.0.0.1:7272, started by the app the shortcuts launch.
+    //     The extension talks to this port and used to reach it only when `afraim72-webui`
+    //     was running; the iced shell is what a user gets now, so the shell starts it.
+    //     The same core call webui makes (`browser_api::start_with_options`), not a copy.
+    if let Some(e) = &engine {
+        start_bridge(&data_dir, e, &torrents, events);
+    }
 
     // 5. What the engine remembers about language and theme, then the window.
     let (lang, theme) = match &engine {
@@ -164,6 +172,68 @@ pub fn run() -> i32 {
 /// behaviour, not this function's bug.
 fn launched_hidden() -> bool {
     std::env::args().any(|a| a == "--autostart" || a == "--hidden")
+}
+
+/// The browser bridge: the listener the Firefox extension calls on 127.0.0.1:7272.
+///
+/// This is the block that used to live in `afraim72-webui/src/main.rs` (the token, the port,
+/// the hidden flag, `start_with_options`, the token file). It is here now because the shipped
+/// shortcut launches this binary, and an extension that reaches the app only when a second
+/// process happens to be running is a bridge that is down whenever a user looks at it.
+/// One implementation, two binaries: the call below is the same one webui makes.
+fn start_bridge(
+    data_dir: &std::path::Path,
+    engine: &Arc<Mutex<DownloadEngine>>,
+    torrents: &Arc<TorrentManager>,
+    events: Arc<AppEvents>,
+) {
+    // Enabled by default, switchable for tests and for a machine where the port is taken.
+    if std::env::var("AFRAIM72_BRIDGE").unwrap_or_else(|_| "1".into()) != "1" {
+        return;
+    }
+    // The token may be pinned from a file, never from argv, so it never lands in shell
+    // history. An unreadable or too short file is refused with a line on stderr and replaced
+    // by a fresh token - stated, never silent.
+    let token = match std::env::var("AFRAIM72_BRIDGE_TOKEN_FILE") {
+        Ok(p) => std::fs::read_to_string(&p)
+            .map(|t| t.trim().to_string())
+            .ok()
+            .filter(|t| t.len() >= 16)
+            .unwrap_or_else(|| {
+                eprintln!(
+                    "AFRAIM72_BRIDGE_TOKEN_FILE {p:?}: unreadable or shorter than 16 chars - a fresh token was generated instead"
+                );
+                afraim72_core::browser_api::generate_token()
+            }),
+        Err(_) => afraim72_core::browser_api::generate_token(),
+    };
+    let port = std::env::var("AFRAIM72_BRIDGE_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(7272);
+    // The hidden flag also lands in the bridge's process-wide mirror, so GET /ping and
+    // bridgeInfo answer `opts.hidden || flag` honestly.
+    let hidden = launched_hidden();
+    afraim72_core::browser_api::set_hidden_flag(hidden);
+    match afraim72_core::browser_api::start_with_options(
+        port,
+        &token,
+        engine.clone(),
+        torrents.clone(),
+        events,
+        afraim72_core::browser_api::BridgeOptions { hidden },
+    ) {
+        Ok(_) => eprintln!("bridge listening on 127.0.0.1:{port} (token written to the data dir)"),
+        // A failure is said out loud and the app keeps running: the window is the product,
+        // the bridge is one of its surfaces.
+        Err(e) => eprintln!("bridge start failed: {e}"),
+    }
+    // User-only permissions on the token file.
+    afraim72_core::browser_api::write_token_file(
+        &data_dir.join(afraim72_core::browser_api::BRIDGE_TOKEN_FILE),
+        &token,
+    )
+    .ok();
 }
 
 /// Engine events → window commands and tray balloons.
