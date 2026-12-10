@@ -5932,6 +5932,9 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center),
             ),
+            // .vctrl: an 11x14 triangle, a 3px track at 25% white with a 58% white fill and
+            // a 10px knob at its end, and the time at 10.5 mono. The bar was one flat
+            // 0x334666 strip, which is neither the track nor the fill.
             Element::from(
                 Container::new(row_of(
                     order(
@@ -5947,14 +5950,56 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                 .height(Length::Fixed(14.0)),
                             ),
                             Element::from(
-                                Container::new(txt_c("", 1.0, TXT3))
-                                    .width(Length::Fill)
-                                    .height(Length::Fixed(3.0))
-                                    .style(|_t: &Theme| container::Style {
-                                        background: Some(c(0x33, 0x46, 0x66).into()),
-                                        border: iced::border::rounded(999),
-                                        ..Default::default()
-                                    }),
+                                Container::new(row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            Element::from(
+                                                Container::new(txt_c("", 1.0, TXT3))
+                                                    .width(Length::FillPortion(58))
+                                                    .height(Length::Fixed(3.0))
+                                                    .style(|_t: &Theme| container::Style {
+                                                        background: Some(
+                                                            Color::from_rgba(1.0, 1.0, 1.0, 1.0)
+                                                                .into(),
+                                                        ),
+                                                        border: iced::border::rounded(99),
+                                                        ..Default::default()
+                                                    }),
+                                            ),
+                                            Element::from(
+                                                Container::new(txt_c("", 1.0, TXT3))
+                                                    .width(Length::Fixed(10.0))
+                                                    .height(Length::Fixed(10.0))
+                                                    .style(|_t: &Theme| container::Style {
+                                                        background: Some(
+                                                            Color::from_rgba(1.0, 1.0, 1.0, 1.0)
+                                                                .into(),
+                                                        ),
+                                                        border: iced::border::rounded(99),
+                                                        ..Default::default()
+                                                    }),
+                                            ),
+                                            Element::from(
+                                                Container::new(txt_c("", 1.0, TXT3))
+                                                    .width(Length::FillPortion(42))
+                                                    .height(Length::Fixed(3.0))
+                                                    .style(|_t: &Theme| container::Style {
+                                                        background: Some(
+                                                            Color::from_rgba(1.0, 1.0, 1.0, 0.25)
+                                                                .into(),
+                                                        ),
+                                                        border: iced::border::rounded(99),
+                                                        ..Default::default()
+                                                    }),
+                                            ),
+                                        ],
+                                    ),
+                                    0.0,
+                                ))
+                                .width(Length::Fill)
+                                .height(Length::Fixed(10.0))
+                                .align_y(Alignment::Center),
                             ),
                             txt_c(
                                 if app.scene {
@@ -5963,14 +6008,14 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                     "— / —"
                                 },
                                 10.5,
-                                c(0xB8, 0xC6, 0xDC),
+                                Color::from_rgba(1.0, 1.0, 1.0, 0.75),
                             ),
                         ],
                     ),
-                    10.0,
+                    12.0,
                 ))
                 .width(Length::Fill)
-                .padding([0, 16]),
+                .padding([0, 18]),
             ),
         ],
         0.0,
