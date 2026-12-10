@@ -31,6 +31,16 @@
       "since": "2026-12-10",
       "reason": "asked for in round 18: the same false \"Not in this version.\" about range support, which the engine checks before every download with no setting"
     },
+    "t.export": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the picker dialog the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 19: picker_dialog paints its action button from the heading's own key in the two export modes, so the button repeats the title; the interface paints this key instead"
+    },
+    "t.import": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the picker dialog the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 19: the same button in import-list mode, where folder mode already paints t.ok"
+    },
     "set.motw": {
       "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Downloads settings page",
       "since": "2026-12-10",

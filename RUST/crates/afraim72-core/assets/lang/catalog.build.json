@@ -5541,6 +5541,9 @@
       }
     ]
   },
+  "t.export": {
+    "en": "Export"
+  },
   "t.export-ef2": {
     "en": "Export… (.ef2)",
     "sites": [
@@ -6583,6 +6586,9 @@
         "line": 2578
       }
     ]
+  },
+  "t.import": {
+    "en": "Import"
   },
   "t.import-community-language-pack-zip-drop-here-or": {
     "en": "⬇ Import community language pack (.zip) — drop here or click",
