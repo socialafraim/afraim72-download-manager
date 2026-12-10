@@ -138,6 +138,28 @@ pub fn decide(url: &str, content_disposition: Option<&str>) -> String {
 /// must stay INSIDE the canonical `root`; anything else is refused with BOTH paths
 /// named — the canonical root and the escaping canonical folder — never a vague
 /// refusal. Returns the canonical folder the caller must store and use.
+/// Lexically resolve `p` against `base`, without touching the filesystem: `.` and empty
+/// parts drop, `..` pops the last normal component and can never climb above the
+/// filesystem root, and the result is absolute whenever `p` is.
+pub fn lexical_resolve(base: &std::path::Path, p: &std::path::Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    if !p.is_absolute() {
+        out.push(base);
+    }
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::RootDir | Component::Prefix(_) => out.push(c.as_os_str()),
+            Component::Normal(s) => out.push(s),
+        }
+    }
+    out
+}
+
 pub fn ensure_folder_within_root(
     root: &std::path::Path,
     folder: &std::path::Path,
@@ -146,10 +168,27 @@ pub fn ensure_folder_within_root(
         .map_err(|e| format!("cannot create downloads root {}: {e}", root.display()))?;
     let root_c = std::fs::canonicalize(root)
         .map_err(|e| format!("cannot canonicalize downloads root {}: {e}", root.display()))?;
-    std::fs::create_dir_all(folder)
-        .map_err(|e| format!("cannot create folder {}: {e}", folder.display()))?;
-    let folder_c = std::fs::canonicalize(folder)
-        .map_err(|e| format!("cannot canonicalize folder {}: {e}", folder.display()))?;
+    // R5-TR-C-F (D-cwd): a RELATIVE folder is resolved against the downloads ROOT, never
+    // against the process working directory. The landed guard handed the raw relative path
+    // to create_dir_all/canonicalize, so the answer was a function of where the process
+    // happened to be running from: `../../a72-escaped-target` was created relative to the
+    // cwd and the OS refused it (EACCES) — or it landed somewhere else entirely — before
+    // the containment check could ever run, and a plain relative subfolder was refused as
+    // an escape whenever the cwd sat outside the root. Resolving lexically first makes the
+    // verdict depend on the root alone, and refuses an escape BEFORE creating anything
+    // outside the root (the landed order created the escaped folder and then refused it).
+    let target = lexical_resolve(&root_c, folder);
+    if !target.starts_with(&root_c) {
+        return Err(format!(
+            "path-escape: destination folder {} escapes the downloads root {}",
+            target.display(),
+            root_c.display()
+        ));
+    }
+    std::fs::create_dir_all(&target)
+        .map_err(|e| format!("cannot create folder {}: {e}", target.display()))?;
+    let folder_c = std::fs::canonicalize(&target)
+        .map_err(|e| format!("cannot canonicalize folder {}: {e}", target.display()))?;
     if !folder_c.starts_with(&root_c) {
         return Err(format!(
             "path-escape: destination folder {} escapes the downloads root {}",
@@ -333,6 +372,35 @@ mod tests {
         let err2 =
             ensure_folder_within_root(&root, &root.join("a/b/../../../elsewhere")).unwrap_err();
         assert!(err2.starts_with("path-escape:"), "{err2}");
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[test]
+    fn a_relative_folder_is_resolved_against_the_root_not_the_process_cwd() {
+        // D-cwd: the guard used to hand the RAW relative path to create_dir_all, so a
+        // relative folder was created against the process cwd and the verdict changed with
+        // wherever the binary happened to run from (`../../a72-escaped-target` was refused
+        // by the OS with EACCES from a shallow cwd, and reached the containment check from a
+        // deeper one). Now the root alone decides.
+        let base = std::env::temp_dir().join(format!("a72-names-cwd-{}", uuid::Uuid::new_v4()));
+        let root = base.join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        // a plain relative subfolder lands UNDER the root, whatever the cwd is
+        let ok = ensure_folder_within_root(&root, std::path::Path::new("Videos/2024")).unwrap();
+        assert!(
+            ok.starts_with(std::fs::canonicalize(&root).unwrap()),
+            "{ok:?}"
+        );
+        assert!(ok.ends_with("Videos/2024"), "{ok:?}");
+        // a relative escape is refused by name and creates NOTHING in the cwd
+        let rel = std::path::Path::new("../../a72-names-cwd-escape");
+        let err = ensure_folder_within_root(&root, rel).unwrap_err();
+        assert!(err.starts_with("path-escape:"), "{err}");
+        assert!(err.contains("a72-names-cwd-escape"), "{err}");
+        assert!(
+            !rel.exists(),
+            "the guard must not create the escaped folder in the process cwd"
+        );
         std::fs::remove_dir_all(base).ok();
     }
 

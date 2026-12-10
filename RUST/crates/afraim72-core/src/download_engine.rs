@@ -58,6 +58,11 @@ pub struct NewDownload {
     /// R3 transfer (R8 line: duplicate policies): per-add override of the settings
     /// policy; None = use settings.duplicate_policy.
     pub dup_policy: Option<crate::models::DuplicatePolicy>,
+    /// R3 transfer (R7 line: sidecar checksum): true when the CALLER owns the checksum
+    /// sidecar lookup — it runs the search itself, with no engine lock held, and writes
+    /// the hash onto the item (the window's add does exactly that). `add()` then skips its
+    /// own search instead of repeating four GETs while the caller holds the lock.
+    pub sidecar_searched: bool,
 }
 
 impl Default for NewDownload {
@@ -84,6 +89,7 @@ impl Default for NewDownload {
             mirrors: Vec::new(),
             proxy: String::new(),
             dup_policy: None,
+            sidecar_searched: false,
         }
     }
 }
@@ -292,6 +298,11 @@ pub struct LiveCounters {
     /// checksum failure), keyed by item id. No bytes → no entry — no invented digests.
     /// Surfaced in loss_report as `failureDigest`.
     pub failed_digests: Arc<Mutex<HashMap<String, String>>>,
+    /// The total the SERVER itself last reported in `Content-Range: bytes a-b/TOTAL`,
+    /// keyed by item id. The plan is built from the HEAD length, so this is the number the
+    /// finalize sum check compares the delivered bytes against: a server that contradicts
+    /// its own length is named instead of silently completing short.
+    pub server_total: Arc<Mutex<HashMap<String, i64>>>,
     /// R7-2 (AR-22): the worker KIND per item id ("ftp" / "hls") so the tick's
     /// completion notice names the real surface instead of hardcoding one label.
     /// Absent → the notice says "worker" — never a false surface name.
@@ -472,6 +483,242 @@ fn parts_digest(paths: &[PathBuf]) -> Option<String> {
     } else {
         None
     }
+}
+
+/// How long the WHOLE checksum-sidecar search may take, for all of its candidate URLs
+/// together. A sidecar is a bonus, never a precondition for starting a download, so the
+/// search gets one short budget instead of one per candidate: four 5 s timeouts in a row
+/// (what a host that hangs on unknown paths produced, live) is a stall, not a feature.
+pub const SIDECAR_BUDGET_MS: u64 = 1500;
+
+/// Looks for a checksum sidecar next to the link — `url.sha256` / `url.sha512` /
+/// `url.sha1`, or a SHA256SUMS in the same directory naming this file. Returns
+/// (algo, hex) or None; every miss is silent (a miss is normal, not an error).
+///
+/// Takes no engine state on purpose: the caller runs it OUTSIDE the engine lock (see
+/// [`StartPhase`]), so a slow or hanging host cannot freeze the window while it looks.
+pub fn sidecar_checksum(
+    url: &str,
+    user_agent: &str,
+    total_budget_ms: u64,
+) -> Option<(String, String)> {
+    let parsed = url::Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let file_name = parsed
+        .path_segments()
+        .and_then(|mut s| s.next_back().map(|x| x.to_string()))
+        .unwrap_or_default();
+    let deadline = std::time::Instant::now() + Duration::from_millis(total_budget_ms);
+    let mut candidates: Vec<String> = Vec::new();
+    for ext in ["sha256", "sha512", "sha1"] {
+        candidates.push(format!("{url}.{ext}"));
+    }
+    if let Some(dir_end) = parsed.path().rfind('/') {
+        let dir = &parsed.path()[..dir_end + 1];
+        if let Ok(mut u) = url::Url::parse(url) {
+            u.set_path(&format!("{dir}SHA256SUMS"));
+            candidates.push(u.to_string());
+        }
+    }
+    for cand in candidates {
+        // ONE budget for the whole search: every candidate gets what is left of it, and
+        // once it is spent the rest of the search does not run at all.
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        let Ok(client) = reqwest::blocking::Client::builder()
+            .timeout(left)
+            .user_agent(user_agent)
+            .build()
+        else {
+            break;
+        };
+        let Ok(resp) = client.get(&cand).send() else {
+            continue;
+        };
+        if resp.status().as_u16() != 200 {
+            continue;
+        }
+        let Ok(text) = resp.text() else { continue };
+        let want_len = match cand.rsplit('.').next().unwrap_or("") {
+            "sha256" => 64,
+            "sha512" => 128,
+            "sha1" => 40,
+            _ => 0, // SHA256SUMS: length decides per line
+        };
+        for line in text.lines() {
+            let line = line.trim();
+            let (hash, name) = match line.split_once(char::is_whitespace) {
+                Some((h, rest)) => (h, rest.trim_start_matches(['*', ' ']).trim()),
+                None => (line, ""),
+            };
+            let h = hash.trim().to_ascii_lowercase();
+            let ok_len = if want_len == 0 {
+                matches!(h.len(), 32 | 40 | 64 | 128)
+            } else {
+                h.len() == want_len
+            };
+            if !ok_len || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+                continue;
+            }
+            // a bare hash sidecar (url.sha256) names its own file; a SUMS line
+            // must name the same file we are downloading
+            if name.is_empty() || name.eq_ignore_ascii_case(&file_name) {
+                let algo = match h.len() {
+                    32 => "md5",
+                    40 => "sha1",
+                    64 => "sha256",
+                    _ => "sha512",
+                };
+                return Some((algo.to_string(), h));
+            }
+        }
+    }
+    None
+}
+
+/// What the network half of a start needs, read from the store under the engine lock and
+/// then used with the lock RELEASED. See [`DownloadEngine::begin_start`].
+pub struct StartProbeContext {
+    pub url: String,
+    pub candidate_urls: Vec<String>,
+    pub referer: Option<String>,
+    pub user_agent: String,
+    pub proxy_override: Option<String>,
+    pub item_user: String,
+    pub item_pass: String,
+}
+
+/// What [`probe_start`] brings back: the probe the planning half needs and the auth header
+/// the workers need.
+pub struct StartProbeOutcome {
+    pub probe: ProbeResult,
+    pub auth_header: Option<String>,
+}
+
+/// What [`DownloadEngine::begin_start`] decided: either the item is already under way (ftp,
+/// hls, a learned-penalty refusal), or it needs a probe before it can be planned.
+pub enum StartPhase {
+    Done,
+    Probe(StartProbeContext),
+}
+
+/// The NETWORK half of a start, and it takes no engine at all: the probe (primary then
+/// mirrors), the 401 challenge answer, and the checksum-sidecar search. The caller runs it
+/// with the engine lock released, which is the whole point of the split — see
+/// [`DownloadEngine::begin_start`].
+pub fn probe_start(
+    ctx: &StartProbeContext,
+    probe_budget_ms: u64,
+) -> Result<StartProbeOutcome, String> {
+    let referer = ctx.referer.as_deref();
+    let mut probe_opt: Option<ProbeResult> = None;
+    let mut probe_last_err = String::new();
+    for cu in &ctx.candidate_urls {
+        match engine_probe::probe_url_auth(
+            cu,
+            Some(&ctx.user_agent),
+            referer,
+            probe_budget_ms,
+            None,
+            ctx.proxy_override.as_deref(),
+        ) {
+            Ok(p) => {
+                probe_opt = Some(p);
+                break;
+            }
+            Err(e) => {
+                probe_last_err = format!("{cu} -> {e}");
+            }
+        }
+    }
+    let probe = match probe_opt {
+        Some(p) => p,
+        None => {
+            return Err(format!(
+                "all {} url(s) failed at probe: {probe_last_err}",
+                ctx.candidate_urls.len()
+            ))
+        }
+    };
+    // R3 transfer (R7 line: Digest auth; R9 line: auth blocking): answer a real
+    // Digest/Basic challenge with the item's credentials; without credentials the
+    // item fails honestly instead of retrying blind.
+    let mut auth_header: Option<String> = None;
+    let probe = if probe.status == 401 {
+        if ctx.item_user.trim().is_empty() {
+            return Err(
+                "authentication required (HTTP 401) and the item has no credentials".into(),
+            );
+        }
+        let challenge = probe
+            .www_authenticate
+            .as_deref()
+            .and_then(crate::digest::challenge_from_header);
+        let answered = match challenge {
+            Some(c) => c.respond("GET", &ctx.url, &ctx.item_user, &ctx.item_pass),
+            None => None,
+        };
+        let auth_value = match answered {
+            Some(a) => Some(a),
+            None => {
+                // Basic fallback (RFC 7617) when the challenge is not Digest
+                let scheme = probe
+                    .www_authenticate
+                    .as_deref()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if scheme == "basic" {
+                    Some(format!(
+                        "Basic {}",
+                        crate::integrity::b64_encode(
+                            format!("{}:{}", ctx.item_user, ctx.item_pass).as_bytes()
+                        )
+                    ))
+                } else {
+                    None
+                }
+            }
+        };
+        let Some(auth_value) = auth_value else {
+            return Err(format!(
+                "unsupported auth challenge: {}",
+                probe.www_authenticate.unwrap_or_default()
+            ));
+        };
+        // R4-TR8 (AR-25): the credentials may come from the item or from the
+        // resolver (url-userinfo/site-logins/netrc) — the message stays honest.
+        app_log::info(
+            "401 challenge answered with resolved credentials (item creds win when present)",
+        );
+        auth_header = Some(auth_value.clone());
+        match engine_probe::probe_url_auth(
+            &ctx.url,
+            Some(&ctx.user_agent),
+            referer,
+            probe_budget_ms,
+            auth_header.as_deref(),
+            ctx.proxy_override.as_deref(),
+        ) {
+            Ok(p) if p.status == 200 || p.status == 206 => p,
+            Ok(p) => {
+                return Err(format!(
+                    "authentication failed: server answered HTTP {} with credentials",
+                    p.status
+                ))
+            }
+            Err(e) => return Err(format!("probe failed with credentials: {e}")),
+        }
+    } else {
+        probe
+    };
+    Ok(StartProbeOutcome { probe, auth_header })
 }
 
 impl DownloadEngine {
@@ -693,13 +940,16 @@ impl DownloadEngine {
             }
         };
         // (the folder was already created + canonicalized by the item-2 guard above)
-        // R3 transfer (R7 line: sidecar checksum): when the caller gave no hash, look
-        // for a checksum sidecar next to the link (url.sha256 / .sha512 / .sha1 or a
-        // SHA256SUMS naming the same file). Nothing is invented when none exists.
-        let expected_hash = if nd.expected_hash.trim().is_empty()
+        // R3 transfer (R7 line: sidecar checksum): when the caller gave no hash and did not
+        // already own the search, look for a checksum sidecar next to the link. ONE short
+        // total budget (SIDECAR_BUDGET_MS) for all four candidates together: the search used
+        // to allow 5 s each, so a host that hung on unknown paths stalled the caller for 20 s
+        // — with the engine lock held. Nothing is invented when no sidecar exists.
+        let expected_hash = if !nd.sidecar_searched
+            && nd.expected_hash.trim().is_empty()
             && (lower.starts_with("http://") || lower.starts_with("https://"))
         {
-            match self.sidecar_checksum(&nd.url) {
+            match sidecar_checksum(&nd.url, &self.settings.user_agent, SIDECAR_BUDGET_MS) {
                 Some((algo, hash)) => {
                     app_log::info(&format!("sidecar checksum found ({algo}) for {}", nd.url));
                     hash
@@ -796,14 +1046,37 @@ impl DownloadEngine {
         self.start_with_probe_budget(id, 15000)
     }
 
-    /// start() with an explicit probe timeout budget (E-6f, the MAJ-7 mitigation):
-    /// the probe runs while the caller holds the engine Mutex, so every AUTOMATIC
-    /// seam passes the short 3000 ms budget and explicit user actions keep 15000 ms.
+    /// start() with an explicit probe timeout budget (E-6f, the MAJ-7 mitigation).
+    ///
+    /// This is the ONE-SHOT form: it holds the caller's engine lock across the probe, which
+    /// is exactly what the split below exists to avoid. It stays for callers that already
+    /// run off the UI thread and for the test suite, and it is literally begin_start ->
+    /// probe_start -> finish_start, so both forms share one body and cannot drift apart.
     pub fn start_with_probe_budget(
         &mut self,
         id: Uuid,
         probe_budget_ms: u64,
     ) -> Result<(), String> {
+        match self.begin_start(id, probe_budget_ms)? {
+            StartPhase::Done => Ok(()),
+            StartPhase::Probe(ctx) => match probe_start(&ctx, probe_budget_ms) {
+                Ok(outcome) => self.finish_start(id, outcome),
+                Err(msg) => self.fail_item(id, msg),
+            },
+        }
+    }
+
+    /// The FIRST half of a start, and it does NO network I/O at all: every gate that can
+    /// refuse or re-route the item, then the item is marked Probing and a
+    /// [`StartProbeContext`] is handed back for the caller to probe with the lock released.
+    ///
+    /// Why the split exists (live finding): the probe used to run inside this function,
+    /// under the caller's engine Mutex. The window's Start download reached it from the
+    /// update thread, so a host that hung on the probe froze the whole window — no repaint,
+    /// no click processed, the dialog's Cancel swallowed for as long as the network took
+    /// (measured: 20 s of frozen frames against a host that black-holed four sidecar paths).
+    /// The network now runs between [`probe_start`] and [`DownloadEngine::finish_start`].
+    pub fn begin_start(&mut self, id: Uuid, probe_budget_ms: u64) -> Result<StartPhase, String> {
         let Some(item) = self.store.find_mut(id) else {
             return Err(format!("unknown item {id}"));
         };
@@ -830,7 +1103,8 @@ impl DownloadEngine {
         if url.to_ascii_lowercase().starts_with("ftp://")
             || url.to_ascii_lowercase().starts_with("ftps://")
         {
-            return self.start_ftp(id, probe_budget_ms);
+            self.start_ftp(id, probe_budget_ms)?;
+            return Ok(StartPhase::Done);
         }
         // R5-TR-C-F (D10 — probe misattribution): the LEARNED penalty gate moved
         // BEFORE the probe. The landed position ran after probe_url_auth, so every
@@ -881,7 +1155,7 @@ impl DownloadEngine {
                 self.persist_store().ok();
                 app_log::warn(&format!("start refused for {id}: {msg}"));
                 self.events.publish(AppEvent::Message { text: msg });
-                return Ok(());
+                return Ok(StartPhase::Done);
             }
         }
         // R7-2 (AR-22): live HLS through add()/start() — an m3u8 URL dispatches to
@@ -896,12 +1170,48 @@ impl DownloadEngine {
         // 0-kbps window (the window's spawn-time gate lives in the segment pump;
         // the HLS worker has no pump). Documented truth, not a hidden bypass.
         if crate::hls_job::is_hls_url(&url) {
-            return self.start_hls(id);
+            self.start_hls(id)?;
+            return Ok(StartPhase::Done);
         }
-        item.state = DownloadState::Probing;
-        let file_name = item.file_name.clone();
-        let folder = item.folder.clone();
-        let referer = item.referer.clone();
+        // X-NEW-3 (the stale-counter fold): a fresh segmented attempt begins with a CLEAN
+        // byte counter. `live.received` is THIS run's running total — the checkpoint carry
+        // seeds it again in finish_start when a resume is honest — so a value left behind by
+        // an earlier plan must never be read as this plan's progress. The landed code cleared
+        // failed_items/finished_segments in finish_start but not received, and the segment
+        // fold derives seg.received from that counter: a stale 12345 against an 8-byte plan
+        // marked the segment done and assembled the item as Completed before its first byte
+        // arrived (the fold runs before the worker's failure can land whenever the tick wins
+        // the race — which is exactly what a loaded test binary produces).
+        self.live
+            .received
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&id.to_string());
+        self.live
+            .server_total
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&id.to_string());
+        if let Some(item) = self.store.find_mut(id) {
+            item.state = DownloadState::Probing;
+        }
+        let ctx = self.start_probe_context(id)?;
+        self.persist_store()?;
+        Ok(StartPhase::Probe(ctx))
+    }
+
+    /// Everything the network half of a start needs, read under the caller's lock and handed
+    /// to [`probe_start`], which then runs with that lock released. No network here.
+    pub fn start_probe_context(&self, id: Uuid) -> Result<StartProbeContext, String> {
+        let Some(item) = self.store.find(id) else {
+            return Err(format!("unknown item {id}"));
+        };
+        let url = item.url.clone();
+        let referer = if item.referer.is_empty() {
+            None
+        } else {
+            Some(item.referer.clone())
+        };
         let ua = self.settings.user_agent.clone();
         // R3 transfer (R9 line: proxy per item): the item's proxy overrides the engine
         // default for the probe and the workers; empty = engine default.
@@ -958,187 +1268,64 @@ impl DownloadEngine {
                 }
             }
         };
-        self.persist_store()?;
-
         // R3 transfer (R7 line: mirrors failover): the probe itself tries the primary
         // then the mirrors in order — a dead primary no longer kills an item that has
         // mirrors; the first URL that answers becomes the effective probe URL.
         let mut candidate_urls: Vec<String> = vec![url.clone()];
-        if let Some(mirrors) = self.store.find(id).map(|i| i.mirrors.clone()) {
-            for m in mirrors {
-                let m = m.trim().to_string();
-                if !m.is_empty() {
-                    candidate_urls.push(m);
-                }
+        for m in &item.mirrors {
+            let m = m.trim().to_string();
+            if !m.is_empty() {
+                candidate_urls.push(m);
             }
         }
-        let mut probe_opt: Option<engine_probe::ProbeResult> = None;
-        let mut probe_last_err = String::new();
-        for cu in &candidate_urls {
-            match engine_probe::probe_url_auth(
-                cu,
-                Some(&ua),
-                if referer.is_empty() {
-                    None
-                } else {
-                    Some(referer.as_str())
-                },
-                probe_budget_ms,
-                None,
-                proxy_override.as_deref(),
-            ) {
-                Ok(p) => {
-                    probe_opt = Some(p);
-                    break;
-                }
-                Err(e) => {
-                    probe_last_err = format!("{cu} -> {e}");
-                }
-            }
-        }
-        let probe = match probe_opt {
-            Some(p) => p,
-            None => {
-                let Some(item) = self.store.find_mut(id) else {
-                    unreachable!()
-                };
-                item.state = DownloadState::Failed;
-                item.error = format!(
-                    "all {} url(s) failed at probe: {probe_last_err}",
-                    candidate_urls.len()
-                );
-                let msg = item.error.clone();
-                self.persist_store()?;
-                self.events.publish(AppEvent::ItemFailed {
-                    id: id.to_string(),
-                    error: msg,
-                });
-                return Ok(());
+        Ok(StartProbeContext {
+            url,
+            candidate_urls,
+            referer,
+            user_agent: ua,
+            proxy_override,
+            item_user,
+            item_pass,
+        })
+    }
+
+    /// Fails an item by name and tells the screen. The probe's refusals all land here, so
+    /// the one-shot and the split form report identically.
+    pub fn fail_item(&mut self, id: Uuid, msg: String) -> Result<(), String> {
+        let Some(item) = self.store.find_mut(id) else {
+            return Err(format!("unknown item {id}"));
+        };
+        item.state = DownloadState::Failed;
+        item.error = msg.clone();
+        self.persist_store()?;
+        self.events.publish(AppEvent::ItemFailed {
+            id: id.to_string(),
+            error: msg,
+        });
+        Ok(())
+    }
+
+    /// The SECOND half of a start: everything after the probe, and NO network I/O at all —
+    /// the guards, the plan, the part files and the workers, all from a probe result that
+    /// was obtained with the lock released.
+    pub fn finish_start(&mut self, id: Uuid, outcome: StartProbeOutcome) -> Result<(), String> {
+        let Some(item) = self.store.find(id) else {
+            return Err(format!("unknown item {id}"));
+        };
+        let file_name = item.file_name.clone();
+        let folder = item.folder.clone();
+        let url = item.url.clone();
+        let referer = item.referer.clone();
+        let ua = self.settings.user_agent.clone();
+        let proxy_override = {
+            let p = item.proxy.trim().to_string();
+            if p.is_empty() {
+                None
+            } else {
+                Some(p)
             }
         };
-        // R3 transfer (R7 line: Digest auth; R9 line: auth blocking): answer a real
-        // Digest/Basic challenge with the item's credentials; without credentials the
-        // item fails honestly instead of retrying blind.
-        let mut auth_header: Option<String> = None;
-        let probe = if probe.status == 401 {
-            if item_user.trim().is_empty() {
-                let Some(item) = self.store.find_mut(id) else {
-                    unreachable!()
-                };
-                item.state = DownloadState::Failed;
-                item.error =
-                    "authentication required (HTTP 401) and the item has no credentials".into();
-                let msg = item.error.clone();
-                self.persist_store()?;
-                self.events.publish(AppEvent::ItemFailed {
-                    id: id.to_string(),
-                    error: msg,
-                });
-                return Ok(());
-            }
-            let challenge = probe
-                .www_authenticate
-                .as_deref()
-                .and_then(crate::digest::challenge_from_header);
-            let answered = match challenge {
-                Some(c) => c.respond("GET", &url, &item_user, &item_pass),
-                None => None,
-            };
-            let auth_value = match answered {
-                Some(a) => Some(a),
-                None => {
-                    // Basic fallback (RFC 7617) when the challenge is not Digest
-                    let scheme = probe
-                        .www_authenticate
-                        .as_deref()
-                        .unwrap_or("")
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
-                    if scheme == "basic" {
-                        Some(format!(
-                            "Basic {}",
-                            crate::integrity::b64_encode(
-                                format!("{item_user}:{item_pass}").as_bytes()
-                            )
-                        ))
-                    } else {
-                        None
-                    }
-                }
-            };
-            let Some(auth_value) = auth_value else {
-                let Some(item) = self.store.find_mut(id) else {
-                    unreachable!()
-                };
-                item.state = DownloadState::Failed;
-                item.error = format!(
-                    "unsupported auth challenge: {}",
-                    probe.www_authenticate.unwrap_or_default()
-                );
-                let msg = item.error.clone();
-                self.persist_store()?;
-                self.events.publish(AppEvent::ItemFailed {
-                    id: id.to_string(),
-                    error: msg,
-                });
-                return Ok(());
-            };
-            // R4-TR8 (AR-25): the credentials may come from the item or from the
-            // resolver (url-userinfo/site-logins/netrc) — the message stays honest.
-            app_log::info(
-                "401 challenge answered with resolved credentials (item creds win when present)",
-            );
-            auth_header = Some(auth_value.clone());
-            match engine_probe::probe_url_auth(
-                &url,
-                Some(&ua),
-                if referer.is_empty() {
-                    None
-                } else {
-                    Some(referer.as_str())
-                },
-                probe_budget_ms,
-                auth_header.as_deref(),
-                proxy_override.as_deref(),
-            ) {
-                Ok(p) if p.status == 200 || p.status == 206 => p,
-                Ok(p) => {
-                    let Some(item) = self.store.find_mut(id) else {
-                        unreachable!()
-                    };
-                    item.state = DownloadState::Failed;
-                    item.error = format!(
-                        "authentication failed: server answered HTTP {} with credentials",
-                        p.status
-                    );
-                    let msg = item.error.clone();
-                    self.persist_store()?;
-                    self.events.publish(AppEvent::ItemFailed {
-                        id: id.to_string(),
-                        error: msg,
-                    });
-                    return Ok(());
-                }
-                Err(e) => {
-                    let Some(item) = self.store.find_mut(id) else {
-                        unreachable!()
-                    };
-                    item.state = DownloadState::Failed;
-                    item.error = format!("probe failed with credentials: {e}");
-                    let msg = item.error.clone();
-                    self.persist_store()?;
-                    self.events.publish(AppEvent::ItemFailed {
-                        id: id.to_string(),
-                        error: msg,
-                    });
-                    return Ok(());
-                }
-            }
-        } else {
-            probe
-        };
+        let StartProbeOutcome { probe, auth_header } = outcome;
         // R3 transfer (R9 line: content-type guard): never save a web page as a
         // download — refuse with zero bytes written.
         if let Some(ct) = probe.content_type.as_deref() {
@@ -1688,6 +1875,20 @@ impl DownloadEngine {
                                 .unwrap_or_else(|p| p.into_inner())
                                 .insert(id_s.clone(), d);
                         }
+                        // A failed item must not leave the sparse part files where the
+                        // user's file goes. The digest above records what was on disk; then
+                        // the litter goes. A retry re-plans from zero — nothing half-written
+                        // survives as a file the user could mistake for their own.
+                        let mut removed = 0usize;
+                        for p in &all_parts {
+                            if std::fs::remove_file(p).is_ok() {
+                                removed += 1;
+                            }
+                        }
+                        app_log::info(&format!(
+                            "failed item cleanup: removed {removed} part file(s) of {}",
+                            all_parts.len()
+                        ));
                         // E-1 (MAJ-3): the failure must REACH the item, not only the
                         // bus. tick() never consumes the event bus; the failed_items
                         // registry is the channel it does consume — a segmented item
@@ -2841,80 +3042,6 @@ impl DownloadEngine {
         })
     }
 
-    /// R3 transfer (R7 line: sidecar checksum): look for a checksum sidecar next to
-    /// the link — `url.sha256` / `url.sha512` / `url.sha1`, or a SHA256SUMS in the
-    /// same directory naming this file. Returns (algo, hex) or None; the GETs are
-    /// short-timeout and every miss is silent (a miss is normal, not an error).
-    fn sidecar_checksum(&self, url: &str) -> Option<(String, String)> {
-        let parsed = url::Url::parse(url).ok()?;
-        if !matches!(parsed.scheme(), "http" | "https") {
-            return None;
-        }
-        let file_name = parsed
-            .path_segments()
-            .and_then(|mut s| s.next_back().map(|x| x.to_string()))
-            .unwrap_or_default();
-        let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_millis(5000))
-            .user_agent(&self.settings.user_agent)
-            .build()
-            .ok()?;
-        let mut candidates: Vec<String> = Vec::new();
-        for ext in ["sha256", "sha512", "sha1"] {
-            candidates.push(format!("{url}.{ext}"));
-        }
-        if let Some(dir_end) = parsed.path().rfind('/') {
-            let dir = &parsed.path()[..dir_end + 1];
-            if let Ok(mut u) = url::Url::parse(url) {
-                u.set_path(&format!("{dir}SHA256SUMS"));
-                candidates.push(u.to_string());
-            }
-        }
-        for cand in candidates {
-            let Ok(resp) = client.get(&cand).send() else {
-                continue;
-            };
-            if resp.status().as_u16() != 200 {
-                continue;
-            }
-            let Ok(text) = resp.text() else { continue };
-            let want_len = match cand.rsplit('.').next().unwrap_or("") {
-                "sha256" => 64,
-                "sha512" => 128,
-                "sha1" => 40,
-                _ => 0, // SHA256SUMS: length decides per line
-            };
-            for line in text.lines() {
-                let line = line.trim();
-                let (hash, name) = match line.split_once(char::is_whitespace) {
-                    Some((h, rest)) => (h, rest.trim_start_matches(['*', ' ']).trim()),
-                    None => (line, ""),
-                };
-                let h = hash.trim().to_ascii_lowercase();
-                let ok_len = if want_len == 0 {
-                    matches!(h.len(), 32 | 40 | 64 | 128)
-                } else {
-                    h.len() == want_len
-                };
-                if !ok_len || !h.chars().all(|c| c.is_ascii_hexdigit()) {
-                    continue;
-                }
-                // a bare hash sidecar (url.sha256) names its own file; a SUMS line
-                // must name the same file we are downloading
-                if name.is_empty() || name.eq_ignore_ascii_case(&file_name) {
-                    let algo = match h.len() {
-                        32 => "md5",
-                        40 => "sha1",
-                        64 => "sha256",
-                        _ => "sha512",
-                    };
-                    return Some((algo.to_string(), h));
-                }
-            }
-        }
-        None
-    }
-
     /// One pump cycle: collect finished segments, assemble when complete, publish progress.
     /// Called by the host loop (webui/cli) every few hundred milliseconds.
     /// R5-TR-C additions: (AR-13) auto-resume of schedule-paused zombies on the first
@@ -3469,6 +3596,51 @@ impl DownloadEngine {
                                 .remove(&id);
                             self.persist_store().ok();
                             continue;
+                        }
+                        // THE FINALIZE SUM CHECK: what the server SAID the file would be
+                        // against what was actually delivered. The plan is built from the
+                        // HEAD length and the delivered bytes were never compared to the
+                        // final reported total, so a server whose 206 claims a longer file
+                        // than it serves produced an item that completed without a word and
+                        // left the user holding less than the server's own claim. A
+                        // disagreement is not a silent completion.
+                        {
+                            let claimed = self
+                                .live
+                                .server_total
+                                .lock()
+                                .unwrap_or_else(|p| p.into_inner())
+                                .get(&id.to_string())
+                                .copied()
+                                .filter(|t| *t > 0)
+                                .or_else(|| self.store.find(id).map(|i| i.total_size))
+                                .unwrap_or(0);
+                            let delivered = std::fs::metadata(&final_path)
+                                .map(|m| m.len() as i64)
+                                .unwrap_or(-1);
+                            if claimed > 0 && delivered >= 0 && delivered != claimed {
+                                let msg = format!(
+                                    "size-mismatch: the server reported {claimed} bytes and {delivered} were delivered ({})",
+                                    final_path.display()
+                                );
+                                app_log::error(&msg);
+                                let Some(item) = self.store.find_mut(id) else {
+                                    continue;
+                                };
+                                item.state = DownloadState::Failed;
+                                item.error = msg.clone();
+                                notices.push(msg.clone());
+                                self.events.publish(AppEvent::ItemFailed {
+                                    id: id.to_string(),
+                                    error: msg,
+                                });
+                                self.cancel_flags
+                                    .lock()
+                                    .unwrap_or_else(|p| p.into_inner())
+                                    .remove(&id);
+                                self.persist_store().ok();
+                                continue;
+                            }
                         }
                         // verified completion: NOW the queued pending_name (if any)
                         // is applied — only after a successful assembly AND verification.
@@ -6962,8 +7134,9 @@ mod tests {
         // nothing was added to the store by the refused add
         assert!(e.list().is_empty());
         std::fs::remove_dir_all(d).ok();
-        // the guard creates the escaped folder before refusing (documented in the
-        // order: create then canonicalize) — clean the artifact
+        // D-cwd: the guard refuses lexically BEFORE creating anything, so the escaping
+        // folder is never made and the verdict no longer depends on the process cwd. The
+        // cleanup stays for any tree that still creates-then-refuses.
         let escaped = std::env::temp_dir().join("a72-escaped-target");
         std::fs::remove_dir_all(escaped).ok();
     }
@@ -8971,6 +9144,75 @@ mod tests {
         std::fs::remove_dir_all(d).ok();
     }
 
+    #[test]
+    fn a_server_that_claims_more_than_it_serves_does_not_complete_silently() {
+        // The benchmark's scenario: the HEAD length is honest, every 206 serves the honest
+        // bytes but its Content-Range claims a total 64 KiB longer. The landed engine
+        // planned from the HEAD, never asked for the invented tail, delivered an intact file
+        // and exited 0 — it ignored the contradiction. The finalize sum check compares the
+        // delivered bytes to the total the server itself reported.
+        use std::io::{Read as _, Write as _};
+        let total = 4096usize;
+        let claimed = total + 65_536;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut s) = stream else { break };
+                let mut buf = [0u8; 8192];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                if req.starts_with("HEAD") {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
+                    );
+                    s.write_all(head.as_bytes()).ok();
+                    continue;
+                }
+                let head = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes 0-{}/{claimed}\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n",
+                    total - 1
+                );
+                s.write_all(head.as_bytes()).ok();
+                s.write_all(&vec![0xEEu8; total]).ok();
+            }
+        });
+        let d = temp_dir("sum-mismatch");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        e.settings.downloads_dir = d.join("dl").to_string_lossy().into_owned();
+        let id = e
+            .add(NewDownload {
+                url: format!("http://127.0.0.1:{port}/c.bin"),
+                file_name: "c.bin".into(),
+                auto_start: false,
+                ..Default::default()
+            })
+            .unwrap();
+        e.start(id).unwrap();
+        let verdict = wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Failed || i.state == DownloadState::Completed)
+                .unwrap_or(false)
+        });
+        let item = e.store.find(id).cloned().unwrap();
+        assert!(verdict, "the item must reach a verdict");
+        assert_eq!(
+            item.state,
+            DownloadState::Failed,
+            "a contradictory total must not complete silently: {:?}",
+            item.error
+        );
+        assert!(item.error.contains("size-mismatch"), "{}", item.error);
+        assert!(
+            item.error.contains(&claimed.to_string()) && item.error.contains(&total.to_string()),
+            "the error names both numbers: {}",
+            item.error
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
     /// X-NEW-3 (round-3 cross-review): the E-1 fold must clear the item's STALE
     /// LIVE counters (received / finished_segments), not only failed_items +
     /// the cancel flag. A stale counter left behind would fold into a
@@ -8979,14 +9221,26 @@ mod tests {
     #[test]
     fn the_all_pump_failure_fold_clears_the_stale_live_counters() {
         use std::io::{Read as _, Write as _};
+        use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
+        // what the SERVER actually saw — the assertion below names it, so a run that never
+        // reached the fold can say whether the worker never asked, or asked and was ignored.
+        let heads = std::sync::Arc::new(AtomicUsize::new(0));
+        let gets = std::sync::Arc::new(AtomicUsize::new(0));
+        let heads_srv = heads.clone();
+        let gets_srv = gets.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut s) = stream else { break };
                 let mut buf = [0u8; 4096];
                 let n = s.read(&mut buf).unwrap_or(0);
                 let req = String::from_utf8_lossy(&buf[..n]);
+                if req.starts_with("HEAD") {
+                    heads_srv.fetch_add(1, AtomicOrdering::SeqCst);
+                } else {
+                    gets_srv.fetch_add(1, AtomicOrdering::SeqCst);
+                }
                 let reply = if req.starts_with("HEAD") {
                     "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: 8\r\nConnection: close\r\n\r\n".to_string()
                 } else {
@@ -9017,7 +9271,19 @@ mod tests {
             .lock()
             .unwrap()
             .insert(id.to_string(), std::iter::once(0usize).collect());
+        let t0 = std::time::Instant::now();
         e.start(id).unwrap();
+        // X-NEW-3 (deterministic RED on the landed code): the FIRST tick after start must
+        // never read a counter left by an earlier plan as this plan's progress. A stale
+        // received=12345 against this 8-byte plan completed the item before its first byte
+        // arrived. The old test only caught that when the worker happened to lose the race,
+        // which is why it failed at 8 threads and passed alone.
+        e.tick();
+        assert_ne!(
+            e.store.find(id).map(|i| i.state),
+            Some(DownloadState::Completed),
+            "a stale live counter must never complete a fresh plan"
+        );
         let ok = wait_until(|| {
             e.tick();
             e.store
@@ -9025,7 +9291,25 @@ mod tests {
                 .map(|i| i.state == DownloadState::Failed)
                 .unwrap_or(false)
         });
-        assert!(ok, "the item must reach Failed via the tick fold");
+        assert!(
+            ok,
+            "the item must reach Failed via the tick fold: state={:?} error={:?} heads={} gets={} \
+             cancel_flag={} failed_registry={} elapsed_ms={}",
+            e.store.find(id).map(|i| i.state),
+            e.store.find(id).map(|i| i.error.clone()),
+            heads.load(AtomicOrdering::SeqCst),
+            gets.load(AtomicOrdering::SeqCst),
+            e.cancel_flags
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .contains_key(&id),
+            e.live
+                .failed_items
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .contains_key(&id.to_string()),
+            t0.elapsed().as_millis()
+        );
         assert!(
             !e.live
                 .received

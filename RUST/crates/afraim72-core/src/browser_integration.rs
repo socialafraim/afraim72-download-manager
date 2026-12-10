@@ -389,9 +389,15 @@ fn extension_dir_candidates(exe_dir: Option<&Path>, env_dir: Option<&str>) -> Ve
         candidates.push(exe.join("extension").join(EXTENSION_PACKAGE_VERSION));
     }
     #[cfg(test)]
-    if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
+    {
+        // compile-time, not the RUNTIME environment: `cargo test` does not put
+        // CARGO_MANIFEST_DIR into the test process environment, so the landed
+        // `std::env::var("CARGO_MANIFEST_DIR")` lookup silently dropped this candidate and
+        // the package tests only passed where the exe dir happened to sit beside the
+        // packages (or when someone remembered to export AFRAIM72_EXT_DIR). Resolving it
+        // from the crate makes the answer independent of where the binary runs.
         candidates.push(
-            PathBuf::from(manifest_dir)
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join("..")
                 .join("installer")

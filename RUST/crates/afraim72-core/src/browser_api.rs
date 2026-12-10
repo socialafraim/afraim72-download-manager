@@ -2126,7 +2126,16 @@ pub fn add_to_engine(
             }
         },
         limit_bps: params.get("limitBps").and_then(|x| x.as_i64()).unwrap_or(0),
-        auto_start: auto_start_eff,
+        // The item is created here but NOT started here: `start` is the network half (probe
+        // + checksum sidecar) and this function is reached from the window's update thread.
+        // It runs on a worker with the engine lock released (see start_after_add), so the
+        // window keeps painting and the dialog's buttons stay live while the probe is in
+        // flight. The duplicate branch below is unaffected: it keys on auto_start to decide
+        // whether to resume, and the worker does that resume.
+        auto_start: false,
+        // the checksum sidecar belongs to that same worker: four GETs with no lock held,
+        // on one short total budget, instead of a search inside add() under the Mutex.
+        sidecar_searched: true,
         segments_planned: params.get("segments").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
         // R3 transfer: mirrors/proxy/tags and the per-add duplicate policy
         mirrors: params
@@ -2174,6 +2183,15 @@ pub fn add_to_engine(
                 app_log::info(&format!("add queue:true → {id} parked as Paused"));
                 reply["paused"] = serde_json::json!(true);
             }
+            // The row exists and the reply is ready; the transfer starts on a worker. The
+            // engine lock is dropped here on purpose — the probe inside the start can hang
+            // on a host that black-holes the sidecar paths, and holding the Mutex across it
+            // froze the whole window (live finding: 20 s of frozen frames, Cancel swallowed).
+            if auto_start_eff {
+                drop(e);
+                let engine = engine.clone();
+                std::thread::spawn(move || start_after_add(engine, id, 15_000));
+            }
             Ok(reply)
         }
         Err(add_err) => {
@@ -2183,6 +2201,68 @@ pub fn add_to_engine(
             }
             Err((-32000, add_err))
         }
+    }
+}
+
+/// Starts an item that `add_to_engine` just created, with the engine lock RELEASED across
+/// the network half. This thread is what keeps the window painting: `begin_start` is the
+/// last thing that touches engine state, `probe_start` runs with no lock held at all, and
+/// `finish_start` takes the lock back only to plan and spawn the workers.
+///
+/// Before this split, `add` ran the whole probe under the caller's Mutex. The window's
+/// Start download calls `add` from the update thread, so a host that hung on the probe
+/// froze the window: no repaint, no click processed, the dialog's Cancel swallowed for as
+/// long as the network took. Measured live against a host that black-holed the four
+/// checksum-sidecar paths: 20 s of byte-identical frames.
+fn start_after_add(engine: Arc<Mutex<DownloadEngine>>, id: uuid::Uuid, probe_budget_ms: u64) {
+    // 1) The checksum sidecar, first and with no lock held. `add` was told the caller owns
+    //    this search (sidecar_searched: true), so nothing runs it under the Mutex.
+    let wanted = {
+        let e = engine.lock().unwrap();
+        e.store.find(id).and_then(|i| {
+            if i.expected_hash.trim().is_empty() {
+                Some((i.url.clone(), e.settings.user_agent.clone()))
+            } else {
+                None
+            }
+        })
+    };
+    if let Some((url, ua)) = wanted {
+        if let Some((alg, hex)) = crate::download_engine::sidecar_checksum(
+            &url,
+            &ua,
+            crate::download_engine::SIDECAR_BUDGET_MS,
+        ) {
+            let mut e = engine.lock().unwrap();
+            if let Some(item) = e.store.find_mut(id) {
+                if item.expected_hash.trim().is_empty() {
+                    item.expected_hash = hex;
+                    app_log::info(&format!("sidecar checksum found ({alg}) for {url}"));
+                    let _ = e.store.persist();
+                }
+            }
+        }
+    }
+    let phase = {
+        let mut e = engine.lock().unwrap();
+        e.begin_start(id, probe_budget_ms)
+    };
+    let ctx = match phase {
+        Ok(crate::download_engine::StartPhase::Done) => return,
+        Ok(crate::download_engine::StartPhase::Probe(ctx)) => ctx,
+        Err(msg) => {
+            app_log::warn(&format!("start of {id} refused: {msg}"));
+            return;
+        }
+    };
+    let probed = crate::download_engine::probe_start(&ctx, probe_budget_ms);
+    let mut e = engine.lock().unwrap();
+    let finished = match probed {
+        Ok(outcome) => e.finish_start(id, outcome),
+        Err(msg) => e.fail_item(id, msg),
+    };
+    if let Err(err) = finished {
+        app_log::warn(&format!("start of {id} could not finish: {err}"));
     }
 }
 
