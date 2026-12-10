@@ -6266,7 +6266,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                     if !app.video_status.is_empty() {
                         app.video_status.clone()
                     } else if app.scene {
-                        "Real formats from the page · 11:33".to_string()
+                        app.tr("t.real-formats-from-the-page-11-33")
                     } else {
                         app.tr("vg.formats_from_engine")
                     },
@@ -6516,25 +6516,14 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     ),
                     col_of(
                         vec![
-                            bold(
-                                if app.scene {
-                                    "Video found — Lecture Series, Episode 12".to_string()
-                                } else {
-                                    app.tr("vi.status_empty")
-                                },
-                                12.5,
-                                TXT,
-                            ),
-                            txt_c(
-                                if app.scene {
-                                    "5 formats · duration 11:33 · age-gate passed via cookies"
-                                        .to_string()
-                                } else {
-                                    app.tr("vi.status_note")
-                                },
-                                11.0,
-                                TXT3,
-                            ),
+                            // The reference paints nothing here until an analysis answers:
+                            // its markup leaves the title empty (index.html:1967), the only
+                            // write is t.analyzing-page on the Analyze button, and its real
+                            // bridge hides the whole card because no analysis ran
+                            // (bridge-real.js:135). A "Video found" sentence here would be
+                            // copy this product never says, in whichever language.
+                            bold(app.tr("vi.status_empty"), 12.5, TXT),
+                            txt_c(app.tr("vi.status_note"), 11.0, TXT3),
                         ],
                         2.0,
                     ),
@@ -6551,19 +6540,12 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         }),
     );
 
-    // The player clients are named by the engine as ids (`tv_embedded`, `android_vr`). The
-    // reference prints the id itself in its scene; the screen shows a readable name and keeps
-    // the id for the code.
-    let client = |id: &str, ok: bool| -> Element<'static, Msg> {
-        let name = match id {
-            "tv_embedded" => "TV",
-            "android_vr" => "Android VR",
-            other => other,
-        };
-        chip(
-            format!("{} {}", name, if ok { "✓" } else { "—" }),
-            if ok { Some(GOOD) } else { None },
-        )
+    // The ladder's four steps are the reference's own catalogue strings, tick and dash
+    // included (index.html:1969-1972: t.anonymous, t.tv-embedded, t.android-vr,
+    // t.cookies-age-gate), so Arabic reads its own word for the anonymous client instead of
+    // carrying the engine's id across.
+    let client = |key: &str, ok: bool| -> Element<'static, Msg> {
+        chip(app.tr(key), if ok { Some(GOOD) } else { None })
     };
     let ladder = col_of(
         vec![
@@ -6573,9 +6555,9 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     if app.scene {
                         vec![
-                            client("anonymous", true),
-                            client("tv_embedded", true),
-                            client("android_vr", false),
+                            client("t.anonymous", true),
+                            client("t.tv-embedded", true),
+                            client("t.android-vr", false),
                             chip(app.tr("t.cookies-age-gate"), Some(ACC)),
                         ]
                     } else {
@@ -6586,8 +6568,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
             ),
             fill(txt_c(
                 if app.scene {
-                    "The winning context (cookies) travels with the download — pause/resume keeps it."
-                        .to_string()
+                    app.tr("t.the-winning-context-cookies-travels-with-the-dow")
                 } else {
                     app.tr("vi.ladder_note")
                 },
