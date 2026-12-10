@@ -151,64 +151,12 @@ jobs:
           }
           Get-ChildItem $bin | Select-Object Name, Length
 
-      # The installer is a shipped artifact of this workflow, so a missing compiler is a
-      # hard failure (v2.18.1): the previous `exit 0` made a green run that shipped no
-      # setup.exe and said nothing about it.
-      - name: build installer
-        shell: pwsh
-        working-directory: .
-        run: |
-          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
-          if (-not $iscc) {
-            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
-              if (Test-Path $c) { $iscc = Get-Item $c }
-            }
-          }
-          if (-not $iscc) {
-            choco install innosetup --no-progress -y
-            foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
-              if (Test-Path $c) { $iscc = Get-Item $c }
-            }
-          }
-          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) not found - the installer is a required artifact of this workflow, not an optional step" }
-          & $iscc.Source "/DAppVersion=${{ steps.ver.outputs.version }}" "RUST\installer\AFRAIM72-Setup.iss"
-          if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
-          if (-not (Get-ChildItem "RUST\installer\Output\*.exe")) { throw "the installer step produced no setup exe" }
-          Get-ChildItem "RUST\installer\Output"
-
-      # Determinism and provenance, in one place. Two jobs of one commit have produced
-      # setups that differ by about 1 KB, and nothing in the log said whether the inputs
-      # differed or only the packaging: sizes matched, bytes were never compared. Every
-      # binary the setup ships is hashed here, the setup with them, and the hashes go into
-      # the artifact as SHA256SUMS.txt so the next run is compared byte for byte and the
-      # person who downloads the exe can check it against the build that produced it.
-      - name: hash the binaries and the setup
-        shell: pwsh
-        working-directory: .
-        run: |
-          $lines = @()
-          foreach ($f in @("RUST\installer\bin\afraim72-cli.exe", "RUST\installer\bin\afraim72.exe", "RUST\installer\bin\afraim72-webui.exe")) {
-            if (-not (Test-Path $f)) { throw "nothing to hash: $f is missing" }
-            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
-            $leaf = Split-Path $f -Leaf
-            Write-Host ("{0}  {1,10}  {2}" -f $h, (Get-Item $f).Length, $leaf)
-            $lines += "$h  $leaf"
-          }
-          $setup = Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1
-          if (-not $setup) { throw "no setup exe to hash" }
-          $sh = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
-          Write-Host ("{0}  {1,10}  {2}" -f $sh, $setup.Length, $setup.Name)
-          $lines += "$sh  $($setup.Name)"
-          $lines | Set-Content "RUST\installer\Output\SHA256SUMS.txt" -Encoding ascii
-          Get-Content "RUST\installer\Output\SHA256SUMS.txt"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: afraim72-win64
-          path: |
-            RUST/installer/bin/**
-            RUST/installer/Output/**
-          if-no-files-found: warn
+      # The installer itself is built ONCE per run, in the `installer` job below, which is
+      # the job that also proves the Arabic .isl against the compiler. This job used to
+      # build and upload a second setup under the SAME artifact name, so one run produced
+      # two artifacts called afraim72-win64 with different bytes and a link no longer said
+      # which build it pointed at. The binaries this job builds are still what the
+      # installer job stages, so the check that they exist stays here.
 
   # The single-instance guard is the one behaviour that must never be skipped by a
   # failing test step: when it lived inside the job above, a red cargo test meant the
