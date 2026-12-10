@@ -614,6 +614,45 @@ mod tests {
         c
     }
 
+    /// `exact` answers for one locale only. It exists so a count cannot paint an English noun
+    /// in an Arabic window, which means "this pack does not carry the key" must come back as
+    /// `None` - never the English string, never the key itself. `t` keeps falling back; that is
+    /// the difference between the two, and it is the whole reason `exact` exists.
+    #[test]
+    fn exact_returns_the_locales_own_string_and_never_english() {
+        let c = sample();
+        assert_eq!(c.exact("ar", "nav.downloads"), Some("التنزيلات".to_string()));
+        assert_eq!(
+            c.exact("en", "nav.downloads"),
+            Some("Downloads".to_string())
+        );
+        assert_eq!(
+            c.exact("he", "nav.downloads"),
+            Some("הורדות".to_string()),
+            "the wrapped `strings` shape answers too"
+        );
+        assert_eq!(
+            c.exact("ar", "not.translated"),
+            None,
+            "an Arabic pack without the key must not fall through to English"
+        );
+        assert_eq!(
+            c.t("ar", "not.translated"),
+            "not.translated",
+            "t() still falls back, which is the difference `exact` exists for"
+        );
+        assert_eq!(
+            c.exact("en", "not.translated"),
+            None,
+            "a key no pack has is None"
+        );
+        assert_eq!(
+            c.exact("xx", "nav.downloads"),
+            None,
+            "a locale that never loaded has nothing"
+        );
+    }
+
     #[test]
     fn a_locale_entry_wins_and_english_is_the_fallback() {
         let c = sample();
