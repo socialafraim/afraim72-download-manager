@@ -2195,9 +2195,12 @@ impl canvas::Program<Msg> for DashOutline {
         pts.push(iced::Point::new(x0, y0 + r));
         arc(&mut pts, x0 + r, y0 + r, PI, PI + FRAC_PI_2);
         pts.push(iced::Point::new(x0 + r, y0));
-        // Dash 4, gap 3 at a 1.5px stroke: the rhythm a browser gives a dashed 1.5px border.
-        const DASH: f32 = 4.0;
-        const GAP: f32 = 3.0;
+        // Measured off the reference render rather than derived from `1.5px dashed`: walking
+        // the top edge of `.drop2` at 1:1 gives 65 dashes across its width, 3 pixels on and 2
+        // off. Chrome's dash rhythm is not a spec constant, so the two numbers are the
+        // measurement and not a guess.
+        const DASH: f32 = 3.0;
+        const GAP: f32 = 2.0;
         let mut left = DASH;
         let mut on = true;
         for w in pts.windows(2) {
