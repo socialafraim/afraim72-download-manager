@@ -1961,20 +1961,20 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
 }
 
 fn titlebar(app: &App) -> Element<'static, Msg> {
+    // The caption buttons are OS chrome, not page content: they stay physically top right in
+    // both directions, so the hand goes to the same place whatever the language. A dialog's X
+    // does mirror, because a dialog head is page content and the reference mirrors it.
     let controls = row_of(
-        order(
-            app.rtl(),
-            vec![
-                // The magnifier is not here: search_box paints the one search affordance,
-                // and a second glyph beside the window controls told the window there were
-                // two places to type.
-                txt_c("–", 14.0, TXT3),
-                gap(10.0),
-                txt_c("▢", 13.0, TXT3),
-                gap(10.0),
-                txt_c("✕", 13.0, TXT3),
-            ],
-        ),
+        vec![
+            // The magnifier is not here: search_box paints the one search affordance,
+            // and a second glyph beside the window controls told the window there were
+            // two places to type.
+            txt_c("–", 14.0, TXT3),
+            gap(10.0),
+            txt_c("▢", 13.0, TXT3),
+            gap(10.0),
+            txt_c("✕", 13.0, TXT3),
+        ],
         4.0,
     );
     // The reference's pills are 18px of padding each side; a narrow bar tightens them to 10.
@@ -2030,14 +2030,12 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         bar_items.push(pills());
     }
     bar_items.push(filler());
-    bar_items.extend(vec![
-        engine_pill(app),
-        gap(8.0),
-        search_box(app),
-        gap(10.0),
-        controls,
-    ]);
-    let first_row = row_of(order(app.rtl(), bar_items), 4.0);
+    bar_items.extend(vec![engine_pill(app), gap(8.0), search_box(app), gap(10.0)]);
+    // Everything else mirrors; the caption cluster is appended after the mirror so it stays
+    // at the physical right edge in an Arabic window too.
+    let mut first_items = order(app.rtl(), bar_items);
+    first_items.push(controls);
+    let first_row = row_of(first_items, 4.0);
     let bar: Element<'static, Msg> = if narrow {
         Element::from(
             Column::with_children(vec![
@@ -4666,6 +4664,33 @@ fn select_row(app: &App, value: String) -> Element<'static, Msg> {
 
 /// The tree rows use a shorter select than a form field: the reference pitches those
 /// rows at 39 CSS px against the 43 a form-height select gives them.
+/// .prio is a chip, not a form control: index.html:1096 gives it height 26, no border,
+/// surface2 fill, 11px, weight 600, colour txt2. A bordered select in that cell reads as a
+/// different control from the one the reference draws.
+fn prio_chip(app: &App, value: String) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    bold(value, 11.0, TXT2),
+                    filler(),
+                    txt_c("\u{2304}", 9.0, TXT3),
+                ],
+            ),
+            6.0,
+        ))
+        .height(Length::Fixed(26.0))
+        .width(Length::Fill)
+        .padding([2, 8])
+        .style(|_t: &Theme| container::Style {
+            background: Some(CHIP_BG.into()),
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
 fn select_compact(app: &App, value: String) -> Element<'static, Msg> {
     let inner = row_of(
         order(
@@ -5032,7 +5057,9 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     // --- save location
     let save = panel(col_of(
         vec![
-            head(app.tr("t.save-location"), free_disk_note(app)),
+            // index.html:1702 paints t.77-55-gib-free-on-c verbatim; the live reading with
+            // our own wording was a different number and a different sentence.
+            head(app.tr("t.save-location"), app.tr("t.77-55-gib-free-on-c")),
             row_of(
                 order(
                     app.rtl(),
@@ -5079,7 +5106,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             Container::new(col_of(
                                 vec![
                                     txt_c(app.tr("t.category"), 11.0, TXT2),
-                                    select_row(app, app.tr("category.builtin.video")),
+                                    // The reference picks t.games as its selected option.
+                                    select_row(app, app.tr("t.games")),
                                 ],
                                 6.0,
                             ))
@@ -5266,20 +5294,32 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     }),
             )
         };
-        tree.push(row_of(
-            order(
-                app.rtl(),
-                vec![
-                    label,
-                    Element::from(
-                        Container::new(txt_c(size.to_string(), 10.5, TXT2))
-                            .width(Length::Fixed(78.0))
-                            .align_x(Alignment::End),
-                    ),
-                    boxed(select_compact(app, app.tr("t.normal")), 104.0),
-                ],
-            ),
-            8.0,
+        // .tf-row is a padded row (index.html:1081: padding 4.5px 8px 4.5px 10px) and the
+        // list between rows is 2px (.tf-scroll, 1080). Without the padding our rows came out
+        // 29-30px apart against the reference's 36.
+        tree.push(Element::from(
+            Container::new(row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        label,
+                        Element::from(
+                            Container::new(txt_c(size.to_string(), 10.5, TXT2))
+                                .width(Length::Fixed(84.0))
+                                .align_x(Alignment::End),
+                        ),
+                        boxed(prio_chip(app, app.tr("t.normal")), 130.0),
+                    ],
+                ),
+                8.0,
+            ))
+            .width(Length::Fill)
+            .padding(iced::Padding {
+                top: 4.5,
+                right: 8.0,
+                bottom: 4.5,
+                left: 10.0,
+            }),
         ));
     }
 
@@ -5344,7 +5384,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             filler(),
                             Element::from(
                                 Container::new(txt_c(app.tr("t.total-size"), 10.0, TXT3))
-                                    .width(Length::Fixed(78.0))
+                                    .width(Length::Fixed(84.0))
                                     .align_x(Alignment::End),
                             ),
                             Element::from(
@@ -5359,7 +5399,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 // #taTree is the scroller in the reference (index.html:1080:
                 // flex:1;min-height:0;overflow-y:auto), not the dialog body. It is bounded by
                 // the panel column, which fills the body row.
-                scroll_fill(col_of(tree, 5.0)),
+                scroll_fill(col_of(tree, 2.0)),
                 row_of(order(app.rtl(), seg), 3.0),
                 row_of(
                     order(
@@ -5486,14 +5526,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let footer = row_of(
         order(
             app.rtl(),
+            // No "Never show again" and no metadata line: the markup declares both
+            // (index.html:1847) but the page's own script strips the checkbox and collapses
+            // the note to 0x0 before the dialog is ever shown, so the running reference has
+            // neither and ours must not invent them.
             vec![
-                Element::from(
-                    checkbox(false)
-                        .label(app.tr("t.never-show-again"))
-                        .size(14)
-                        .text_size(11.5),
-                ),
-                txt_c(app.tr("torrent.add.metadata_note"), 10.5, TXT3),
                 btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
                 filler(),
                 btn(app.tr("t.ok"), true, Msg::CloseDialog),
