@@ -2005,8 +2005,11 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
                 ..Default::default()
             }),
     );
+    // The catalogue already says this sentence, translated in every pack (t.engine-rpc).
+    // The chip wears that shape rather than a second wording written here.
     let label = if online {
-        format!("Engine RPC · v{}", app.src.version())
+        let v = app.src.version();
+        tf(app, "t.engine-rpc", &[("{0}", v.as_str())])
     } else {
         app.tr("t.engine-offline-retrying")
     };
@@ -2841,7 +2844,7 @@ fn category_panel(app: &App) -> Element<'static, Msg> {
     let total: u64 = cats.iter().map(|(_, n)| *n).sum::<u64>().max(1);
     let mut rows: Vec<Element<'static, Msg>> = Vec::new();
     if cats.is_empty() {
-        rows.push(txt_c("Nothing yet.", 12.0, TXT3));
+        rows.push(txt_c(app.tr("t.empty-cats"), 12.0, TXT3));
     }
     for (name, n) in cats {
         rows.push(row_of(
