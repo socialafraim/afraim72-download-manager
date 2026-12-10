@@ -19,7 +19,8 @@
 //!   settings page opens with it.
 //! - `AFRAIM72_MINI=1` - the mini monitor's own sample rate history.
 //! - `AFRAIM72_CTX` - `x,y[,confirm]`: opens the row context menu on the first item at that
-//!   point in the frame, or its Remove ask when the third field is `confirm`. The page places
+//!   point in the frame, its Remove ask when the third field is `confirm`, or its queue list
+//!   when it is `queue`. The page places
 //!   its menu from the app rect, which the crop does not start at, so the position belongs to
 //!   the harness and not to the interface.
 

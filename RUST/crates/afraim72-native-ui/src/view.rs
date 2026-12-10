@@ -425,6 +425,10 @@ pub enum Msg {
     CtxRemoveGo,
     /// Open the item's own folder in the platform's file manager.
     CtxOpenFolder(String),
+    /// Move to queue: the menu turns into the engine's own queue list.
+    CtxQueue,
+    /// Put the item in that queue (`queueMove`, browser_api.rs:2395).
+    CtxQueueTo(String),
     Screen(Screen),
     Lang(String),
     TogglePause(String, bool),
@@ -630,6 +634,8 @@ pub struct App {
     ctx: Option<(String, f32, f32)>,
     /// The menu's Remove on a running item asks before it removes; this is that ask.
     ctx_confirm: bool,
+    /// The menu is showing the queue list instead of its own lines.
+    ctx_queue: bool,
     /// The pointer, kept from the last cursor event so CtxOpen knows where it happened.
     cursor: (f32, f32),
     pd_tab: u8,
@@ -3207,6 +3213,7 @@ impl App {
             pd_more: true,
             ctx: None,
             ctx_confirm: false,
+            ctx_queue: false,
             cursor: (0.0, 0.0),
             pd_tab: 0,
             pd_limit_mb: 10,
@@ -3298,8 +3305,14 @@ impl App {
                     .next()
                     .and_then(|v| v.trim().parse().ok())
                     .unwrap_or(0.0);
-                // A third field, "confirm", opens the Remove ask instead of the menu.
-                app.ctx_confirm = parts.next().map(|v| v.trim() == "confirm").unwrap_or(false);
+                // A third field picks the card: "confirm" opens the Remove ask, "queue" the
+                // queue list, and nothing opens the menu itself.
+                let third = parts
+                    .next()
+                    .map(|v| v.trim().to_string())
+                    .unwrap_or_default();
+                app.ctx_confirm = third == "confirm";
+                app.ctx_queue = third == "queue";
                 app.ctx = Some((id, x, y));
             }
         }
@@ -3638,6 +3651,25 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.sel_fresh = true;
         }
         Msg::Key(iced::keyboard::Event::KeyPressed { key, .. }) => {
+            // index.html:4168: Escape closes everything that is open - the row menu, the app
+            // menu, the mini monitor and the dialog. It is the default answer to anything
+            // that is asking something.
+            if matches!(
+                key,
+                iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape)
+            ) {
+                if app.ctx.is_some() {
+                    app.ctx = None;
+                    app.ctx_confirm = false;
+                    app.ctx_queue = false;
+                } else if app.menu {
+                    app.menu = false;
+                    app.langsub = false;
+                } else if app.dialog.is_some() {
+                    return update(app, Msg::CloseDialog);
+                }
+                return Task::none();
+            }
             if matches!(
                 key,
                 iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
@@ -4032,10 +4064,27 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::CtxOpen(id) => {
             app.ctx = Some((id, app.cursor.0, app.cursor.1));
             app.ctx_confirm = false;
+            app.ctx_queue = false;
+        }
+        Msg::CtxQueue => app.ctx_queue = true,
+        Msg::CtxQueueTo(queue) => {
+            if let Some((id, _, _)) = app.ctx.clone() {
+                if let Err(e) = app
+                    .src
+                    .rpc("queueMove", serde_json::json!({ "id": id, "queue": queue }))
+                {
+                    app.notice = Some((true, e));
+                }
+                app.refresh();
+            }
+            app.ctx = None;
+            app.ctx_confirm = false;
+            app.ctx_queue = false;
         }
         Msg::CtxClose => {
             app.ctx = None;
             app.ctx_confirm = false;
+            app.ctx_queue = false;
         }
         Msg::CtxRemove(id) => {
             let running = app
@@ -4064,6 +4113,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
             app.ctx = None;
             app.ctx_confirm = false;
+            app.ctx_queue = false;
         }
         Msg::CtxRemoveGo => {
             if let Some((id, _, _)) = app.ctx.clone() {
@@ -9241,6 +9291,7 @@ fn remove_item(app: &mut App, id: &str) {
     }
     app.ctx = None;
     app.ctx_confirm = false;
+    app.ctx_queue = false;
     app.refresh();
 }
 
@@ -9280,6 +9331,12 @@ fn ctx_item(
         cells.push(filler());
         cells.push(txt_c(if app.rtl() { "‹" } else { "›" }, 12.5, TXT3));
     }
+    // A row whose only cell is the label would sit at the row's left edge in either
+    // direction. The page right-aligns its menu lines under `[dir=rtl]` (index.html:333), so
+    // a filler takes the left side and the label lands on the start edge.
+    if app.rtl() && cells.len() == 1 {
+        cells.push(filler());
+    }
     let body = Element::from(
         Container::new(row_of(order(app.rtl(), cells), 9.0))
             .width(Length::Fill)
@@ -9310,11 +9367,11 @@ fn ctx_item(
 /// The row's context menu (index.html:559 #ctxmenu): 252px wide, radius 13, 7px of padding,
 /// opened where the pointer was and kept inside the window.
 ///
-/// What is live is what the engine can back: Resume, when the item is paused, and Properties,
-/// which opens the item's progress dialog. The rest are painted in the reference's own
-/// disabled ink - Open, Open folder, Redownload and Stop are `.dis` in the reference too, and
-/// Move / Rename, Refresh address and Move to queue only raise a "prototype" toast there, so
-/// none of them is shipped as a control that pretends to work.
+/// What is live is what the engine can back: Remove, Open folder, Resume when the item is
+/// paused, Move to queue (whose lines send `queueMove`) and Properties. The rest are painted
+/// in the reference's own disabled ink - Open, Redownload and Stop are `.dis` in the reference
+/// too, and Move / Rename and Refresh address only raise a "prototype" toast there, so none of
+/// them is shipped as a control that pretends to work. Open waits on the engine's `open_item`.
 fn ctx_layer(app: &App) -> Element<'static, Msg> {
     let Some((id, x, y)) = app.ctx.clone() else {
         return Element::from(text(" "));
@@ -9365,8 +9422,88 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
                 ..Default::default()
             }),
         );
+        // Kept inside the window: the card is 300 wide and about 120 tall, so the furthest
+        // it may start is the window less its own size and the same 8px margin the menu uses.
         let max_x = (app.win_w - 300.0 - 8.0).max(8.0);
-        let max_y = (app.win_h - 200.0).max(8.0);
+        let max_y = (app.win_h - 120.0 - 8.0).max(8.0);
+        return Element::from(
+            Container::new(
+                Container::new(card)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Alignment::Start)
+                    .align_y(Alignment::Start)
+                    .padding(iced::Padding {
+                        top: y.min(max_y).max(8.0),
+                        right: 0.0,
+                        bottom: 0.0,
+                        left: x.min(max_x).max(8.0),
+                    }),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill),
+        );
+    }
+    // Move to queue: the reference's submenu (`#ctxmenu .sub`, index.html:573) as a card of
+    // its own - 190 wide at least, 6 of padding, 11 radius. Its lines are the page's own:
+    // the four queue keys in the page's order (index.html:2950-2954), each sending `queueMove`
+    // with the engine queue in that position, and DeQueue, which the page only toasted and
+    // the engine has no call for, so it stays grey.
+    if app.ctx_queue {
+        let (_, x, y) = app.ctx.clone().unwrap_or((String::new(), 0.0, 0.0));
+        let queues: Vec<String> = app
+            .src
+            .settings()
+            .queues
+            .into_iter()
+            .map(|(name, _, _)| name)
+            .collect();
+        let keys = [
+            "t.main-download-queue",
+            "t.synchronization-queue",
+            "t.video-queue",
+            "t.nightly-backups",
+        ];
+        let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+        for (i, key) in keys.iter().enumerate() {
+            let to = queues.get(i).cloned();
+            rows.push(ctx_item(
+                app,
+                app.tr(key),
+                to.is_some(),
+                false,
+                false,
+                None,
+                false,
+                to.map(Msg::CtxQueueTo),
+            ));
+        }
+        rows.push(rule());
+        rows.push(ctx_item(
+            app,
+            app.tr("t.dequeue"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ));
+        let card = Container::new(Column::with_children(rows).spacing(2).width(Length::Fill))
+            .padding(6)
+            .width(Length::Fixed(190.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(11).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.18),
+                    offset: iced::Vector::new(0.0, 18.0),
+                    blur_radius: 44.0,
+                },
+                ..Default::default()
+            });
+        let max_x = (app.win_w - 190.0 - 8.0).max(8.0);
+        let max_y = (app.win_h - 210.0 - 8.0).max(8.0);
         return Element::from(
             Container::new(
                 Container::new(card)
@@ -9472,12 +9609,12 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
         ctx_item(
             app,
             app.tr("t.move-to-queue"),
-            false,
+            !app.src.settings().queues.is_empty(),
             false,
             false,
             None,
             true,
-            None,
+            Some(Msg::CtxQueue),
         ),
         rule(),
         ctx_item(
