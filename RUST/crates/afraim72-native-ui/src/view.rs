@@ -1122,6 +1122,39 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
     )
 }
 
+/// A primary button with a leading mark. The reference's Start download carries
+/// `#i-download` beside its label (index.html:1999).
+fn btn_pri_icon(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Element<'static, Msg> {
+    let label = label.into();
+    Element::from(
+        button(Element::from(row_of(
+            order(
+                rtl,
+                vec![
+                    bar_glyph(icon, Color::WHITE),
+                    Element::from(
+                        text(label.clone())
+                            .size(12.5)
+                            .font(font_for(&label))
+                            .color(Color::WHITE)
+                            .shaping(Shaping::Advanced)
+                            .wrapping(text::Wrapping::None),
+                    ),
+                ],
+            ),
+            7.0,
+        )))
+        .padding([8, 16])
+        .on_press(msg)
+        .style(|_t: &Theme, _s| button::Style {
+            background: Some(ACC.into()),
+            text_color: Color::WHITE,
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
 /// A button the engine cannot back yet: shown, dimmed, with no action. The reason is
 /// printed next to it by the caller; hiding it would hide the gap.
 fn btn_off(label: impl Into<String>) -> Element<'static, Msg> {
@@ -2128,19 +2161,125 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// The bottom bar's own marks, drawn as paths: the reference paints 14x14 SVG symbols
+/// there (`#i-pause`, `#i-play`, `#i-calendar`, `#i-plus`, index.html:1251-1258) and a
+/// typed character is a different glyph in every font and a tofu box in the packs that
+/// lack it.
+struct BarIcon {
+    kind: u8,
+    color: Color,
+}
+
+impl canvas::Program<Msg> for BarIcon {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        // The reference's symbols are drawn on a 24-unit grid; this keeps their proportions
+        // at whatever size the bar asks for.
+        let p = |x: f32, y: f32| iced::Point::new(w * x / 24.0, h * y / 24.0);
+        let stroke = canvas::Stroke::default()
+            .with_width((2.0 * w / 24.0).max(1.0))
+            .with_color(self.color);
+        let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            canvas::Path::rectangle(
+                p(x0, y0),
+                iced::Size::new(w * (x1 - x0) / 24.0, h * (y1 - y0) / 24.0),
+            )
+        };
+        match self.kind {
+            // pause: two bars
+            0 => {
+                frame.fill(&rect(6.0, 5.0, 10.0, 19.0), self.color);
+                frame.fill(&rect(14.0, 5.0, 18.0, 19.0), self.color);
+            }
+            // play: a solid triangle, pointing the way the language reads
+            1 | 2 => {
+                let (a, b, c) = if self.kind == 1 {
+                    (p(7.0, 4.5), p(19.0, 12.0), p(7.0, 19.5))
+                } else {
+                    (p(17.0, 4.5), p(5.0, 12.0), p(17.0, 19.5))
+                };
+                frame.fill(
+                    &canvas::Path::new(|bld| {
+                        bld.move_to(a);
+                        bld.line_to(b);
+                        bld.line_to(c);
+                        bld.close();
+                    }),
+                    self.color,
+                );
+            }
+            // calendar: a body, two hanging ticks and the rule under the head
+            3 => {
+                frame.stroke(&rect(3.0, 5.0, 21.0, 21.0), stroke);
+                frame.stroke(&canvas::Path::line(p(8.0, 3.0), p(8.0, 7.0)), stroke);
+                frame.stroke(&canvas::Path::line(p(16.0, 3.0), p(16.0, 7.0)), stroke);
+                frame.stroke(&canvas::Path::line(p(3.0, 11.0), p(21.0, 11.0)), stroke);
+            }
+            // plus: two strokes
+            4 => {
+                frame.stroke(&canvas::Path::line(p(12.0, 5.0), p(12.0, 19.0)), stroke);
+                frame.stroke(&canvas::Path::line(p(5.0, 12.0), p(19.0, 12.0)), stroke);
+            }
+            // download: an arrow into a tray
+            _ => {
+                frame.stroke(&canvas::Path::line(p(12.0, 3.0), p(12.0, 15.0)), stroke);
+                frame.stroke(
+                    &canvas::Path::new(|bld| {
+                        bld.move_to(p(7.0, 10.0));
+                        bld.line_to(p(12.0, 15.0));
+                        bld.line_to(p(17.0, 10.0));
+                    }),
+                    stroke,
+                );
+                frame.stroke(&canvas::Path::line(p(4.0, 20.0), p(20.0, 20.0)), stroke);
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// One 14x14 mark for the bar, the size `.bottombar .b svg` gives the reference's symbols.
+fn bar_glyph(kind: u8, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        canvas::Canvas::new(BarIcon { kind, color })
+            .width(Length::Fixed(14.0))
+            .height(Length::Fixed(14.0)),
+    )
+}
+
 /// `.bottombar .b`: a plain item on the dark bar - the label and its icon, no chip behind
 /// them, which is what the reference draws for Pause all, Resume all and Scheduler.
-fn bar_item(label: impl Into<String>, msg: Msg) -> Element<'static, Msg> {
+fn bar_item(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Element<'static, Msg> {
     let label = label.into();
     Element::from(
-        button(Element::from(
-            text(label.clone())
-                .size(12.5)
-                .font(font_for(&label))
-                .color(BAR_INK)
-                .shaping(Shaping::Advanced)
-                .wrapping(text::Wrapping::None),
-        ))
+        button(Element::from(row_of(
+            order(
+                rtl,
+                vec![
+                    bar_glyph(icon, BAR_INK),
+                    Element::from(
+                        text(label.clone())
+                            .size(12.5)
+                            .font(font_for(&label))
+                            .color(BAR_INK)
+                            .shaping(Shaping::Advanced)
+                            .wrapping(text::Wrapping::None),
+                    ),
+                ],
+            ),
+            7.0,
+        )))
         .padding([8, 13])
         .on_press(msg)
         .style(|_t: &Theme, status| button::Style {
@@ -2158,6 +2297,44 @@ fn bar_item(label: impl Into<String>, msg: Msg) -> Element<'static, Msg> {
             } else {
                 BAR_INK
             },
+            border: iced::border::rounded(9),
+            ..Default::default()
+        }),
+    )
+}
+
+/// `.bottombar .b.pri`: the accent item that opens Add URL - a filled button, not a chip.
+fn bar_item_pri(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Element<'static, Msg> {
+    let label = label.into();
+    Element::from(
+        button(Element::from(row_of(
+            order(
+                rtl,
+                vec![
+                    bar_glyph(icon, Color::WHITE),
+                    Element::from(
+                        text(label.clone())
+                            .size(12.5)
+                            .font(font_for(&label))
+                            .color(Color::WHITE)
+                            .shaping(Shaping::Advanced)
+                            .wrapping(text::Wrapping::None),
+                    ),
+                ],
+            ),
+            7.0,
+        )))
+        .padding([8, 16])
+        .on_press(msg)
+        .style(|_t: &Theme, status| button::Style {
+            background: Some(
+                match status {
+                    button::Status::Hovered | button::Status::Pressed => c(0x3B, 0x84, 0xE8),
+                    _ => ACC,
+                }
+                .into(),
+            ),
+            text_color: Color::WHITE,
             border: iced::border::rounded(9),
             ..Default::default()
         }),
@@ -2207,14 +2384,23 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
             .on_press(Msg::ClearNotice),
         );
     }
+    // The reference's bar is Pause all, Resume all, a hairline, Scheduler (a calendar, not a
+    // gear) and Add URL, each label beside a 14px symbol (index.html:1518-1523). The play
+    // triangle is the one mark that follows the reading direction: the page swaps it for
+    // #i-play-rtl under RTL (index.html:3201).
     let items = order(
         app.rtl(),
         vec![
-            bar_item(format!("⏸  {}", app.tr("t.pause-all")), Msg::PauseAll),
-            bar_item(format!("▶  {}", app.tr("t.resume-all")), Msg::ResumeAll),
+            bar_item(app.rtl(), 0, app.tr("t.pause-all"), Msg::PauseAll),
+            bar_item(
+                app.rtl(),
+                if app.rtl() { 2 } else { 1 },
+                app.tr("t.resume-all"),
+                Msg::ResumeAll,
+            ),
             bar_sep(),
-            bar_item(format!("⚙  {}", app.tr("t.scheduler")), Msg::Scheduler),
-            btn(format!("+  {}", app.tr("t.add-url")), true, Msg::AddUrl),
+            bar_item(app.rtl(), 3, app.tr("t.scheduler"), Msg::Scheduler),
+            bar_item_pri(app.rtl(), 4, app.tr("t.add-url"), Msg::AddUrl),
         ],
     );
     Element::from(
@@ -6797,7 +6983,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 filler(),
                 btn_off(app.tr("t.download-later")),
-                btn(app.tr("t.start-download"), true, Msg::StartVideo),
+                btn_pri_icon(app.rtl(), 5, app.tr("t.start-download"), Msg::StartVideo),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
             ],
         ),
@@ -8269,8 +8455,12 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
         Container::new(col_dir(
             app,
             vec![
+                // The reference's title names its own binary (Afraim72.exe) while the
+                // command under it is this tree's afraim72-cli. One dialog must not name
+                // two programs: the title names the one that ships, and the phrase beside
+                // it stays the catalogue's.
                 bold(
-                    app.tr("t.afraim72-exe-headless-cli"),
+                    format!("afraim72-cli — {}", app.tr("t.headless-cli")),
                     14.0,
                     c(0xEA, 0xF2, 0xFF),
                 ),
