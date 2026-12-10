@@ -5490,7 +5490,19 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         ..Default::default()
                     }),
                 ),
-                col_of(vec![bold(app.tr("t.add-torrent"), 14.0, TXT)], 2.0),
+                // The head names the torrent the engine handed us, not the dialog: the
+                // reference reads "From Space [FitGirl Repack]" over the metadata line.
+                col_of(
+                    vec![
+                        bold(content_src.name.clone(), 14.0, TXT),
+                        txt_c(
+                            app.tr("t.add-torrent-bittorrent-engine-1-77-gib-metadata"),
+                            10.5,
+                            TXT3,
+                        ),
+                    ],
+                    2.0,
+                ),
                 filler(),
                 Element::from(
                     Container::new(txt_c(app.tr("torrent.add.dht"), 10.5, TXT2))
