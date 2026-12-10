@@ -715,11 +715,65 @@ fn filler() -> Element<'static, Msg> {
     Element::from(text(" ").width(Length::Fill))
 }
 
+/// Every run of Latin letters, digits and the punctuation that lives inside them is wrapped
+/// in a first-strong isolate (U+2068) and popped (U+2069) before the string reaches a text
+/// widget. This is the single place the direction of a mixed string is settled: an Arabic
+/// sentence keeps its words where the pack put them, and a Latin word or number inside it
+/// keeps its own order instead of dragging its neighbours. In a left-to-right string the
+/// isolate changes nothing visible, so one rule serves both directions and nothing else in
+/// the file has to know which way the window reads.
+fn isolated_runs(s: &str) -> String {
+    let latin = |c: char| {
+        c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/' | ':' | '+' | '%' | '\\')
+    };
+    // A separator between two Latin characters belongs to the run: `1.77 GiB`, `AFRAIM72 BT`
+    // and `AFRAIM72 BT · DHT` are one thing on the page and must travel as one, or an
+    // Arabic sentence reorders their pieces around each other.
+    let glue = |c: char| c == ' ' || c == '\u{00B7}';
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len() + 8);
+    let mut run = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if latin(c) {
+            run.push(c);
+            i += 1;
+            continue;
+        }
+        if glue(c) && run.chars().last().is_some_and(latin) {
+            let mut j = i;
+            while j < chars.len() && glue(chars[j]) {
+                j += 1;
+            }
+            if chars.get(j).copied().is_some_and(latin) {
+                run.extend(chars[i..j].iter());
+                i = j;
+                continue;
+            }
+        }
+        if !run.is_empty() {
+            out.push('\u{2068}');
+            out.push_str(&run);
+            out.push('\u{2069}');
+            run.clear();
+        }
+        out.push(c);
+        i += 1;
+    }
+    if !run.is_empty() {
+        out.push('\u{2068}');
+        out.push_str(&run);
+        out.push('\u{2069}');
+    }
+    out
+}
+
 fn micro(s: impl Into<String>) -> Element<'static, Msg> {
     // `.micro{letter-spacing:.14em;text-transform:uppercase}` (index.html:86): the page
     // sets every micro label in capitals, so the native one is capitalised here rather
     // than at each of its call sites.
-    let s = s.into().to_uppercase();
+    let s = isolated_runs(&s.into().to_uppercase());
     Element::from(
         text(s.clone())
             .size(10.5)
@@ -730,7 +784,7 @@ fn micro(s: impl Into<String>) -> Element<'static, Msg> {
 }
 
 fn txt_c(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
-    let s = s.into();
+    let s = isolated_runs(&s.into());
     Element::from(
         text(s.clone())
             .size(size)
@@ -741,7 +795,7 @@ fn txt_c(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg>
 }
 
 fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> {
-    let s = s.into();
+    let s = isolated_runs(&s.into());
     Element::from(
         text(s.clone())
             .size(size)
@@ -2135,7 +2189,7 @@ fn toggle(on: bool) -> Element<'static, Msg> {
 fn filled(app: &App, key: &str, pairs: &[(&str, &str)]) -> String {
     let mut s = app.tr(key).to_string();
     for (slot, value) in pairs {
-        s = s.replace(slot, &format!("\u{2068}{value}\u{2069}"));
+        s = s.replace(slot, value);
     }
     s
 }
@@ -3241,6 +3295,12 @@ impl App {
             app.url = url;
             app.dialog = Some(Dialog::Url);
             let _ = update(&mut app, Msg::StartUrl);
+        }
+        // The queues page is reached by a click in the shipped window; a render harness has
+        // no cursor, so this names the page directly. Debug builds only.
+        #[cfg(debug_assertions)]
+        if std::env::var("AFRAIM72_QUEUES").is_ok() {
+            app.screen = Screen::Torrents;
         }
         // A screenshot harness needs the app menu open without a click, and its Language
         // submenu expanded when the capture is of that state.
@@ -11003,12 +11063,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 rows.push(set_row(
                     app,
                     name,
-                    &ltr_run(&queue_row_sentence(
-                        app,
-                        count,
-                        *conc,
-                        finish_word(app, fin),
-                    )),
+                    &queue_row_sentence(app, count, *conc, finish_word(app, fin)),
                     // Running is derived from the engine's own items in this queue; Idle is
                     // the absence of one. Scheduled and Paused have no field in the settings
                     // reply, so they are not painted at all.
