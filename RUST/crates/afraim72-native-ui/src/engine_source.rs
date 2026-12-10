@@ -110,16 +110,8 @@ impl view::Source for EngineSource {
         }
     }
 
-    fn torrents(&self) -> Vec<view::TorrentRow> {
-        self.torrents
-            .list()
-            .into_iter()
-            .map(|t| view::TorrentRow {
-                id: t.id,
-                name: t.name,
-                state: t.state,
-            })
-            .collect()
+    fn torrents(&self) -> Vec<String> {
+        self.torrents.list().into_iter().map(|t| t.id).collect()
     }
 
     fn details(&self, id: &str) -> Option<view::Details> {

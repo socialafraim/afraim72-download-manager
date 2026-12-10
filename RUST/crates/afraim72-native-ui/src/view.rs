@@ -166,13 +166,6 @@ pub struct Item {
 }
 
 #[derive(Debug, Clone)]
-pub struct TorrentRow {
-    pub id: String,
-    pub name: String,
-    pub state: String,
-}
-
-#[derive(Debug, Clone)]
 pub struct Details {
     pub name: String,
     pub state: String,
@@ -212,7 +205,7 @@ pub trait Source: Send {
     fn version(&self) -> String;
     fn items(&self) -> Vec<Item>;
     fn speed_bps(&self) -> u64;
-    fn torrents(&self) -> Vec<TorrentRow>;
+    fn torrents(&self) -> Vec<String>;
     fn details(&self, id: &str) -> Option<Details>;
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
@@ -316,7 +309,6 @@ mod name_tests {
 pub enum Screen {
     Downloads,
     Settings,
-    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -528,7 +520,10 @@ pub struct App {
     screen: Screen,
     items: Vec<Item>,
     speed_bps: u64,
-    torrents: Vec<TorrentRow>,
+    /// The ids the engine has as torrent jobs. Nothing lists them any more: the page
+    /// that did is gone, and the details dialog has no route. This is what the render
+    /// harness selects from to paint that dialog, and what a future route would list.
+    torrents: Vec<String>,
     selected: Option<String>,
     /// What the engine said about the last bridge-token regeneration, in its own words.
     bridge_note: Option<String>,
@@ -2886,28 +2881,6 @@ fn settings_screen(app: &App) -> Element<'static, Msg> {
     )
 }
 
-fn about_screen(app: &App) -> Element<'static, Msg> {
-    let body = col_of(
-        vec![
-            bold(app.tr("nav.about"), 13.5, TXT),
-            card(col_of(
-                vec![
-                    txt_c(format!("{BRAND} {}", app.src.version()), 12.0, TXT),
-                    txt_c(app.tr("settings.readonly"), 11.5, TXT3),
-                ],
-                8.0,
-            )),
-        ],
-        12.0,
-    );
-    Element::from(
-        scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
-        ))
-        .height(Length::Fill),
-    )
-}
-
 // ---------------------------------------------------------------------------
 // The application
 // ---------------------------------------------------------------------------
@@ -3351,7 +3324,7 @@ impl App {
         // this hook is the only way to paint it for a render. Debug builds only.
         #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_TORRENT").is_ok() {
-            app.selected = app.torrents.first().map(|t| t.id.clone());
+            app.selected = app.torrents.first().cloned();
             app.refresh_details();
             app.dialog = Some(Dialog::Details);
         }
@@ -4058,7 +4031,6 @@ fn view(app: &App) -> Element<'_, Msg> {
     let body: Element<'static, Msg> = match app.screen {
         Screen::Downloads => dashboard(app),
         Screen::Settings => settings_screen(app),
-        Screen::About => about_screen(app),
     };
 
     // The command bar is the content column's own last row, not a layer over it: the
@@ -12901,7 +12873,7 @@ mod dialog_reachability_tests {
         fn speed_bps(&self) -> u64 {
             0
         }
-        fn torrents(&self) -> Vec<TorrentRow> {
+        fn torrents(&self) -> Vec<String> {
             Vec::new()
         }
         fn details(&self, _id: &str) -> Option<Details> {

@@ -123,12 +123,8 @@ impl view::Source for Fixture {
         }
     }
 
-    fn torrents(&self) -> Vec<view::TorrentRow> {
-        vec![view::TorrentRow {
-            id: "t1".into(),
-            name: "debian-13-netinst".into(),
-            state: "Seeding".into(),
-        }]
+    fn torrents(&self) -> Vec<String> {
+        vec!["t1".to_string()]
     }
 
     fn details(&self, id: &str) -> Option<view::Details> {
