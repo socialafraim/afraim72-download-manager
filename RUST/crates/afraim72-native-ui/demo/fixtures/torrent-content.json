@@ -1,0 +1,14 @@
+{
+  "name": "From Space [FitGirl Repack]",
+  "size": "1.77 GiB",
+  "files": [
+    { "depth": 0, "selected": true, "name": "From Space [FitGirl Repack]", "size": "1.77 GiB" },
+    { "depth": 1, "selected": true, "name": "MD5", "size": "101.4 KiB" },
+    { "depth": 1, "selected": true, "name": "fg-01.bin", "size": "927.0 MiB" },
+    { "depth": 1, "selected": true, "name": "fg-02.bin", "size": "492.4 MiB" },
+    { "depth": 1, "selected": true, "name": "fg-03.bin", "size": "26.3 MiB" },
+    { "depth": 1, "selected": true, "name": "fg-optional-bonus-content.bin", "size": "361.8 MiB" },
+    { "depth": 1, "selected": true, "name": "setup.exe", "size": "6.2 MiB" },
+    { "depth": 1, "selected": true, "name": "Verify BIN files before installation.bat", "size": "69 B" }
+  ]
+}

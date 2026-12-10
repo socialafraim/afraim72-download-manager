@@ -206,11 +206,35 @@ pub struct SettingsView {
     pub theme: String,
 }
 
+/// One row of the torrent content picker. The size is the engine's own figure as the
+/// source prints it: the picker shows what the engine said, never a number computed here.
+#[derive(Debug, Clone)]
+pub struct TorrentFile {
+    /// 0 for the torrent itself, 1 for a file inside it.
+    pub depth: u8,
+    pub selected: bool,
+    pub name: String,
+    pub size: String,
+}
+
+/// The open torrent as the content picker shows it: its name, its size, and its files.
+/// Empty when nothing is open, and then the picker draws no rows rather than a sample.
+#[derive(Debug, Clone, Default)]
+pub struct TorrentContent {
+    pub name: String,
+    pub size: String,
+    pub files: Vec<TorrentFile>,
+}
+
 pub trait Source: Send {
     fn version(&self) -> String;
     fn items(&self) -> Vec<Item>;
     fn speed_bps(&self) -> u64;
     fn torrents(&self) -> Vec<String>;
+    /// The open torrent's content picker, as the engine reports it.
+    fn torrent_content(&self) -> TorrentContent {
+        TorrentContent::default()
+    }
     fn details(&self, id: &str) -> Option<Details>;
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
@@ -5116,6 +5140,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         8.0,
     ));
 
+    // The open torrent, as the engine reports it: the information panel's size and the
+    // content picker's rows and counters all read from this one answer.
+    let content_src = app.src.torrent_content();
+
     // --- torrent information
     let info = panel(col_of(
         vec![
@@ -5126,13 +5154,13 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 // so its punctuation stays where the pack put it in either direction.
                 let note = free_disk_note(app);
                 if note.is_empty() {
-                    txt_c("1.77 GiB".to_string(), 11.0, TXT)
+                    txt_c(content_src.size.clone(), 11.0, TXT)
                 } else {
                     row_of(
                         order(
                             app.rtl(),
                             vec![
-                                txt_c("1.77 GiB".to_string(), 11.0, TXT),
+                                txt_c(content_src.size.clone(), 11.0, TXT),
                                 txt_c(note, 11.0, TXT3),
                             ],
                         ),
@@ -5162,18 +5190,18 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         Element::from(Container::new(col_of(vec![save, options, info], 6.0)).height(Length::Fill));
 
     // --- content tree
-    let rows: Vec<(u8, bool, &str, &str)> = vec![
-        (0, true, "From Space [FitGirl Repack]", "1.77 GiB"),
-        (1, true, "MD5", "101.4 KiB"),
-        (1, true, "fg-01.bin", "927.0 MiB"),
-        (1, true, "fg-02.bin", "492.4 MiB"),
-        (1, true, "fg-03.bin", "26.3 MiB"),
-        (1, true, "fg-optional-bonus-content.bin", "361.8 MiB"),
-        (1, true, "setup.exe", "6.2 MiB"),
-        (1, true, "Verify BIN files before installation.bat", "69 B"),
-    ];
+    // Every row here comes from the source: the engine's own file list, not a fixture
+    // written into this file.
+    // The pack counts every row it lists, the torrent's own root included: the reference's
+    // own counter reads 8 of 8 for this fixture, and the root is one of the rows on screen.
+    let total_files = content_src.files.len();
+    let selected_files = content_src.files.iter().filter(|f| f.selected).count();
     let mut tree: Vec<Element<'static, Msg>> = Vec::new();
-    for (depth, on, name, size) in rows {
+    for f in &content_src.files {
+        let depth = f.depth;
+        let on = f.selected;
+        let name = f.name.clone();
+        let size = f.size.clone();
         let lead = if depth == 0 {
             vec![txt_c("⌄", 11.0, TXT3), glyph(4)]
         } else {
@@ -5181,7 +5209,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         };
         let mut cells = vec![Element::from(checkbox(on).size(14))];
         cells.extend(lead);
+        // The name keeps its natural width and the row's spare space goes to a filler
+        // after it: a Fill text inside a shrinking row collapses to an ellipsis.
         cells.push(txt_c(name.to_string(), 11.5, TXT));
+        cells.push(filler());
         let inner = row_of(order(app.rtl(), cells), 7.0);
         let label = if depth == 0 {
             Element::from(Container::new(inner).width(Length::Fill))
@@ -5235,14 +5266,18 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 // The pack's own counters, with the fixture's numbers filled in: no English
                 // sentence is assembled here, so the Arabic window reads Arabic.
                 head(
-                    filled(app, "torrent.content.items", &[("{n}", "8")]),
+                    filled(
+                        app,
+                        "torrent.content.items",
+                        &[("{n}", &format!("{}", total_files))],
+                    ),
                     filled(
                         app,
                         "torrent.content.selected_summary",
                         &[
-                            ("{selected}", "8"),
-                            ("{total}", "8"),
-                            ("{size}", "1.77 GiB"),
+                            ("{selected}", &selected_files.to_string()),
+                            ("{total}", &total_files.to_string()),
+                            ("{size}", &content_src.size),
                         ],
                     ),
                 ),
@@ -5283,7 +5318,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     ),
                     8.0,
                 ),
-                Element::from(Container::new(col_of(tree, 5.0)).height(Length::Fill)),
+                // The tree is its content's height, not Fill: a Fill child inside the
+                // scrolling body has no height of its own and paints nothing, which is how
+                // this panel came up with its header and no rows.
+                Element::from(col_of(tree, 5.0)),
                 row_of(order(app.rtl(), seg), 3.0),
                 row_of(
                     order(
@@ -5296,7 +5334,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                         filled(
                                             app,
                                             "torrent.content.files_selected",
-                                            &[("{done}", "8"), ("{total}", "8")],
+                                            &[
+                                                ("{done}", &selected_files.to_string()),
+                                                ("{total}", &total_files.to_string()),
+                                            ],
                                         ),
                                         10.5,
                                         TXT2,
@@ -5305,7 +5346,10 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                         filled(
                                             app,
                                             "torrent.content.size_of_total",
-                                            &[("{size}", "1.77 GiB"), ("{total_size}", "1.77 GiB")],
+                                            &[
+                                                ("{size}", &content_src.size),
+                                                ("{total_size}", &content_src.size),
+                                            ],
                                         ),
                                         10.0,
                                         TXT3,
@@ -5331,11 +5375,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     let body = row_top(order(app.rtl(), vec![boxed(left, 380.0), content]), 12.0);
-    // no scrollable here: a scroll gives unbounded height, and a column that asks for
-    // the body's height inside it collapses to nothing. The card is a fixed 820 and the
-    // content fits it, which is the reference's own arrangement.
-    let body = Element::from(Container::new(body).height(Length::Fill));
-
+    // The body scrolls: index.html:377 is `.dlg-body{overflow-y:auto;flex:1;min-height:0}`,
+    // a flex child that scrolls inside the dialog's capped height. A scrollable at Fill is
+    // bounded here because the card's height is fixed and the header, rules and footer are
+    // natural height; the collapse this used to guard against is a scrollable that is the
+    // Fill child of a column sized by its own content, which is not this arrangement.
     let header = row_of(
         order(
             app.rtl(),

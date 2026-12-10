@@ -131,6 +131,43 @@ impl view::Source for Fixture {
         }
     }
 
+    /// The content picker's fixture. It lives in fixtures/torrent-content.json so the
+    /// render harness can build the reference page's tree from the same file: one fixture
+    /// feeds both halves of the pair.
+    fn torrent_content(&self) -> view::TorrentContent {
+        let raw = include_str!("../fixtures/torrent-content.json");
+        let v: serde_json::Value =
+            serde_json::from_str(raw).expect("the content fixture is the demo's own file");
+        let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let files = v
+            .get("files")
+            .and_then(|x| x.as_array())
+            .map(|a| {
+                a.iter()
+                    .map(|f| view::TorrentFile {
+                        depth: f.get("depth").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+                        selected: f.get("selected").and_then(|x| x.as_bool()).unwrap_or(false),
+                        name: f
+                            .get("name")
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        size: f
+                            .get("size")
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        view::TorrentContent {
+            name: text("name"),
+            size: text("size"),
+            files,
+        }
+    }
+
     fn torrents(&self) -> Vec<String> {
         vec!["t1".to_string()]
     }
@@ -356,10 +393,17 @@ fn settings_store() -> serde_json::Map<String, serde_json::Value> {
     .clone()
 }
 
+/// Which sources this binary was built from: printed once at start so a render can carry
+/// proof of the code that produced it, instead of a promise that the build was fresh.
+fn source_stamp() -> &'static str {
+    env!("AFRAIM72_SRC_HASH")
+}
+
 fn main() -> iced::Result {
     let dir = std::env::var("AFRAIM72_LANG_DIR").unwrap_or_else(|_| "/tmp/data/lang".into());
     let catalog = i18n::Catalog::load(Path::new(&dir));
     let lang = std::env::var("AFRAIM72_UI_LANG").unwrap_or_else(|_| "en".into());
+    println!("SOURCE-HASH {}", source_stamp());
     println!("{}", catalog.drift_line(&["en", "ar", "fr"]));
     println!("locales loaded: {}", catalog.locales().len());
     // A channel nobody writes to: the window without a shell, exactly as lib.rs describes.
