@@ -6437,9 +6437,12 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(
             vec![
-                header,
-                body,
-                txt_c(app.tr("vi.unavailable"), 10.5, TXT3),
+                header, body,
+                // The line that stood here said the engine has no folder picker and no
+                // scheduling. Both were true when it was written and neither is now: the
+                // folder box opens the in-app picker, and the engine answers schedulerGet
+                // and schedulerSet. Narrowing the sentence would mean editing the packs,
+                // so the line comes out and the key stays in them for the i18n side.
                 footer,
             ],
             14.0,
