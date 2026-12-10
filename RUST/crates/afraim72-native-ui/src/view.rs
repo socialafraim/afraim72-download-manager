@@ -3180,6 +3180,19 @@ impl App {
             let _ = update(&mut app, Msg::SetLanguage("fr".to_string()));
             let _ = update(&mut app, Msg::SettingsCancel);
         }
+        // A proof hook for the contents dialog's footer: the same message its OK, its Cancel
+        // and its close box send, dispatched through the same `update`. Debug builds only.
+        #[cfg(debug_assertions)]
+        if std::env::var("AFRAIM72_CONTENT_CLOSE").is_ok() {
+            let _ = update(&mut app, Msg::OpenContent);
+            let opened = app.dialog.as_ref().map(|d| format!("{d:?}"));
+            let _ = update(&mut app, Msg::CloseDialog);
+            eprintln!(
+                "CONTENT opened={:?} closed={:?}",
+                opened,
+                app.dialog.as_ref().map(|d| format!("{d:?}"))
+            );
+        }
         // A proof hook for the torrent dialog's folder button: the same messages the button
         // and the picker's own confirm send, dispatched through the same `update`. It shows
         // the picker lands the chosen folder in the dialog's field and comes back to the
@@ -3307,6 +3320,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 Some(Dialog::Settings)
             } else if app.dialog == Some(Dialog::Picker) && app.pick_mode == 5 {
                 Some(Dialog::Content)
+            // The torrent dialog opens its own contents, so closing them goes back to it
+            // rather than dropping the window behind the page the person was working on.
+            } else if app.dialog == Some(Dialog::Content) {
+                Some(Dialog::Torrent)
             } else {
                 None
             }
