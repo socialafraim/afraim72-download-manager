@@ -419,7 +419,7 @@ pub enum Msg {
     SetPage(u8),
     BridgeRegen,
     /// The window's logical width, so the layout can answer the screen it is on.
-    WinW(f32),
+    WinSize(f32, f32),
     /// The monitor the window sits on, asked once at startup so the first frame fits it.
     MonitorSize(Option<iced::Size>),
     BridgeProbe,
@@ -533,6 +533,7 @@ pub struct App {
     bridge_note: Option<String>,
     /// The window's logical width. Every breakpoint reads this instead of assuming 1440.
     win_w: f32,
+    win_h: f32,
     /// Whether the Del key should act on the selection: true only while the selection is the
     /// most recent thing the user touched. The reference asks whether a field has focus
     /// (app.js:1020); this build cannot see focus, so it tracks the equivalent fact - any
@@ -2784,6 +2785,7 @@ impl App {
             dl_sel: None,
             bridge_note: None,
             win_w: window_size()[0],
+            win_h: window_size()[1],
             sel_fresh: false,
             del_scope: 0,
             del_id: None,
@@ -2965,6 +2967,18 @@ impl App {
                     .unwrap_or_else(|_| ".".to_string());
                 pick_read(&mut app);
                 app.dialog = Some(Dialog::Picker);
+            }
+            "23" => {
+                // The import's success branch, run without a click: the picker reads the file
+                // the harness leaves in the directory it names, the engine answers with a
+                // count, and the sentence that reports it lands in the bottom bar.
+                app.pick_mode = 0;
+                app.pick_name = "afraim72.a72list".to_string();
+                app.pick_dir =
+                    std::env::var("AFRAIM72_PICK_DIR").unwrap_or_else(|_| ".".to_string());
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
+                pick_go(&mut app);
             }
             "16" => {
                 // The picker in folder mode, the one Browse opens from the Downloads page.
@@ -3315,7 +3329,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
             Err(e) => app.notice = Some((true, e)),
         },
-        Msg::WinW(w) => app.win_w = w,
+        Msg::WinSize(w, h) => {
+            app.win_w = w;
+            app.win_h = h;
+        }
         Msg::MonitorSize(size) => {
             // A window bigger than the screen is a window with its right edge off the desk, so
             // the first frame is sized to the monitor it opens on, less a margin for the taskbar
@@ -3326,6 +3343,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 let fit_h = want_h.min((m.height - 80.0).max(MIN_SIZE.1));
                 if fit_w < want_w || fit_h < want_h {
                     app.win_w = fit_w;
+                    app.win_h = fit_h;
                     return iced::window::latest().and_then(move |id| {
                         iced::window::resize(id, iced::Size::new(fit_w, fit_h))
                     });
@@ -3766,9 +3784,7 @@ fn view(app: &App) -> Element<'_, Msg> {
                         // is arithmetic, not a Fill that a nested scrollable can talk out
                         // of: window minus the page padding, the title bar and the bar - and
                         // the extra line the narrow bar takes.
-                        .height(Length::Fixed(
-                            content_height() - if app.win_w < NARROW_W { 40.0 } else { 0.0 },
-                        ))
+                        .height(Length::Fixed(content_height(app)))
                         // The screens paint nothing past their own viewport, so no card
                         // edge and no line of text can reach the bar's row.
                         .clip(true),
@@ -3860,7 +3876,7 @@ fn pick_read(app: &mut App) {
     app.pick_entries.clear();
     match std::fs::read_dir(&app.pick_dir) {
         Ok(rd) => {
-            let want = if app.pick_mode == 1 {
+            let want = if app.pick_mode == 1 || app.pick_mode == 3 {
                 ".ef2"
             } else {
                 ".a72list"
@@ -3872,7 +3888,11 @@ fn pick_read(app: &mut App) {
                 }
                 let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
                 if !is_dir {
-                    if app.pick_mode >= 2 {
+                    // Folder mode picks a directory and never lists a file. The two export
+                    // modes do list the documents they would write, so a name already on disk
+                    // can be clicked and overwritten instead of being invisible in the save
+                    // dialog; the two import modes list only the type they can read.
+                    if app.pick_mode == 4 {
                         continue;
                     }
                     if !name.to_ascii_lowercase().ends_with(want) {
@@ -3926,7 +3946,13 @@ fn pick_go(app: &mut App) {
                 }
                 match std::fs::write(&path, text) {
                     Ok(_) => {
-                        app.notice = Some((false, path.display().to_string()));
+                        // The catalogue's sentence for a write that landed, with the path the
+                        // picker wrote to. It arrived as t.exported-to after this dialog was
+                        // built; until it did, the notice was the bare path.
+                        let said = app
+                            .tr("t.exported-to")
+                            .replace("{0}", &path.display().to_string());
+                        app.notice = Some((false, said));
                         app.dialog = None;
                     }
                     Err(e) => app.pick_err = e.to_string(),
@@ -3945,12 +3971,18 @@ fn pick_go(app: &mut App) {
                 match app.src.rpc(method, serde_json::json!({ "text": text })) {
                     Ok(v) => {
                         let added = v.get("added").and_then(|x| x.as_u64()).unwrap_or(0);
-                        app.notice = Some((
-                            false,
-                            format!("{} {}", added, app.tr("t.added-to-the-engine")),
-                        ));
+                        // The catalogue's own sentence, with its two slots filled: {0} the count
+                        // the engine answered and {1} the file it came from. Nothing here
+                        // assembles words - the translator keeps the order and the plural, and
+                        // the sentence says where the entries went. Filled after refresh(),
+                        // which can set a notice of its own.
+                        let said = app
+                            .tr("t.imported-downloads-from-they-are-in-the-queue-no")
+                            .replace("{0}", &added.to_string())
+                            .replace("{1}", &app.pick_name);
                         app.dialog = None;
                         app.refresh();
+                        app.notice = Some((false, said));
                     }
                     Err(e) => app.pick_err = e,
                 }
@@ -3994,10 +4026,23 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         if app.pick_mode == 4 && !*is_dir {
             continue;
         }
-        let label = if *is_dir {
-            format!("\u{25b8}  {}", name)
+        // The row reads in the interface's own direction: the disclosure mark sits on the side
+        // the row starts from, a file is indented under the folders on that same side, and in
+        // an Arabic window the whole list hugs the right edge instead of the left.
+        let indent = if *is_dir { [0, 0] } else { [0, 16] };
+        let content: Element<'static, Msg> = if *is_dir {
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        txt_c("\u{25b8}", 11.0, TXT3),
+                        txt_c(name.clone(), 12.0, TXT),
+                    ],
+                ),
+                8.0,
+            )
         } else {
-            format!("    {}", name)
+            Element::from(txt_c(name.clone(), 12.0, TXT2))
         };
         let msg = if *is_dir {
             Msg::PickInto(name.clone())
@@ -4005,16 +4050,25 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
             Msg::PickName(name.clone())
         };
         rows.push(Element::from(
-            button(txt_c(label, 12.0, if *is_dir { TXT } else { TXT2 }))
-                .padding([6, 10])
-                .width(Length::Fill)
-                .on_press(msg)
-                .style(|_t: &Theme, _s| button::Style {
-                    background: Some(CARD.into()),
-                    text_color: TXT,
-                    border: iced::border::rounded(8),
-                    ..Default::default()
-                }),
+            button(
+                Container::new(content)
+                    .width(Length::Fill)
+                    .align_x(if app.rtl() {
+                        Alignment::End
+                    } else {
+                        Alignment::Start
+                    })
+                    .padding(indent),
+            )
+            .padding([6, 10])
+            .width(Length::Fill)
+            .on_press(msg)
+            .style(|_t: &Theme, _s| button::Style {
+                background: Some(CARD.into()),
+                text_color: TXT,
+                border: iced::border::rounded(8),
+                ..Default::default()
+            }),
         ));
     }
     body.push(Element::from(
@@ -8680,7 +8734,7 @@ fn subscription(_app: &App) -> Subscription<Msg> {
         iced::time::every(std::time::Duration::from_millis(200)).map(|_| Msg::DrainShell),
         iced::window::close_requests().map(Msg::CloseRequested),
         // The layout answers the window it is given, so it has to hear the window change.
-        iced::window::resize_events().map(|(_id, size)| Msg::WinW(size.width)),
+        iced::window::resize_events().map(|(_id, size)| Msg::WinSize(size.width, size.height)),
         // index.html app.js:1020: Del asks for the selected download's remove dialog. The
         // reference also refuses to fire while a field has focus; this build cannot see focus
         // here, so it fires whenever something is selected and no dialog is open - recorded in
@@ -8692,7 +8746,7 @@ fn subscription(_app: &App) -> Subscription<Msg> {
 /// The window size, overridable so a screenshot can be rendered at the reference width.
 /// The height a screen may paint in: the window, less the page padding (24 top and
 /// bottom), the title bar (54) and the command bar row (46).
-fn content_height() -> f32 {
+fn content_height(app: &App) -> f32 {
     // The harness can pin this to a small number: content must then stop exactly at that
     // line with the bar still at the bottom, which is how the clip is proved rather than
     // described.
@@ -8701,8 +8755,12 @@ fn content_height() -> f32 {
             return h;
         }
     }
-    let [_, h] = window_size();
-    (h - 24.0 * 2.0 - 54.0 - 46.0).max(0.0)
+    // The band a screen may paint in is the window it was actually given, less the page
+    // padding, the title bar and the command bar. It is the live height, not the reference's
+    // 900: a window that opens smaller than 900 must shrink the band, or the bar is pushed
+    // out of the window and the last card is cut. The narrow title bar takes an extra line.
+    let narrow = if app.win_w < NARROW_W { 40.0 } else { 0.0 };
+    (app.win_h - 24.0 * 2.0 - 54.0 - 46.0 - narrow).max(0.0)
 }
 
 /// The smallest window the layout stays readable in: the tab row still fits its pills, the

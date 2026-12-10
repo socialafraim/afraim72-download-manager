@@ -242,6 +242,20 @@ impl view::Source for Fixture {
                 "live": true
             }));
         }
+        // The four list calls behind the file picker, with the shape the engine answers
+        // (browser_api.rs:2725 export, :2750 import): the export carries the document text,
+        // the import the number of addresses it queued. Fixtures, so a render can show the
+        // sentence that reports a finished import instead of a red error line.
+        if method == "a72listExport" || method == "ef2Export" {
+            return Ok(serde_json::json!({
+                "ok": true,
+                "count": 0,
+                "text": "{\"version\":1,\"items\":[]}"
+            }));
+        }
+        if method == "a72listImport" || method == "ef2Import" {
+            return Ok(serde_json::json!({ "ok": true, "added": 3 }));
+        }
         if method == "schedulerGet" {
             return Ok(serde_json::json!({ "scheduler": { "windows": [
                 { "start_hm": "01:00", "end_hm": "06:00", "days": [0, 1, 2, 3, 4], "speed_limit_kbps": 512 },
