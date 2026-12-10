@@ -4700,6 +4700,9 @@ fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
 /// tofu box wherever the font lacks it, so nothing on a shipped dialog is a
 /// character standing in for a picture.
 fn chain_icon() -> Element<'static, Msg> {
+    // Two rings end to end read as "OO" at 22px. The reference's #i-link glyph is two
+    // interlocking loops, so the second ring sits lower and overlaps the first: the overlap
+    // is what makes it read as a chain rather than as two circles.
     let ring = || {
         Element::from(
             Container::new(txt_c("", 1.0, ACC))
@@ -4714,21 +4717,37 @@ fn chain_icon() -> Element<'static, Msg> {
     };
     let bar = Element::from(
         Container::new(txt_c("", 1.0, ACC))
-            .width(Length::Fixed(7.0))
+            .width(Length::Fixed(5.0))
             .height(Length::Fixed(2.0))
             .style(|_t: &Theme| container::Style {
                 background: Some(ACC.into()),
                 ..Default::default()
             }),
     );
-    row_of(vec![ring(), bar, ring()], 0.0)
+    // The second loop sits lower: a column with a spacer above it moves the ring itself,
+    // where padding inside the ring's container only moved its invisible content.
+    let lower = Element::from(col_of(vec![gap(5.0), ring()], 0.0));
+    row_of(vec![ring(), bar, lower], 0.0)
+}
+
+/// The type a link names, from its own path: `video.mp4` is MP4, `a.tar.gz` is GZ, and a URL
+/// with no extension names nothing. No network and no probe: this is what the address says.
+fn ext_of(url: &str) -> Option<String> {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    let last = path.rsplit('/').next().unwrap_or("");
+    let (_, ext) = last.rsplit_once('.')?;
+    let ext = ext.trim();
+    if ext.is_empty() || ext.len() > 5 || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Some(ext.to_ascii_uppercase())
 }
 
 fn probe_panel(app: &App) -> Element<'static, Msg> {
-    // Nothing is probed, so nothing is shown. This used to take the extension of
-    // app.items.first(), the first row of the list, which is not the address being typed: a
-    // card that answers a question with someone else's data is worse than an empty card.
-    let ext = "—".to_string();
+    // The type comes from the address being typed, which needs no network: the reference
+    // derives the same badge from the URL. This used to take the extension of
+    // app.items.first(), the first row of the list, which is not the address being typed.
+    let ext = ext_of(&app.url).unwrap_or_else(|| "—".to_string());
     let tile = Element::from(
         Container::new(txt_c(ext, 13.0, Color::WHITE))
             .width(Length::Fixed(64.0))
@@ -4791,7 +4810,11 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                 col_of(
                     vec![
                         bold(app.tr("t.add-torrent-magnet-2"), 14.0, TXT),
-                        txt_c(app.tr("torrent.add.engine_line"), 11.0, TXT3),
+                        txt_c(
+                            app.tr("t.bittorrent-engine-a-magnet-link-or-a-torrent-fil"),
+                            11.0,
+                            TXT3,
+                        ),
                     ],
                     2.0,
                 ),
@@ -4811,7 +4834,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
         10.0,
     );
 
-    let hint = app.tr("torrent.add.magnet_hint");
+    let hint = app.tr("t.magnet-xt-urn-btih-or-choose-a-torrent-file-belo");
     let area = Element::from(
         Container::new(
             text_input(&hint, &app.magnet)
@@ -4841,7 +4864,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     let choose = Element::from(
-        button(txt_c(app.tr("torrent.add.choose_files"), 11.5, TXT2))
+        button(txt_c(app.tr("t.choose-torrent-file"), 11.5, TXT2))
             .padding([7, 12])
             .on_press(Msg::OpenContent)
             .style(|_t: &Theme, _s| button::Style {
@@ -4853,9 +4876,25 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     );
     let body = col_of(
         vec![
-            bold(app.tr("torrent.add.path_label"), 11.0, TXT2),
+            bold(app.tr("t.magnet-link-or-torrent-file"), 11.0, TXT2),
             area,
-            row_of(order(app.rtl(), vec![choose]), 12.0),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        choose,
+                        // `.micro` is uppercase in the reference (index.html:1681); the
+                        // catalogue string is sentence case, so the case is applied here.
+                        txt_c(
+                            app.tr("t.the-engine-reads-the-file-a-magnet-is-passed-as")
+                                .to_uppercase(),
+                            9.5,
+                            TXT3,
+                        ),
+                    ],
+                ),
+                12.0,
+            ),
         ],
         9.0,
     );
@@ -7972,6 +8011,32 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
         10.0,
     );
 
+    // The reference's #probe block (index.html:1569-1571): a bordered panel under the URL
+    // that holds the idle line until a link is pasted. It carries no text here, because the
+    // reference's own idle line promises a probe on every paste and this window does not
+    // probe (0048 removed that promise). The panel is the reference's box; the sentence is
+    // waiting on a key that says what the build does instead.
+    let probe_block = Element::from(
+        Container::new(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fixed(38.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_SM).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    );
+
+    // The folder the build will actually use, from the engine's own settings. Empty when the
+    // engine has not reported one, and then the box says so instead of standing blank.
+    let folder = app
+        .settings_json
+        .as_ref()
+        .and_then(|v| v.get("downloads_dir"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
     let remember = Element::from(
         Container::new(col_of(
             vec![
@@ -7986,7 +8051,17 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                         .size(14)
                         .text_size(11.5),
                 ),
-                input(app, "", &app.path, Msg::PathChanged),
+                // Read-only, as the reference's is (index.html:1594, `readonly tabindex=-1`):
+                // it shows where the engine will put the file rather than taking a second path.
+                txt_c(
+                    if folder.is_empty() {
+                        "—".to_string()
+                    } else {
+                        folder.clone()
+                    },
+                    11.0,
+                    TXT3,
+                ),
             ],
             8.0,
         ))
@@ -8009,6 +8084,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                 Msg::UrlChanged,
                 Some(Msg::StartUrl),
             ),
+            probe_block,
             // The sentence that stood here promised a probe on every keystroke: nothing fires
             // on input or Enter, so it was a promise the window does not keep. The probe is
             // engine work and sits on the ledger with the other gaps; until it lands the dialog
@@ -8053,12 +8129,9 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             ),
             remember,
             field(app, "t.description"),
-            input(
-                app,
-                "t.optional-note-shown-in-properties-and-the-toolti",
-                &app.note,
-                Msg::NoteChanged,
-            ),
+            // No placeholder: the reference's Description field is empty until typed into
+            // (index.html:1600), and the hint it used to carry was our own sentence.
+            input(app, "", &app.note, Msg::NoteChanged),
             collapse_row(app, 0, "t.connections-speed"),
             collapse_row(app, 1, "t.login"),
             collapse_row(app, 2, "t.cookies-referrer"),
@@ -12976,6 +13049,32 @@ mod size_tests {
         assert_eq!(fmt_size_known(16 * 1_073_741_824), "16.00 GB");
         // The value the wrapped cast produced must not be reachable through this door.
         assert_ne!(fmt_size_known(-1), fmt_size(u64::MAX));
+    }
+}
+
+#[cfg(test)]
+mod ext_tests {
+    use super::ext_of;
+
+    /// The preview tile's type comes from the address and from nothing else: no probe, no
+    /// network, and no borrowing the first row of the list.
+    #[test]
+    fn the_type_comes_from_the_address() {
+        assert_eq!(
+            ext_of("https://x.test/a/b/movie.mp4").as_deref(),
+            Some("MP4")
+        );
+        assert_eq!(
+            ext_of("https://x.test/a/b/movie.MKV?x=1"),
+            Some("MKV".to_string())
+        );
+        assert_eq!(ext_of("https://x.test/a.tar.gz"), Some("GZ".to_string()));
+        assert_eq!(ext_of("https://x.test/watch?v=ep12"), None);
+        assert_eq!(ext_of("https://x.test/"), None);
+        assert_eq!(ext_of(""), None);
+        assert_eq!(ext_of("magnet:?xt=urn:btih:abc"), None);
+        assert_eq!(ext_of("https://x.test/file."), None);
+        assert_eq!(ext_of("https://x.test/a b.mp4"), Some("MP4".to_string()));
     }
 }
 
