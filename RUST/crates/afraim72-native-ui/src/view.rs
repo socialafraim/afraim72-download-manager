@@ -3621,14 +3621,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 app.notice = Some((true, e));
             }
         }
-        // Browse opens the picker from inside Settings, so closing it goes back there
-        // rather than dropping the window behind the page the user was working on.
         Msg::PdMore(on) => app.pd_more = on,
         Msg::CloseDialog => {
-            app.dialog = if app.dialog == Some(Dialog::Picker) && app.pick_mode == 4 {
-                Some(Dialog::Settings)
-            } else if app.dialog == Some(Dialog::Picker) && app.pick_mode == 5 {
-                Some(Dialog::Content)
+            app.dialog = if app.dialog == Some(Dialog::Picker) {
+                after_picker_closes(app.pick_mode)
             // The torrent dialog opens its own contents, so closing them goes back to it
             // rather than dropping the window behind the page the person was working on.
             } else if app.dialog == Some(Dialog::Content) {
@@ -4510,6 +4506,17 @@ fn pick_read(app: &mut App) {
     }
 }
 
+/// What the picker leaves open when it closes. Folder mode (4) is opened from the settings
+/// screen's own Browse button, so it closes to nothing and that screen stays where it was;
+/// the torrent dialog's save-at picker (5) goes back to the dialog that opened it. Nothing
+/// here brings a dialog back that the person was not already looking at.
+fn after_picker_closes(mode: u8) -> Option<Dialog> {
+    match mode {
+        5 => Some(Dialog::Content),
+        _ => None,
+    }
+}
+
 /// Runs the picker: the engine writes the document and this writes it to disk, or this reads
 /// the file and the engine queues what it holds. Nothing is invented when either side fails.
 fn pick_go(app: &mut App) {
@@ -4524,7 +4531,7 @@ fn pick_go(app: &mut App) {
             return;
         }
         write_patch(app, serde_json::json!({ "downloads_dir": dir }));
-        app.dialog = Some(Dialog::Settings);
+        app.dialog = None;
         return;
     }
     // The torrent dialog's save-at folder is that dialog's own field, not a setting: the
@@ -14536,10 +14543,13 @@ mod dialog_reachability_tests {
                 0,
             ),
             Dialog::Settings => Route::Missing(
-                "open_settings() is called only from the render harness (view.rs:3239, 3386); \
-                 the Settings screen is a screen, and this is the Options dialog, which no \
-                 control in the window opens",
-                2,
+                "open_settings() is called only from the render harness; the Settings screen \
+                 is a screen, and this is the Options dialog, which no control in the window \
+                 opens. The picker used to be a second construction site: folder mode sent the \
+                 window back here after Browse on the settings screen, which is the screen the \
+                 person was already on - that return now closes the picker and leaves the \
+                 screen alone, so open_settings is the only thing that builds this dialog",
+                1,
             ),
             Dialog::VideoInfo => Route::Missing(
                 "parked: the video info dialog has no trigger in either interface \
@@ -14716,5 +14726,54 @@ mod dialog_reachability_tests {
         assert!(
             shipped.contains("tab_pill_link(app.tr(\"t.queues\"), false, pad_x, Msg::Scheduler)")
         );
+    }
+}
+
+#[cfg(test)]
+mod picker_return_tests {
+    use super::{after_picker_closes, Dialog};
+
+    /// Browse on the settings screen opens folder mode, and the settings screen is the page
+    /// the person was working on, so closing the picker must leave no dialog behind. Before
+    /// this was fixed the picker sent folder mode back to a `Dialog::Settings` the window
+    /// never opened, which put an Options dialog on top of the screen that asked for a folder.
+    #[test]
+    fn folder_mode_closes_to_nothing() {
+        assert_eq!(after_picker_closes(4), None);
+    }
+
+    /// The torrent dialog's save-at picker is the one picker that does go back to a dialog.
+    #[test]
+    fn the_torrent_pickers_close_back_to_its_dialog() {
+        assert_eq!(after_picker_closes(5), Some(Dialog::Content));
+    }
+
+    /// The two above only hold while no picker path sends the window at an Options dialog.
+    /// This reads the two paths themselves - the CloseDialog arm and pick_go - because the
+    /// dialog's own variant still exists until it is removed, and what matters here is that
+    /// nothing returns to it. This is the test that was red before the fix.
+    #[test]
+    fn no_picker_path_returns_to_an_options_dialog() {
+        let src = include_str!("view.rs");
+        let body = src
+            .split("mod picker_return_tests")
+            .next()
+            .expect("view.rs has a body before its tests");
+        let close_arm = body
+            .split("Msg::CloseDialog =>")
+            .nth(1)
+            .and_then(|rest| rest.split("Msg::Menu(").next())
+            .expect("view.rs has a CloseDialog arm");
+        let pick_go = body
+            .split("fn pick_go(app: &mut App)")
+            .nth(1)
+            .and_then(|rest| rest.split("\nfn ").next())
+            .expect("view.rs has pick_go");
+        for (name, text) in [("Msg::CloseDialog", close_arm), ("pick_go", pick_go)] {
+            assert!(
+                !text.contains("Dialog::Settings"),
+                "{name} still sends the window at an Options dialog"
+            );
+        }
     }
 }
