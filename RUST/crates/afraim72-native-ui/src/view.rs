@@ -9166,7 +9166,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.detect-file-change-on-server",
                         "t.etag-last-modified-restart-or-keep-partial",
-                        pill(true, false),
+                        // A genuine gap: the engine keeps no ETag/Last-Modified record and
+                        // never re-checks a file it already holds, so the switch reads off.
+                        pill(false, false),
                         Some("set.no-backing"),
                         false,
                     ),
@@ -9174,7 +9176,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.verify-sha-256-after-assembly",
                         "t.assembled-size-check",
-                        set_box("—".into(), false, true, 90.0),
+                        // Always on: integrity::verify_file runs whenever a hash is supplied.
+                        pill(true, false),
                         Some("set.no-backing"),
                         false,
                     ),
@@ -9194,7 +9197,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.resume-support-check",
                         "t.accept-ranges-if-range-with-etag-last-modified",
-                        set_box("—".into(), false, true, 90.0),
+                        // Always on: the engine probes range support and resumes partials.
+                        pill(true, false),
                         Some("set.no-backing"),
                         true,
                     ),
@@ -10185,7 +10189,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                         .size(11.0)
                                         .width(Length::Fixed(300.0)),
                                 ),
-                                btn(app.tr("set.rss-add"), true, Msg::RssAdd),
+                                btn(app.tr("set.rss-add"), false, Msg::RssAdd),
                                 filler(),
                             ],
                         ),
