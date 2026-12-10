@@ -7357,17 +7357,16 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
             }
         }
     }
+    // The count is a counted string, not a sentence with a number glued on: tr_n picks the
+    // language's own form for this count from `torrent.connections.<category>` and fills
+    // {0} with it. Arabic's one and two carry the number inside the word and have no {0} at
+    // all, so nothing here may prepend the count, and the size is {1} because tr_n leaves it
+    // alone - reordering the slots to match how the sentence reads would break the call.
     let count = if item.seg_bytes.is_empty() {
         String::new()
     } else {
-        filled(
-            app,
-            "t.connections-2",
-            &[
-                ("{0}", &item.seg_bytes.len().to_string()),
-                ("{1}", &human_bytes(item.size)),
-            ],
-        )
+        app.tr_n("torrent.connections", item.seg_bytes.len() as u64)
+            .replace("{1}", &human_bytes(item.size))
     };
     let conn_card = panel_card(col_of(
         vec![
