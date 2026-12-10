@@ -315,20 +315,8 @@ mod name_tests {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Downloads,
-    Torrents,
     Settings,
     About,
-}
-
-impl Screen {
-    fn key(self) -> &'static str {
-        match self {
-            Screen::Downloads => "nav.downloads",
-            Screen::Torrents => "nav.torrents",
-            Screen::Settings => "nav.settings",
-            Screen::About => "nav.about",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -387,7 +375,6 @@ pub enum Msg {
     Tick,
     Screen(Screen),
     Lang(String),
-    SelectTorrent(String),
     TogglePause(String, bool),
     OpenItem(String),
     PasteLink,
@@ -2824,99 +2811,6 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
 // The remaining screens, same idiom (ported one at a time against their shots)
 // ---------------------------------------------------------------------------
 
-fn torrents_screen(app: &App) -> Element<'static, Msg> {
-    let mut jobs: Vec<Element<'static, Msg>> = Vec::new();
-    if app.torrents.is_empty() {
-        jobs.push(txt_c(app.tr("empty.torrents"), 12.0, TXT3));
-    }
-    for t in &app.torrents {
-        let on = app.selected.as_deref() == Some(t.id.as_str());
-        jobs.push(Element::from(
-            button(txt_c(
-                format!(
-                    "{}  ·  {}",
-                    ltr_run(&t.name),
-                    state_label(|k| app.tr(k), &t.state)
-                ),
-                12.5,
-                if on { Color::WHITE } else { TXT },
-            ))
-            .width(Length::Fill)
-            .padding([9, 12])
-            .on_press(Msg::SelectTorrent(t.id.clone()))
-            .style(move |_t: &Theme, _s| button::Style {
-                background: Some(if on { ACC } else { CARD }.into()),
-                text_color: if on { Color::WHITE } else { TXT },
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
-        ));
-    }
-
-    let panel: Element<'static, Msg> = match &app.details {
-        None => card(txt_c(app.tr("torrents.pick"), 12.0, TXT3)),
-        Some(d) => card(col_dir(
-            app,
-            vec![
-                bold(ltr_run(&d.name), 13.0, TXT),
-                txt_c(state_label(|k| app.tr(k), &d.state), 11.5, TXT3),
-                pbar(if d.total > 0 {
-                    d.downloaded as f32 / d.total as f32
-                } else {
-                    0.0
-                }),
-                txt_c(
-                    format!("{} / {}", human_bytes(d.downloaded), human_bytes(d.total)),
-                    11.5,
-                    TXT2,
-                ),
-                txt_c(app.tr_n("t.peers", d.peers as u64), 11.5, TXT3),
-                row_of(
-                    order(
-                        app.rtl(),
-                        vec![
-                            txt_c(app.tr("torrents.seed.ratio"), 11.5, TXT2),
-                            txt_c(
-                                d.seed_ratio
-                                    .map(|r| format!("{r:.2}"))
-                                    .unwrap_or_else(|| app.tr("torrents.seed.none")),
-                                11.5,
-                                ACC,
-                            ),
-                            txt_c(app.tr("torrents.seed.minutes"), 11.5, TXT2),
-                            txt_c(
-                                d.seed_minutes
-                                    .map(|m| m.to_string())
-                                    .unwrap_or_else(|| app.tr("torrents.seed.none")),
-                                11.5,
-                                ACC,
-                            ),
-                        ],
-                    ),
-                    8.0,
-                ),
-            ],
-            8.0,
-        )),
-    };
-
-    let body = col_dir(
-        app,
-        vec![
-            bold(app.tr("nav.torrents"), 13.5, TXT),
-            card(col_dir(app, jobs, 6.0)),
-            panel,
-        ],
-        12.0,
-    );
-    Element::from(
-        scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
-        ))
-        .height(Length::Fill),
-    )
-}
-
 fn settings_screen(app: &App) -> Element<'static, Msg> {
     let s = app.src.settings();
     let menu = app.catalog.menu();
@@ -3443,12 +3337,6 @@ impl App {
             app.dialog = Some(Dialog::Url);
             let _ = update(&mut app, Msg::StartUrl);
         }
-        // The queues page is reached by a click in the shipped window; a render harness has
-        // no cursor, so this names the page directly. Debug builds only.
-        #[cfg(debug_assertions)]
-        if Self::proof_hook_var("AFRAIM72_QUEUES").is_some() {
-            app.screen = Screen::Torrents;
-        }
         // A screenshot harness needs the app menu open without a click, and its Language
         // submenu expanded when the capture is of that state.
         #[cfg(debug_assertions)]
@@ -3458,14 +3346,14 @@ impl App {
         {
             app.layout_cards = false;
         }
-        // The harness can open the Queues screen with its first job selected, so the details
-        // panel paints and a render shows the row's own numbers. Without it the panel says
-        // "pick a torrent job" and the counts on it are never on screen.
+        // The details dialog has no route in the shipped window, because the old interface
+        // has none either (index.html:2294 is a prototype shot and no control opens it), so
+        // this hook is the only way to paint it for a render. Debug builds only.
         #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_TORRENT").is_ok() {
-            app.screen = Screen::Torrents;
             app.selected = app.torrents.first().map(|t| t.id.clone());
             app.refresh_details();
+            app.dialog = Some(Dialog::Details);
         }
         #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_MENU").is_ok() {
@@ -3527,11 +3415,6 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::Screen(s) => app.screen = s,
         Msg::Lang(l) => app.lang = l,
         Msg::Filter(f) => app.filter = f,
-        Msg::SelectTorrent(id) => {
-            app.selected = Some(id);
-            app.refresh_details();
-            app.dialog = Some(Dialog::Details);
-        }
         Msg::TogglePause(id, paused) => {
             if let Err(e) = app.src.set_paused(&id, paused) {
                 app.notice = Some((true, e));
@@ -4174,7 +4057,6 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
 fn view(app: &App) -> Element<'_, Msg> {
     let body: Element<'static, Msg> = match app.screen {
         Screen::Downloads => dashboard(app),
-        Screen::Torrents => torrents_screen(app),
         Screen::Settings => settings_screen(app),
         Screen::About => about_screen(app),
     };
@@ -9629,17 +9511,6 @@ pub fn run(
     app.run()
 }
 
-#[allow(dead_code)]
-fn screens_are_all_reachable(app: &App) -> [&'static str; 4] {
-    let _ = app;
-    [
-        Screen::Downloads.key(),
-        Screen::Torrents.key(),
-        Screen::Settings.key(),
-        Screen::About.key(),
-    ]
-}
-
 // ---------------------------------------------------------------------------
 // Options (dlg-settings). Card 1100x706, rail 238px, main padding 18/20 and an
 // 800px page measure, all from styles-screens.css:36-54.
@@ -12916,16 +12787,15 @@ mod parity_tests {
 mod proof_hook_tests {
     use super::App;
 
-    /// The six hooks the window carries, in one list so the test that proves their default
+    /// The five hooks the window carries, in one list so the test that proves their default
     /// cannot drift from the call sites. `AFRAIM72_RPC_LOG` is the seventh and it lives in the
     /// demo's own bridge, where its test proves it end to end: the log file is absent with the
     /// variable unset and written with it set.
-    const WINDOW_HOOKS: [&str; 6] = [
+    const WINDOW_HOOKS: [&str; 5] = [
         "AFRAIM72_ADD_URL",
         "AFRAIM72_SETTINGS_TEST",
         "AFRAIM72_PICK_TEST",
         "AFRAIM72_CONTENT_CLOSE",
-        "AFRAIM72_QUEUES",
         "AFRAIM72_CLIP_TEST",
     ];
 
@@ -12993,6 +12863,292 @@ mod proof_hook_tests {
         println!(
             "PROOF HOOK GUARD: {} window hooks, each read once through proof_hook_var",
             WINDOW_HOOKS.len()
+}
+
+#[cfg(test)]
+mod dialog_reachability_tests {
+    //! Every dialog the window can open, and what opens it.
+    //!
+    //! A dialog that nothing opens is not a dialog, it is a picture of one: the render
+    //! harness can paint it, so a screenshot proves it exists while no user can reach it.
+    //! This module holds that fact down. Each variant of `Dialog` is classified below, and
+    //! the match is exhaustive, so a new dialog does not compile until its route is stated.
+    //!
+    //! The classification is held to the source in three ways: a dialog with a route must
+    //! actually open when its message is dispatched through `update`; that message must be
+    //! constructed somewhere outside `boot()` (the harness builds messages without a
+    //! cursor, so a message built there is not a control); and a dialog with no route must
+    //! have exactly one construction site, the harness. Add a route to one of those and the
+    //! test fails, which is the point: it fails before the deletion that removes the last
+    //! real route, not after.
+    use super::*;
+    use std::sync::Mutex;
+
+    /// `boot()` reads the boot cell, so two tests must not run it at once.
+    static BOOT_LOCK: Mutex<()> = Mutex::new(());
+
+    /// A source that answers nothing. The dialogs below open before anything is asked of the
+    /// engine, so an empty answer is enough to drive them.
+    struct NoEngine;
+
+    impl Source for NoEngine {
+        fn version(&self) -> String {
+            "0.0.0".to_string()
+        }
+        fn items(&self) -> Vec<Item> {
+            Vec::new()
+        }
+        fn speed_bps(&self) -> u64 {
+            0
+        }
+        fn torrents(&self) -> Vec<TorrentRow> {
+            Vec::new()
+        }
+        fn details(&self, _id: &str) -> Option<Details> {
+            None
+        }
+        fn settings(&self) -> SettingsView {
+            SettingsView {
+                folder: String::new(),
+                start_with_windows: false,
+                clipboard_monitor: false,
+                max_segments: 0,
+                max_per_host: 0,
+                user_agent: String::new(),
+                mark_web_files: false,
+                auto_virus_scan: false,
+                virus_cmd: String::new(),
+                min_free_mb: 0,
+                categories: Vec::new(),
+                queues: Vec::new(),
+                ytdlp_enabled: false,
+                ytdlp_path: String::new(),
+                max_downloads: 0,
+                language: "en".to_string(),
+                theme: "light".to_string(),
+            }
+        }
+        fn rpc(&self, _m: &str, _p: serde_json::Value) -> Result<serde_json::Value, String> {
+            Ok(serde_json::Value::Null)
+        }
+        fn set_paused(&self, _id: &str, _p: bool) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    /// Where a dialog is opened from in the shipped window.
+    enum Route {
+        /// A control sends this message and `update` opens the dialog. The name is the
+        /// message variant, so the source scan below can look for it.
+        Message(&'static str, fn() -> Msg),
+        /// A keystroke opens it. There is no control to press, and the handler is the route.
+        Key,
+        /// Nothing opens it, for the reason written here. The old interface is the authority
+        /// on whether that is a gap: two of these are dialogs the old interface cannot open
+        /// either, and the rest are parked work with their own todo.
+        NoRoute(&'static str, usize),
+    }
+
+    fn route(d: Dialog) -> Route {
+        match d {
+            Dialog::Url => Route::Message("AddUrl", || Msg::AddUrl),
+            Dialog::Torrent => Route::Message("AddTorrent", || Msg::AddTorrent),
+            Dialog::Content => Route::Message("OpenContent", || Msg::OpenContent),
+            Dialog::Grabber => Route::Message("AddVideo", || Msg::AddVideo),
+            Dialog::Cli => Route::Message("OpenCli", || Msg::OpenCli),
+            Dialog::About => Route::Message("OpenAbout", || Msg::OpenAbout),
+            Dialog::Upd => Route::Message("CheckUpdates", || Msg::CheckUpdates),
+            Dialog::Progress => Route::Message("ShowItem", || Msg::ShowItem("1".to_string())),
+            Dialog::Scheduler => Route::Message("Scheduler", || Msg::Scheduler),
+            Dialog::Stats => Route::Message("OpenStats", || Msg::OpenStats),
+            Dialog::Picker => Route::Message("PickOpen", || Msg::PickOpen(0)),
+            Dialog::Delete => Route::Key,
+            Dialog::Details => Route::NoRoute(
+                "the old interface cannot open torrent details either: #dlg-torrentdetails \
+                 (index.html:2294) is a prototype shot, the only data-open=\"torrentdetails\" \
+                 anywhere is wiring.js:599, and no element in the page carries that attribute",
+                0,
+            ),
+            Dialog::Settings => Route::NoRoute(
+                "open_settings() is called only from the render harness (view.rs:3239, 3386); \
+                 the Settings screen is a screen, and this is the Options dialog, which no \
+                 control in the window opens",
+                2,
+            ),
+            Dialog::VideoInfo => Route::NoRoute(
+                "parked: the video info dialog has no trigger in either interface \
+                 (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
+                0,
+            ),
+            Dialog::NoSpace => Route::NoRoute(
+                "parked: the engine reports no disk space yet (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
+                0,
+            ),
+            Dialog::Changed => Route::NoRoute(
+                "parked: the engine reports no ETag or If-Range yet \
+                 (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
+                0,
+            ),
+        }
+    }
+
+    fn every_dialog() -> Vec<Dialog> {
+        vec![
+            Dialog::Url,
+            Dialog::Torrent,
+            Dialog::Content,
+            Dialog::Details,
+            Dialog::VideoInfo,
+            Dialog::Grabber,
+            Dialog::NoSpace,
+            Dialog::Changed,
+            Dialog::Cli,
+            Dialog::About,
+            Dialog::Upd,
+            Dialog::Delete,
+            Dialog::Progress,
+            Dialog::Settings,
+            Dialog::Scheduler,
+            Dialog::Stats,
+            Dialog::Picker,
+        ]
+    }
+
+    /// This file, at compile time. Relative to the file rather than the crate, because the
+    /// demo build compiles this same source from its own manifest.
+    const SOURCE: &str = include_str!("view.rs");
+
+    /// The source with `boot()` cut out: what the harness does without a cursor is not a
+    /// control, and a message built there must not count as a route.
+    fn source_without_the_harness() -> String {
+        let start = SOURCE
+            .find("fn boot() -> (Self, Task<Msg>) {")
+            .expect("boot() is the harness and this test is anchored to it");
+        let mut depth = 0i32;
+        let mut end = start;
+        for (i, c) in SOURCE[start..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = start + i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let harness_cut = format!("{}{}", &SOURCE[..start], &SOURCE[end..]);
+        // And this module is cut too: it names every message it looks for, so reading it
+        // would count the test's own mention as a route.
+        let tests_at = harness_cut
+            .find("mod dialog_reachability_tests")
+            .expect("this module is the last thing in the file");
+        harness_cut[..tests_at].to_string()
+    }
+
+    fn count(hay: &str, needle: &str) -> usize {
+        hay.matches(needle).count()
+    }
+
+    fn fresh_app() -> App {
+        let _guard = BOOT_LOCK.lock().expect("the boot lock is not poisoned");
+        let boot: Boot = (
+            Box::new(NoEngine),
+            Catalog::load(std::path::Path::new("/tmp/afraim72-no-such-lang-dir")),
+            "en".to_string(),
+            "light".to_string(),
+            ShellPrefs::default(),
+        );
+        *BOOT.lock().expect("the boot cell is not poisoned") = Some(boot);
+        let (app, _task) = App::boot();
+        app
+    }
+
+    #[test]
+    fn every_dialog_with_a_route_opens_from_its_message() {
+        for d in every_dialog() {
+            let Route::Message(_, make) = route(d) else {
+                continue;
+            };
+            let mut app = fresh_app();
+            assert!(
+                app.dialog.is_none(),
+                "{d:?}: the window opened a dialog by itself"
+            );
+            let _ = update(&mut app, make());
+            assert_eq!(
+                app.dialog,
+                Some(d),
+                "{d:?} did not open from its own message"
+            );
+        }
+    }
+
+    #[test]
+    fn every_opening_message_is_sent_from_outside_the_render_harness() {
+        let shipped = source_without_the_harness();
+        for d in every_dialog() {
+            let Route::Message(name, _) = route(d) else {
+                continue;
+            };
+            let token = format!("Msg::{name}");
+            // One mention is the handler arm that opens the dialog. A route needs a second
+            // one: a control that sends it.
+            assert!(
+                count(&shipped, &token) >= 2,
+                "{d:?}: nothing outside the harness sends {token}, so no user can open it"
+            );
+        }
+    }
+
+    #[test]
+    fn a_dialog_with_no_route_has_one_construction_site_and_it_is_the_harness() {
+        for d in every_dialog() {
+            let Route::NoRoute(reason, sites) = route(d) else {
+                continue;
+            };
+            assert!(
+                !reason.is_empty(),
+                "{d:?}: a dialog with no route needs a reason"
+            );
+            let site = format!("app.dialog = Some(Dialog::{d:?})");
+            assert_eq!(
+                count(&source_without_the_harness(), &site),
+                sites,
+                "{d:?} has no route, so the harness must be its only construction site. \
+                 Either a route was added (classify it as Route::Message and test it) or the \
+                 harness stopped painting it."
+            );
+        }
+    }
+
+    /// The Options dialog is built by open_settings(), and nothing in the window calls it.
+    /// If a control ever does, this count rises and the dialog has to be reclassified.
+    #[test]
+    fn the_options_dialog_opens_from_nothing_yet() {
+        let shipped = source_without_the_harness();
+        assert_eq!(
+            count(&shipped, concat!("open_settings", "(")),
+            1,
+            "one mention is the definition; a second is a caller, and then this dialog has a \
+             route and belongs in Route::Message"
+        );
+    }
+
+    #[test]
+    fn the_queues_page_is_gone_and_the_pill_opens_the_scheduler() {
+        let shipped = source_without_the_harness();
+        assert_eq!(
+            count(&shipped, concat!("Screen::", "Torrents")),
+            0,
+            "the reference has no queues page (index.html:1153 is data-open=\"scheduler\")"
+        );
+        assert_eq!(count(&shipped, concat!("fn torrents_", "screen")), 0);
+        // The pill that used to point at that screen opens the scheduler dialog now.
+        assert!(
+            shipped.contains("tab_pill_link(app.tr(\"t.queues\"), false, pad_x, Msg::Scheduler)")
         );
     }
 }
