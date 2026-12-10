@@ -351,6 +351,7 @@ pub enum Dialog {
     Changed,
     Cli,
     About,
+    Upd,
     Progress,
     Settings,
     Scheduler,
@@ -449,7 +450,7 @@ pub enum Msg {
     OpenStats,
     OpenCli,
     OpenAbout,
-    OpenUrl(&'static str),
+    OpenUrl(String),
     LangSub(bool),
     ClearDone,
     RetryFailed,
@@ -520,6 +521,9 @@ pub struct App {
     selected: Option<String>,
     details: Option<Details>,
     notice: Option<(bool, String)>,
+    /// The last update check: (failed, current-or-error, latest, release page). Kept so the
+    /// dialog can be reopened without asking the engine again.
+    upd: Option<(bool, String, String, Option<String>)>,
     filter: QueueFilter,
     dialog: Option<Dialog>,
     url: String,
@@ -2659,6 +2663,7 @@ impl App {
             selected: None,
             details: None,
             notice: None,
+            upd: None,
             filter: QueueFilter::Queued,
             dialog: None,
             url: String::new(),
@@ -2837,6 +2842,39 @@ impl App {
             "12" => app.minimon = true,
             "17" => app.dialog = Some(Dialog::Cli),
             "18" => app.dialog = Some(Dialog::About),
+            // The success branch of the update dialog, with the reference's own sample answer
+            // so the layout can be compared. Reached only with AFRAIM72_DIALOG=20.
+            "20" => {
+                app.upd = Some((
+                    false,
+                    "0.1.0".to_string(),
+                    "0.2.0".to_string(),
+                    Some(DOCS_URL.to_string()),
+                ));
+                app.dialog = Some(Dialog::Upd);
+            }
+            "19" => {
+                let v = app.src.rpc("updateCheck", serde_json::json!({}));
+                match v {
+                    Ok(v) => {
+                        let f = |k: &str| {
+                            v.get(k)
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("\u{2014}")
+                                .to_string()
+                        };
+                        let url = v
+                            .get("url")
+                            .or_else(|| v.get("htmlUrl"))
+                            .or_else(|| v.get("releaseUrl"))
+                            .and_then(|x| x.as_str())
+                            .map(str::to_string);
+                        app.upd = Some((false, f("current"), f("latest"), url));
+                    }
+                    Err(e) => app.upd = Some((true, e, String::new(), None)),
+                }
+                app.dialog = Some(Dialog::Upd);
+            }
             "13" => {
                 app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
                 app.dialog = Some(Dialog::Stats);
@@ -2927,7 +2965,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.dialog = Some(Dialog::About);
         }
         Msg::OpenUrl(url) => {
-            if let Err(e) = app.src.open_url(url) {
+            if let Err(e) = app.src.open_url(&url) {
                 app.notice = Some((true, e));
             }
         }
@@ -3030,6 +3068,8 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.menu = false;
             // updateCheck is the application's own update path (browser_api.rs:2614): the
             // versions below are the engine's answer, printed as it sends them.
+            // The answer goes into the reference's own dialog (index.html:2123) rather than a
+            // notice: the check is the engine's, and the dialog is where the page shows it.
             match app.src.rpc("updateCheck", serde_json::json!({})) {
                 Ok(v) => {
                     let field = |k: &str| {
@@ -3038,18 +3078,17 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                             .unwrap_or("\u{2014}")
                             .to_string()
                     };
-                    app.notice = Some((
-                        false,
-                        format!(
-                            "{} \u{2014} {} \u{2192} {}",
-                            app.tr("t.check-for-updates"),
-                            field("current"),
-                            field("latest")
-                        ),
-                    ));
+                    let url = v
+                        .get("url")
+                        .or_else(|| v.get("htmlUrl"))
+                        .or_else(|| v.get("releaseUrl"))
+                        .and_then(|x| x.as_str())
+                        .map(str::to_string);
+                    app.upd = Some((false, field("current"), field("latest"), url));
                 }
-                Err(e) => app.notice = Some((true, e)),
+                Err(e) => app.upd = Some((true, e, String::new(), None)),
             }
+            app.dialog = Some(Dialog::Upd);
         }
         Msg::DetailsTab(tab) => app.details_tab = tab,
         Msg::MagnetChanged(v) => app.magnet = v,
@@ -3792,6 +3831,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Changed) => changed_dialog(app),
             Some(Dialog::Cli) => cli_dialog(app),
             Some(Dialog::About) => about_dialog(app),
+            Some(Dialog::Upd) => upd_dialog(app),
             Some(Dialog::Picker) => picker_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -6407,8 +6447,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
             8.0,
         )
     };
-    let link = |label: String, url: &'static str| -> Element<'static, Msg> {
-        btn(label, false, Msg::OpenUrl(url))
+    let link = |label: String, url: &str| -> Element<'static, Msg> {
+        btn(label, false, Msg::OpenUrl(url.to_string()))
     };
     let micro = |key: &str| -> Element<'static, Msg> { txt_c(app.tr(key), 10.0, TXT3) };
     let updates = col_of(
@@ -6462,7 +6502,7 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
                         btn(
                             app.tr("t.support-with-instapay"),
                             true,
-                            Msg::OpenUrl("https://ipn.eg/S/afraim70/instapay/2v4YXN"),
+                            Msg::OpenUrl("https://ipn.eg/S/afraim70/instapay/2v4YXN".to_string()),
                         ),
                         txt_c(
                             plain(&app.tr("t.instapay-afraim70-instapay-ipn-eg-s-afraim70")),
@@ -6522,6 +6562,66 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
             shadow: card_shadow(),
             ..Default::default()
         }),
+    )
+}
+
+/// The update-check result — index.html:2123-2140, `.dialog.updresult`. The engine answers
+/// `updateCheck` with `current` and `latest`; nothing here is typed in by the interface, and a
+/// failure is shown in the same dialog as the reference does rather than as a toast.
+fn upd_dialog(app: &App) -> Element<'static, Msg> {
+    let (failed, first, second, url) = match &app.upd {
+        Some((f, a, b, u)) => (*f, a.clone(), b.clone(), u.clone()),
+        None => (true, String::new(), String::new(), None),
+    };
+    let msg = if failed {
+        format!("{} — {}", app.tr("t.update-check-failed"), first)
+    } else {
+        format!("{} {}", app.tr("t.update-available"), second)
+    };
+    let raw = if failed {
+        first.clone()
+    } else {
+        format!("{} \u{2192} {}", first, second)
+    };
+    let mut foot = vec![filler()];
+    if let Some(u) = url {
+        foot.push(btn(app.tr("t.download-update"), true, Msg::OpenUrl(u)));
+    }
+    foot.push(btn(app.tr("t.ok"), false, Msg::CloseDialog));
+    let body = col_of(
+        vec![
+            bold(app.tr("t.update-check"), 15.5, TXT),
+            txt_c(app.tr("t.afraim72"), 11.0, TXT3),
+            txt_c(msg, 12.0, if failed { BAD } else { TXT2 }),
+            Element::from(
+                Container::new(txt_c(raw, 11.5, TXT2))
+                    .width(Length::Fill)
+                    .padding(10)
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(c(0xFB, 0xFC, 0xFE).into()),
+                        border: iced::border::rounded(10).width(1.0).color(LINE),
+                        ..Default::default()
+                    }),
+            ),
+            txt_c(
+                app.tr("t.updates-checked-live-against-github-releases"),
+                10.0,
+                TXT3,
+            ),
+            row_of(order(app.rtl(), foot), 8.0),
+        ],
+        10.0,
+    );
+    Element::from(
+        Container::new(body)
+            .width(Length::Fixed(460.0))
+            .padding(20)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
     )
 }
 
@@ -10088,7 +10188,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             app,
                             "t.per-download-overrides",
                             "t.headers-ua-referrer-editable-per-item-properties",
-                            btn(app.tr("t.docs"), false, Msg::OpenUrl(DOCS_URL)),
+                            btn(app.tr("t.docs"), false, Msg::OpenUrl(DOCS_URL.to_string())),
                             Some("set.pd-overrides-gap"),
                             true,
                         ),
