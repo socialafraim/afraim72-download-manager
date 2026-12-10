@@ -6,7 +6,7 @@
     "RUST/tools/i18n/chunks.mjs": "a4f2556bcc99bf6ea77f23ebc295e5b08afdd6ea03ae9c1313e53f3f248097fc",
     "RUST/tools/i18n/dnt.mjs": "637690b99c7c307a5f818e10f1ef7e7608d4acf93a3539ab50388f8b82b38cf9",
     "RUST/tools/i18n/embedded.mjs": "231c62dc1570b893ab863cf124abe1a304be5ecfe4be95f9cdc47d7d9149fff6",
-    "RUST/tools/i18n/extract.mjs": "35833703699c09bd21e58f135bb8bbb1df1fec8af529fcb8a40a5b93a5794408",
+    "RUST/tools/i18n/extract.mjs": "b99f41ca0d958346432b9707439511786e3a974684bb9e0bf5a54d4ef167990a",
     "RUST/tools/i18n/fix-sources.mjs": "5ee7d8991939b6738304ab59a8a29923865a8ffe59bf0d73fbbfc2ad2b9333c5",
     "RUST/tools/i18n/fold-bridge-msg.mjs": "76c94b5385c8b704bd804e53aaa86dce8b39f5792151814bb9650e671d45745a",
     "RUST/tools/i18n/html.mjs": "78718801bcb997859bc78eb2076fa9e7060efa021a1901eae2b2df6332aeca34",

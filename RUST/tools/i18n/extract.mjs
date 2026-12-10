@@ -119,6 +119,13 @@ const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[
 // it would delete every key the page no longer spells out (once: all 1289 of them, in one run of
 // this file without --check). A write that loses keys therefore needs --force and says what it
 // would lose.
+// --force is not a wider version of the same cleanup, and this scan cannot know what it drops: it
+// reads the page, and the page has never held the native interface's strings. The fourteen day
+// chips (day.0..day.6, daylong.0..daylong.6), the ten counted forms (t.peers.one/.other and the
+// four other bases), and every native-shell key go with a forced shrink. Those keys are on r10
+// today because this guard refused to write a smaller catalog, so a run that means to lose keys
+// has to name them before it passes --force: an unexamined --force takes the catalogue's native
+// half with it.
 const EN_FILE = path.join(LOCALES, 'en.json');
 const before = fs.existsSync(EN_FILE) ? Object.keys(JSON.parse(fs.readFileSync(EN_FILE, 'utf8'))).length : 0;
 const after = Object.keys(en).length;

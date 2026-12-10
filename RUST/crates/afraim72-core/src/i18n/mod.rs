@@ -350,6 +350,13 @@ impl Catalog {
 /// (`i18n::t(`, `catalog.t(` and key literals) and let `drift()` check that. Until then
 /// `RUST/tools/i18n/check.mjs` cross-checks this list against the catalog's native-ui keys in
 /// both directions, and refuses any catalog key that neither the page nor a native group names.
+/// A key built at run time has no literal anywhere, so this list is the only evidence it is
+/// painted at all. The day chips are the case in hand: `view.rs` calls
+/// `app.tr(&format!("day.{d}"))`, so no source contains "day.0" and neither a scan of the sources
+/// nor a scan of the page can see the fourteen day keys - they are alive because they are declared
+/// here. Any key a `format!` assembles from a loop index belongs in this list in the same commit
+/// that adds it to the catalog, or the next literal scan and `prune.mjs` will each call it dead and
+/// drop it.
 pub const NATIVE_UI_KEYS: &[&str] = &[
     "nav.downloads",
     "nav.torrents",
