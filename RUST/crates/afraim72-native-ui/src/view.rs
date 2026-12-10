@@ -10145,9 +10145,15 @@ fn browser_card(
         ),
         7.0,
     );
-    // The measured line above is the reason the buttons are off, and it comes from the
-    // catalogue in every language, so the card needs no second sentence under them.
-    let body = vec![head, line, acts];
+    // The measured line above says why the bridge is not answering; this one says why the
+    // install button beside it does nothing, and it sits at the button rather than under
+    // the card's heading, where it would read as a note about the connector.
+    let body = vec![
+        head,
+        line,
+        acts,
+        txt_c(app.tr("set.no-backing"), 10.5, TXT3),
+    ];
     Element::from(
         Container::new(col_of(body, 10.0))
             .width(Length::Fill)
@@ -11701,17 +11707,24 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.extension-package",
                         "t.connector-2-6-0",
-                        row_of(
-                            order(
-                                app.rtl(),
-                                vec![
-                                    btn_off(app.tr("t.copy-extension")),
-                                    btn_off(app.tr("t.open-folder")),
-                                ],
-                            ),
-                            7.0,
+                        col_dir(
+                            app,
+                            vec![
+                                row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            btn_off(app.tr("t.copy-extension")),
+                                            btn_off(app.tr("t.open-folder")),
+                                        ],
+                                    ),
+                                    7.0,
+                                ),
+                                txt_c(app.tr("set.no-backing"), 10.5, TXT3),
+                            ],
+                            6.0,
                         ),
-                        Some("set.no-backing"),
+                        None,
                         true,
                     )]),
                     set_panel(vec![
@@ -11729,8 +11742,15 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             app,
                             "t.pair-a-browser-2",
                             "t.6-hkcu-7272-hmac",
-                            btn_off(app.tr("t.pair-a-browser-3")),
-                            Some("set.no-backing"),
+                            col_dir(
+                                app,
+                                vec![
+                                    btn_off(app.tr("t.pair-a-browser-3")),
+                                    txt_c(app.tr("set.no-backing"), 10.5, TXT3),
+                                ],
+                                6.0,
+                            ),
+                            None,
                             true,
                         ),
                     ]),
