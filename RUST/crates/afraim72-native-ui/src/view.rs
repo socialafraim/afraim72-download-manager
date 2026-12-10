@@ -5194,7 +5194,8 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
     let note = |line: String| txt_c(line, 11.5, TXT3);
 
     let body: Element<'static, Msg> = match app.details_tab {
-        DetailsTab::Files => col_of(
+        DetailsTab::Files => col_dir(
+            app,
             vec![
                 head(
                     app.tr("t.content"),
@@ -5207,14 +5208,16 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
             ],
             8.0,
         ),
-        DetailsTab::Trackers => col_of(
+        DetailsTab::Trackers => col_dir(
+            app,
             vec![
                 head(app.tr("t.trackers"), String::new()),
                 note(app.tr("td.trackers_note")),
             ],
             8.0,
         ),
-        DetailsTab::Peers => col_of(
+        DetailsTab::Peers => col_dir(
+            app,
             vec![
                 bold(app.tr("t.no-peers-to-show-yet"), 12.0, TXT),
                 note(app.tr("td.peers_note")),
@@ -5259,7 +5262,7 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
                     ));
                 }
             }
-            col_of(rows, 6.0)
+            col_dir(app, rows, 6.0)
         }
     };
 
@@ -5288,7 +5291,7 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     Element::from(
-        Container::new(col_of(vec![header, tabs, panel, footer], 12.0))
+        Container::new(col_dir(app, vec![header, tabs, panel, footer], 12.0))
             .width(Length::Fixed(1000.0))
             .padding(18)
             .style(|_t: &Theme| container::Style {
@@ -6803,7 +6806,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     let centered = |e: Element<'static, Msg>| -> Element<'static, Msg> {
         Element::from(Container::new(e).width(Length::Fill).center_x(Length::Fill))
     };
-    let hero = col_of(
+    let hero = col_dir(
+        app,
         vec![
             centered(bold("AFRAIM72", 19.0, TXT)),
             centered(txt_c(app.tr("t.download-manager"), 9.5, TXT3)),
@@ -6878,7 +6882,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         btn(label, false, Msg::OpenUrl(url.to_string()))
     };
     let micro = |key: &str| -> Element<'static, Msg> { txt_c(app.tr(key), 10.0, TXT3) };
-    let updates = col_of(
+    let updates = col_dir(
+        app,
         vec![
             micro("t.updates-checked-live-against-github-releases"),
             upd_row(app.tr("t.afraim72"), 9),
@@ -6914,7 +6919,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         ),
         0.0,
     );
-    let support = col_of(
+    let support = col_dir(
+        app,
         vec![
             micro("t.support-the-development"),
             txt_c(
@@ -6945,7 +6951,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     );
     // The reference's feedback box posts to a service the engine does not have. It is shown
     // with its own sentence rather than hidden, and both of its buttons are inert.
-    let feedback = col_of(
+    let feedback = col_dir(
+        app,
         vec![
             micro("t.feedback"),
             btn_off(app.tr("t.attach-log")),
@@ -6956,7 +6963,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         Container::new(
-            Container::new(col_of(
+            Container::new(col_dir(
+                app,
                 vec![
                     hero,
                     txt_c(app.tr("about.engine_version"), 10.0, TXT3),
@@ -7321,36 +7329,44 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
         ],
         0.0,
     );
-    let head = row_of(
-        order(
-            app.rtl(),
-            vec![Element::from(
-                Container::new(col_of(
-                    vec![
-                        bold(
-                            app.tr("t.afraim72-exe-headless-cli"),
-                            14.0,
-                            c(0xEA, 0xF2, 0xFF),
-                        ),
-                        mono(
-                            app.tr("t.afraim72-exe-headless-o-q-best-720p-audio"),
-                            10.5,
-                            c(0x7E, 0x9C, 0xCB),
-                        ),
-                    ],
-                    3.0,
-                ))
-                .width(Length::Fill),
-            )],
-        ),
-        8.0,
+    // The header lines belong to the panel's leading edge, so the column has to fill it:
+    // a shrink-to-content row would leave the block hanging at the trailing edge.
+    let head = Element::from(
+        Container::new(col_dir(
+            app,
+            vec![
+                bold(
+                    app.tr("t.afraim72-exe-headless-cli"),
+                    14.0,
+                    c(0xEA, 0xF2, 0xFF),
+                ),
+                mono(
+                    app.tr("t.afraim72-exe-headless-o-q-best-720p-audio"),
+                    10.5,
+                    c(0x7E, 0x9C, 0xCB),
+                ),
+            ],
+            3.0,
+        ))
+        .width(Length::Fill)
+        .align_x(if app.rtl() {
+            Alignment::End
+        } else {
+            Alignment::Start
+        }),
     );
     Element::from(
-        Container::new(col_of(
+        Container::new(col_dir(
+            app,
             vec![
                 Element::from(
                     Container::new(head)
                         .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        })
                         .padding([14, 20])
                         .style(|_t: &Theme| container::Style {
                             border: iced::border::Border {
@@ -12005,7 +12021,8 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
     );
     let body = Element::from(
         scrollable(
-            Container::new(col_of(
+            Container::new(col_dir(
+                app,
                 vec![
                     txt_c(app.tr("dlg.scheduler-sub"), 11.5, TXT3),
                     set_panel(rows),
@@ -12030,7 +12047,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         8.0,
     );
     Element::from(
-        Container::new(col_of(vec![head, body, foot], 12.0))
+        Container::new(col_dir(app, vec![head, body, foot], 12.0))
             .width(Length::Fixed(975.0))
             .padding(18)
             .style(|_t: &Theme| container::Style {
