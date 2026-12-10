@@ -7442,7 +7442,7 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
 /// sent is the one that row names; `Source::categories()` is what would make it a real choice.
 fn add_params(app: &App, auto_start: bool) -> serde_json::Value {
     let save_as = app.save_as.trim();
-    let (folder, file_name) = match save_as.rsplit_once(|c| c == '\\' || c == '/') {
+    let (folder, file_name) = match save_as.rsplit_once(['\\', '/']) {
         Some((dir, name)) if !name.trim().is_empty() && !dir.trim().is_empty() => {
             (dir.trim().to_string(), name.trim().to_string())
         }
