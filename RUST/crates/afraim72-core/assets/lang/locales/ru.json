@@ -483,6 +483,7 @@
   "t.export-ef2": "Экспорт… (.ef2)",
   "t.export-list-a72list": "Экспорт списка… (.a72list)",
   "t.exported-downloads-check-your-browser-downloads": "Экспортировано {0} загрузок → {1} — проверьте загрузки в браузере",
+  "t.exported-to": "Экспортировано в {0}",
   "t.extension-already-installed": "Расширение уже установлено ✓",
   "t.extension-package": "Пакет расширения",
   "t.facebook": "Facebook",

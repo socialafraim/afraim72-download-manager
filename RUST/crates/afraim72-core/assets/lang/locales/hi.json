@@ -483,6 +483,7 @@
   "t.export-ef2": "निर्यात करें… (.ef2)",
   "t.export-list-a72list": "सूची निर्यात करें… (.a72list)",
   "t.exported-downloads-check-your-browser-downloads": "{0} डाउनलोड निर्यात किए → {1} — अपने ब्राउज़र के डाउनलोड देखें",
+  "t.exported-to": "{0} में निर्यात किया गया",
   "t.extension-already-installed": "एक्सटेंशन पहले से इंस्टॉल है ✓",
   "t.extension-package": "एक्सटेंशन पैकेज",
   "t.facebook": "Facebook",

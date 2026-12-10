@@ -483,6 +483,7 @@
   "t.export-ef2": "Exportovat… (.ef2)",
   "t.export-list-a72list": "Exportovat seznam… (.a72list)",
   "t.exported-downloads-check-your-browser-downloads": "Exportováno {0} stahování → {1} — zkontrolujte stahování v prohlížeči",
+  "t.exported-to": "Exportováno do {0}",
   "t.extension-already-installed": "Rozšíření už je nainstalováno ✓",
   "t.extension-package": "Balíček rozšíření",
   "t.facebook": "Facebook",

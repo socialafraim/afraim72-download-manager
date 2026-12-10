@@ -31,6 +31,11 @@
       "since": "2026-12-10",
       "reason": "asked for in round 18: the same false \"Not in this version.\" about range support, which the engine checks before every download with no setting"
     },
+    "t.exported-to": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the picker dialog the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 20: the native build writes a real file to disk, so the only export success sentence in the catalogue (\"check your browser downloads\") is false on desktop; this one names the path"
+    },
     "set.motw": {
       "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Downloads settings page",
       "since": "2026-12-10",

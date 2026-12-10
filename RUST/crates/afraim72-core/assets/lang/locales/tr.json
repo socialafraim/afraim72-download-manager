@@ -483,6 +483,7 @@
   "t.export-ef2": "Dışa aktar… (.ef2)",
   "t.export-list-a72list": "Listeyi dışa aktar… (.a72list)",
   "t.exported-downloads-check-your-browser-downloads": "{0} indirme dışa aktarıldı → {1} — tarayıcı indirmelerinizi denetleyin",
+  "t.exported-to": "{0} konumuna dışa aktarıldı",
   "t.extension-already-installed": "Eklenti zaten kurulu ✓",
   "t.extension-package": "Eklenti paketi",
   "t.facebook": "Facebook",

@@ -483,6 +483,7 @@
   "t.export-ef2": "导出…（.ef2）",
   "t.export-list-a72list": "导出列表…（.a72list）",
   "t.exported-downloads-check-your-browser-downloads": "已导出 {0} 个下载 → {1} — 请查看浏览器下载",
+  "t.exported-to": "已导出到 {0}",
   "t.extension-already-installed": "扩展已安装 ✓",
   "t.extension-package": "扩展包",
   "t.facebook": "Facebook",

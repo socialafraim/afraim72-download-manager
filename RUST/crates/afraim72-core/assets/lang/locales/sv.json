@@ -483,6 +483,7 @@
   "t.export-ef2": "Exportera… (.ef2)",
   "t.export-list-a72list": "Exportera lista… (.a72list)",
   "t.exported-downloads-check-your-browser-downloads": "Exporterade {0} hämtningar → {1} — kontrollera webbläsarens hämtningar",
+  "t.exported-to": "Exporterat till {0}",
   "t.extension-already-installed": "Tillägget är redan installerat ✓",
   "t.extension-package": "Tilläggspaket",
   "t.facebook": "Facebook",

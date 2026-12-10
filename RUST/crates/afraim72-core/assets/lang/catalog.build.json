@@ -5577,6 +5577,9 @@
       }
     ]
   },
+  "t.exported-to": {
+    "en": "Exported to {0}"
+  },
   "t.extension-already-installed": {
     "en": "Extension already installed ✓",
     "sites": [

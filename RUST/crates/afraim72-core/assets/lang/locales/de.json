@@ -483,6 +483,7 @@
   "t.export-ef2": "Exportieren… (.ef2)",
   "t.export-list-a72list": "Liste exportieren… (.a72list)",
   "t.exported-downloads-check-your-browser-downloads": "{0} Downloads exportiert → {1} — prüfe die Downloads deines Browsers",
+  "t.exported-to": "Exportiert nach {0}",
   "t.extension-already-installed": "Erweiterung bereits installiert ✓",
   "t.extension-package": "Erweiterungspaket",
   "t.facebook": "Facebook",
