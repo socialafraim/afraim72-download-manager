@@ -2531,7 +2531,7 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
             for _ in chunk.len()..cols {
                 line.push(part(Element::from(text(" ")), 1));
             }
-            body = body.push(row_top(line, 12.0));
+            body = body.push(row_top(line, 14.0));
         }
     }
 
@@ -2553,13 +2553,13 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
                 app.rtl(),
                 vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
             ),
-            12.0,
+            14.0,
         ));
     }
 
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 23]).width(Length::Fill),
+            Container::new(body).padding([18, 20]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
@@ -2656,7 +2656,7 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 23]).width(Length::Fill),
+            Container::new(body).padding([18, 20]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
@@ -2731,7 +2731,7 @@ fn settings_screen(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 23]).width(Length::Fill),
+            Container::new(body).padding([18, 20]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
@@ -2753,7 +2753,7 @@ fn about_screen(app: &App) -> Element<'static, Msg> {
     );
     Element::from(
         scrollable(Element::from(
-            Container::new(body).padding([18, 23]).width(Length::Fill),
+            Container::new(body).padding([18, 20]).width(Length::Fill),
         ))
         .height(Length::Fill),
     )
