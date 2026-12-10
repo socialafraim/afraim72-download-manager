@@ -1172,21 +1172,9 @@ fn dot() -> Element<'static, Msg> {
 }
 
 fn fmt_size(b: u64) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = KB * 1024;
-    const GB: u64 = MB * 1024;
-    if b >= GB {
-        format!("{:.2} GB", b as f64 / GB as f64)
-    } else if b >= MB {
-        let v = b as f64 / MB as f64;
-        if v >= 100.0 || v.fract() == 0.0 {
-            format!("{v:.0} MB")
-        } else {
-            format!("{v:.1} MB")
-        }
-    } else {
-        format!("{:.0} KB", b as f64 / KB as f64)
-    }
+    // One rule for every size in the interface, the same one human_bytes applies: binary
+    // units, no fraction below a KiB, two decimals at GiB and TiB, one below that.
+    human_bytes(b.min(i64::MAX as u64) as i64)
 }
 
 /// A size in bytes as the reference prints it, and a dash when the engine has not said what
@@ -1239,8 +1227,13 @@ fn fmt_speed(bps: u64) -> String {
 }
 
 fn human_bytes(n: i64) -> String {
-    let n = n.max(0) as f64;
-    const U: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    if n <= 0 {
+        return "0 B".to_string();
+    }
+    let n = n as f64;
+    // Binary units, because the count is binary: the divisor is 1024 and the reference prints
+    // KiB/MiB/GiB. "GB" over a 1024 divisor was wrong in every panel that showed a size.
+    const U: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut v = n;
     let mut i = 0;
     while v >= 1024.0 && i + 1 < U.len() {
@@ -1248,7 +1241,13 @@ fn human_bytes(n: i64) -> String {
         i += 1;
     }
     if i == 0 {
-        format!("{} {}", v as i64, U[i])
+        // Nothing below a KiB carries a fraction.
+        return format!("{} B", v as i64);
+    }
+    // The reference's own column: two decimals at GiB and TiB, one below that. That is what
+    // makes 1.77 GiB, 6.2 MiB, 101.4 KiB and 927.0 MiB come out as the reference shows them.
+    if i >= 3 {
+        format!("{v:.2} {}", U[i])
     } else {
         format!("{v:.1} {}", U[i])
     }
@@ -5526,11 +5525,20 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let footer = row_of(
         order(
             app.rtl(),
-            // No "Never show again" and no metadata line: the markup declares both
-            // (index.html:1847) but the page's own script strips the checkbox and collapses
-            // the note to 0x0 before the dialog is ever shown, so the running reference has
-            // neither and ours must not invent them.
+            // Both of these belong: the reference page strips them at load because its
+            // prototype cannot demo them, but the shipped WebView2 dialog carries them
+            // (installer/portable/AFRAIM72-portable-v2.19.0-win64/web/p2_dialogs.html:141).
+            // A control missing from the loaded DOM is evidence about the demo, not the
+            // product. The checkbox has no handler in the shipped app either; wiring it to a
+            // real preference is a settings-schema decision, not a view one.
             vec![
+                Element::from(
+                    checkbox(false)
+                        .label(app.tr("t.never-show-again"))
+                        .size(14)
+                        .text_size(11.5),
+                ),
+                txt_c(app.tr("t.metadata-retrieval-complete"), 10.5, TXT3),
                 btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
                 filler(),
                 btn(app.tr("t.ok"), true, Msg::CloseDialog),
@@ -13141,22 +13149,23 @@ mod proof_hook_tests {
 mod size_tests {
     use super::{fmt_size, fmt_size_known};
 
-    /// The reference's fmtSize ladder, which this build mirrors: >=GB is two decimals; >=MB
-    /// is no decimals when the value is 100 or more or a whole number, else one; below MB it
-    /// is whole KB. These numbers are the ones the reference prints, not approximations.
+    /// One rule for every size: binary units (B, KiB, MiB, GiB, TiB), no fraction below a
+    /// KiB, two decimals at GiB and TiB and one below that. These are the numbers the
+    /// reference prints in its own size column - 1.77 GiB, 927.0 MiB, 101.4 KiB, 6.2 MiB,
+    /// 69 B - and the units are binary because the divisor is 1024.
     #[test]
     fn a_size_picks_its_unit_from_the_magnitude() {
-        assert_eq!(fmt_size(0), "0 KB");
-        assert_eq!(fmt_size(1023), "1 KB");
-        assert_eq!(fmt_size(1024), "1 KB");
-        assert_eq!(fmt_size(1_048_576), "1 MB");
-        assert_eq!(fmt_size(1_572_864), "1.5 MB");
-        assert_eq!(fmt_size(104_857_600), "100 MB");
-        assert_eq!(fmt_size(1_073_741_824), "1.00 GB");
-        assert_eq!(fmt_size(16 * 1_073_741_824), "16.00 GB");
-        // The reference has no TB rung, so a terabyte is a GB figure. That is parity, not a
-        // missing branch.
-        assert_eq!(fmt_size(1_099_511_627_776), "1024.00 GB");
+        assert_eq!(fmt_size(0), "0 B");
+        assert_eq!(fmt_size(69), "69 B");
+        assert_eq!(fmt_size(1023), "1023 B");
+        assert_eq!(fmt_size(1024), "1.0 KiB");
+        assert_eq!(fmt_size(1_048_576), "1.0 MiB");
+        assert_eq!(fmt_size(1_572_864), "1.5 MiB");
+        assert_eq!(fmt_size(104_857_600), "100.0 MiB");
+        assert_eq!(fmt_size(927 * 1_048_576), "927.0 MiB");
+        assert_eq!(fmt_size(1_073_741_824), "1.00 GiB");
+        assert_eq!(fmt_size(16 * 1_073_741_824), "16.00 GiB");
+        assert_eq!(fmt_size(1_099_511_627_776), "1.00 TiB");
     }
 
     /// A total the engine has not named yet is a dash, never a number.
@@ -13171,8 +13180,8 @@ mod size_tests {
     fn an_unknown_total_is_a_dash_and_never_a_byte_count() {
         assert_eq!(fmt_size_known(-1), "—");
         assert_eq!(fmt_size_known(0), "—");
-        assert_eq!(fmt_size_known(30 * 1_048_576), "30 MB");
-        assert_eq!(fmt_size_known(16 * 1_073_741_824), "16.00 GB");
+        assert_eq!(fmt_size_known(30 * 1_048_576), "30.0 MiB");
+        assert_eq!(fmt_size_known(16 * 1_073_741_824), "16.00 GiB");
         // The value the wrapped cast produced must not be reachable through this door.
         assert_ne!(fmt_size_known(-1), fmt_size(u64::MAX));
     }
