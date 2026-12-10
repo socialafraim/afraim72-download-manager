@@ -77,6 +77,11 @@ pub fn run() -> i32 {
         lang_cell.clone(),
     );
 
+    // The tray thread needs its own sender, taken before the copy above is dropped: the
+    // spawn happens in step 5, after this point, so a clone made there would borrow a
+    // value that is already gone.
+    let tray_tx = tx.clone();
+
     // The window owns the receiving end; dropping our copy here means the channel closes
     // when the window is done with it, not a moment later.
     drop(tx);
@@ -116,7 +121,7 @@ pub fn run() -> i32 {
     // The language is final here; hand it to the balloon thread and start the tray with
     // its own words resolved from the same catalogue the window reads.
     lang_cell.set(lang.clone()).ok();
-    crate::tray::spawn(tx.clone(), crate::tray::TrayLabels::for_lang(&lang));
+    crate::tray::spawn(tray_tx, crate::tray::TrayLabels::for_lang(&lang));
 
     let mut catalog = Catalog::default();
     catalog.load_into(&data_dir.join("lang"));
