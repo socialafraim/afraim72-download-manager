@@ -1824,8 +1824,9 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                txt_c("⌕", 14.0, TXT3),
-                gap(10.0),
+                // The magnifier is not here: search_box paints the one search affordance,
+                // and a second glyph beside the window controls told the window there were
+                // two places to type.
                 txt_c("–", 14.0, TXT3),
                 gap(10.0),
                 txt_c("▢", 13.0, TXT3),
@@ -1890,9 +1891,9 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
     }
     bar_items.push(filler());
     bar_items.extend(vec![
-        search_box(app),
-        gap(8.0),
         engine_pill(app),
+        gap(8.0),
+        search_box(app),
         gap(10.0),
         controls,
     ]);
