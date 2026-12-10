@@ -111,6 +111,10 @@ pub struct TorrentJobState {
     /// takes IPv4 and IPv6, `ipv4 only` when the system refused the dual-stack socket. A
     /// run has to say which one it got, or a result cannot be attributed to a configuration.
     pub seed_listener: Option<String>,
+    /// The rule this job seeds under as configured, not as measured: `None` for a limit that
+    /// is off, so the interface can show what will stop the seed before it stops.
+    pub seed_ratio_limit: Option<f64>,
+    pub seed_time_limit_secs: Option<u64>,
 }
 
 struct JobInner {
@@ -164,6 +168,10 @@ struct JobInner {
     seed_started: Option<Instant>,
     seed_stop_reason: Option<String>,
     seed_listener: Option<String>,
+    /// This job's own seeding rule: it starts as a copy of the app-wide rule and can be
+    /// changed for this item alone, so one torrent can stop at 1.5x while another seeds on
+    /// the default. The seed loop reads it every pass, so a change reaches a running seed.
+    seed_rules: Arc<Mutex<SeedingRules>>,
     generation: u64,
     listen_port: Option<u16>,
     events: Option<Arc<AppEvents>>,
@@ -689,6 +697,30 @@ impl TorrentManager {
         *lock_ok(&self.seeding_rules)
     }
 
+    /// Gives one job its own seeding rule. It replaces the app-wide default for that item
+    /// only, and the seed loop reads it every pass, so a seed that is already running stops
+    /// on the new rule instead of at the next restart.
+    pub fn set_seed_rules(&self, id: &str, rules: SeedingRules) -> Result<(), String> {
+        let job = lock_ok(&self.jobs)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("no torrent job {id}"))?;
+        let g = lock_ok(&job);
+        *lock_ok(&g.seed_rules) = rules;
+        Ok(())
+    }
+
+    /// The rule one job seeds under right now.
+    pub fn seed_rules(&self, id: &str) -> Result<SeedingRules, String> {
+        let job = lock_ok(&self.jobs)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("no torrent job {id}"))?;
+        let g = lock_ok(&job);
+        let rules = *lock_ok(&g.seed_rules);
+        Ok(rules)
+    }
+
     /// Whether a finished download starts seeding without being asked. Off unless
     /// `AFRAIM72_AUTO_SEED` says otherwise: "Completed" is what the app and the tests read
     /// as "the download is done", and a job that quietly turns into a seed changes that.
@@ -808,6 +840,7 @@ impl TorrentManager {
         let inner = JobInner {
             id: id.clone(),
             source_kind: "magnet".to_string(),
+            seed_rules: Arc::new(Mutex::new(self.seeding_rules())),
             name,
             infohash: m.infohash,
             peer_id_hex: hex::encode(torrent_wire::local_peer_id()),
@@ -871,6 +904,7 @@ impl TorrentManager {
         let inner = JobInner {
             id: id.clone(),
             source_kind: "torrent".to_string(),
+            seed_rules: Arc::new(Mutex::new(self.seeding_rules())),
             name: meta.name.clone(),
             infohash: meta.infohash.clone(),
             peer_id_hex: hex::encode(torrent_wire::local_peer_id()),
@@ -1310,6 +1344,10 @@ impl TorrentManager {
         let crypto = self.crypto_policy();
         let limits = self.seed_limits();
         let super_seed = self.super_seed();
+        let job_rules = {
+            let g = lock_ok(&job);
+            Arc::clone(&g.seed_rules)
+        };
         start_seed_run(
             &job,
             id,
@@ -1320,7 +1358,7 @@ impl TorrentManager {
             super_seed,
             &Arc::clone(&self.lsd),
             limits,
-            &Arc::clone(&self.seeding_rules),
+            &job_rules,
         )
     }
 
@@ -1353,7 +1391,7 @@ impl TorrentManager {
             crypto,
             lsd: Arc::clone(&self.lsd),
             limits: Arc::clone(&self.seed_limits),
-            rules: Arc::clone(&self.seeding_rules),
+            rules: lock_ok(job).seed_rules.clone(),
             auto: self.auto_seed.load(Ordering::SeqCst),
             super_seed: self.super_seed.load(Ordering::SeqCst),
         };
@@ -1380,6 +1418,7 @@ impl TorrentManager {
 fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
     let g = lock_ok(job);
     let meta = g.meta.clone();
+    let seed_rules = *lock_ok(&g.seed_rules);
     TorrentJobState {
         id: g.id.clone(),
         source_kind: g.source_kind.clone(),
@@ -1416,6 +1455,8 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
         },
         seed_stop_reason: g.seed_stop_reason.clone(),
         seed_listener: g.seed_listener.clone(),
+        seed_ratio_limit: seed_rules.ratio,
+        seed_time_limit_secs: seed_rules.time_limit_secs,
     }
 }
 
@@ -2626,6 +2667,22 @@ pub struct SeedingRules {
 }
 
 impl SeedingRules {
+    /// The picker's numbers as a rule: a ratio and a minute budget, normalised the way
+    /// `seed_policy::normalize` normalises them (negatives and non-finite values are "off",
+    /// not "unlimited", capped at 100.0x and one week), with the minutes carried into the
+    /// seconds this type stores. Zero on both is a job with no rule, which is the default.
+    pub fn from_item(ratio: Option<f64>, minutes: Option<i32>) -> SeedingRules {
+        let (ratio, minutes) = crate::seed_policy::normalize(ratio, minutes);
+        SeedingRules {
+            ratio: if ratio > 0.0 { Some(ratio) } else { None },
+            time_limit_secs: if minutes > 0 {
+                Some(minutes as u64 * 60)
+            } else {
+                None
+            },
+        }
+    }
+
     pub fn from_env() -> SeedingRules {
         SeedingRules {
             ratio: std::env::var("AFRAIM72_SEED_RATIO")
@@ -4792,6 +4849,88 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&save);
+    }
+
+    /// The picker speaks a ratio and a minute budget; the engine stores a ratio and seconds,
+    /// and "off" is no limit rather than an unlimited one.
+    #[test]
+    fn a_picker_rule_becomes_seconds_and_off_is_not_a_limit() {
+        let r = SeedingRules::from_item(Some(1.5), Some(60));
+        assert_eq!(r.ratio, Some(1.5));
+        assert_eq!(r.time_limit_secs, Some(3600), "60 minutes is 3600 seconds");
+        assert_eq!(
+            SeedingRules::from_item(None, None),
+            SeedingRules::default(),
+            "no rule at all"
+        );
+        assert_eq!(
+            SeedingRules::from_item(Some(-1.0), Some(-5)),
+            SeedingRules::default(),
+            "negatives are off, not unlimited"
+        );
+        let capped = SeedingRules::from_item(Some(500.0), Some(99999));
+        assert_eq!(capped.ratio, Some(100.0), "the picker's advertised cap");
+        assert_eq!(capped.time_limit_secs, Some(10080 * 60), "one week at most");
+        assert_eq!(
+            SeedingRules::from_item(Some(0.5), Some(0)).time_limit_secs,
+            None,
+            "a ratio alone leaves the clock open"
+        );
+    }
+
+    /// A rule belongs to the job it was given to: the app-wide default and every other job
+    /// stay as they were, and the state reports what is configured before anything is
+    /// measured, so the interface can show what will stop a seed.
+    #[test]
+    fn a_job_carries_its_own_seed_rule_without_touching_the_default() {
+        let one_fx = build_fixture("seed-rules-one.bin", &[]);
+        let two_fx = build_fixture("seed-rules-two.bin", &[]);
+        let dir = temp_test_dir("seed-rules");
+        let mgr = TorrentManager::new(8);
+        let one = mgr
+            .add_from_meta(one_fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        let two = mgr
+            .add_from_meta(two_fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("second torrent accepted");
+        assert_eq!(
+            mgr.seed_rules(&one).expect("job"),
+            SeedingRules::default(),
+            "a job starts on the app-wide default, which is no rule unless it was set"
+        );
+        mgr.set_seed_rules(&one, SeedingRules::from_item(Some(1.5), Some(30)))
+            .expect("rule set");
+        let set = mgr.seed_rules(&one).expect("job");
+        assert_eq!(set.ratio, Some(1.5));
+        assert_eq!(
+            set.time_limit_secs,
+            Some(1800),
+            "30 minutes is 1800 seconds"
+        );
+        assert_eq!(
+            mgr.seed_rules(&two).expect("job"),
+            SeedingRules::default(),
+            "the other job keeps the default"
+        );
+        assert_eq!(
+            mgr.seeding_rules(),
+            SeedingRules::default(),
+            "the app-wide rule itself is untouched"
+        );
+        let shown = mgr.details(&one).expect("state");
+        assert_eq!(
+            shown.seed_ratio_limit,
+            Some(1.5),
+            "the state reports the rule"
+        );
+        assert_eq!(shown.seed_time_limit_secs, Some(1800));
+        assert_eq!(mgr.details(&two).expect("state").seed_ratio_limit, None);
+        assert!(
+            mgr.set_seed_rules("no-such-job", SeedingRules::default())
+                .is_err(),
+            "an unknown job is an error, not silence"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The limits are a pure rule, so they are pinned as one before any thread is
