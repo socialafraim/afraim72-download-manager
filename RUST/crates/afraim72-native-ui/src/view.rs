@@ -3941,7 +3941,13 @@ fn view(app: &App) -> Element<'_, Msg> {
             .height(Length::Fill),
         )
         .width(Length::Fill)
-        .height(Length::Fill),
+        .height(Length::Fill)
+        // `.appbody`'s colour, on the whole column: the page and the bar's own row are one
+        // surface in the reference, and the window card behind them is white.
+        .style(|_t: &Theme| container::Style {
+            background: Some(BG.into()),
+            ..Default::default()
+        }),
     );
 
     // Every level here states its height: the window row, the content column and the
