@@ -40,6 +40,11 @@ impl EngineSource {
             .engine
             .as_ref()
             .ok_or_else(|| "the engine is not running".to_string())?;
+        // `add` is the one method the settings and r3 surfaces do not answer: the browser
+        // bridge's dispatcher owns it. It reaches the same function from here.
+        if method == "add" {
+            return browser_api::add_to_engine(&params, engine).map_err(|(_, m)| m);
+        }
         if method.starts_with("torrent") {
             return browser_api::torrent_rpc(method, &params, engine, &self.torrents);
         }
@@ -292,4 +297,68 @@ pub fn progress_of(item: &DownloadItem) -> f32 {
     // field here would be a guess dressed as a value.
     let done = item.seg.iter().map(|s| s.received.max(0)).sum::<i64>();
     (done as f32 / item.total_size as f32).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::Source;
+    use afraim72_core::app_events::AppEvents;
+
+    fn source() -> (EngineSource, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("a72-src-{}", uuid::Uuid::new_v4()));
+        let events = Arc::new(AppEvents::default());
+        let engine = DownloadEngine::new(dir.clone(), events.clone()).expect("engine boots");
+        let torrents = Arc::new(TorrentManager::new(16));
+        torrents.set_events(events);
+        (
+            EngineSource::new(Some(Arc::new(Mutex::new(engine))), torrents),
+            dir,
+        )
+    }
+
+    /// The window's Start download sends `add` through `Source::rpc`. That method used to
+    /// fall through the settings and r3 surfaces and come back as `unknown r3 method "add"`,
+    /// because only the browser bridge's dispatcher answered it. The test goes through the
+    /// same seam the window does and looks at what the window paints from, `items()`; a test
+    /// of the extracted function alone would pass while this seam still failed.
+    #[test]
+    fn add_through_the_window_seam_puts_a_row_in_the_list() {
+        let (src, dir) = source();
+        assert!(src.items().is_empty(), "a fresh engine starts with no rows");
+        let folder = dir.join("chosen");
+        let reply = src
+            .rpc(
+                "add",
+                serde_json::json!({
+                    "url": "http://127.0.0.1:9/payload.bin",
+                    "autoStart": false,
+                    "folder": folder.to_string_lossy(),
+                    "queue": "Main",
+                }),
+            )
+            .expect("the window's add must be answered, not 'unknown method'");
+        let id = reply["id"].as_str().expect("a reply carries the new id");
+        let items = src.items();
+        assert_eq!(items.len(), 1, "the row the window paints from is there");
+        assert_eq!(items[0].id, id, "and it is the one that was added");
+        println!(
+            "WINDOW ADD PROOF: rpc(add) -> id={id}, items() {} -> {}",
+            0,
+            items.len()
+        );
+    }
+
+    #[test]
+    fn add_through_the_window_seam_refuses_an_empty_link_by_name() {
+        let (src, _dir) = source();
+        let err = src
+            .rpc("add", serde_json::json!({ "url": "", "autoStart": false }))
+            .expect_err("an empty link is refused");
+        assert!(
+            !err.contains("unknown"),
+            "the refusal must come from the engine, not from a missing method: {err}"
+        );
+        assert!(src.items().is_empty(), "and nothing is left behind");
+    }
 }

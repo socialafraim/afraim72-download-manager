@@ -2057,6 +2057,17 @@ fn add_rpc(
     params: &serde_json::Value,
     ctx: &BridgeCtx,
 ) -> Result<serde_json::Value, (i32, String)> {
+    add_to_engine(params, &ctx.engine)
+}
+
+/// The body of the `add` method, written against the engine alone. The browser bridge's
+/// dispatcher reaches it through `add_rpc`; the native window, which has no `BridgeCtx`,
+/// reaches it through `EngineSource::rpc`. One path, so what the extension adds and what the
+/// window adds cannot drift apart.
+pub fn add_to_engine(
+    params: &serde_json::Value,
+    engine: &Arc<Mutex<DownloadEngine>>,
+) -> Result<serde_json::Value, (i32, String)> {
     let get = |k: &str| {
         params
             .get(k)
@@ -2087,12 +2098,12 @@ fn add_rpc(
     let sidecar = if srt_url.is_empty() {
         None
     } else {
-        match fetch_srt_sidecar(params, &ctx.engine, &main_url, &srt_url) {
+        match fetch_srt_sidecar(params, engine, &main_url, &srt_url) {
             Ok(s) => Some(s),
             Err(e) => return Err((-32000, e)),
         }
     };
-    let mut e = ctx.engine.lock().unwrap();
+    let mut e = engine.lock().unwrap();
     let added = e.add(NewDownload {
         url: main_url,
         file_name: get("fileName"),
