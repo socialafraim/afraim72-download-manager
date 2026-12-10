@@ -5141,15 +5141,40 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 10.0,
             ),
             check(app.tr("t.set-as-default-category"), false),
+            // The reference's grid runs row-major through the markup
+            // (p2_dialogs.html: the six checks with the stop-condition select second, then
+            // content layout across both columns at the end).
             row_of(
                 order(
                     app.rtl(),
                     vec![
-                        boxed(check(app.tr("t.start-torrent"), true), 190.0),
-                        boxed(check(app.tr("t.add-to-top-of-queue"), false), 190.0),
+                        boxed(check(app.tr("t.start-torrent"), true), 200.0),
+                        boxed(
+                            row_of(
+                                order(
+                                    app.rtl(),
+                                    vec![
+                                        txt_c(app.tr("t.stop-condition"), 11.0, TXT2),
+                                        boxed(select_row(app, app.tr("t.none")), 110.0),
+                                    ],
+                                ),
+                                8.0,
+                            ),
+                            200.0,
+                        ),
                     ],
                 ),
-                10.0,
+                14.0,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        boxed(check(app.tr("t.add-to-top-of-queue"), false), 200.0),
+                        boxed(check(app.tr("t.seed-mode"), false), 200.0),
+                    ],
+                ),
+                14.0,
             ),
             row_of(
                 order(
@@ -5157,34 +5182,15 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     vec![
                         boxed(
                             check(app.tr("t.download-in-sequential-order"), false),
-                            190.0,
+                            200.0,
                         ),
-                        row_of(
-                            order(
-                                app.rtl(),
-                                vec![
-                                    txt_c(app.tr("t.stop-condition"), 11.0, TXT2),
-                                    boxed(select_row(app, app.tr("t.none")), 110.0),
-                                ],
-                            ),
-                            8.0,
-                        ),
-                    ],
-                ),
-                10.0,
-            ),
-            row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        boxed(check(app.tr("t.seed-mode"), false), 190.0),
                         boxed(
                             check(app.tr("t.download-first-and-last-pieces-first"), false),
-                            190.0,
+                            200.0,
                         ),
                     ],
                 ),
-                10.0,
+                14.0,
             ),
             row_of(
                 order(
@@ -5531,13 +5537,12 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             // A control missing from the loaded DOM is evidence about the demo, not the
             // product. The checkbox has no handler in the shipped app either; wiring it to a
             // real preference is a settings-schema decision, not a view one.
+            // "Never show again" is in the shipped dialog (p2_dialogs.html:141) but its
+            // behaviour needs a settings key the engine does not have yet: settingsWrite
+            // refuses any key outside SETTINGS_WHITELIST. A checkbox that does nothing is
+            // worse than none, so it stays out until the key and the skip-the-dialog path
+            // land together.
             vec![
-                Element::from(
-                    checkbox(false)
-                        .label(app.tr("t.never-show-again"))
-                        .size(14)
-                        .text_size(11.5),
-                ),
                 txt_c(app.tr("t.metadata-retrieval-complete"), 10.5, TXT3),
                 btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
                 filler(),
