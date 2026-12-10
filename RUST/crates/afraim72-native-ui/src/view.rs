@@ -885,6 +885,31 @@ fn btn_off(label: impl Into<String>) -> Element<'static, Msg> {
     )
 }
 
+/// The reference's own disabled state for a card's action button:
+/// `.bcard .acts button:disabled{opacity:.55;pointer-events:none}` (index.html:834).
+/// A button painted with it does not accept a press either, because it is a Container,
+/// not a Button - there is nothing to press.
+fn btn_off_dim(label: impl Into<String>) -> Element<'static, Msg> {
+    let label = label.into();
+    let dim = |c: Color| Color { a: 0.55, ..c };
+    Element::from(
+        Container::new(
+            text(label.clone())
+                .size(12.5)
+                .font(font_for(&label))
+                .color(dim(TXT3))
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([8, 16])
+        .style(move |_t: &Theme| container::Style {
+            background: Some(dim(CHIP_BG).into()),
+            border: iced::border::rounded(R_SM),
+            ..Default::default()
+        }),
+    )
+}
+
 fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
     let mut out = app.tr(key);
     for (name, value) in vars {
@@ -10141,7 +10166,7 @@ fn browser_card(
     let acts = row_of(
         order(
             app.rtl(),
-            vec![first_btn, btn_off(app.tr("t.install-extension"))],
+            vec![first_btn, btn_off_dim(app.tr("t.install-extension"))],
         ),
         7.0,
     );
@@ -11714,8 +11739,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                     order(
                                         app.rtl(),
                                         vec![
-                                            btn_off(app.tr("t.copy-extension")),
-                                            btn_off(app.tr("t.open-folder")),
+                                            btn_off_dim(app.tr("t.copy-extension")),
+                                            btn_off_dim(app.tr("t.open-folder")),
                                         ],
                                     ),
                                     7.0,
@@ -11745,7 +11770,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             col_dir(
                                 app,
                                 vec![
-                                    btn_off(app.tr("t.pair-a-browser-3")),
+                                    btn_off_dim(app.tr("t.pair-a-browser-3")),
                                     txt_c(app.tr("set.no-backing"), 10.5, TXT3),
                                 ],
                                 6.0,
