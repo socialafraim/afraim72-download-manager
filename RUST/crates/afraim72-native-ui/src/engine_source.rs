@@ -361,4 +361,117 @@ mod tests {
         );
         assert!(src.items().is_empty(), "and nothing is left behind");
     }
+
+    /// A one-file HTTP server on a loopback port: answers HEAD, GET and ranged GET, which is
+    /// everything the engine's probe and its segment workers send.
+    fn serve(body: Vec<u8>) -> String {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let body = body.clone();
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                        let method = line.split(' ').next().unwrap_or("").to_string();
+                        let mut range: Option<(usize, usize)> = None;
+                        loop {
+                            let mut h = String::new();
+                            if reader.read_line(&mut h).unwrap_or(0) == 0 || h.trim().is_empty() {
+                                break;
+                            }
+                            if let Some(r) = h.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                                let mut it = r.trim().splitn(2, '-');
+                                let a = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                                let b = it
+                                    .next()
+                                    .and_then(|x| x.parse().ok())
+                                    .unwrap_or(body.len() - 1);
+                                range = Some((a, b.min(body.len() - 1)));
+                            }
+                        }
+                        let (a, b, code) = match range {
+                            Some((a, b)) => (a, b, "206 Partial Content"),
+                            None => (0, body.len() - 1, "200 OK"),
+                        };
+                        let mut out = format!(
+                            "HTTP/1.1 {code}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n",
+                            b - a + 1
+                        );
+                        if range.is_some() {
+                            out.push_str(&format!(
+                                "Content-Range: bytes {a}-{b}/{}\r\n",
+                                body.len()
+                            ));
+                        }
+                        out.push_str("Connection: keep-alive\r\n\r\n");
+                        let mut s = stream.try_clone().unwrap();
+                        if s.write_all(out.as_bytes()).is_err() {
+                            return;
+                        }
+                        if method != "HEAD" && s.write_all(&body[a..=b]).is_err() {
+                            return;
+                        }
+                        line.clear();
+                    }
+                    let mut sink = Vec::new();
+                    let _ = reader.read_to_end(&mut sink);
+                });
+            }
+        });
+        format!("http://127.0.0.1:{port}/payload.bin")
+    }
+
+    /// The window's whole path for a download, with the window's own seams: `rpc("add")`
+    /// through `Source`, the pump `run_window` starts, and `items()` read the way the one
+    /// second refresh reads it. The row must leave 0 % and reach Completed with the bytes on
+    /// disk equal to what the server sent. Without the pump this fails: bytes arrive and the
+    /// row never moves, which is what the shipped window did.
+    #[test]
+    fn a_download_added_through_the_window_seam_moves_and_completes() {
+        let body: Vec<u8> = (0..(3 * 1024 * 1024u32)).map(|i| (i % 251) as u8).collect();
+        let url = serve(body.clone());
+        let (src, dir) = source();
+        crate::spawn_engine_pump(src.engine.clone().expect("engine"));
+        let folder = dir.join("Downloads");
+        src.rpc(
+            "add",
+            serde_json::json!({
+                "url": url,
+                "autoStart": true,
+                "folder": folder.to_string_lossy(),
+                "fileName": "payload.bin",
+                "queue": "Main",
+            }),
+        )
+        .expect("add is answered");
+        let started = std::time::Instant::now();
+        let mut seen: Vec<String> = Vec::new();
+        let mut last = None;
+        while started.elapsed() < std::time::Duration::from_secs(40) {
+            let items = src.items();
+            if let Some(it) = items.first() {
+                if seen.last() != Some(&it.state) {
+                    seen.push(it.state.clone());
+                }
+                last = Some((it.state.clone(), it.progress));
+                if it.state == "Completed" {
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        println!("WINDOW PUMP PROOF: states seen {seen:?}, last {last:?}");
+        let (state, progress) = last.expect("a row existed");
+        assert_eq!(state, "Completed", "the row never completed: {seen:?}");
+        assert!((progress - 1.0).abs() < f32::EPSILON, "progress {progress}");
+        let on_disk = std::fs::read(folder.join("payload.bin")).expect("the file was assembled");
+        assert_eq!(on_disk.len(), body.len());
+        assert!(
+            on_disk == body,
+            "the assembled bytes differ from the served ones"
+        );
+    }
 }

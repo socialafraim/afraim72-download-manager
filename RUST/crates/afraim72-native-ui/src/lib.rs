@@ -39,6 +39,30 @@ pub use crate::view::{ShellEvent, ShellPrefs};
 /// `engine` is `None` when the engine refused to start: the interface has one place for
 /// that (`Source::engine_online`), and it must show the app as offline rather than
 /// pretend. `events` is the shell's channel; the application subscribes to it.
+/// Drive the engine: collect finished segments, publish progress, assemble, move queues on.
+///
+/// `DownloadEngine::tick` is the engine's pump and its documentation says the host loop calls
+/// it every few hundred milliseconds. `afraim72-webui` has that loop; the native window did
+/// not, so a download added from it opened its connections and wrote bytes to disk while the
+/// engine's own counters stayed at 0: the row sat at 0 %, never reached Assembling or
+/// Completed, and the file was never put together. The window refreshes what it paints from
+/// `items()` every second, but reading is not pumping. One thread, started with the window,
+/// at the same 400 ms the web host uses.
+pub fn spawn_engine_pump(engine: Arc<Mutex<DownloadEngine>>) {
+    std::thread::Builder::new()
+        .name("engine-pump".into())
+        .spawn(move || loop {
+            {
+                // A poisoned lock is still a lock: the pump keeps the engine moving rather
+                // than leaving every row frozen because one caller panicked.
+                let mut e = engine.lock().unwrap_or_else(|p| p.into_inner());
+                let _ = e.tick();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        })
+        .expect("the engine pump thread starts");
+}
+
 pub fn run_window(
     engine: Option<Arc<Mutex<DownloadEngine>>>,
     torrents: Arc<TorrentManager>,
@@ -48,6 +72,9 @@ pub fn run_window(
     prefs: ShellPrefs,
     events: Receiver<ShellEvent>,
 ) -> Result<(), String> {
+    if let Some(e) = &engine {
+        spawn_engine_pump(e.clone());
+    }
     view::run(
         Box::new(EngineSource::new(engine, torrents)),
         catalog,
