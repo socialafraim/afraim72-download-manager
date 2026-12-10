@@ -314,19 +314,28 @@ for (const k of pendingKeys) {
   else if (used.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the page paints it now; delete the entry`);
   else if (nativeUiUses.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the native interface's sources paint it now; delete the entry`);
 }
-// ---- who falls back to English for the grammatical forms
+// ---- which languages paint the flat key for the grammatical forms, and which reach English
+// The chain for a counted string is <base>.<category> -> <base>.other -> the language's own flat
+// base rendered "{n} {flat}" -> English. So a language with no forms is not an English fallback:
+// it paints its own noun. English is reached only when the flat key is missing as well.
 const pluralBases = [...new Set(enKeys.map(pluralBase).filter(Boolean))];
 if (pluralBases.length) {
-  const falling = [];
+  const flatOnly = [];
+  const toEnglish = [];
   for (const l of languages) {
     if (l.offered === false) continue;
     const f = path.join(LOCALES, l.code + '.json');
     if (!fs.existsSync(f)) continue;
     const loc = JSON.parse(fs.readFileSync(f, 'utf8'));
-    const lacks = pluralBases.filter((b) => !Object.keys(loc).some((k) => pluralBase(k) === b));
-    if (lacks.length) falling.push(`${l.code} (${lacks.length}/${pluralBases.length})`);
+    const lacking = pluralBases.filter((b) => !Object.keys(loc).some((k) => pluralBase(k) === b));
+    if (!lacking.length) continue;
+    const noFlat = lacking.filter((b) => loc[b] === undefined);
+    const withFlat = lacking.filter((b) => loc[b] !== undefined);
+    if (withFlat.length) flatOnly.push(`${l.code} (${withFlat.length}/${pluralBases.length})`);
+    if (noFlat.length) toEnglish.push(`${l.code} (${noFlat.length}/${pluralBases.length})`);
   }
-  if (falling.length) warnings.push(`${falling.length} offered language(s) carry no grammatical forms and fall back to English for them: ${falling.join(' ')} - bases: ${pluralBases.join(' ')}`);
+  if (flatOnly.length) warnings.push(`${flatOnly.length} offered language(s) carry no grammatical forms and paint their own flat key after the number: ${flatOnly.join(' ')} - bases: ${pluralBases.join(' ')}`);
+  if (toEnglish.length) warnings.push(`${toEnglish.length} offered language(s) carry no grammatical forms and no flat key either, so those strings fall back to English: ${toEnglish.join(' ')} - bases: ${pluralBases.join(' ')}`);
 }
 if (pendingKeys.size) warnings.push(`${pendingKeys.size} key(s) asked for by the interface are declared in pending-consumer.json because this tree's page does not paint them yet: ${[...pendingKeys].join(' ')}`);
 for (const k of bothKeys) warnings.push(`key painted by the page and also declared native: ${k}`);

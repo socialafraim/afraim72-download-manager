@@ -1423,5 +1423,7 @@
   "t.queue-quota": "Queue quota",
   "t.counters-from-the-engine-empty-until-it-answers": "Counters come from the engine — empty until it answers",
   "t.every-number-comes-from-the-engine": "Every number comes from the engine.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine counters — all-time totals, this session and the run log"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine counters — all-time totals, this session and the run log",
+  "t.peers.one": "{0} peer",
+  "t.peers.other": "{0} peers"
 }

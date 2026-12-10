@@ -34,9 +34,9 @@
   "settings.no_catalog": "لم يُثبَّت أي كتالوج لغات بعد، لذا لا تُعرض سوى الإنجليزية.",
   "settings.readonly": "هذه إعدادات المحرك نفسها، تُقرأ هنا. التعديل يأتي مع شاشة الإعدادات.",
   "settings.theme": "المظهر",
-  "stat.active": "نشط",
+  "stat.active": "قيد التنزيل",
   "stat.free_real": "متاح — المحرك يُبلغ عن الرقم الفعلي",
-  "stat.queued": "في القائمة",
+  "stat.queued": "في الانتظار",
   "stat.today": "{n} اليوم",
   "state.assembling": "قيد التجميع",
   "state.completed": "مكتمل",
@@ -1439,5 +1439,11 @@
   "t.queue-quota": "حصة قائمة الانتظار",
   "t.counters-from-the-engine-empty-until-it-answers": "العدّادات تأتي من المحرك — فارغة حتى يستجيب",
   "t.every-number-comes-from-the-engine": "كل رقم يأتي من المحرك.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "عدّادات المحرك — الإجماليات الكلية، هذه الجلسة وسجل التشغيل"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "عدّادات المحرك — الإجماليات الكلية، هذه الجلسة وسجل التشغيل",
+  "t.peers.zero": "لا أقران",
+  "t.peers.one": "قرين واحد",
+  "t.peers.two": "قرينان",
+  "t.peers.few": "{0} أقران",
+  "t.peers.many": "{0} قرينًا",
+  "t.peers.other": "{0} قرين"
 }

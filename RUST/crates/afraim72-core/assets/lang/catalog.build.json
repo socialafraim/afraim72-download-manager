@@ -9473,6 +9473,12 @@
       }
     ]
   },
+  "t.peers.one": {
+    "en": "{0} peer"
+  },
+  "t.peers.other": {
+    "en": "{0} peers"
+  },
   "t.per-download-overrides": {
     "en": "Per-download overrides",
     "sites": [
