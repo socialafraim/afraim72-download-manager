@@ -303,6 +303,10 @@ pub struct LiveCounters {
     /// finalize sum check compares the delivered bytes against: a server that contradicts
     /// its own length is named instead of silently completing short.
     pub server_total: Arc<Mutex<HashMap<String, i64>>>,
+    /// Per-item speed sample: (when, the item's byte counter at that moment, the rate
+    /// computed then). A row's speed is measured from the item's OWN counter — never from
+    /// the session total and never from whichever pump last finished a 500ms window.
+    pub speed_sample: Mutex<HashMap<String, (std::time::Instant, i64, u64)>>,
     /// R7-2 (AR-22): the worker KIND per item id ("ftp" / "hls") so the tick's
     /// completion notice names the real surface instead of hardcoding one label.
     /// Absent → the notice says "worker" — never a false surface name.
@@ -3791,6 +3795,39 @@ impl DownloadEngine {
     /// Measured aggregate speed (bytes/sec) from the live counters.
     pub fn measured_speed_bps(&self) -> u64 {
         self.live.speed_bps.load(Ordering::SeqCst)
+    }
+
+    /// The item's OWN measured speed in bytes/sec: the delta of its `received` counter since
+    /// the last sample, over the elapsed time. Zero when nothing moved. This is a different
+    /// number from `measured_speed_bps` (the session total) on purpose — the row used to read
+    /// the session value, so every row showed the same figure, and it read 0 whenever no pump
+    /// had happened to complete a 500ms window.
+    pub fn item_speed_bps(&self, id: &str) -> u64 {
+        let bytes = self
+            .live
+            .received
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(id)
+            .copied()
+            .unwrap_or(0);
+        let now = std::time::Instant::now();
+        let mut samples = self
+            .live
+            .speed_sample
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let e = samples.entry(id.to_string()).or_insert((now, bytes, 0));
+        let dt = now.duration_since(e.0).as_secs_f64();
+        if dt >= 0.25 {
+            let delta = (bytes - e.1).max(0) as f64;
+            let bps = (delta / dt).round() as u64;
+            *e = (now, bytes, bps);
+            bps
+        } else {
+            // sampled again too soon: report the last computed rate, do not invent one
+            e.2
+        }
     }
 
     // ── R5-TR-C (item 13): loss_report — the honest missing-bytes report ───────
@@ -9210,6 +9247,85 @@ mod tests {
             "the error names both numbers: {}",
             item.error
         );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn an_items_speed_is_measured_from_its_own_bytes_not_the_session_total() {
+        // The row read the SESSION speed, which is 0 unless some pump happened to finish a
+        // 500ms window, and which is one number for every row. An item's speed now comes
+        // from that item's own byte counter.
+        use std::io::{Read as _, Write as _};
+        let total = 262_144usize;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut s) = stream else { break };
+                let mut buf = [0u8; 8192];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                if req.starts_with("HEAD") {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
+                    );
+                    s.write_all(head.as_bytes()).ok();
+                    continue;
+                }
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
+                );
+                s.write_all(head.as_bytes()).ok();
+                let chunk = vec![0xABu8; 8192];
+                let mut left = total;
+                while left > 0 {
+                    let k = left.min(chunk.len());
+                    if s.write_all(&chunk[..k]).is_err() {
+                        break;
+                    }
+                    left -= k;
+                    // slow enough that the sample window sees real progress
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        });
+        let d = temp_dir("item-speed");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        e.settings.downloads_dir = d.join("dl").to_string_lossy().into_owned();
+        let id = e
+            .add(NewDownload {
+                url: format!("http://127.0.0.1:{port}/c.bin"),
+                file_name: "c.bin".into(),
+                auto_start: false,
+                ..Default::default()
+            })
+            .unwrap();
+        let idle = e
+            .add(NewDownload {
+                url: "https://x.test/idle.bin".into(),
+                file_name: "idle.bin".into(),
+                auto_start: false,
+                ..Default::default()
+            })
+            .unwrap();
+        e.start(id).unwrap();
+        e.tick();
+        // the first read only sets the baseline; the rate needs two samples apart in time
+        let first = e.item_speed_bps(&id.to_string());
+        std::thread::sleep(Duration::from_millis(400));
+        e.tick();
+        let moving = e.item_speed_bps(&id.to_string());
+        assert_eq!(first, 0, "the baseline sample has nothing to divide by yet");
+        assert!(
+            moving > 0,
+            "a downloading item must report its own speed, got {moving}"
+        );
+        assert_eq!(
+            e.item_speed_bps(&idle.to_string()),
+            0,
+            "an idle item reports 0, it does not inherit another item's speed"
+        );
+        e.pause(id).ok();
         std::fs::remove_dir_all(d).ok();
     }
 
