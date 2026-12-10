@@ -32,10 +32,13 @@ sentence from the catalogue, never hidden and never left as a control that does 
 value the engine does not send is printed as a dash, never as a plausible number; and a string
 from the reference is never reworded to fit.
 
-Two rows below record a defect the reference itself carries rather than a gap this engine
-leaves: the gradient surfaces, and the count-plus-noun chip that reads "1 parts". They are
-here so the next round does not lose them. Neither is a divergence from the reference, and
-neither string was reworded.
+Four rows below record something other than a gap this engine leaves, and they are here so a
+later sweep does not re-open them. Two are defects the reference itself carries: the gradient
+surfaces, and the count-plus-noun chip that reads "1 parts"; neither is a divergence from the
+reference and neither string was reworded. The other two are the Downloads rows that looked
+like gaps and are not: the engine verifies every hash it is given and it resumes partials,
+unconditionally and with no setting, so those rows are always-on behaviour rather than
+anything a settings page can write.
 
 | Page | The reference has, the engine does not | What the native page does | Key |
 | --- | --- | --- | --- |
@@ -45,10 +48,10 @@ neither string was reworded.
 | Connection | Proxy host, port and user fields the settings RPC can write. The engine stores a proxy, but `settingsWrite` cannot write it. | Panel shown in the reference's shape with its controls inert, and the engine's sentence under it. No password field is built, because nothing here could hold one. | `set.proxy-gap` |
 | Connection | Timeout and Buffer as engine settings. | Both cells show a dash, and one sentence names those two and only those two, so Per-server limit is not tarred with the same brush. | `set.timeout-and-buffer-are-not-settings-the-engine-carries` |
 | Downloads | A free-space floor (`min_free_mb`) the settings RPC cannot write. | Shown with the engine's own sentence, not as an editable field. | `set.disk-gap` |
-| Downloads | Detect file change on server: ETag / Last-Modified, restart or keep partial. | Shown inert with the engine's sentence under the row. | `set.no-backing` |
-| Downloads | Verify SHA-256 after assembly. | Shown inert with the engine's sentence under the row. | `set.no-backing` |
-| Downloads | Mark Zone.Identifier (MOTW) on saved files. | Shown inert with the engine's own sentence, which says what the engine writes instead. | `set.motw` |
-| Downloads | Resume support check: Accept-Ranges, if-range with ETag / Last-Modified. | Shown inert with the engine's sentence under the row. | `set.no-backing` |
+| Downloads | Detect file change on server: ETag / Last-Modified, restart or keep partial. | Shown off and inert with the engine's sentence under the row. Checked against the engine, not assumed: it keeps no ETag or Last-Modified record and never re-checks a file it already holds, so the row reads off rather than claiming a behaviour it does not have. | `set.no-backing` |
+| Downloads | Verify SHA-256 after assembly. | Not a gap, and recorded here so the next sweep does not re-open it. The engine verifies every file that arrives with a hash, unconditionally: `integrity::verify_file` in the download engine (download_engine.rs:3278, :3369, `sha256_file_hex` at :3377), and `AppSettings` carries no flag for it, so there is nothing to write through `settingsWrite`. The row shows an on switch that cannot be moved. Its sentence is `set.no-backing` today and is being replaced by an "always on" sentence from the i18n agent; the row's key follows it. | `set.no-backing` |
+| Downloads | Mark Zone.Identifier (MOTW) on saved files. | The toggle is live: it reads and writes `mark_web_files`, which is in the engine's settings whitelist, so the switch works. The sentence under it is the defect, not the control: `set.motw` reads "Not in this version." while the setting is backed, and a working control must not carry a sentence that denies it. Queued for a truthful sentence or for the note's removal, which needs the key out of `en.json` first. | `set.motw` |
+| Downloads | Resume support check: Accept-Ranges, if-range with ETag / Last-Modified. | Not a gap, for the same reason as the SHA-256 row. The engine probes range support before a download (engine_probe.rs:106, :311-330) and resumes partials: the auto-resume loop and crash-resume are documented at download_engine.rs:285-310, and a pause the user made is never auto-lifted. No `AppSettings` field, so the row shows an on switch that cannot be moved, and its sentence is being replaced with an "always on" sentence. | `set.no-backing` |
 | Downloads | A default folder with a Browse button that opens a folder picker. | The path is the engine's own field; Browse is inert with the engine's sentence, because no folder picker is wired here. The staging path under the field is printed from the catalogue. | `set.no-backing` |
 | Categories | Delete lives inside the edit dialog. | Matches: the row carries Edit only, and Delete inside the dialog asks the catalogue's question first. The engine's delete RPC is real, so this is a working control, not an inert one. | `-` |
 | Queues & scheduler | Restart failed files: an attempts-before-giving-up select. | Select shown inert with the engine's sentence under the row. | `set.no-backing` |
@@ -70,6 +73,7 @@ neither string was reworded.
 | RSS | Three checkboxes: a global 15-minute cadence, dedupe, and silent capture. | Painted disabled with one sentence under the panel. Note: dedupe itself is not missing - it is unconditional, by guid, on every check. | `set.rss-check-gap` |
 | RSS | An auto-rule match editor behind "Add rule". | The add button is shown disabled with the engine's sentence: rules are written by `rssRulesAdd`, and the match editor is not built yet. | `set.rss-rules-gap` |
 | RSS | A last-check line and an x remove button on each feed row. | Not painted: the engine's reply gives the feed's enabled state, not a last-check summary, and no remove RPC is wired here. | `-` |
+| Browser integration | Two connector cards, Chrome and Firefox, in a two-column row. | Three cards, Chrome, Edge and Firefox, in the same two-column grid. The reference's own page subtitle names all three connectors ("Connector 2.5 — Chrome + Edge + Firefox"), so the third card is the engine's reality rather than an invention; the shape is still a divergence from the reference and is recorded here instead of passing silently. | `-` |
 | Browser integration | Copy extension and Open folder buttons for the connector package. | Both shown disabled with the engine's sentence: the package is described, and neither action is wired in this build. | `set.no-backing` |
 | Browser integration | Pair a browser, with the six HKCU\\…\\7272 HMAC steps. | The steps are painted as the reference draws them; the button is disabled with the engine's sentence, because no pairing handshake exists here. | `set.no-backing` |
 | Browser integration | Hide for 5 minutes, remembered per video and globally per site. | Toggle shown inert with the engine's sentence under the row. | `set.no-backing` |
