@@ -417,6 +417,7 @@ pub enum Msg {
     DetailsTab(DetailsTab),
     Filter(QueueFilter),
     SetPage(u8),
+    BridgeRegen,
     BridgeProbe,
     SetToggle(&'static str, bool),
     SetText(&'static str),
@@ -524,6 +525,8 @@ pub struct App {
     speed_bps: u64,
     torrents: Vec<TorrentRow>,
     selected: Option<String>,
+    /// What the engine said about the last bridge-token regeneration, in its own words.
+    bridge_note: Option<String>,
     /// Whether the Del key should act on the selection: true only while the selection is the
     /// most recent thing the user touched. The reference asks whether a field has focus
     /// (app.js:1020); this build cannot see focus, so it tracks the equivalent fact - any
@@ -2682,6 +2685,7 @@ impl App {
             torrents: Vec::new(),
             selected: None,
             dl_sel: None,
+            bridge_note: None,
             sel_fresh: false,
             del_scope: 0,
             del_id: None,
@@ -3191,6 +3195,18 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::TrimFromChanged(v) => app.trim_from = v,
         Msg::PickFormat(i) => app.video_picked = i,
         Msg::GrabTab(t) => app.grab_tab = t,
+        Msg::BridgeRegen => match app.src.rpc("bridgeRegenerate", serde_json::json!({})) {
+            Ok(v) => {
+                // The engine's note says whether the running bridge still serves the old token;
+                // read it rather than write our own, and show nothing once it stops saying it.
+                app.bridge_note = v
+                    .get("note")
+                    .and_then(|x| x.as_str())
+                    .map(|x| x.trim().to_string())
+                    .filter(|x| !x.is_empty());
+            }
+            Err(e) => app.notice = Some((true, e)),
+        },
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
@@ -9111,12 +9127,41 @@ fn set_row(
     note: Option<&str>,
     last: bool,
 ) -> Element<'static, Msg> {
-    let mut info: Vec<Element<'static, Msg>> = vec![
-        bold(app.tr(title), 13.0, TXT),
-        txt_c(app.tr(sub), 11.5, TXT3),
-    ];
+    set_row_extra(app, title, sub, ctl, note, None, false, last)
+}
+
+/// The same row with one extra line already resolved to text - the engine's own words about
+/// what an action just did, which no catalogue key can hold.
+fn set_row_extra(
+    app: &App,
+    title: &str,
+    sub: &str,
+    ctl: Element<'static, Msg>,
+    note: Option<&str>,
+    extra: Option<String>,
+    sub_mono: bool,
+    last: bool,
+) -> Element<'static, Msg> {
+    // The reference marks a few sub lines as configuration strings (`class="mono"`, the Signed
+    // bridge row among them), so those are painted in the monospace face the page asks for.
+    let sub_el = if sub_mono {
+        Element::from(
+            text(app.tr(sub))
+                .size(11.5)
+                .font(iced::Font::MONOSPACE)
+                .color(TXT3)
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
+        )
+    } else {
+        txt_c(app.tr(sub), 11.5, TXT3)
+    };
+    let mut info: Vec<Element<'static, Msg>> = vec![bold(app.tr(title), 13.0, TXT), sub_el];
     if let Some(n) = note {
         info.push(txt_c(app.tr(n), 10.5, TXT3));
+    }
+    if let Some(x) = extra.filter(|x| !x.trim().is_empty()) {
+        info.push(txt_c(x, 10.5, TXT3));
     }
     let info_col = Element::from(
         Container::new(col_of(info, 1.0))
@@ -10634,16 +10679,26 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     }),
                 )
             };
+            // The reference's grid mirrors with the page: in RTL the first tile sits at the
+            // right edge, so each line is reversed before it is laid out. Without this the
+            // rail, the headings and the notes mirror and the tile row alone stays LTR.
+            let rtl = app.rtl();
             let grid = |tiles: Vec<Element<'static, Msg>>| -> Element<'static, Msg> {
                 let mut lines: Vec<Element<'static, Msg>> = Vec::new();
                 let mut line: Vec<Element<'static, Msg>> = Vec::new();
                 for t in tiles {
                     line.push(t);
                     if line.len() == 7 {
+                        if rtl {
+                            line.reverse();
+                        }
                         lines.push(row_of(std::mem::take(&mut line), 3.0));
                     }
                 }
                 if !line.is_empty() {
+                    if rtl {
+                        line.reverse();
+                    }
                     lines.push(row_of(line, 3.0));
                 }
                 col_of(lines, 3.0)
@@ -11186,12 +11241,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             ),
                             8.0,
                         ),
-                        set_row(
+                        set_row_extra(
                             app,
                             "t.signed-bridge",
                             "t.port-7272-token-nonce-origin-check-local-only",
-                            btn_off(app.tr("t.regenerate")),
-                            Some("set.no-backing"),
+                            btn(app.tr("t.regenerate"), false, Msg::BridgeRegen),
+                            None,
+                            app.bridge_note.clone(),
+                            true,
                             false,
                         ),
                         set_row(

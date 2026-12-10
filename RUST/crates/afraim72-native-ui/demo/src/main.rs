@@ -231,6 +231,15 @@ impl view::Source for Fixture {
                 "inFlightBytes": 1_048_576u64
             }));
         }
+        // The engine's own answer to bridgeRegenerate (browser_api.rs:2536-2546), so the row's
+        // status line can be seen in a render: the sentence is the engine's, not the demo's.
+        if method == "bridgeRegenerate" {
+            return Ok(serde_json::json!({
+                "regenerated": true,
+                "tokenFile": "C:\\Users\\demo\\AppData\\Roaming\\AFRAIM72\\bridge-token.txt",
+                "note": "the bridge keeps serving the old token until restart"
+            }));
+        }
         if method == "schedulerGet" {
             return Ok(serde_json::json!({ "scheduler": { "windows": [
                 { "start_hm": "01:00", "end_hm": "06:00", "days": [0, 1, 2, 3, 4], "speed_limit_kbps": 512 },
