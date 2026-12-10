@@ -1046,6 +1046,20 @@ fn fmt_size(b: u64) -> String {
     }
 }
 
+/// A size in bytes as the reference prints it, and a dash when the engine has not said what
+/// the size is yet.
+///
+/// The engine reports an unknown total as -1, and casting that to u64 wraps to u64::MAX:
+/// divided by 1024^3 that is 17179869184.00, which is exactly what a downloading row printed
+/// beside a GB label. The sign is checked before the cast, so a negative can never reach
+/// `fmt_size`, and a total nobody knows paints the same dash the disk card paints.
+fn fmt_size_known(size: i64) -> String {
+    if size <= 0 {
+        return "—".to_string();
+    }
+    fmt_size(size as u64)
+}
+
 /// The reference's fmtEta: what is left at the current rate, as mm:ss, and 00:00 when there
 /// is no rate to divide by. The card prints it either way (index.html's card template).
 fn fmt_eta(size: i64, progress: f32, speed_bps: u64) -> String {
@@ -2453,7 +2467,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                                 app,
                                 "t.of-eta",
                                 &[
-                                    ("0", &fmt_size(item.size as u64)),
+                                    ("0", &fmt_size_known(item.size)),
                                     ("1", &fmt_eta(item.size, item.progress, item.speed_bps)),
                                 ],
                             ),
@@ -2524,7 +2538,7 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
     }
     sub_parts.push(format!("{:.0}%", item.progress * 100.0));
     if item.size > 0 {
-        sub_parts.push(fmt_size(item.size as u64));
+        sub_parts.push(fmt_size_known(item.size));
     }
     let sub = sub_parts.join(" \u{00b7} ");
     let head = row_of(
@@ -12835,6 +12849,43 @@ mod proof_hook_tests {
         println!(
             "PROOF HOOK GUARD: {} window hooks, each read once through proof_hook_var",
             WINDOW_HOOKS.len()
+        );
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::{fmt_size, fmt_size_known};
+
+    /// The reference's fmtSize ladder, which this build mirrors: >=GB is two decimals; >=MB
+    /// is no decimals when the value is 100 or more or a whole number, else one; below MB it
+    /// is whole KB. These numbers are the ones the reference prints, not approximations.
+    #[test]
+    fn a_size_picks_its_unit_from_the_magnitude() {
+        assert_eq!(fmt_size(0), "0 KB");
+        assert_eq!(fmt_size(1023), "1 KB");
+        assert_eq!(fmt_size(1024), "1 KB");
+        assert_eq!(fmt_size(1_048_576), "1 MB");
+        assert_eq!(fmt_size(1_572_864), "1.5 MB");
+        assert_eq!(fmt_size(104_857_600), "100 MB");
+        assert_eq!(fmt_size(1_073_741_824), "1.00 GB");
+        assert_eq!(fmt_size(16 * 1_073_741_824), "16.00 GB");
+        // The reference has no TB rung, so a terabyte is a GB figure. That is parity, not a
+        // missing branch.
+        assert_eq!(fmt_size(1_099_511_627_776), "1024.00 GB");
+    }
+
+    /// A total the engine has not named yet is a dash, never a number. The engine's -1 cast
+    /// to u64 wrapped to u64::MAX and printed "17179869184.00 GB" on a downloading row.
+    #[test]
+    fn an_unknown_total_is_a_dash_and_never_a_byte_count() {
+        assert_eq!(fmt_size_known(-1), "—");
+        assert_eq!(fmt_size_known(0), "—");
+        assert_eq!(fmt_size_known(30 * 1_048_576), "30 MB");
+        assert_eq!(fmt_size_known(16 * 1_073_741_824), "16.00 GB");
+        // The value the wrapped cast produced must not be reachable through this door.
+        assert_ne!(fmt_size_known(-1), fmt_size(u64::MAX));
+    }
 }
 
 #[cfg(test)]
