@@ -4322,7 +4322,9 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
     confirm_shell(
         app,
         560.0,
-        13,
+        // A folder, not the refresh ring: the tile is decoration, and a ring on a picker
+        // reads as "reload this listing" - a verb someone will click and get nothing from.
+        4,
         c(0xE9, 0xF1, 0xFE),
         body,
         vec![
@@ -4917,23 +4919,26 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let info = panel(col_of(
         vec![
             head(app.tr("t.torrent-information"), app.tr("t.read-only")),
-            kv(
-                app.tr("t.size"),
-                txt_c(
-                    {
-                        // The size is the fixture's; the free-space words are the pack's, so
-                        // an Arabic window reads Arabic around a Latin unit.
-                        let note = free_disk_note(app);
-                        if note.is_empty() {
-                            "1.77 GiB".to_string()
-                        } else {
-                            format!("1.77 GiB ({note})")
-                        }
-                    },
-                    11.0,
-                    TXT,
-                ),
-            ),
+            kv(app.tr("t.size"), {
+                // The size is the fixture's; the free-space words are the pack's own
+                // sentence, painted beside it rather than wrapped in Latin parentheses,
+                // so its punctuation stays where the pack put it in either direction.
+                let note = free_disk_note(app);
+                if note.is_empty() {
+                    txt_c("1.77 GiB".to_string(), 11.0, TXT)
+                } else {
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                txt_c("1.77 GiB".to_string(), 11.0, TXT),
+                                txt_c(note, 11.0, TXT3),
+                            ],
+                        ),
+                        8.0,
+                    )
+                }
+            }),
             kv(
                 app.tr("t.date"),
                 txt_c(app.tr("t.not-available"), 11.0, TXT),
