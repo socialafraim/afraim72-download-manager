@@ -1903,6 +1903,40 @@ enum Delivery {
     Abandoned,
 }
 
+/// The pace between metadata rounds when nothing is arriving. The first rounds keep the 3 s
+/// they always had, so a healthy swarm still resolves in seconds; after that the wait doubles up
+/// to a two-minute cap, because a magnet left in the list for hours must not announce to a live
+/// tracker every few seconds and get the user's own address rate-limited. Any progress — a peer
+/// from a tracker, the DHT or LSD — puts the pace straight back to 3 s, so a swarm that appears
+/// late is picked up at once. It never gives up on its own: slower is not stopped.
+struct RoundPace {
+    quiet_rounds: u32,
+}
+
+impl RoundPace {
+    fn new() -> Self {
+        RoundPace { quiet_rounds: 0 }
+    }
+
+    /// The wait before the next round, given whether this round saw any peer at all.
+    fn next_delay(&mut self, saw_peers: bool) -> Duration {
+        if saw_peers {
+            self.quiet_rounds = 0;
+        }
+        let delay = metadata_round_delay(self.quiet_rounds);
+        if !saw_peers {
+            self.quiet_rounds = self.quiet_rounds.saturating_add(1);
+        }
+        delay
+    }
+}
+
+/// 3, 6, 12, 24, 48, 96, then the two-minute cap: the widening the round pace follows.
+fn metadata_round_delay(quiet_rounds: u32) -> Duration {
+    let secs = 3u64.saturating_mul(1u64 << quiet_rounds.min(6));
+    Duration::from_secs(secs.min(120))
+}
+
 /// What one concurrent metadata round found. `delivered_after` is measured at the moment the
 /// bytes arrived and were handed to `deliver`, NOT when the call returns: the call then waits
 /// for the attempts still in flight to finish or time out, because no attempt is allowed to
@@ -2008,6 +2042,7 @@ fn fetch_metadata_loop(
 ) -> Option<TorrentMeta> {
     let (dht, lsd, dht_use) = (&sources.dht, &sources.lsd, &sources.dht_use);
     let mut started_sent = false;
+    let mut pace = RoundPace::new();
     let pool = magnet_peer_pool(connections);
     loop {
         if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
@@ -2041,7 +2076,9 @@ fn fetch_metadata_loop(
             g.last_activity = Some(now_rfc3339());
         }
         if peers.is_empty() {
-            if !sleep_cancelable(Duration::from_secs(3), cancel) {
+            // no peer at all: the wait widens from round to round instead of hammering the
+            // tracker every three seconds for hours
+            if !sleep_cancelable(pace.next_delay(false), cancel) {
                 return None;
             }
             continue;
@@ -2114,7 +2151,8 @@ fn fetch_metadata_loop(
                 }
             }
         }
-        if !sleep_cancelable(Duration::from_secs(3), cancel) {
+        // peers came back but none delivered: a peer is progress, so the pace stays fast
+        if !sleep_cancelable(pace.next_delay(!peers.is_empty()), cancel) {
             return None;
         }
     }
@@ -2247,6 +2285,11 @@ fn download_phase(
         let id = g.id.clone();
         drop(g);
         if let Some(e) = evs {
+            // A magnet job already published this exact state from the delivering worker in
+            // fetch_metadata_from_any; this is a repeat of that publish, harmless and kept
+            // because this is also the path a job with metadata from the start takes. Do not
+            // remove the delivery's own publish on the strength of this one: that one is what
+            // moves the screen before the pool joins.
             e.publish(AppEvent::ItemStateChanged {
                 id,
                 state: ST_DOWNLOADING.to_string(),
@@ -4651,6 +4694,28 @@ mod tests {
     }
 
     // ───────────────────────────── tests ─────────────────────────────
+
+    /// The round pace must widen when nothing is arriving and snap back the moment something
+    /// does. Asserted as a sequence, not as one constant, because the widening is the fix: the
+    /// first rounds are the old 3 s (so a healthy swarm is untouched) and the cap is two minutes.
+    #[test]
+    fn the_metadata_round_pace_widens_then_resets_on_progress() {
+        let mut pace = RoundPace::new();
+        let quiet: Vec<u64> = (0..9).map(|_| pace.next_delay(false).as_secs()).collect();
+        assert_eq!(
+            quiet,
+            vec![3, 6, 12, 24, 48, 96, 120, 120, 120],
+            "the wait between empty rounds must widen and cap at two minutes"
+        );
+        assert_eq!(
+            pace.next_delay(true).as_secs(),
+            3,
+            "a peer arriving puts the pace straight back to the fast one"
+        );
+        assert_eq!(pace.next_delay(false).as_secs(), 3);
+        assert_eq!(pace.next_delay(false).as_secs(), 6);
+        println!("MAGNET PACE PROOF: quiet={quiet:?} then progress->3, then 3, 6");
+    }
 
     /// The metadata round must keep cycling, not walk the swarm once and give up: this peer
     /// refuses the first connection and serves the second, so the metadata only arrives if the
