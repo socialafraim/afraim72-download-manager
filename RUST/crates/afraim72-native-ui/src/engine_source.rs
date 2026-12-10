@@ -86,10 +86,12 @@ impl view::Source for EngineSource {
                 // per-item number here would be a guess dressed as a reading.
                 speed_bps: 0,
                 parts: i.segments_planned.max(0) as u32,
-                // The engine resumes segment downloads from each segment's own offset, so
-                // an item it planned in segments is resumable; a single-stream item is not
-                // reported as resumable.
-                resumable: i.segments_planned > 1,
+                // `DownloadItem` carries no resumability field, so there is nothing here to
+                // report and the flag is false: the part count is not evidence, because a
+                // single-stream item with range support resumes and a segmented item is not
+                // otherwise marked. The card keeps the reference's chip for the day the engine
+                // reports one; nothing sets this true today.
+                resumable: false,
                 queue: i.queue.clone(),
                 limit_bps: i.limit_bps,
             })
