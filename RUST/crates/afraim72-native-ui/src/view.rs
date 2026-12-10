@@ -1740,7 +1740,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
                         pad_x,
                         Msg::Screen(Screen::Torrents),
                     ),
-                    tab_pill(app.tr("t.video-grabber"), false, pad_x),
+                    tab_pill_link(app.tr("t.video-grabber"), false, pad_x, Msg::AddVideo),
                     tab_pill_link(
                         app.tr("nav.settings"),
                         app.screen == Screen::Settings,
