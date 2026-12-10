@@ -727,6 +727,10 @@ mod tests {
         assert!(!line_reports_version("", "9.1"));
     }
 
+    // Only the unix install test below uses these two, and on Windows they would be dead
+    // code under `-D warnings` — the first Windows run after this landed said exactly that.
+    // Gated to their one user rather than silenced with an allow.
+    #[cfg(unix)]
     fn fixture_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         use std::io::Write as _;
         let mut buf = std::io::Cursor::new(Vec::new());
@@ -742,6 +746,7 @@ mod tests {
         buf.into_inner()
     }
 
+    #[cfg(unix)]
     fn leaked(s: String) -> &'static str {
         Box::leak(s.into_boxed_str())
     }
