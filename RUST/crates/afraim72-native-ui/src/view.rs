@@ -8215,7 +8215,6 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
 fn cli_dialog(app: &App) -> Element<'static, Msg> {
     let base = c(0xB9, 0xCF, 0xF0);
     let prm = c(0x7E, 0xE2, 0xA8);
-    let tag = c(0x6F, 0xB4, 0xF5);
     let dim = c(0x5E, 0x7B, 0xA8);
     let mono = |s: String, size: f32, color: Color| -> Element<'static, Msg> {
         Element::from(
@@ -8234,64 +8233,33 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
             4.0,
         )
     };
+    // The reference's CLI panel is a terminal with one command in it and a line saying it
+    // has no session output (index.html:2363-2369). This build showed a nine-line session
+    // instead - probes, headers, a ladder, throughput - and none of it ever ran, so it goes:
+    // a console that invents a run is worse than an empty one.
+    //
+    // What stays is the command our own CLI accepts, read from its USAGE
+    // (crates/afraim72-core/src/cli.rs): -o <dir>, -q <quality>, one url. The reference's
+    // command carries --headless, which this binary's parser ignores because it is headless
+    // already, so it is not printed here.
     let term = col_of(
         vec![
             line(vec![
                 ("PS D:\\>", prm),
                 (
-                    " Afraim72.exe --headless -o D:\\Videos -q best \"https://video-site.example/watch?v=ep12\"",
+                    " afraim72-cli -o D:\\Videos -q best \"https://video-site.example/watch?v=ep12\"",
                     base,
                 ),
             ]),
-            line(vec![
-                ("[probe]", tag),
-                (
-                    "  HEAD https://video-site.example/watch?v=ep12 ",
-                    base,
-                ),
-                ("200 OK", dim),
-            ]),
-            line(vec![
-                ("[probe]", tag),
-                (
-                    "  Accept-Ranges: bytes · ETag \"a72f9c…\" · 1.84 GB ",
-                    base,
-                ),
-                ("→ resumable", dim),
-            ]),
-            line(vec![
-                ("[video]", tag),
-                (
-                    "  yt-dlp: 5 formats · best = 1080p MP4 128 MB · subs: ar, en (SRT)",
-                    base,
-                ),
-            ]),
-            line(vec![
-                ("[video]", tag),
-                (
-                    "  ladder: anonymous ✓ → tv_embedded ✓ → android_vr — → cookies ✓ (age-gate)",
-                    base,
-                ),
-            ]),
-            line(vec![
-                ("[get]", tag),
-                ("    8 segments · parallel · 8/64 connections · ", base),
-                ("18.2 MB/s", prm),
-            ]),
-            line(vec![
-                ("[get]", tag),
-                (
-                    "    100% · 1.84 GB in 01:38 · speed-limit: none (opt-in off)",
-                    base,
-                ),
-            ]),
-            line(vec![
-                ("[hint]", tag),
-                ("   the CLI mock replays a real session only in ", base),
-                ("?demo", prm),
-                (" mode — nothing here is a live log", base),
-            ]),
-            line(vec![("PS D:\\>", prm)]),
+            Element::from(
+                Container::new(mono(
+                    app.tr("t.no-session-output-this-console-fills-from-a-real"),
+                    12.0,
+                    dim,
+                ))
+                .padding([3, 0]),
+            ),
+            line(vec![("PS D:\\>", prm), (" \u{258c}", base)]),
         ],
         0.0,
     );
@@ -8306,8 +8274,11 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
                     14.0,
                     c(0xEA, 0xF2, 0xFF),
                 ),
+                // The reference's subtitle names `Afraim72.exe --headless`. This binary has
+                // no --headless (it is headless) and is called afraim72-cli, so the line is
+                // this CLI's own usage form, taken from cli.rs. A command is not translated.
                 mono(
-                    app.tr("t.afraim72-exe-headless-o-q-best-720p-audio"),
+                    "afraim72-cli [options] <url>".to_string(),
                     10.5,
                     c(0x7E, 0x9C, 0xCB),
                 ),
