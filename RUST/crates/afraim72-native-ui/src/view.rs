@@ -384,6 +384,7 @@ pub enum Dialog {
     Scheduler,
     Stats,
     Picker,
+    MoveRename,
 }
 
 /// The four tabs of the torrent details dialog.
@@ -425,6 +426,12 @@ pub enum Msg {
     /// Open the downloaded file itself, through the engine's `openFile` (browser_api.rs:1160),
     /// which opens the item's own full_path - nothing here builds a path of its own.
     CtxOpenFile(String),
+    /// Open the Move / Rename dialog on an item, from the row menu.
+    CtxMoveRename(String),
+    /// The Move / Rename dialog's two fields and its OK.
+    MrName(String),
+    MrFolder(String),
+    MrGo,
     /// Move to queue: the menu turns into the engine's own queue list.
     CtxQueue,
     /// Put the item in that queue (`queueMove`, browser_api.rs:2395).
@@ -611,6 +618,13 @@ pub struct App {
     /// engine), 2 both.
     del_scope: u8,
     del_id: Option<String>,
+    /// The Move / Rename dialog: the item it was opened on, the two fields as the person has
+    /// them now, and what stopped the last attempt - this build's own check, or the engine's
+    /// refusal in the engine's own words.
+    mr_id: Option<String>,
+    mr_name: String,
+    mr_folder: String,
+    mr_err: Option<String>,
     details: Option<Details>,
     notice: Option<(bool, String)>,
     /// The last update check: (failed, current-or-error, latest, release page). Kept so the
@@ -3118,6 +3132,10 @@ impl App {
             sel_fresh: false,
             del_scope: 0,
             del_id: None,
+            mr_id: None,
+            mr_name: String::new(),
+            mr_folder: String::new(),
+            mr_err: None,
             details: None,
             notice: None,
             upd: None,
@@ -3268,6 +3286,12 @@ impl App {
                     .ok()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0);
+            }
+            "24" => {
+                // The Move / Rename dialog, opened on the first row the way the menu opens it.
+                if let Some(id) = app.items.first().map(|i| i.id.clone()) {
+                    let _ = update(&mut app, Msg::CtxMoveRename(id));
+                }
             }
             "10" => {
                 open_settings(&mut app);
@@ -3999,6 +4023,26 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::Cursor(x, y) => app.cursor = (x, y),
+        Msg::CtxMoveRename(id) => {
+            let item = app.items.iter().find(|i| i.id == id);
+            app.mr_name = item.map(|i| i.name.clone()).unwrap_or_default();
+            app.mr_folder = item.map(|i| i.folder.clone()).unwrap_or_default();
+            app.mr_id = Some(id);
+            app.mr_err = None;
+            app.dialog = Some(Dialog::MoveRename);
+            app.ctx = None;
+            app.ctx_confirm = false;
+            app.ctx_queue = false;
+        }
+        Msg::MrName(v) => {
+            app.mr_name = v;
+            app.mr_err = None;
+        }
+        Msg::MrFolder(v) => {
+            app.mr_folder = v;
+            app.mr_err = None;
+        }
+        Msg::MrGo => mr_go(app),
         Msg::CtxOpenFile(id) => {
             if let Err(e) = app.src.rpc("openFile", serde_json::json!({ "id": id })) {
                 app.notice = Some((true, e));
@@ -4692,6 +4736,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Upd) => upd_dialog(app),
             Some(Dialog::Delete) => delete_dialog(app),
             Some(Dialog::Picker) => picker_dialog(app),
+            Some(Dialog::MoveRename) => move_rename_dialog(app),
             _ => add_url_dialog(app),
         })
         .width(Length::Fill)
@@ -9503,12 +9548,14 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
             app,
             CtxLine {
                 label: app.tr("t.move-rename"),
-                live: false,
+                // The dialog is this build's own, so the line is live whenever the engine has
+                // an item to act on - the same condition the menu itself is drawn under.
+                live: item.is_some(),
                 hl: false,
                 danger: false,
                 shortcut: None,
                 chevron: false,
-                msg: None,
+                msg: item.map(|_| Msg::CtxMoveRename(id.clone())),
             },
         ),
         rule(),
@@ -11731,6 +11778,134 @@ fn settings_commit_pending(app: &mut App) -> bool {
     }
     app.refresh();
     true
+}
+
+/// The characters Windows cannot carry in a file name, and the device names it reserves. This
+/// build refuses them before the call: the engine would only say no after touching the disk,
+/// and a refusal that arrives after the attempt reads as a bug rather than a rule.
+fn bad_file_name(name: &str) -> bool {
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    let n = name.trim();
+    if n.is_empty() || n.ends_with('.') || n.ends_with(' ') {
+        return true;
+    }
+    if n.chars().any(|c| {
+        matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20
+    }) {
+        return true;
+    }
+    // A device name is reserved with or without an extension: CON.txt is the console too.
+    let stem = n
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    RESERVED.contains(&stem.as_str())
+}
+
+/// The Move / Rename dialog's OK. Only the fields the person changed go to the engine - the two
+/// are pre-filled from the item, and a field left alone is not a change. A name this build will
+/// not send stops here with its own reason; anything else the engine refuses is shown in the
+/// engine's own words, wrapped in the catalogue's "Engine refused" sentence so the lead-in is
+/// in the interface's language.
+fn mr_go(app: &mut App) {
+    let Some(id) = app.mr_id.clone() else {
+        app.dialog = None;
+        return;
+    };
+    let item = app.items.iter().find(|i| i.id == id);
+    let (old_name, old_folder) = match item {
+        Some(i) => (i.name.clone(), i.folder.clone()),
+        None => (String::new(), String::new()),
+    };
+    let name = app.mr_name.trim().to_string();
+    let folder = app.mr_folder.trim().to_string();
+    let mut patch = serde_json::Map::new();
+    patch.insert("id".to_string(), serde_json::json!(id));
+    if name != old_name {
+        // The message is a catalogue key the i18n pass has not delivered yet, so `tr` paints
+        // the key itself: the check is real and its sentence is the one thing still missing.
+        if bad_file_name(&name) {
+            app.mr_err = Some(app.tr("t.move-rename-bad-name"));
+            return;
+        }
+        patch.insert("name".to_string(), serde_json::json!(name));
+    }
+    if folder != old_folder {
+        if folder.is_empty() {
+            app.mr_err = Some(app.tr("t.move-rename-bad-name"));
+            return;
+        }
+        patch.insert("folder".to_string(), serde_json::json!(folder));
+    }
+    if patch.len() == 1 {
+        // Nothing changed: there is no call to make.
+        app.dialog = None;
+        return;
+    }
+    match app.src.rpc("moveRename", serde_json::Value::Object(patch)) {
+        Ok(_) => {
+            app.dialog = None;
+            app.refresh();
+        }
+        Err(e) => app.mr_err = Some(tf(app, "t.engine-refused-dash", &[("0", &e)])),
+    }
+}
+
+/// The Move / Rename dialog. The old interface has no card for it - index.html:2941 raises a
+/// "prototype" toast from the row menu and nothing else - so there is no reference layout to
+/// copy and this is built in the window's own language: the item's name and folder, both
+/// filled in, and OK / Cancel.
+fn move_rename_dialog(app: &App) -> Element<'static, Msg> {
+    let field = |label: String, value: &str, on: fn(String) -> Msg| -> Element<'static, Msg> {
+        Element::from(col_of(
+            vec![
+                txt_c(label, 10.5, TXT3),
+                Element::from(
+                    text_input("", value)
+                        .on_input(on)
+                        .padding([6, 10])
+                        .size(11.5)
+                        .width(Length::Fill),
+                ),
+            ],
+            5.0,
+        ))
+    };
+    let mut body = vec![
+        bold(app.tr("t.move-rename"), 15.5, TXT),
+        field(app.tr("t.name"), &app.mr_name, Msg::MrName),
+        field(app.tr("t.save-at"), &app.mr_folder, Msg::MrFolder),
+    ];
+    if let Some(err) = &app.mr_err {
+        body.push(txt_c(err.clone(), 11.0, BAD));
+    }
+    body.push(row_of(
+        order(
+            app.rtl(),
+            vec![
+                filler(),
+                btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+                btn(app.tr("t.ok"), true, Msg::MrGo),
+            ],
+        ),
+        8.0,
+    ));
+    Element::from(
+        Container::new(col_of(body, 10.0))
+            .width(Length::Fixed(460.0))
+            .padding(20)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
 }
 
 /// The Options dialog's own opening: the engine's settings are read again and kept, so Cancel
@@ -14567,6 +14742,12 @@ mod dialog_reachability_tests {
             // index.html:1371: the header's Settings pill is data-open="settings" and opens
             // #dlg-settings, so the Options dialog is a route, not a dialog with none.
             Dialog::Settings => Route::Message("OpenSettings", || Msg::OpenSettings),
+            // index.html:2941: the row menu's Move / Rename raises a "prototype" toast in the
+            // page and no dialog markup exists, so the route is this build's own line in the
+            // menu - and that line is what the source scan finds.
+            Dialog::MoveRename => {
+                Route::Message("CtxMoveRename", || Msg::CtxMoveRename("1".to_string()))
+            }
             Dialog::VideoInfo => Route::Missing(
                 "parked: the video info dialog has no trigger in either interface \
                  (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
@@ -14998,6 +15179,97 @@ mod ctx_open_tests {
         assert!(
             line.contains("!i.folder.is_empty() && !i.name.is_empty()"),
             "the Open line's liveness is not the engine's own answer"
+        );
+    }
+}
+
+#[cfg(test)]
+mod move_rename_tests {
+    //! The Move / Rename dialog. Two things decide whether it is safe to press OK: the name
+    //! this build refuses before the call, and the fact that only what the person changed is
+    //! sent. Both are checked here against the calls the dialog actually makes.
+
+    use super::settings_write_tests::{boot_with, Recorder};
+    use super::*;
+
+    /// The characters Windows cannot carry, and the device names it reserves - with or without
+    /// an extension, and before any trailing space or dot is trimmed away by the filesystem.
+    #[test]
+    fn the_build_refuses_a_name_windows_cannot_carry() {
+        for bad in [
+            "a\\b", "a/b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "con", "CON.txt",
+            "prn", "aux", "nul", "com1", "lpt9", "name.", "name..", "",
+        ] {
+            assert!(bad_file_name(bad), "{bad:?} must be refused");
+        }
+        for good in [
+            "report.pdf",
+            "تقرير.pdf",
+            "a b.bin",
+            "console.txt",
+            "lpt",
+            "COM10",
+            // A trailing space is not a refusal: the name is trimmed before it is sent.
+            "name ",
+        ] {
+            assert!(!bad_file_name(good), "{good:?} must be allowed");
+        }
+    }
+
+    /// A name the build refuses never reaches the engine.
+    #[test]
+    fn a_bad_name_stops_before_the_call() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::CtxMoveRename("1".to_string()));
+        let _ = update(&mut app, Msg::MrName("bad:name.bin".to_string()));
+        let _ = update(&mut app, Msg::MrGo);
+        assert!(
+            !rec.calls().iter().any(|(m, _)| m == "moveRename"),
+            "a name the build refuses was sent to the engine: {:?}",
+            rec.calls()
+        );
+        assert!(app.mr_err.is_some(), "the dialog says what is wrong");
+        assert_eq!(
+            app.dialog,
+            Some(Dialog::MoveRename),
+            "the dialog stays open on its own refusal"
+        );
+    }
+
+    /// Only the field that changed is sent, and the item's id goes with it.
+    #[test]
+    fn only_the_changed_field_is_sent() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::CtxMoveRename("1".to_string()));
+        let _ = update(&mut app, Msg::MrName("renamed.bin".to_string()));
+        let _ = update(&mut app, Msg::MrGo);
+        let calls = rec.calls();
+        let (_, params) = calls
+            .iter()
+            .find(|(m, _)| m == "moveRename")
+            .expect("the dialog asks the engine");
+        assert_eq!(params["id"], "1");
+        assert_eq!(params["name"], "renamed.bin");
+        assert!(
+            params.get("folder").is_none(),
+            "the folder was not touched and must not be sent: {params:?}"
+        );
+        assert_eq!(app.dialog, None, "the dialog closes once the engine has it");
+    }
+
+    /// Pressing OK with both fields as they were sends nothing at all.
+    #[test]
+    fn ok_without_a_change_calls_nothing() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::CtxMoveRename("1".to_string()));
+        let _ = update(&mut app, Msg::MrGo);
+        assert!(
+            !rec.calls().iter().any(|(m, _)| m == "moveRename"),
+            "an unchanged dialog asked the engine: {:?}",
+            rec.calls()
         );
     }
 }
