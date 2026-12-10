@@ -2456,6 +2456,10 @@ pub fn settings_rpc(
             };
             crate::tools_install::install_binary("yt-dlp", &url, &sums, engine)
         }
+        // The managed ffmpeg: one pinned stable build (owner decision 2026-12-10), verified
+        // against its own published sidecar before anything lands. No url parameters — a
+        // pinned build is not something a caller gets to point somewhere else.
+        "ffmpegInstall" => crate::tools_install::install_ffmpeg(engine),
         "videoProbe" => {
             let url = get("url");
             if url.trim().is_empty() {
