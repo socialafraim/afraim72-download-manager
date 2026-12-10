@@ -2127,10 +2127,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
         // is the capitalised label other rows in the reference use.
         chips.push(chip(app.tr("t.resumable-2"), Some(ACC)));
     }
-    chips.push(chip(
-        format!("{} {}", item.parts, app.tr("unit.parts")),
-        None,
-    ));
+    chips.push(chip(app.count("unit.parts", item.parts as u64), None));
 
     let head = row_of(
         order(
@@ -2265,7 +2262,7 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
                 } else {
                     Element::from(text(" "))
                 },
-                chip(format!("{} {}", item.parts, app.tr("unit.parts")), None),
+                chip(app.count("unit.parts", item.parts as u64), None),
                 txt_c(fmt_speed(item.speed_bps), 11.5, TXT2),
                 Element::from(control),
             ],
@@ -2725,6 +2722,40 @@ fn about_screen(app: &App) -> Element<'static, Msg> {
 impl App {
     fn tr(&self, key: &str) -> String {
         self.catalog.t(&self.lang, key)
+    }
+
+    /// A count with the noun form the language asks for. The catalogue carries one form per
+    /// CLDR category as `<base>.zero`, `.one`, `.two`, `.few`, `.many`, `.other`; the base key
+    /// itself is the flat word this build painted before it could count.
+    ///
+    /// The order is fixed here, not in the packs: this language's form for the category, then
+    /// this language's `other`, then this language's flat word as "{n} {flat}", then English's
+    /// form for the category, then English's `other`, then English's flat word. A pack carries
+    /// only the categories its language uses, so no step may assume a form exists, and the
+    /// count alone is painted only if nothing at all is found.
+    fn count(&self, base: &str, n: u64) -> String {
+        let cat = plural_category(&self.lang, n);
+        let chain = [
+            (self.lang.as_str(), format!("{base}.{cat}"), true),
+            (self.lang.as_str(), format!("{base}.other"), true),
+            (self.lang.as_str(), base.to_string(), false),
+            ("en", format!("{base}.{cat}"), true),
+            ("en", format!("{base}.other"), true),
+            ("en", base.to_string(), false),
+        ];
+        for (lang, key, counted) in chain {
+            let Some(s) = self.catalog.exact(lang, &key) else {
+                continue;
+            };
+            if s.contains("{0}") {
+                return s.replace("{0}", &n.to_string());
+            }
+            // A counted form states its own number, and Arabic's one and two carry it in the
+            // word, so it is painted as written. A flat word has no slot by definition and
+            // takes the number in front, which is the shape the reference painted.
+            return if counted { s } else { format!("{n} {s}") };
+        }
+        n.to_string()
     }
 
     fn rtl(&self) -> bool {
@@ -3977,8 +4008,7 @@ fn pick_go(app: &mut App) {
                         // the sentence says where the entries went. Filled after refresh(),
                         // which can set a notice of its own.
                         let said = app
-                            .tr("t.imported-downloads-from-they-are-in-the-queue-no")
-                            .replace("{0}", &added.to_string())
+                            .count("t.imported-downloads-from-they-are-in-the-queue-no", added)
                             .replace("{1}", &app.pick_name);
                         app.dialog = None;
                         app.refresh();
@@ -8746,6 +8776,80 @@ fn subscription(_app: &App) -> Subscription<Msg> {
 /// The window size, overridable so a screenshot can be rendered at the reference width.
 /// The height a screen may paint in: the window, less the page padding (24 top and
 /// bottom), the title bar (54) and the command bar row (46).
+/// The CLDR plural category for a count, for the languages this build offers. Only integer
+/// rules: every count in this interface is an integer, so the fraction cases CLDR also states
+/// for these languages cannot arise and are not written here.
+fn plural_category(lang: &str, n: u64) -> &'static str {
+    let l = lang.split(['-', '_']).next().unwrap_or(lang);
+    match l {
+        // one: exactly 1.
+        "en" | "de" | "nl" | "sv" | "tr" => {
+            if n == 1 {
+                "one"
+            } else {
+                "other"
+            }
+        }
+        // Hindi puts 0 with 1 in the one category.
+        "hi" => {
+            if n <= 1 {
+                "one"
+            } else {
+                "other"
+            }
+        }
+        // Chinese has no one at all: other is the whole table.
+        "zh" => "other",
+        // Arabic: six categories, decided on the last two digits.
+        "ar" => match n {
+            0 => "zero",
+            1 => "one",
+            2 => "two",
+            _ => match n % 100 {
+                3..=10 => "few",
+                11..=99 => "many",
+                _ => "other",
+            },
+        },
+        // Czech: one, few for 2-4, other for 0 and 5 and up.
+        "cs" => match n {
+            1 => "one",
+            2..=4 => "few",
+            _ => "other",
+        },
+        // Polish and Russian share a shape: one for 1, few for 2-4 but not 12-14, many for the
+        // rest, 0 included. Neither reaches other for an integer.
+        "pl" | "ru" => match n {
+            1 => "one",
+            _ => match n % 10 {
+                2..=4 if !(12..=14).contains(&(n % 100)) => "few",
+                _ => "many",
+            },
+        },
+        // French puts 0 with 1; Spanish and Italian do not. All three declare many, but only
+        // from a million up, which no count in this interface reaches.
+        "fr" => {
+            if n <= 1 {
+                "one"
+            } else if n >= 1_000_000 {
+                "many"
+            } else {
+                "other"
+            }
+        }
+        "es" | "it" => {
+            if n == 1 {
+                "one"
+            } else if n >= 1_000_000 {
+                "many"
+            } else {
+                "other"
+            }
+        }
+        _ => "other",
+    }
+}
+
 fn content_height(app: &App) -> f32 {
     // The harness can pin this to a small number: content must then stop exactly at that
     // line with the bar still at the bottom, which is how the clip is proved rather than
@@ -10674,7 +10778,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     true,
                 ));
             }
-            let sub6 = format!("{} {}", n, app.tr("set.packs"));
+            let sub6 = app.count("set.packs", n as u64);
             col_of(
                 vec![
                     set_head(app, h2, &sub6),

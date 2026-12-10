@@ -320,6 +320,15 @@ impl Catalog {
     }
 
     /// The one lookup. Locale, then English, then the crate's built-in table, then the key.
+    /// The entry exactly as this language states it, with no fallback at all: `None` when the
+    /// pack does not carry the key. `t` answers in English when a pack is short a key, which is
+    /// what most of the interface wants; a caller that owns its own fallback order (the count
+    /// forms, where the language's own flat word must beat English's counted one) needs the
+    /// pack's own answer instead.
+    pub fn exact(&self, lang: &str, key: &str) -> Option<String> {
+        self.langs.get(lang).and_then(|m| m.get(key)).cloned()
+    }
+
     pub fn t(&self, lang: &str, key: &str) -> String {
         if let Some(v) = self.langs.get(lang).and_then(|m| m.get(key)) {
             return v.clone();
