@@ -1043,7 +1043,7 @@
       }
     ]
   },
-  "t.2-connector-2-5": "2 · Extension version — Connector 2.5",
+  "t.2-connector-2-5": "2 · Extension version — Connector 2.6.0",
   "t.2-items-paused": {
     "en": "2 items · paused",
     "sites": [
@@ -3731,7 +3731,7 @@
     ]
   },
   "t.connector-2-5": {
-    "en": "Connector 2.5",
+    "en": "Connector 2.6.0",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -3755,9 +3755,9 @@
       }
     ]
   },
-  "t.connector-2-5-13-8": "Connector 2.5 — step-by-step bridge check; a failure names the exact step (§13-8)",
+  "t.connector-2-5-13-8": "Connector 2.6.0 — step-by-step bridge check; a failure names the exact step (§13-8)",
   "t.connector-2-5-chrome-edge-firefox": {
-    "en": "Connector 2.5 — Chrome + Edge + Firefox",
+    "en": "Connector 2.6.0 — Chrome + Edge + Firefox",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -5719,7 +5719,7 @@
     ]
   },
   "t.ffmpeg-7-1": {
-    "en": "FFmpeg 7.1",
+    "en": "FFmpeg 9.1",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -6762,7 +6762,7 @@
     ]
   },
   "t.installed-7-1": {
-    "en": "installed 7.1",
+    "en": "installed 9.1",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -11252,7 +11252,7 @@
     ]
   },
   "t.set-sub-browser": {
-    "en": "Browser integration — Connector 2.5",
+    "en": "Browser integration — Connector 2.6.0",
     "sites": [
       {
         "file": "RUST/web/index.html",

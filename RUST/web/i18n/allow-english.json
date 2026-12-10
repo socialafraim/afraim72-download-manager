@@ -403,7 +403,7 @@
     },
     "t.connector-2-5": {
       "category": "unit",
-      "en": "Connector 2.5",
+      "en": "Connector 2.6.0",
       "why": "a version number read from the program"
     },
     "t.cover-jpg": {
@@ -513,7 +513,7 @@
     },
     "t.ffmpeg-7-1": {
       "category": "code",
-      "en": "FFmpeg 7.1",
+      "en": "FFmpeg 9.1",
       "why": "a value with a number in it that the engine reports"
     },
     "t.fg-01-bin": {
@@ -738,7 +738,7 @@
     },
     "t.redist-vcredist-x64-exe": {
       "category": "code",
-      "en": "Redist/vcredist_x64.exe",
+      "en": "Microsoft Visual C++ Redistributable (x64)",
       "why": "a file name or path the engine reported: the user has to see it exactly"
     },
     "t.rss": {
