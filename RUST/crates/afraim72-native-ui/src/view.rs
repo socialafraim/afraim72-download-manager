@@ -457,6 +457,11 @@ pub enum Msg {
     PdLimitApply,
     Analyze,
     StartVideo,
+    /// Open the save dialog the video flow goes through before anything is downloaded: the
+    /// reference's "Video info" window, reached from the grabber's Download button.
+    OpenVideoInfo,
+    /// The dialog's Category row: one press moves to the next category the engine has.
+    CycleVideoCategory,
     GrabTab(u8),
     TrimToChanged(String),
     MagnetChanged(String),
@@ -656,6 +661,12 @@ pub struct App {
     video_formats: Vec<(String, String, String)>,
     video_picked: usize,
     video_title: String,
+    /// The probed length in seconds; 0.0 means the probe did not publish one, and then the
+    /// trim is not checked against it (an unknown length is not a bound of zero).
+    video_duration: f64,
+    /// The engine's own category NAME (not the translated label), which is what a
+    /// settings write resolves. Empty means the dialog has not picked one.
+    video_category: String,
     video_status: String,
     grab_tab: u8,
     magnet: String,
@@ -3141,6 +3152,8 @@ impl App {
             video_formats: Vec::new(),
             video_picked: 0,
             video_title: String::new(),
+            video_duration: 0.0,
+            video_category: String::new(),
             video_status: String::new(),
             grab_tab: 0,
             magnet: String::new(),
@@ -4071,6 +4084,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 match app.src.rpc("videoProbe", serde_json::json!({ "url": url })) {
                     Ok(v) => {
                         app.video_title = v["title"].as_str().unwrap_or_default().to_string();
+                        app.video_duration = v["duration"].as_f64().unwrap_or(0.0);
                         app.video_formats = v["formats"]
                             .as_array()
                             .map(|fs| {
@@ -4118,13 +4132,62 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                     .get(app.video_picked)
                     .map(|f| f.2.clone())
                     .unwrap_or_default();
-                match app.src.rpc(
-                    "videoDownload",
-                    serde_json::json!({ "url": url, "format": format }),
-                ) {
+                // What the dialog answered, and nothing it did not: a Save As the user
+                // typed, the category the row names, and the trim when its box is on.
+                let mut patch = serde_json::json!({ "url": url, "format": format });
+                if !app.save_as.trim().is_empty() {
+                    patch["path"] = serde_json::json!(app.save_as.trim());
+                }
+                if !app.video_category.trim().is_empty() {
+                    patch["category"] = serde_json::json!(app.video_category.trim());
+                }
+                if app.trim {
+                    if let (Some(from), Some(to)) =
+                        (hms_secs(&app.trim_from), hms_secs(&app.trim_to))
+                    {
+                        patch["trim"] = serde_json::json!({
+                            "from": from,
+                            "to": to,
+                            "duration": app.video_duration,
+                        });
+                    }
+                }
+                match app.src.rpc("videoDownload", patch) {
                     Ok(_) => app.dialog = None,
                     Err(e) => app.video_status = e,
                 }
+            }
+        }
+        Msg::OpenVideoInfo => {
+            // The row starts on the category the reference's window shows (Video), resolved to
+            // the engine's own name rather than the translated label; a build without that
+            // category starts on its first one instead of inventing a name.
+            if app.video_category.trim().is_empty() {
+                let cats = app.src.settings().categories;
+                app.video_category = cats
+                    .iter()
+                    .map(|c| c.0.clone())
+                    .find(|n| n.eq_ignore_ascii_case("video"))
+                    .or_else(|| cats.first().map(|c| c.0.clone()))
+                    .unwrap_or_default();
+            }
+            app.dialog = Some(Dialog::VideoInfo);
+        }
+        Msg::CycleVideoCategory => {
+            let cats: Vec<String> = app
+                .src
+                .settings()
+                .categories
+                .iter()
+                .map(|c| c.0.clone())
+                .collect();
+            if !cats.is_empty() {
+                let at = cats
+                    .iter()
+                    .position(|n| n == &app.video_category)
+                    .map(|i| (i + 1) % cats.len())
+                    .unwrap_or(0);
+                app.video_category = cats[at].clone();
             }
         }
         Msg::TrimToChanged(v) => app.trim_to = v,
@@ -6245,7 +6308,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                 8.0,
             ));
             rows.push(filler());
-            rows.push(btn(app.tr("t.download-video"), true, Msg::StartVideo));
+            rows.push(btn(app.tr("t.download-video"), true, Msg::OpenVideoInfo));
             rows.push(btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog));
             col_of(rows, 9.0)
         }
@@ -6294,21 +6357,28 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
 
 /// The clip length the engine would cut, from the two times the user typed. Nothing is
 /// shown until both parse: a made-up length would be a number the engine never agreed to.
+/// `MM:SS` or `HH:MM:SS` as seconds. The trim fields take either, and so does the length
+/// beside them; one parser means the number shown and the number sent cannot disagree.
+fn hms_secs(t: &str) -> Option<f64> {
+    let mut total = 0i64;
+    let mut parts = 0;
+    for piece in t.trim().split(':') {
+        let n: i64 = piece.trim().parse().ok()?;
+        if n < 0 {
+            return None;
+        }
+        total = total * 60 + n;
+        parts += 1;
+    }
+    if (2..=3).contains(&parts) {
+        Some(total as f64)
+    } else {
+        None
+    }
+}
+
 fn trim_len(from: &str, to: &str) -> String {
-    let secs = |t: &str| -> Option<i64> {
-        let mut total = 0i64;
-        let mut parts = 0;
-        for piece in t.trim().split(':') {
-            let n: i64 = piece.trim().parse().ok()?;
-            total = total * 60 + n;
-            parts += 1;
-        }
-        if (2..=3).contains(&parts) {
-            Some(total)
-        } else {
-            None
-        }
-    };
+    let secs = |t: &str| -> Option<i64> { hms_secs(t).map(|s| s as i64) };
     match (secs(from), secs(to)) {
         (Some(a), Some(b)) if b > a => format!(
             "{:02}:{:02}:{:02}",
@@ -6321,6 +6391,37 @@ fn trim_len(from: &str, to: &str) -> String {
 }
 
 fn video_info_dialog(app: &App) -> Element<'static, Msg> {
+    // A label line, a checkbox row and the chip row sit at the reading edge. iced aligns text
+    // and lays a plain row out from the physical left whatever the language, so Arabic would
+    // leave them at the left; these three helpers move them to the right, the way pd_check
+    // already does for the properties dialog.
+    let al = if app.rtl() {
+        Alignment::End
+    } else {
+        Alignment::Start
+    };
+    let fill = move |e: Element<'static, Msg>| -> Element<'static, Msg> {
+        Element::from(Container::new(e).width(Length::Fill).align_x(al))
+    };
+    // The box goes to the reading edge with its label, and the label still toggles: iced's
+    // own checkbox keeps the box on the left of its text.
+    let check_row =
+        move |label: String, on: bool, make: fn(bool) -> Msg| -> Element<'static, Msg> {
+            Element::from(
+                Container::new(row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            Element::from(checkbox(on).size(14).on_toggle(make)),
+                            Element::from(mouse_area(txt_c(label, 11.5, TXT)).on_press(make(!on))),
+                        ],
+                    ),
+                    8.0,
+                ))
+                .width(Length::Fill)
+                .align_x(al),
+            )
+        };
     let tile = Element::from(
         Container::new(Element::from(
             canvas::Canvas::new(Glyph { kind: 5 })
@@ -6466,7 +6567,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     };
     let ladder = col_of(
         vec![
-            micro(app.tr("t.attempt-ladder-player-clients")),
+            fill(micro(app.tr("t.attempt-ladder-player-clients"))),
             row_of(
                 order(
                     app.rtl(),
@@ -6483,7 +6584,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 6.0,
             ),
-            txt_c(
+            fill(txt_c(
                 if app.scene {
                     "The winning context (cookies) travels with the download — pause/resume keeps it."
                         .to_string()
@@ -6492,14 +6593,14 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 },
                 10.5,
                 TXT3,
-            ),
+            )),
         ],
         7.0,
     );
 
     let url_field = col_of(
         vec![
-            row_of(
+            fill(row_of(
                 order(
                     app.rtl(),
                     vec![
@@ -6508,7 +6609,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     ],
                 ),
                 5.0,
-            ),
+            )),
             Element::from(
                 Container::new(txt_c(ltr_run(&app.url), 11.5, TXT2))
                     .width(Length::Fill)
@@ -6531,7 +6632,19 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     Container::new(col_of(
                         vec![
                             txt_c(app.tr("t.category"), 11.0, TXT2),
-                            select_row(app, app.tr("category.builtin.video")),
+                            // A select that moves: the value shown is the engine's own
+                            // category name, and it is the one the download is sent with.
+                            Element::from(
+                                mouse_area(select_row(
+                                    app,
+                                    if app.video_category.trim().is_empty() {
+                                        app.tr("category.builtin.video")
+                                    } else {
+                                        app.video_category.clone()
+                                    },
+                                ))
+                                .on_press(Msg::CycleVideoCategory),
+                            ),
                         ],
                         6.0,
                     ))
@@ -6569,17 +6682,15 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         10.0,
     );
 
-    let remember = Element::from(
-        checkbox(app.remember)
-            .label(app.tr("t.remember-this-path-for-category-video"))
-            .size(14)
-            .text_size(11.5)
-            .on_toggle(Msg::ToggleRemember),
+    let remember = check_row(
+        app.tr("t.remember-this-path-for-category-video"),
+        app.remember,
+        Msg::ToggleRemember,
     );
 
     let description = col_of(
         vec![
-            txt_c(app.tr("t.description"), 11.0, TXT2),
+            fill(txt_c(app.tr("t.description"), 11.0, TXT2)),
             Element::from(
                 Container::new(input(
                     app,
@@ -6596,13 +6707,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     let trim = Element::from(
         Container::new(col_of(
             vec![
-                Element::from(
-                    checkbox(app.trim)
-                        .label(app.tr("t.trim-clip"))
-                        .size(14)
-                        .text_size(11.5)
-                        .on_toggle(Msg::ToggleTrim),
-                ),
+                check_row(app.tr("t.trim-clip"), app.trim, Msg::ToggleTrim),
                 row_of(
                     order(
                         app.rtl(),
@@ -6643,7 +6748,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     ),
                     8.0,
                 ),
-                txt_c(app.tr("vi.trim_hint"), 10.5, TXT3),
+                fill(txt_c(app.tr("vi.trim_hint"), 10.5, TXT3)),
             ],
             7.0,
         ))
@@ -6656,7 +6761,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         }),
     );
 
-    let formats = row_of(
+    let formats = fill(row_of(
         order(
             app.rtl(),
             if app.scene {
@@ -6676,7 +6781,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
             },
         ),
         6.0,
-    );
+    ));
 
     let body = col_of(
         vec![
@@ -14463,11 +14568,10 @@ mod dialog_reachability_tests {
             Dialog::MoveRename => {
                 Route::Message("CtxMoveRename", || Msg::CtxMoveRename("1".to_string()))
             }
-            Dialog::VideoInfo => Route::Missing(
-                "parked: the video info dialog has no trigger in either interface \
-                 (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
-                0,
-            ),
+            // The reference opens its save window from the video flow's own Download: the
+            // grabber's button opens this dialog, and the dialog's Start download is what
+            // reaches the engine.
+            Dialog::VideoInfo => Route::Message("OpenVideoInfo", || Msg::OpenVideoInfo),
             Dialog::NoSpace => Route::Missing(
                 "parked: the engine reports no disk space yet (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
                 0,
