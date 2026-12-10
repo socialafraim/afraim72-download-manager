@@ -418,6 +418,10 @@ pub enum Msg {
     Filter(QueueFilter),
     SetPage(u8),
     BridgeRegen,
+    /// The window's logical width, so the layout can answer the screen it is on.
+    WinW(f32),
+    /// The monitor the window sits on, asked once at startup so the first frame fits it.
+    MonitorSize(Option<iced::Size>),
     BridgeProbe,
     SetToggle(&'static str, bool),
     SetText(&'static str),
@@ -527,6 +531,8 @@ pub struct App {
     selected: Option<String>,
     /// What the engine said about the last bridge-token regeneration, in its own words.
     bridge_note: Option<String>,
+    /// The window's logical width. Every breakpoint reads this instead of assuming 1440.
+    win_w: f32,
     /// Whether the Del key should act on the selection: true only while the selection is the
     /// most recent thing the user touched. The reference asks whether a field has focus
     /// (app.js:1020); this build cannot see focus, so it tracks the equivalent fact - any
@@ -1562,10 +1568,10 @@ fn menu_block() -> Element<'static, Msg> {
     )
 }
 
-fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
+fn tab_pill(label: impl Into<String>, on: bool, pad_x: f32) -> Element<'static, Msg> {
     Element::from(
         Container::new(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
-            .padding([7, 18])
+            .padding([7u16, pad_x as u16])
             .style(move |_t: &Theme| container::Style {
                 background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
                 border: if on {
@@ -1580,12 +1586,17 @@ fn tab_pill(label: impl Into<String>, on: bool) -> Element<'static, Msg> {
 
 /// The header's pills navigate; a dialog's own tab strip keeps the plain `tab_pill`. With the
 /// left column gone these are the only way to reach Queues and Settings, so they are buttons.
-fn tab_pill_link(label: impl Into<String>, on: bool, msg: Msg) -> Element<'static, Msg> {
+fn tab_pill_link(
+    label: impl Into<String>,
+    on: bool,
+    pad_x: f32,
+    msg: Msg,
+) -> Element<'static, Msg> {
     // `.navpills button.on` is a white pill with a hairline and a small shadow inside the
     // track; an inactive pill is transparent, so the track's own colour shows through.
     Element::from(
         button(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
-            .padding([7, 18])
+            .padding([7u16, pad_x as u16])
             .on_press(msg)
             .style(move |_t: &Theme, _s| button::Style {
                 background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
@@ -1671,36 +1682,6 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
 }
 
 fn titlebar(app: &App) -> Element<'static, Msg> {
-    let tabs = Element::from(
-        Container::new(row_of(
-            vec![
-                tab_pill_link(
-                    app.tr("nav.downloads"),
-                    app.screen == Screen::Downloads,
-                    Msg::Screen(Screen::Downloads),
-                ),
-                tab_pill_link(
-                    app.tr("t.queues"),
-                    app.screen == Screen::Torrents,
-                    Msg::Screen(Screen::Torrents),
-                ),
-                tab_pill(app.tr("t.video-grabber"), false),
-                tab_pill(app.tr("t.browser"), false),
-                tab_pill_link(
-                    app.tr("nav.settings"),
-                    app.screen == Screen::Settings,
-                    Msg::Screen(Screen::Settings),
-                ),
-            ],
-            2.0,
-        ))
-        .padding(4)
-        .style(|_t: &Theme| container::Style {
-            background: Some(PILLS_BG.into()),
-            border: iced::border::rounded(999),
-            ..Default::default()
-        }),
-    );
     let controls = row_of(
         order(
             app.rtl(),
@@ -1716,31 +1697,93 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         ),
         4.0,
     );
-    let bar = row_of(
-        order(
-            app.rtl(),
-            vec![
-                Element::from(mouse_area(menu_block()).on_press(Msg::Menu(!app.menu))),
-                gap(10.0),
-                brand_mark(),
-                gap(9.0),
-                bold(BRAND, 14.5, TXT),
-                gap(10.0),
-                filler(),
-                tabs,
-                filler(),
-                search_box(app),
-                gap(8.0),
-                engine_pill(app),
-                gap(10.0),
-                controls,
-            ],
-        ),
-        4.0,
-    );
+    // The reference's pills are 18px of padding each side; a narrow bar tightens them to 10.
+    let pad_x = if app.win_w < NARROW_W { 10.0 } else { 18.0 };
+    let pills = || -> Element<'static, Msg> {
+        Element::from(
+            Container::new(row_of(
+                vec![
+                    tab_pill_link(
+                        app.tr("nav.downloads"),
+                        app.screen == Screen::Downloads,
+                        pad_x,
+                        Msg::Screen(Screen::Downloads),
+                    ),
+                    tab_pill_link(
+                        app.tr("t.queues"),
+                        app.screen == Screen::Torrents,
+                        pad_x,
+                        Msg::Screen(Screen::Torrents),
+                    ),
+                    tab_pill(app.tr("t.video-grabber"), false, pad_x),
+                    tab_pill(app.tr("t.browser"), false, pad_x),
+                    tab_pill_link(
+                        app.tr("nav.settings"),
+                        app.screen == Screen::Settings,
+                        pad_x,
+                        Msg::Screen(Screen::Settings),
+                    ),
+                ],
+                2.0,
+            ))
+            .padding(4)
+            .style(|_t: &Theme| container::Style {
+                background: Some(PILLS_BG.into()),
+                border: iced::border::rounded(999),
+                ..Default::default()
+            }),
+        )
+    };
+    // A narrow window cannot hold five pills beside the brand, the search and the window
+    // controls, so the pills take a line of their own underneath, and inside that line they
+    // still scroll if the window is narrower than the five of them together. Every tab stays
+    // whole and reachable; none is cut.
+    let narrow = app.win_w < NARROW_W;
+    let mut bar_items: Vec<Element<'static, Msg>> = vec![
+        Element::from(mouse_area(menu_block()).on_press(Msg::Menu(!app.menu))),
+        gap(10.0),
+        brand_mark(),
+        gap(9.0),
+        bold(BRAND, 14.5, TXT),
+        gap(10.0),
+    ];
+    if !narrow {
+        bar_items.push(filler());
+        bar_items.push(pills());
+    }
+    bar_items.push(filler());
+    bar_items.extend(vec![
+        search_box(app),
+        gap(8.0),
+        engine_pill(app),
+        gap(10.0),
+        controls,
+    ]);
+    let first_row = row_of(order(app.rtl(), bar_items), 4.0);
+    let bar: Element<'static, Msg> = if narrow {
+        Element::from(
+            Column::with_children(vec![
+                Element::from(Container::new(first_row).height(Length::Fixed(50.0))),
+                Element::from(
+                    Container::new(Element::from(
+                        scrollable(pills())
+                            .direction(scrollable::Direction::Horizontal(
+                                scrollable::Scrollbar::new(),
+                            ))
+                            .width(Length::Fill),
+                    ))
+                    .height(Length::Fixed(44.0))
+                    .width(Length::Fill),
+                ),
+            ])
+            .spacing(0.0),
+        )
+    } else {
+        first_row
+    };
     Element::from(
         Container::new(bar)
-            .height(Length::Fixed(54.0))
+            .height(Length::Fixed(if narrow { 94.0 } else { 54.0 }))
             .padding([0, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
@@ -2095,8 +2138,16 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                 badge,
                 col_of(
                     vec![
-                        bold(ltr_run(&item.name), 13.0, TXT),
-                        txt_c(item.host.clone(), 11.0, TXT3),
+                        bold(
+                            ltr_run(&ellipsis(&item.name, card_chars(app, 7.0, 120.0))),
+                            13.0,
+                            TXT,
+                        ),
+                        txt_c(
+                            ellipsis(&item.host, card_chars(app, 5.6, 120.0)),
+                            11.0,
+                            TXT3,
+                        ),
                     ],
                     1.0,
                 ),
@@ -2336,21 +2387,39 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
         ));
     }
 
-    body = body.push(Element::from(
-        Container::new(row_of(
-            order(
-                app.rtl(),
-                vec![
-                    hero_part(hero_speed(app), 135),
-                    hero_part(hero_add(app), 102),
-                    hero_part(hero_disk(app), 82),
-                ],
-            ),
-            14.0,
-        ))
-        .width(Length::Fill)
-        .height(Length::Fixed(198.0)),
-    ));
+    // Above the breakpoint the three hero cards sit side by side at the reference's portions;
+    // below it they stack, because three columns of that width are three columns of clipped text.
+    let narrow = app.win_w < NARROW_W;
+    let hero: Element<'static, Msg> = if narrow {
+        let mut col = Column::new().spacing(12.0).width(Length::Fill);
+        for card in [hero_speed(app), hero_add(app), hero_disk(app)] {
+            // Shrink, not a fixed height: the three cards carry different amounts of content and
+            // a fixed box squeezed the add card's buttons into a sliver.
+            col = col.push(Element::from(
+                Container::new(card)
+                    .width(Length::Fill)
+                    .height(Length::Shrink),
+            ));
+        }
+        Element::from(col)
+    } else {
+        Element::from(
+            Container::new(row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        hero_part(hero_speed(app), 135),
+                        hero_part(hero_add(app), 102),
+                        hero_part(hero_disk(app), 82),
+                    ],
+                ),
+                14.0,
+            ))
+            .width(Length::Fill)
+            .height(Length::Fixed(198.0)),
+        )
+    };
+    body = body.push(hero);
 
     body = body.push(row_of(
         order(
@@ -2396,7 +2465,16 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
             ));
         }
     } else {
-        for chunk in shown.chunks(3) {
+        // Three columns at the reference's width, two when the window is narrow, one when it is
+        // tiny: a card never gets narrower than its own name and controls can survive.
+        let cols: usize = if app.win_w < TINY_W {
+            1
+        } else if narrow {
+            2
+        } else {
+            3
+        };
+        for chunk in shown.chunks(cols) {
             let mut line: Vec<Element<'static, Msg>> = Vec::new();
             // The reference reverses the items inside a row in RTL but still
             // fills the row from the left, so the empty slot stays on the right.
@@ -2413,20 +2491,34 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
                     1,
                 ));
             }
-            for _ in chunk.len()..3 {
+            for _ in chunk.len()..cols {
                 line.push(part(Element::from(text(" ")), 1));
             }
             body = body.push(row_top(line, 12.0));
         }
     }
 
-    body = body.push(row_top(
-        order(
-            app.rtl(),
-            vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
-        ),
-        12.0,
-    ));
+    // The queue panel and the category panel share a row above the breakpoint and stack below
+    // it, where two columns would leave the category bars unreadable.
+    if narrow {
+        body = body.push(queue_panel(app));
+        body = body.push(Element::from(Container::new(category_panel(app)).padding(
+            iced::Padding {
+                top: 12.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            },
+        )));
+    } else {
+        body = body.push(row_top(
+            order(
+                app.rtl(),
+                vec![part(queue_panel(app), 2), part(category_panel(app), 1)],
+            ),
+            12.0,
+        ));
+    }
 
     Element::from(
         scrollable(Element::from(
@@ -2669,6 +2761,11 @@ impl App {
     }
 
     fn boot() -> (Self, Task<Msg>) {
+        // The monitor is only knowable once the window exists, so the first frame asks and the
+        // answer arrives as a message.
+        let ask_monitor = iced::window::latest()
+            .and_then(iced::window::monitor_size)
+            .map(Msg::MonitorSize);
         let (src, catalog, lang, _theme_name, prefs) = BOOT
             .lock()
             .ok()
@@ -2686,6 +2783,7 @@ impl App {
             selected: None,
             dl_sel: None,
             bridge_note: None,
+            win_w: window_size()[0],
             sel_fresh: false,
             del_scope: 0,
             del_id: None,
@@ -2946,7 +3044,7 @@ impl App {
                 }
             }
         }
-        (app, Task::none())
+        (app, ask_monitor)
     }
 }
 
@@ -3217,6 +3315,23 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
             Err(e) => app.notice = Some((true, e)),
         },
+        Msg::WinW(w) => app.win_w = w,
+        Msg::MonitorSize(size) => {
+            // A window bigger than the screen is a window with its right edge off the desk, so
+            // the first frame is sized to the monitor it opens on, less a margin for the taskbar
+            // and the window frame. A bigger monitor still gets the reference's 1440x900.
+            if let Some(m) = size {
+                let [want_w, want_h] = window_size();
+                let fit_w = want_w.min((m.width - 80.0).max(MIN_SIZE.0));
+                let fit_h = want_h.min((m.height - 80.0).max(MIN_SIZE.1));
+                if fit_w < want_w || fit_h < want_h {
+                    app.win_w = fit_w;
+                    return iced::window::latest().and_then(move |id| {
+                        iced::window::resize(id, iced::Size::new(fit_w, fit_h))
+                    });
+                }
+            }
+        }
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
@@ -3649,8 +3764,11 @@ fn view(app: &App) -> Element<'_, Msg> {
                         .width(Length::Fill)
                         // The window is a fixed size, so the band the screens may paint in
                         // is arithmetic, not a Fill that a nested scrollable can talk out
-                        // of: window minus the page padding, the title bar and the bar.
-                        .height(Length::Fixed(content_height()))
+                        // of: window minus the page padding, the title bar and the bar - and
+                        // the extra line the narrow bar takes.
+                        .height(Length::Fixed(
+                            content_height() - if app.win_w < NARROW_W { 40.0 } else { 0.0 },
+                        ))
                         // The screens paint nothing past their own viewport, so no card
                         // edge and no line of text can reach the bar's row.
                         .clip(true),
@@ -5001,10 +5119,10 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                tab_pill(app.tr("t.video"), true),
-                tab_pill(app.tr("t.audio"), false),
-                tab_pill(app.tr("t.subtitles"), false),
-                tab_pill(app.tr("t.clip"), false),
+                tab_pill(app.tr("t.video"), true, 18.0),
+                tab_pill(app.tr("t.audio"), false, 18.0),
+                tab_pill(app.tr("t.subtitles"), false, 18.0),
+                tab_pill(app.tr("t.clip"), false, 18.0),
             ],
         ),
         4.0,
@@ -5387,19 +5505,19 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 Element::from(
-                    button(tab_pill(app.tr("t.video"), app.grab_tab == 0))
+                    button(tab_pill(app.tr("t.video"), app.grab_tab == 0, 18.0))
                         .padding(0)
                         .on_press(Msg::GrabTab(0))
                         .style(|_t: &Theme, _s| button::Style::default()),
                 ),
                 Element::from(
-                    button(tab_pill(app.tr("t.page-links"), app.grab_tab == 1))
+                    button(tab_pill(app.tr("t.page-links"), app.grab_tab == 1, 18.0))
                         .padding(0)
                         .on_press(Msg::GrabTab(1))
                         .style(|_t: &Theme, _s| button::Style::default()),
                 ),
                 Element::from(
-                    button(tab_pill(app.tr("t.downloads"), app.grab_tab == 2))
+                    button(tab_pill(app.tr("t.downloads"), app.grab_tab == 2, 18.0))
                         .padding(0)
                         .on_press(Msg::GrabTab(2))
                         .style(|_t: &Theme, _s| button::Style::default()),
@@ -8561,6 +8679,8 @@ fn subscription(_app: &App) -> Subscription<Msg> {
         iced::time::every(std::time::Duration::from_millis(1000)).map(|_| Msg::Tick),
         iced::time::every(std::time::Duration::from_millis(200)).map(|_| Msg::DrainShell),
         iced::window::close_requests().map(Msg::CloseRequested),
+        // The layout answers the window it is given, so it has to hear the window change.
+        iced::window::resize_events().map(|(_id, size)| Msg::WinW(size.width)),
         // index.html app.js:1020: Del asks for the selected download's remove dialog. The
         // reference also refuses to fire while a field has focus; this build cannot see focus
         // here, so it fires whenever something is selected and no dialog is open - recorded in
@@ -8583,6 +8703,46 @@ fn content_height() -> f32 {
     }
     let [_, h] = window_size();
     (h - 24.0 * 2.0 - 54.0 - 46.0).max(0.0)
+}
+
+/// The smallest window the layout stays readable in: the tab row still fits its pills, the
+/// three hero cards still sit side by side, and the command bar keeps its row. Below this the
+/// window is refused rather than allowed to cut its own content.
+const MIN_SIZE: (f32, f32) = (900.0, 600.0);
+
+/// The width below which the shell switches to its narrow arrangement: the tab row scrolls, the
+/// hero cards stack and the card grid drops to two columns.
+const NARROW_W: f32 = 1120.0;
+
+/// The width below which the card grid drops to a single column.
+const TINY_W: f32 = 900.0;
+
+/// A label that cannot fit its line is shortened with an ellipsis, never cut mid-glyph and
+/// never dropped: a name the person cannot read is worse than a name that ends in a dot.
+fn ellipsis(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+    out.push('\u{2026}');
+    out
+}
+
+/// How many characters a card can show in its name or host before it has to shorten them: the
+/// card's own width, less what the badge, the control and the padding take, divided by the
+/// average glyph. It is a budget, not a measurement, which is why the label also ends in an
+/// ellipsis rather than being cut by the layout.
+fn card_chars(app: &App, per_char: f32, reserved: f32) -> usize {
+    let cols: f32 = if app.win_w < TINY_W {
+        1.0
+    } else if app.win_w < NARROW_W {
+        2.0
+    } else {
+        3.0
+    };
+    let page = app.win_w - 48.0 - 46.0 - (cols - 1.0) * 12.0;
+    let card_w = page / cols;
+    (((card_w - reserved) / per_char).max(6.0)) as usize
 }
 
 fn window_size() -> [f32; 2] {
@@ -8619,6 +8779,9 @@ pub fn run(
         .subscription(subscription)
         .window(iced::window::Settings {
             size: iced::Size::new(window_size()[0], window_size()[1]),
+            // Below this the tab row, the command bar and the cards stop being readable, so the
+            // window refuses to go there instead of cutting its own content.
+            min_size: Some(iced::Size::new(MIN_SIZE.0, MIN_SIZE.1)),
             visible: !prefs.start_hidden,
             ..Default::default()
         })
