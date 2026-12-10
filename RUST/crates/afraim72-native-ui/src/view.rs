@@ -7072,12 +7072,20 @@ fn rule(color: Color) -> Element<'static, Msg> {
     )
 }
 
+/// The page's monospace face. The page asks for "Cascadia Mono" first, and the face is
+/// bundled with the Arabic and Hebrew ones (afraim72-fonts) so it is there on a machine that
+/// has never had it. A run set in the body face is not a substitute: it is what the
+/// interface looked like before this was bundled.
+fn mono_face() -> iced::Font {
+    iced::Font::with_name(afraim72_fonts::MONO_FAMILY)
+}
+
 /// A run in the page's monospace face: `.pdurl` (index.html:707) and `.ct-row .kb` (:728).
 fn mono(s: String, size: f32, color: Color) -> Element<'static, Msg> {
     Element::from(
         text(s)
             .size(size)
-            .font(iced::Font::MONOSPACE)
+            .font(mono_face())
             .color(color)
             .shaping(Shaping::Advanced),
     )
@@ -8299,7 +8307,7 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
         Element::from(
             text(s)
                 .size(size)
-                .font(iced::Font::MONOSPACE)
+                .font(mono_face())
                 .color(color)
                 .shaping(Shaping::Advanced),
         )
@@ -10790,7 +10798,7 @@ fn set_row_extra(
         Element::from(
             text(app.tr(sub))
                 .size(11.5)
-                .font(iced::Font::MONOSPACE)
+                .font(mono_face())
                 .color(TXT3)
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),

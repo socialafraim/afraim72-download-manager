@@ -8,6 +8,12 @@
 //! Latin is deliberately not here: it keeps the system face the old page asked for, so the
 //! Latin text looks the way it looked before.
 //!
+//! The one exception is the monospace face. The page asks for "Cascadia Mono" first
+//! (index.html:707 `.pdurl`, and every `.num` cell beside it), and a machine without it
+//! silently falls back to a proportional face - which is what the interface did: the URL
+//! and the info-hash values were set in the body face and looked like ordinary text. The
+//! page's own first choice is bundled here so the mono runs are mono everywhere.
+//!
 //! Both families are Noto under the SIL Open Font License 1.1. The licence of each one sits
 //! beside the file it covers, in `fonts/`, and travels with this crate.
 
@@ -20,14 +26,25 @@ pub const NASKH_ARABIC_BOLD: &[u8] = include_bytes!("../fonts/NotoNaskhArabic-Bo
 pub const SANS_HEBREW_REGULAR: &[u8] = include_bytes!("../fonts/NotoSansHebrew-Regular.ttf");
 pub const SANS_HEBREW_BOLD: &[u8] = include_bytes!("../fonts/NotoSansHebrew-Bold.ttf");
 
+/// `Cascadia Mono`, the monospace face the page asks for first. Both weights, because the
+/// URL and the byte cells are set in 600 and 700 as well as regular.
+pub const CASCADIA_MONO_REGULAR: &[u8] = include_bytes!("../fonts/CascadiaMono-Regular.ttf");
+pub const CASCADIA_MONO_BOLD: &[u8] = include_bytes!("../fonts/CascadiaMono-Bold.ttf");
+
+/// The family name the monospace faces register under. iced resolves a face by the family
+/// name stored in its name table, so this string is the one the widgets must ask for.
+pub const MONO_FAMILY: &str = "Cascadia Mono";
+
 /// Every face this crate carries, in the order they are registered. Both weights are here
 /// because the interface sets headings in bold, and a bold run must not fall back to the
 /// regular face's shapes.
-pub const ALL: [&[u8]; 4] = [
+pub const ALL: [&[u8]; 6] = [
     NASKH_ARABIC_REGULAR,
     NASKH_ARABIC_BOLD,
     SANS_HEBREW_REGULAR,
     SANS_HEBREW_BOLD,
+    CASCADIA_MONO_REGULAR,
+    CASCADIA_MONO_BOLD,
 ];
 
 /// The family name the Arabic faces register under, for anything that has to name it.
@@ -58,6 +75,8 @@ mod tests {
             ("NotoNaskhArabic-Bold", NASKH_ARABIC_BOLD),
             ("NotoSansHebrew-Regular", SANS_HEBREW_REGULAR),
             ("NotoSansHebrew-Bold", SANS_HEBREW_BOLD),
+            ("CascadiaMono-Regular", CASCADIA_MONO_REGULAR),
+            ("CascadiaMono-Bold", CASCADIA_MONO_BOLD),
         ] {
             assert!(looks_like_a_font(face), "{name} is not a usable font");
         }
@@ -68,6 +87,7 @@ mod tests {
     fn bold_is_a_different_file_from_regular() {
         assert_ne!(NASKH_ARABIC_REGULAR, NASKH_ARABIC_BOLD);
         assert_ne!(SANS_HEBREW_REGULAR, SANS_HEBREW_BOLD);
+        assert_ne!(CASCADIA_MONO_REGULAR, CASCADIA_MONO_BOLD);
     }
 
     /// The family names are what the renderer resolves; a typo here is a font that loads and
