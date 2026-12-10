@@ -253,7 +253,11 @@ impl view::Source for Fixture {
             if !unknown.is_empty() {
                 return Err(format!(
                     "unknown settings keys: {}",
-                    unknown.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", ")
+                    unknown
+                        .iter()
+                        .map(|k| k.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ));
             }
             let mut store = settings_store();

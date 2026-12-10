@@ -2186,8 +2186,9 @@ fn json_err(code: i32, msg: &str) -> String {
 /// dispatch mirror (R2-01b). Every reply comes straight from the live `TorrentManager`
 /// — honest numbers or the manager's explicit error text, nothing invented.
 ///
-/// - `torrentAdd` {uri: magnet:…} or {base64: raw .torrent bytes}: registers a real job
-///   in the manager (folder = the engine's downloads dir) and mirrors a
+/// - `torrentAdd` {uri: magnet:…} or {base64: raw .torrent bytes} [folder: absolute path]:
+///   registers a real job in the manager (folder = the given path, or the engine's
+///   downloads dir when the key is absent or empty) and mirrors a
 ///   `DownloadItem { is_torrent: true, auto_start: false }` into the engine store so
 ///   `list`/`state` show it. The mirror for a `base64` add carries the canonical
 ///   `magnet:?xt=urn:btih:<infohash>&dn=<name>` identifier — the standard magnet for
@@ -2215,9 +2216,28 @@ pub fn torrent_rpc(
             if !uri.is_empty() && !b64.trim().is_empty() {
                 return Err("torrentAdd takes either 'uri' or 'base64', not both".into());
             }
-            let folder = {
+            // `folder` is the per-torrent save path the dialog collects. The manager has
+            // always taken one per job (`add_from_magnet`/`add_from_bytes`), but this RPC
+            // used to ignore it and always hand over the global downloads dir, so the box
+            // the user filled in was dropped at the bridge. Empty means "the engine default",
+            // which keeps every existing caller working unchanged.
+            let requested_folder = get("folder").trim().to_string();
+            let folder = if requested_folder.is_empty() {
                 let e = engine.lock().unwrap();
                 e.settings.downloads_dir.trim().to_string()
+            } else {
+                let path = std::path::Path::new(&requested_folder);
+                if !path.is_absolute() {
+                    return Err(format!(
+                        "torrentAdd 'folder' must be an absolute path, got {requested_folder:?}"
+                    ));
+                }
+                if path.exists() && !path.is_dir() {
+                    return Err(format!(
+                        "torrentAdd 'folder' is not a directory: {requested_folder}"
+                    ));
+                }
+                requested_folder
             };
             if folder.is_empty() {
                 return Err(
@@ -4254,6 +4274,86 @@ mod tests {
         // empty list is an honest empty array, not a fake item
         let r = call("torrentList", serde_json::json!({}));
         assert!(r.contains("\"result\":[]"), "{r}");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// The dialog's Save box must reach the engine. The manager has always taken a folder per
+    /// job; `torrentAdd` used to ignore it and hand over the global downloads dir, so the path
+    /// the user picked was dropped at the bridge and the box was a control that did nothing.
+    #[test]
+    fn torrent_add_puts_the_job_in_the_folder_it_was_given() {
+        use crate::torrent_manager::live_fixtures::build_fixture;
+        use base64::Engine as _;
+        let (d, engine, torrents, events) = rig("torrent-folder");
+        let fx = build_fixture("fixture.bin", &[]);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&fx.doc);
+        let chosen = d.join("chosen");
+        std::fs::create_dir_all(&chosen).expect("chosen folder");
+        let chosen_canon = std::fs::canonicalize(&chosen).expect("canonical chosen");
+        let default_canon = {
+            let dir = engine.lock().unwrap().settings.downloads_dir.clone();
+            std::fs::canonicalize(&dir).ok()
+        };
+        assert_ne!(
+            default_canon.as_deref(),
+            Some(chosen_canon.as_path()),
+            "the proof means nothing if the chosen folder is the default one"
+        );
+        let body = serde_json::json!({
+            "id": 10,
+            "method": "torrentAdd",
+            "params": { "base64": b64, "folder": chosen.to_string_lossy() }
+        })
+        .to_string();
+        let r = dispatch_rpc(&body, &ctx_of(&engine, &torrents, &events));
+        let v: serde_json::Value = serde_json::from_str(&r).expect("valid json reply");
+        let id = v["result"]["id"].as_str().expect("job id").to_string();
+        let job = torrents.details(&id).expect("job details");
+        assert_eq!(
+            std::fs::canonicalize(&job.folder).expect("canonical job folder"),
+            chosen_canon,
+            "the job must be placed in the folder the dialog collected, not the default"
+        );
+        let mirror = engine
+            .lock()
+            .unwrap()
+            .list()
+            .into_iter()
+            .find(|i| i.is_torrent)
+            .expect("mirror item");
+        assert_eq!(
+            std::fs::canonicalize(&mirror.folder).expect("canonical mirror folder"),
+            chosen_canon,
+            "the mirror must carry the same folder, or the row shows the wrong place"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A path the engine cannot place a torrent in is refused with the reason, not silently
+    /// swapped for the default: a relative path is not a place.
+    #[test]
+    fn torrent_add_refuses_a_folder_that_is_not_absolute() {
+        use crate::torrent_manager::live_fixtures::build_fixture;
+        use base64::Engine as _;
+        let (d, engine, torrents, events) = rig("torrent-folder-relative");
+        let fx = build_fixture("fixture.bin", &[]);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&fx.doc);
+        let body = serde_json::json!({
+            "id": 11,
+            "method": "torrentAdd",
+            "params": { "base64": b64, "folder": "relative/place" }
+        })
+        .to_string();
+        let r = dispatch_rpc(&body, &ctx_of(&engine, &torrents, &events));
+        assert!(
+            r.contains("absolute"),
+            "the refusal must name what is wrong with the path: {r}"
+        );
+        assert_eq!(
+            torrents.list().len(),
+            0,
+            "a refused add must not leave a job behind"
+        );
         std::fs::remove_dir_all(d).ok();
     }
 
