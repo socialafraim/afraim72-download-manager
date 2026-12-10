@@ -653,6 +653,21 @@ fn col_of(children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Ms
     Element::from(Column::with_children(children).spacing(gap))
 }
 
+/// A column whose children start from the leading edge, so an Arabic window stacks them on the
+/// right instead of the left. `col_of` leaves the cross axis at its default, which is the left
+/// edge in both directions.
+fn col_dir(app: &App, children: Vec<Element<'static, Msg>>, gap: f32) -> Element<'static, Msg> {
+    Element::from(
+        Column::with_children(children)
+            .spacing(gap)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }),
+    )
+}
+
 fn wide(child: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(Container::new(child).width(Length::Fill))
 }
@@ -2561,7 +2576,8 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
 
     let panel: Element<'static, Msg> = match &app.details {
         None => card(txt_c(app.tr("torrents.pick"), 12.0, TXT3)),
-        Some(d) => card(col_of(
+        Some(d) => card(col_dir(
+            app,
             vec![
                 bold(ltr_run(&d.name), 13.0, TXT),
                 txt_c(state_label(|k| app.tr(k), &d.state), 11.5, TXT3),
@@ -2577,24 +2593,27 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
                 ),
                 txt_c(app.tr_n("t.peers", d.peers as u64), 11.5, TXT3),
                 row_of(
-                    vec![
-                        txt_c(app.tr("torrents.seed.ratio"), 11.5, TXT2),
-                        txt_c(
-                            d.seed_ratio
-                                .map(|r| format!("{r:.2}"))
-                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
-                            11.5,
-                            ACC,
-                        ),
-                        txt_c(app.tr("torrents.seed.minutes"), 11.5, TXT2),
-                        txt_c(
-                            d.seed_minutes
-                                .map(|m| m.to_string())
-                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
-                            11.5,
-                            ACC,
-                        ),
-                    ],
+                    order(
+                        app.rtl(),
+                        vec![
+                            txt_c(app.tr("torrents.seed.ratio"), 11.5, TXT2),
+                            txt_c(
+                                d.seed_ratio
+                                    .map(|r| format!("{r:.2}"))
+                                    .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                                11.5,
+                                ACC,
+                            ),
+                            txt_c(app.tr("torrents.seed.minutes"), 11.5, TXT2),
+                            txt_c(
+                                d.seed_minutes
+                                    .map(|m| m.to_string())
+                                    .unwrap_or_else(|| app.tr("torrents.seed.none")),
+                                11.5,
+                                ACC,
+                            ),
+                        ],
+                    ),
                     8.0,
                 ),
             ],
@@ -2602,10 +2621,11 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
         )),
     };
 
-    let body = col_of(
+    let body = col_dir(
+        app,
         vec![
             bold(app.tr("nav.torrents"), 13.5, TXT),
-            card(col_of(jobs, 6.0)),
+            card(col_dir(app, jobs, 6.0)),
             panel,
         ],
         12.0,
