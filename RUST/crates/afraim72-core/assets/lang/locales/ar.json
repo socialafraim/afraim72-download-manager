@@ -511,7 +511,7 @@
   "t.files-checked": "تم فحص الملفات",
   "t.files-deleted-from-disk-entry-kept-as-missing": "{0} — حُذفت الملفات من القرص · بقي العنصر كمفقود",
   "t.files-in-the-queue": "ملفات في القائمة",
-  "t.files-only-is-not-supported-by-the-engine-yet-re": "الخيار «حذف الملفات فقط» غير مدعوم من المحرك حاليًا (remove يحذف السجل أيضًا) — اختر «من القائمة فقط» أو «كلاهما»",
+  "t.files-only-is-not-supported-by-the-engine-yet-re": "«حذف الملفات فقط» غير مدعوم من المحرك بعد — الحذف يزيل السجل أيضًا",
   "t.filter-files": "تصفية الملفات…",
   "t.filter-links": "تصفية الروابط…",
   "t.firefox": "Firefox",
