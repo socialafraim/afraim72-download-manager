@@ -30,6 +30,11 @@
       "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Downloads settings page the interface is rebuilding",
       "since": "2026-12-10",
       "reason": "asked for in round 18: the same false \"Not in this version.\" about range support, which the engine checks before every download with no setting"
+    },
+    "set.motw": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Downloads settings page",
+      "since": "2026-12-10",
+      "reason": "retired, not awaited: the Mark Zone.Identifier toggle is live on mark_web_files, which is in the engine's settings whitelist, so the interface stopped painting the sentence that said the feature was not in this version. The i18n agent removes the key; delete this entry with it."
     }
   }
 }

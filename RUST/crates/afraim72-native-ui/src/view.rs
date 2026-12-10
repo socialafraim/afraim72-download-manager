@@ -9176,8 +9176,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app,
                         "t.verify-sha-256-after-assembly",
                         "t.assembled-size-check",
-                        // Always on: integrity::verify_file runs whenever a hash is supplied.
-                        pill(true, false),
+                        // Drawn as a dash until set.verify-always-on lands: an on switch
+                        // under "Not in this version." would contradict itself in one row.
+                        set_box("—".into(), false, true, 90.0),
                         Some("set.no-backing"),
                         false,
                     ),
@@ -9190,15 +9191,16 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             true,
                             Msg::SetToggle("mark_web_files", !sv.mark_web_files),
                         ),
-                        Some("set.motw"),
+                        None,
                         false,
                     ),
                     set_row(
                         app,
                         "t.resume-support-check",
                         "t.accept-ranges-if-range-with-etag-last-modified",
-                        // Always on: the engine probes range support and resumes partials.
-                        pill(true, false),
+                        // Same as the SHA-256 row: the dash holds until set.resume-always-on
+                        // lands, then both take the switch in the commit that adds the sentence.
+                        set_box("—".into(), false, true, 90.0),
                         Some("set.no-backing"),
                         true,
                     ),
