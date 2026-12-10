@@ -322,7 +322,11 @@ jobs:
           $env:AFRAIM72_WEB_DIR = (Resolve-Path "RUST\crates\afraim72-web-assets\files\web").Path
           $out = Join-Path $env:RUNNER_TEMP "default-run.out"
           $err = Join-Path $env:RUNNER_TEMP "default-run.err"
+          # Two listeners, not one: the bridge takes 7272 and the page server takes 8080
+          # (main.rs:443 defaults the page port to 8080), which is what the 6908c99b run
+          # showed on a real runner. Both are probed.
           $port = 7272
+          $pagePort = 8080
           $p = Start-Process -FilePath $exe -WorkingDirectory (Resolve-Path ".").Path -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
           $page = $false
           $listening = $false
@@ -331,16 +335,19 @@ jobs:
             Start-Sleep -Milliseconds 500
             if ($p.HasExited) { break }
             $listening = [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
-            try { $pr = Invoke-WebRequest -Uri "http://127.0.0.1:$port/ping" -UseBasicParsing -TimeoutSec 2; $ping = "$($pr.StatusCode)" } catch { if ($listening) { $ping = "no-answer" } }
+            # /ping is a real route and it is signed: an unsigned GET answers 401 by design
+            # ("200/401/403 = alive", browser_api.rs:606-618), so the status code is the
+            # evidence and -SkipHttpErrorCheck is what keeps a 401 from reading as silence.
+            try { $pr = Invoke-WebRequest -Uri "http://127.0.0.1:$port/ping" -UseBasicParsing -SkipHttpErrorCheck -TimeoutSec 2; $ping = "$($pr.StatusCode)" } catch { if ($listening) { $ping = "no-answer" } }
             try {
-              $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 2
+              $r = Invoke-WebRequest -Uri "http://127.0.0.1:$pagePort/" -UseBasicParsing -SkipHttpErrorCheck -TimeoutSec 2
               if ($r.StatusCode -eq 200 -and "$($r.Content)".Length -gt 0) { $page = $true; break }
             } catch { }
           }
           $exited = $p.HasExited
           $code = if ($exited) { $p.ExitCode } else { -999 }
           if (-not $exited) { $p.Kill(); $p.WaitForExit() }
-          Write-Host "WEBUI_DEFAULT_RUN_RESULT exit=$(if ($exited) { $code } else { 'still-running-when-killed' }) listening=$listening ping=$ping page_served=$page port=$port"
+          Write-Host "WEBUI_DEFAULT_RUN_RESULT exit=$(if ($exited) { $code } else { 'still-running-when-killed' }) listening=$listening ping=$ping page_served=$page port=$port pagePort=$pagePort"
           foreach ($f in @($out, $err)) { if (Test-Path $f) { Write-Host "--- $f"; Get-Content $f | Write-Host } }
           if ($exited -and $code -ne 0) {
             Write-Host "::warning::afraim72-webui.exe exited $code with no environment set: listening=$listening ping=$ping page_served=$page - recorded, not asserted, until the port order is decided"

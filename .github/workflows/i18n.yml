@@ -34,6 +34,13 @@ jobs:
         run: node tools/i18n/extract.mjs --check
       - name: Locale coverage and integrity
         run: node tools/i18n/check.mjs
+      # The class of Arabic error that key counts and coverage percentages cannot see: a word
+      # written with its hamza stripped. Proven red before it was wired in - planting a
+      # stripped hamza in about.version failed with the key named and exit 1, restoring it
+      # gave 0 findings and exit 0 - and it fails the job rather than reporting, because a
+      # gate nobody enforces is a script with a good reputation.
+      - name: Arabic orthography (a stripped hamza is an error, not a variant)
+        run: node tools/i18n/orthography.mjs --lang=ar
       # The gate that keeps an untranslated language out of the menu: it loads the real page
       # in English and Arabic, reads the topbar submenu and the Settings language table out
       # of the rendered DOM, and fails if a language that is not offered appears in either
