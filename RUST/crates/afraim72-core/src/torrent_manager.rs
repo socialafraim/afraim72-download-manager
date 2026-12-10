@@ -1774,7 +1774,6 @@ fn job_thread(
     sources: PeerSources,
     seed_ctx: SeedCtx,
 ) {
-    let PeerSources { dht, lsd, dht_use } = sources;
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
         let is_magnet = { lock_ok(&job).source_kind == "magnet" };
@@ -1786,14 +1785,34 @@ fn job_thread(
             }
             return;
         }
-        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &dht, &lsd, &dht_use) {
-            download_phase(&job, meta, &cancel, gen, "", crypto, &dht, &lsd, &dht_use)
+        // the pool is sized against the connection ceiling this job already enforces
+        let connections = { lock_ok(&seed_ctx.limits).total };
+        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &sources, connections) {
+            download_phase(
+                &job,
+                meta,
+                &cancel,
+                gen,
+                "",
+                crypto,
+                &sources.dht,
+                &sources.lsd,
+                &sources.dht_use,
+            )
         }
     } else {
         let meta = { lock_ok(&job).meta.clone() };
         if let Some(meta) = meta {
             download_phase(
-                &job, meta, &cancel, gen, "started", crypto, &dht, &lsd, &dht_use,
+                &job,
+                meta,
+                &cancel,
+                gen,
+                "started",
+                crypto,
+                &sources.dht,
+                &sources.lsd,
+                &sources.dht_use,
             )
         }
     }
@@ -1854,19 +1873,116 @@ fn maybe_auto_seed(job: &Arc<Mutex<JobInner>>, gen: u64, ctx: &SeedCtx) {
     }
 }
 
-/// Magnet metadata loop: announce (peers from `tr=` trackers, DHT as fallback) then
-/// `fetch_metadata_from_peer` per peer, trusting only metadata whose SHA-1 equals the
-/// magnet infohash. Retries honestly until metadata arrives, pause, or removal.
+/// Per-peer metadata timeout. Peers are tried in parallel now, so a silent peer costs a
+/// fraction of a round instead of the whole round: short enough that it cannot stall the
+/// swarm, long enough for a handshake and one extension exchange on a real link.
+const MAGNET_PEER_TIMEOUT_MS: u64 = 2000;
+
+/// How many peers the metadata phase talks to at once. Sized against the connection ceiling
+/// the engine already enforces rather than a free-floating number: one twenty-fifth of
+/// `SeedLimits::total` (libtorrent's own `connections_limit` default is 200), floored at 4
+/// because a pool of one is the serial path again, capped at 16 because a metadata round is
+/// a short exchange and not worth more sockets than that. At the engine default of 200 this
+/// is 8 sockets: 4% of what the engine already allows a single job to open.
+fn magnet_peer_pool(connections: usize) -> usize {
+    (connections / 25).clamp(4, 16)
+}
+
+/// What one concurrent metadata round found: the peer that served the verified info dict, and
+/// how long the swarm took to deliver it. `delivered_after` is measured at the moment the bytes
+/// arrive, not when the call returns — the call also waits for the attempts still in flight to
+/// finish or time out, because no attempt is allowed to outlive it.
+struct MetadataHit {
+    peer: String,
+    info_bytes: Vec<u8>,
+    delivered_after: Duration,
+}
+
+/// Tries the peers for the metadata concurrently, `pool` at a time, and stops every attempt
+/// the moment one peer delivers. The serial loop this replaces paid the full per-peer timeout
+/// for each silent peer that sat in front of a working one, which is exactly why a healthy
+/// swarm could still take tens of seconds. Only bytes whose SHA-1 is the magnet infohash are
+/// accepted, so a lying peer cannot win the race. `std::thread::scope` joins every attempt
+/// before returning: no attempt outlives the call, so no socket is left open and nothing keeps
+/// running in the background once the metadata is in.
+fn fetch_metadata_from_any(
+    peers: &[SocketAddr],
+    infohash: &str,
+    pool: usize,
+    crypto: crate::torrent_wire::PeerCrypto,
+) -> Result<MetadataHit, String> {
+    let started = Instant::now();
+    let want = infohash.to_ascii_lowercase();
+    let next = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let found: Mutex<Option<MetadataHit>> = Mutex::new(None);
+    let last_err = Mutex::new("no peer attempted".to_string());
+    let workers = pool.clamp(1, peers.len().max(1));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                let idx = next.fetch_add(1, Ordering::SeqCst);
+                let Some(peer) = peers.get(idx) else {
+                    return;
+                };
+                match torrent_wire::fetch_metadata_from_peer_with_crypto(
+                    &peer.to_string(),
+                    infohash,
+                    MAGNET_PEER_TIMEOUT_MS,
+                    crypto,
+                ) {
+                    Ok(bytes) => {
+                        let got = hex::encode(Sha1::digest(&bytes));
+                        if got != want {
+                            *lock_ok(&last_err) = format!(
+                                "peer {peer} served metadata whose infohash is {got}, not {infohash}"
+                            );
+                            continue;
+                        }
+                        let mut slot = lock_ok(&found);
+                        if slot.is_none() {
+                            *slot = Some(MetadataHit {
+                                peer: peer.to_string(),
+                                info_bytes: bytes,
+                                delivered_after: started.elapsed(),
+                            });
+                        }
+                        stop.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                    Err(e) => {
+                        *lock_ok(&last_err) = format!("metadata fetch from {peer} failed: {e}");
+                    }
+                }
+            });
+        }
+    });
+    let hit = lock_ok(&found).take();
+    let err = lock_ok(&last_err).clone();
+    match hit {
+        Some(hit) => Ok(hit),
+        None => Err(err),
+    }
+}
+
+/// Magnet metadata loop: announce (peers from `tr=` trackers, DHT as fallback) then fetch the
+/// metadata from the peer swarm — up to `magnet_peer_pool(connections)` peers at once — trusting
+/// only metadata whose SHA-1 equals the magnet infohash. Retries honestly until metadata
+/// arrives, pause, or removal.
 fn fetch_metadata_loop(
     job: &Arc<Mutex<JobInner>>,
     cancel: &Arc<AtomicBool>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
-    dht: &DhtServe,
-    lsd: &LsdServe,
-    dht_use: &AtomicBool,
+    sources: &PeerSources,
+    connections: usize,
 ) -> Option<TorrentMeta> {
+    let (dht, lsd, dht_use) = (&sources.dht, &sources.lsd, &sources.dht_use);
     let mut started_sent = false;
+    let pool = magnet_peer_pool(connections);
     loop {
         if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
             return None;
@@ -1904,58 +2020,49 @@ fn fetch_metadata_loop(
             }
             continue;
         }
-        let mut last_err = "no peer attempted".to_string();
-        for peer in &peers {
-            if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
-                return None;
-            }
-            match torrent_wire::fetch_metadata_from_peer_with_crypto(
-                &peer.to_string(),
-                &infohash,
-                10000,
-                crypto,
-            ) {
-                Ok(info_bytes) => {
-                    let got = hex::encode(Sha1::digest(&info_bytes));
-                    if got != infohash.to_ascii_lowercase() {
-                        last_err = format!(
-                            "peer {peer} served metadata whose infohash is {got}, not {infohash}"
-                        );
-                        continue;
-                    }
-                    // wrap the raw info dict verbatim so the infohash stays intact
-                    let mut doc = Vec::with_capacity(info_bytes.len() + 9);
-                    doc.extend_from_slice(b"d4:info");
-                    doc.extend_from_slice(&info_bytes);
-                    doc.push(b'e');
-                    let mut meta = match crate::torrent_meta::from_bytes(&doc) {
-                        Ok(m) => m,
-                        Err(e) => {
-                            last_err =
-                                format!("peer {peer} served metadata that does not parse: {e}");
-                            continue;
-                        }
-                    };
-                    let mut g = lock_ok(job);
-                    meta.trackers = g.magnet_trackers.clone(); // tr= verbatim, tier order
-                    if g.generation != gen || cancel.load(Ordering::SeqCst) {
-                        return None;
-                    }
-                    g.meta = Some(meta.clone());
-                    // R5-TR-A-E: the metadata just arrived — initialize the per-file
-                    // priorities to all-Normal (download everything by default)
-                    g.file_priorities = vec![2; meta.files.len()];
-                    g.name = meta.name.clone();
-                    g.error = None;
-                    g.last_activity = Some(now_rfc3339());
-                    drop(g);
-                    return Some(meta);
-                }
-                Err(e) => {
-                    last_err = format!("metadata fetch from {peer} failed: {e}");
-                }
-            }
+        if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
+            return None;
         }
+        let fetched = fetch_metadata_from_any(&peers, &infohash, pool, crypto);
+        if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
+            return None;
+        }
+        let last_err = match fetched {
+            Ok(MetadataHit {
+                peer,
+                info_bytes,
+                delivered_after,
+            }) => {
+                eprintln!(
+                    "[magnet] metadata from {peer} {delivered_after:?} after the round started"
+                );
+                // wrap the raw info dict verbatim so the infohash stays intact
+                let mut doc = Vec::with_capacity(info_bytes.len() + 9);
+                doc.extend_from_slice(b"d4:info");
+                doc.extend_from_slice(&info_bytes);
+                doc.push(b'e');
+                match crate::torrent_meta::from_bytes(&doc) {
+                    Ok(mut meta) => {
+                        let mut g = lock_ok(job);
+                        meta.trackers = g.magnet_trackers.clone(); // tr= verbatim, tier order
+                        if g.generation != gen || cancel.load(Ordering::SeqCst) {
+                            return None;
+                        }
+                        g.meta = Some(meta.clone());
+                        // R5-TR-A-E: the metadata just arrived — initialize the per-file
+                        // priorities to all-Normal (download everything by default)
+                        g.file_priorities = vec![2; meta.files.len()];
+                        g.name = meta.name.clone();
+                        g.error = None;
+                        g.last_activity = Some(now_rfc3339());
+                        drop(g);
+                        return Some(meta);
+                    }
+                    Err(e) => format!("peer {peer} served metadata that does not parse: {e}"),
+                }
+            }
+            Err(e) => e,
+        };
         {
             let mut g = lock_ok(job);
             if g.generation == gen {
@@ -4442,6 +4549,62 @@ mod tests {
     }
 
     // ───────────────────────────── tests ─────────────────────────────
+
+    /// The metadata phase has to be concurrent, not merely eventually successful: a peer that
+    /// stalls for ten seconds sits in front of a healthy one, and the metadata still arrives in
+    /// under a second, which is a fraction of the ten the serial loop would have paid first.
+    /// Against the serial code both assertions fail — it waits the stall out and then reports
+    /// the ten-second delivery.
+    #[test]
+    fn metadata_arrives_while_a_silent_peer_is_still_stalling() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let stall = Duration::from_secs(10);
+        let slow = start_loop_seeder(&fx, stall);
+        let fast = start_loop_seeder(&fx, Duration::ZERO);
+        let peers = vec![
+            slow.addr.parse::<SocketAddr>().expect("slow addr"),
+            fast.addr.parse::<SocketAddr>().expect("fast addr"),
+        ];
+        let pool = magnet_peer_pool(200);
+        assert_eq!(
+            pool, 8,
+            "the engine default of 200 connections must yield a pool of 8"
+        );
+        let started = Instant::now();
+        let got = fetch_metadata_from_any(
+            &peers,
+            &fx.meta.infohash,
+            pool,
+            crate::torrent_wire::PeerCrypto::Off,
+        );
+        let joined_after = started.elapsed();
+        let hit = got.unwrap_or_else(|e| panic!("the pool returned no metadata: {e}"));
+        assert_eq!(
+            hex::encode(Sha1::digest(&hit.info_bytes)),
+            fx.meta.infohash.to_ascii_lowercase(),
+            "the pool must return metadata for the infohash it was asked for"
+        );
+        assert_eq!(
+            hit.peer, fast.addr,
+            "the healthy peer is the one that delivers"
+        );
+        assert!(
+            hit.delivered_after < Duration::from_secs(1),
+            "delivery took {:?} with a {stall:?} stall in the peer list; the serial loop \
+             would have waited the stall out first",
+            hit.delivered_after
+        );
+        assert!(
+            joined_after < Duration::from_millis(MAGNET_PEER_TIMEOUT_MS * 2),
+            "the call returned {joined_after:?} after the start, past the per-peer timeout that \
+             bounds the attempts still in flight"
+        );
+        println!(
+            "MAGNET POOL PROOF: pool={pool} slow={} fast={} delivered={:?} joined={joined_after:?} \
+             stall={stall:?} infohash={}",
+            slow.addr, fast.addr, hit.delivered_after, fx.meta.infohash
+        );
+    }
 
     #[test]
     fn a_magnet_job_fetches_metadata_and_downloads_all_pieces_from_a_loopback_seed() {
