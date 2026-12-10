@@ -84,6 +84,10 @@ impl view::Source for EngineSource {
                 name: i.file_name.clone(),
                 host: host_of(&i.url),
                 url: i.url.clone(),
+                // `DownloadItem.folder` is the item's own destination, not the global one:
+                // the row menu's Open folder opens what the engine says, or stays disabled
+                // when it says nothing.
+                folder: i.folder.clone(),
                 size: i.total_size,
                 state: state_name(i.state).to_string(),
                 progress: progress_of(i),

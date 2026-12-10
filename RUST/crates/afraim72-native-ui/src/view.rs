@@ -159,6 +159,9 @@ pub struct Item {
     /// the progress dialog's URL row (as text, not an anchor); the host alone is a summary of
     /// this, not a substitute for it.
     pub url: String,
+    /// The folder the engine reports this download into (`DownloadItem.folder`). The row
+    /// menu's Open folder opens it; empty means the engine has not said where it goes.
+    pub folder: String,
     pub size: i64,
     pub state: String,
     pub progress: f32,
@@ -252,6 +255,11 @@ pub trait Source: Send {
 
     fn open_item(&self, _id: &str) -> Result<(), String> {
         Ok(())
+    }
+    /// Open a folder on the machine. The engine's own opener takes a path, so the default
+    /// hands it to the same call open_url uses; a source that cannot open one says so.
+    fn open_folder(&self, path: &str) -> Result<(), String> {
+        self.open_url(path)
     }
     /// Open a web address in the platform's browser. The interface never guesses where a
     /// link goes: every caller passes a URL the screen itself names.
@@ -415,6 +423,8 @@ pub enum Msg {
     CtxRemove(String),
     /// The confirm card's own button: the item is being removed from the list.
     CtxRemoveGo,
+    /// Open the item's own folder in the platform's file manager.
+    CtxOpenFolder(String),
     Screen(Screen),
     Lang(String),
     TogglePause(String, bool),
@@ -4039,6 +4049,21 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             } else {
                 remove_item(app, &id);
             }
+        }
+        Msg::CtxOpenFolder(id) => {
+            let folder = app
+                .items
+                .iter()
+                .find(|i| i.id == id)
+                .map(|i| i.folder.clone())
+                .unwrap_or_default();
+            if !folder.is_empty() {
+                if let Err(e) = app.src.open_folder(&folder) {
+                    app.notice = Some((true, e));
+                }
+            }
+            app.ctx = None;
+            app.ctx_confirm = false;
         }
         Msg::CtxRemoveGo => {
             if let Some((id, _, _)) = app.ctx.clone() {
@@ -9271,7 +9296,7 @@ fn ctx_item(
                         button::Status::Hovered | button::Status::Pressed => {
                             c(0xF3, 0xF6, 0xFC).into()
                         }
-                        _ => Color::TRANSPARENT.into(),
+                        _ => tint.into(),
                     }),
                     border: iced::border::rounded(8),
                     text_color: ink,
@@ -9374,12 +9399,12 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
         ctx_item(
             app,
             app.tr("t.open-folder-2"),
-            false,
+            item.map(|i| !i.folder.is_empty()).unwrap_or(false),
             false,
             false,
             None,
             false,
-            None,
+            Some(Msg::CtxOpenFolder(id.clone())),
         ),
         rule(),
         ctx_item(
@@ -14126,6 +14151,7 @@ mod conn_tests {
             name: "a.bin".into(),
             host: "cdn.example.com".into(),
             url: "https://cdn.example.com/a.bin".into(),
+            folder: "D:\\Downloads".into(),
             size: 100,
             state: "Downloading".into(),
             progress: 0.5,

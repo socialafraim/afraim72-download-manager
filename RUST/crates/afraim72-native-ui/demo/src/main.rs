@@ -67,6 +67,7 @@ impl view::Source for Fixture {
                 seg_bytes: seg_bytes(size, &[1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 0.0]),
                 resumable: true,
                 queue: "Main".into(),
+                folder: "D:\\Downloads".into(),
                 limit_bps: 0,
             }];
         }
@@ -85,6 +86,7 @@ impl view::Source for Fixture {
                 seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
+                folder: "D:\\Downloads".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -101,6 +103,7 @@ impl view::Source for Fixture {
                 seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
+                folder: "D:\\Downloads".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -117,6 +120,7 @@ impl view::Source for Fixture {
                 seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
+                folder: "D:\\Downloads".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -133,6 +137,7 @@ impl view::Source for Fixture {
                 seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
+                folder: "D:\\Downloads".into(),
                 limit_bps: 0,
             },
             view::Item {
@@ -150,6 +155,7 @@ impl view::Source for Fixture {
                 seg_bytes: seg_bytes(33554432, &[1.0, 0.0]),
                 resumable: false,
                 queue: "Video".into(),
+                folder: "D:\\Downloads".into(),
                 limit_bps: 0,
             },
         ]
