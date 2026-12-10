@@ -524,6 +524,11 @@ pub struct App {
     speed_bps: u64,
     torrents: Vec<TorrentRow>,
     selected: Option<String>,
+    /// Whether the Del key should act on the selection: true only while the selection is the
+    /// most recent thing the user touched. The reference asks whether a field has focus
+    /// (app.js:1020); this build cannot see focus, so it tracks the equivalent fact - any
+    /// keystroke into a field clears the flag, and selecting a card sets it.
+    sel_fresh: bool,
     /// The download the Del key acts on. The reference tracks one selected download (app.js
     /// `selId`) and paints nothing for it, so neither does this build.
     dl_sel: Option<String>,
@@ -2677,6 +2682,7 @@ impl App {
             torrents: Vec::new(),
             selected: None,
             dl_sel: None,
+            sel_fresh: false,
             del_scope: 0,
             del_id: None,
             details: None,
@@ -2945,6 +2951,27 @@ fn update_pd_limit(app: &mut App, bps: i64) {
 }
 
 fn update(app: &mut App, message: Msg) -> Task<Msg> {
+    // A keystroke into any field means the user is typing, not aiming at a selected download,
+    // so Del stops acting on the selection until a card is picked again.
+    if matches!(
+        message,
+        Msg::Edit(..)
+            | Msg::TextChanged(..)
+            | Msg::MagnetChanged(..)
+            | Msg::RssUrl(..)
+            | Msg::CatField(..)
+            | Msg::SchedField(..)
+            | Msg::SetText(..)
+            | Msg::SetNum(..)
+            | Msg::UrlChanged(..)
+            | Msg::NoteChanged(..)
+            | Msg::PathChanged(..)
+            | Msg::PickName(..)
+            | Msg::CatSave
+            | Msg::RssAdd
+    ) {
+        app.sel_fresh = false;
+    }
     match message {
         Msg::Tick => app.refresh(),
         Msg::Screen(s) => app.screen = s,
@@ -2986,13 +3013,16 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         // index.html app.js:1020 - Del on the selected download opens the remove dialog, and
         // nothing is removed until a scope is chosen.
-        Msg::SelectItem(id) => app.dl_sel = Some(id),
+        Msg::SelectItem(id) => {
+            app.dl_sel = Some(id);
+            app.sel_fresh = true;
+        }
         Msg::Key(iced::keyboard::Event::KeyPressed { key, .. }) => {
             if matches!(
                 key,
                 iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
             ) {
-                if app.dialog.is_none() {
+                if app.dialog.is_none() && app.sel_fresh {
                     if let Some(id) = app.dl_sel.clone() {
                         app.del_id = Some(id);
                         app.del_scope = 0;
@@ -6637,15 +6667,24 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
         .and_then(|id| app.items.iter().find(|i| &i.id == id))
         .map(|i| i.name.clone())
         .unwrap_or_default();
-    let opt = |n: u8, title: &str, sub: &str, live: bool| -> Element<'static, Msg> {
+    // A disabled option carries the engine's reason inside its own card, as part of the
+    // option's subtitle, so the group still reads as three scopes instead of two scopes, a
+    // paragraph and a third.
+    let opt = |n: u8,
+               title: &str,
+               sub: &str,
+               reason: Option<&str>,
+               live: bool|
+     -> Element<'static, Msg> {
         let on = app.del_scope == n;
-        let body = col_of(
-            vec![
-                bold(app.tr(title), 12.5, if live { TXT } else { TXT3 }),
-                txt_c(app.tr(sub), 11.0, TXT3),
-            ],
-            2.0,
-        );
+        let mut lines = vec![
+            bold(app.tr(title), 12.5, if live { TXT } else { TXT3 }),
+            txt_c(app.tr(sub), 11.0, TXT3),
+        ];
+        if let Some(r) = reason {
+            lines.push(txt_c(app.tr(r), 10.0, TXT3));
+        }
+        let body = col_of(lines, 2.0);
         let row = row_of(
             order(
                 app.rtl(),
@@ -6737,23 +6776,21 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
                 0,
                 "t.from-the-list-only",
                 "t.afraim72-forgets-the-download-files-stay-on-disk",
+                None,
                 true,
             ),
             opt(
                 1,
                 "t.from-the-downloads-folder",
                 "t.files-are-deleted-from-disk-the-entry-stays-mark",
+                Some("t.files-only-is-not-supported-by-the-engine-yet-re"),
                 false,
-            ),
-            txt_c(
-                app.tr("t.files-only-is-not-supported-by-the-engine-yet-re"),
-                10.0,
-                TXT3,
             ),
             opt(
                 2,
                 "t.both-list-and-files",
                 "t.removed-from-afraim72-and-deleted-from-the-downl",
+                None,
                 true,
             ),
             row_of(
