@@ -700,6 +700,11 @@ type Boot = (Box<dyn Source>, Catalog, String, String, ShellPrefs);
 
 static BOOT: Mutex<Option<Boot>> = Mutex::new(None);
 
+/// `boot()` reads the boot cell, so two tests must not run it at once. Module level rather
+/// than inside one test module: the settings tests below boot a real engine through it too.
+#[cfg(test)]
+static BOOT_LOCK: Mutex<()> = Mutex::new(());
+
 // ---------------------------------------------------------------------------
 // Pinned constructors: every child is an Element before it enters a Vec
 // ---------------------------------------------------------------------------
@@ -3543,6 +3548,15 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         Msg::PdMore(on) => app.pd_more = on,
         Msg::CloseDialog => {
+            // OK closes the Options dialog, and that dialog's footer tells the person every
+            // change is written to the engine as they make it. A value typed into a field and
+            // then confirmed with OK is one of those changes, so it is written here through
+            // the same per-key path the field's own Enter uses. A refused write leaves the
+            // dialog open with the engine's own words instead of closing over a change that
+            // never reached the engine.
+            if !options_ok(app) {
+                return Task::none();
+            }
             app.dialog = if app.dialog == Some(Dialog::Picker) {
                 after_picker_closes(app.pick_mode)
             // The torrent dialog opens its own contents, so closing them goes back to it
@@ -11630,11 +11644,88 @@ fn write_patch(app: &mut App, patch: serde_json::Value) {
     }
 }
 
+/// What the engine holds for one of the Options dialog's fields, so a pending edit can be
+/// told apart from the value the field was opened with. A key with no counterpart here is
+/// written as typed: the engine refuses a key it does not carry, by name.
+fn settings_field_value(app: &App, key: &str) -> Option<String> {
+    let sv = app.src.settings();
+    match key {
+        "downloads_dir" => Some(sv.folder),
+        "user_agent" => Some(sv.user_agent),
+        "ytdlp_path" => Some(sv.ytdlp_path),
+        "virus_cmd" => Some(sv.virus_cmd),
+        "max_concurrent_per_host" => Some(sv.max_per_host.to_string()),
+        _ => None,
+    }
+}
+
+/// The dialog's fields the engine carries as a number. A number typed into one of these goes
+/// through the same parse and the same refusal its own Enter uses.
+fn settings_field_is_numeric(key: &str) -> bool {
+    matches!(key, "max_concurrent_per_host")
+}
+
+/// The Options dialog's OK: it writes what is still in a field and says whether the dialog
+/// may close. Any other dialog closes without asking this, so nothing here moves the window
+/// between dialogs.
+fn options_ok(app: &mut App) -> bool {
+    if app.dialog != Some(Dialog::Settings) {
+        return true;
+    }
+    settings_commit_pending(app)
+}
+
+/// Writes every pending field edit that differs from what the engine holds, and forgets it
+/// once the engine has it. Returns false when one is refused, with the notice already set, so
+/// the caller can keep the dialog open rather than close over a change that was not saved.
+fn settings_commit_pending(app: &mut App) -> bool {
+    let mut pending: Vec<(&'static str, String)> = Vec::new();
+    for (key, value) in app.edits.iter() {
+        let unchanged = settings_field_value(app, key).is_some_and(|current| &current == value);
+        if !unchanged {
+            pending.push((key, value.clone()));
+        }
+    }
+    if pending.is_empty() {
+        return true;
+    }
+    for (key, value) in pending {
+        let patch = if settings_field_is_numeric(key) {
+            match value.trim().parse::<i64>() {
+                Ok(n) => serde_json::json!({ key: n }),
+                Err(_) => {
+                    app.notice = Some((true, app.tr("set.not-a-number")));
+                    return false;
+                }
+            }
+        } else {
+            serde_json::json!({ key: value })
+        };
+        if let Err(e) = app
+            .src
+            .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
+        {
+            app.notice = Some((true, e));
+            return false;
+        }
+        // Remembered for Cancel, exactly as write_patch records a change the dialog made.
+        if app.settings_snapshot.is_some() && !app.settings_touched.iter().any(|t| t == key) {
+            app.settings_touched.push(key.to_string());
+        }
+        app.edits.remove(key);
+    }
+    app.refresh();
+    true
+}
+
 /// The Options dialog's own opening: the engine's settings are read again and kept, so Cancel
 /// has something to go back to.
 fn open_settings(app: &mut App) {
     app.settings_snapshot = app.settings_json.clone();
     app.settings_touched.clear();
+    // The fields are opened from the engine's values. An edit left behind by an earlier visit
+    // would otherwise paint a value the engine never took.
+    app.edits.clear();
     app.dialog = Some(Dialog::Settings);
 }
 
@@ -14377,10 +14468,6 @@ mod dialog_reachability_tests {
     //! test fails, which is the point: it fails before the deletion that removes the last
     //! real route, not after.
     use super::*;
-    use std::sync::Mutex;
-
-    /// `boot()` reads the boot cell, so two tests must not run it at once.
-    static BOOT_LOCK: Mutex<()> = Mutex::new(());
 
     /// A source that answers nothing. The dialogs below open before anything is asked of the
     /// engine, so an empty answer is enough to drive them.
@@ -14676,5 +14763,150 @@ mod picker_return_tests {
                 "{name} still sends the window at an Options dialog"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod settings_write_tests {
+    //! The Options dialog's footer tells the person every change is written to the engine as
+    //! they make it. These tests hold the dialog to that sentence at the seam the shipped
+    //! window uses: they watch the `settingsWrite` calls the dialog actually makes, including
+    //! the one for a value that is still sitting in a field when OK is clicked.
+
+    use super::*;
+
+    /// A source that answers every call and keeps what it was asked, so a test reads the
+    /// writes the dialog made instead of trusting that they happened.
+    #[derive(Clone, Default)]
+    struct Recorder(std::sync::Arc<Mutex<Vec<(String, serde_json::Value)>>>);
+
+    impl Recorder {
+        /// The patch of every settingsWrite the dialog sent, in the order it sent them.
+        fn patches(&self) -> Vec<serde_json::Value> {
+            self.0
+                .lock()
+                .expect("the log is not poisoned")
+                .iter()
+                .filter(|(m, _)| m == "settingsWrite")
+                .map(|(_, p)| p["patch"].clone())
+                .collect()
+        }
+    }
+
+    impl Source for Recorder {
+        fn version(&self) -> String {
+            "0.0.0".to_string()
+        }
+        fn items(&self) -> Vec<Item> {
+            Vec::new()
+        }
+        fn speed_bps(&self) -> u64 {
+            0
+        }
+        fn torrents(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn details(&self, _id: &str) -> Option<Details> {
+            None
+        }
+        fn settings(&self) -> SettingsView {
+            SettingsView {
+                folder: "D:\\Downloads".to_string(),
+                start_with_windows: false,
+                clipboard_monitor: false,
+                max_segments: 8,
+                max_per_host: 4,
+                user_agent: "afraim72".to_string(),
+                mark_web_files: false,
+                auto_virus_scan: false,
+                virus_cmd: String::new(),
+                min_free_mb: 0,
+                categories: Vec::new(),
+                queues: Vec::new(),
+                ytdlp_enabled: false,
+                ytdlp_path: String::new(),
+                theme: "light".to_string(),
+            }
+        }
+        fn rpc(&self, m: &str, p: serde_json::Value) -> Result<serde_json::Value, String> {
+            self.0
+                .lock()
+                .expect("the log is not poisoned")
+                .push((m.to_string(), p));
+            Ok(serde_json::Value::Null)
+        }
+        fn set_paused(&self, _id: &str, _p: bool) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    fn boot_with(src: Box<dyn Source>) -> App {
+        let _guard = BOOT_LOCK.lock().expect("the boot lock is not poisoned");
+        let boot: Boot = (
+            src,
+            Catalog::load(std::path::Path::new("/tmp/afraim72-no-such-lang-dir")),
+            "en".to_string(),
+            "light".to_string(),
+            ShellPrefs::default(),
+        );
+        *BOOT.lock().expect("the boot cell is not poisoned") = Some(boot);
+        let (app, _task) = App::boot();
+        app
+    }
+
+    /// A switch flipped in the dialog is a settingsWrite, which is what the engine saves.
+    #[test]
+    fn a_switch_in_the_dialog_is_written_to_the_engine() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::OpenSettings);
+        let _ = update(&mut app, Msg::SetToggle("mark_web_files", true));
+        let patches = rec.patches();
+        assert_eq!(patches.len(), 1, "one switch, one write: {patches:?}");
+        assert_eq!(
+            patches[0],
+            serde_json::json!({ "mark_web_files": true }),
+            "the write carries the value that was set"
+        );
+    }
+
+    /// OK is the button the footer's promise rides on: a value typed into a field and then
+    /// confirmed with OK must reach the engine, even when the field was never submitted with
+    /// Enter. Before this was fixed, OK closed the dialog and the engine never saw the value.
+    #[test]
+    fn ok_writes_a_value_that_is_still_in_a_field() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::OpenSettings);
+        let _ = update(
+            &mut app,
+            Msg::Edit("downloads_dir", "D:\\typed".to_string()),
+        );
+        let _ = update(&mut app, Msg::CloseDialog);
+        let patches = rec.patches();
+        assert_eq!(
+            patches,
+            vec![serde_json::json!({ "downloads_dir": "D:\\typed" })],
+            "OK closed over a value the person typed and the engine never got it"
+        );
+        assert_eq!(
+            app.dialog, None,
+            "the dialog closes once the value is written"
+        );
+    }
+
+    /// OK on a dialog nobody typed into writes nothing: the footer promises the person's
+    /// changes, not a rewrite of every field they opened.
+    #[test]
+    fn ok_with_nothing_typed_writes_nothing() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::OpenSettings);
+        let _ = update(&mut app, Msg::CloseDialog);
+        assert!(
+            rec.patches().is_empty(),
+            "OK wrote settings nobody changed: {:?}",
+            rec.patches()
+        );
     }
 }
