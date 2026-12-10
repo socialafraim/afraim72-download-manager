@@ -153,6 +153,10 @@ pub struct Item {
     pub id: String,
     pub name: String,
     pub host: String,
+    /// The item's own source URL as the engine has it. The reference paints the whole URL in
+    /// the progress dialog's URL row (as text, not an anchor); the host alone is a summary of
+    /// this, not a substitute for it.
+    pub url: String,
     pub size: i64,
     pub state: String,
     pub progress: f32,
@@ -7302,7 +7306,19 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                             app.rtl(),
                             vec![
                                 txt_c(app.tr("t.url"), 11.0, TXT3),
-                                bold(ltr_run(&item.host), 11.5, TXT),
+                                // The whole URL as text, the way the reference shows it
+                                // (<b class="pdurl">, no anchor): the host alone is a
+                                // summary, and a link here would be behaviour the old
+                                // interface does not have.
+                                bold(
+                                    ltr_run(if item.url.is_empty() {
+                                        &item.host
+                                    } else {
+                                        &item.url
+                                    }),
+                                    11.5,
+                                    TXT,
+                                ),
                             ],
                         ),
                         10.0,
