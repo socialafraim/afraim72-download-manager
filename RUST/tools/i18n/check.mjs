@@ -49,7 +49,18 @@ const languages = JSON.parse(fs.readFileSync(path.join(I18N, 'languages.json'), 
 const enKeys = Object.keys(en);
 const enSet = new Set(enKeys);
 const dntKeys = new Set(enKeys.filter((k) => isDNT(k, en[k])));
-const translatable = enKeys.filter((k) => !dntKeys.has(k));
+// ---- a grammatical form of a key: <base>.<category>
+// A language carries the categories its grammar has - Arabic six, Chinese one - so these keys are
+// per-locale and are not "language keys": they are variants of a base key whose coverage is
+// already counted, and counting them would move the pin every time a language gained a form. The
+// loader resolves <base>.<category>, then <base>.other, then the flat base, then English, so a pack
+// with none of them still renders - in English - and the warning at the end says so by name.
+const PLURAL_CATS = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
+const pluralBase = (k) => {
+  const i = k.lastIndexOf('.');
+  return i > 0 && PLURAL_CATS.has(k.slice(i + 1)) ? k.slice(0, i) : null;
+};
+const translatable = enKeys.filter((k) => !dntKeys.has(k) && pluralBase(k) === null);
 
 const errors = [];
 const warnings = [];
@@ -279,7 +290,14 @@ const paintedKeys = enKeys.filter((k) => used.has(k) && !dntKeys.has(k));
 const nativePainted = enKeys.filter((k) => !used.has(k) && !dntKeys.has(k) && nativeUiUses.has(k));
 const nativeKeys = enKeys.filter((k) => !used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
 const bothKeys = enKeys.filter((k) => used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
-const neitherKeys = enKeys.filter((k) => !used.has(k) && !nativeSet.has(k) && !dntKeys.has(k) && !nativeUiUses.has(k));
+// A form is claimed wherever its base is claimed: `tr_n` builds `<base>.<category>` at runtime, so
+// no source names the form and a source scan can never see it. The base carries the claim.
+const claimed = (k) => used.has(k) || nativeSet.has(k) || nativeUiUses.has(k) || dntKeys.has(k);
+const neitherKeys = enKeys.filter((k) => {
+  if (claimed(k)) return false;
+  const base = pluralBase(k);
+  return !(base && claimed(base));
+});
 // ---- a key the interface has asked for but this tree's page does not paint yet
 // The catalogue and the page land in separate branches, so a key asked for during a page rebuild is
 // briefly unclaimed. Listing it here with the page and the reason keeps it a warning with a name
@@ -295,6 +313,20 @@ for (const k of pendingKeys) {
   if (!enSet.has(k)) errors.push(`pending-consumer.json names a key that is not in en.json: ${k}`);
   else if (used.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the page paints it now; delete the entry`);
   else if (nativeUiUses.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the native interface's sources paint it now; delete the entry`);
+}
+// ---- who falls back to English for the grammatical forms
+const pluralBases = [...new Set(enKeys.map(pluralBase).filter(Boolean))];
+if (pluralBases.length) {
+  const falling = [];
+  for (const l of languages) {
+    if (l.offered === false) continue;
+    const f = path.join(LOCALES, l.code + '.json');
+    if (!fs.existsSync(f)) continue;
+    const loc = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const lacks = pluralBases.filter((b) => !Object.keys(loc).some((k) => pluralBase(k) === b));
+    if (lacks.length) falling.push(`${l.code} (${lacks.length}/${pluralBases.length})`);
+  }
+  if (falling.length) warnings.push(`${falling.length} offered language(s) carry no grammatical forms and fall back to English for them: ${falling.join(' ')} - bases: ${pluralBases.join(' ')}`);
 }
 if (pendingKeys.size) warnings.push(`${pendingKeys.size} key(s) asked for by the interface are declared in pending-consumer.json because this tree's page does not paint them yet: ${[...pendingKeys].join(' ')}`);
 for (const k of bothKeys) warnings.push(`key painted by the page and also declared native: ${k}`);
@@ -369,7 +401,13 @@ for (const l of languages) {
     }
     translated++;
   }
-  for (const k of Object.keys(loc)) if (!enSet.has(k)) { rec.extra++; errors.push(`${l.code}: key not in the English source: ${k}`); }
+  for (const k of Object.keys(loc)) if (!enSet.has(k)) {
+    // A grammatical form English does not need is not an invented key, as long as its base is a
+    // catalogue key: Arabic has zero and two, English does not.
+    const base = pluralBase(k);
+    if (base && enSet.has(base)) continue;
+    rec.extra++; errors.push(`${l.code}: key not in the English source: ${k}`);
+  }
   // A same-list entry is a claim that the translation is spelled exactly like the English.
   // When it is not, the claim is stale and is named rather than left to look verified.
   for (const k of sameOK) {

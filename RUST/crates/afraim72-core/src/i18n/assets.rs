@@ -60,6 +60,12 @@ mod tests {
         serde_json::from_str(text).expect("the embedded asset must be valid JSON")
     }
 
+    /// The base of a grammatical form, `<base>.<category>`, or `None` for a key that is not one.
+    fn plural_form(key: &str) -> Option<&str> {
+        let (base, cat) = key.rsplit_once('.')?;
+        matches!(cat, "zero" | "one" | "two" | "few" | "many" | "other").then_some(base)
+    }
+
     fn key_set(v: &serde_json::Value) -> std::collections::BTreeSet<String> {
         v.as_object()
             .expect("an object of keys")
@@ -113,11 +119,27 @@ mod tests {
         );
         for (code, text) in LOCALES {
             let locale = key_set(&parsed(text));
-            let missing: Vec<&String> = build.difference(&locale).collect();
-            let extra: Vec<&String> = locale.difference(&build).collect();
+            // Every base key is required in every embedded pack, exactly as before. A grammatical
+            // form of one, `<base>.<category>`, is not: a language carries the categories its
+            // grammar has - Arabic has six, Chinese has one - and the loader resolves the form,
+            // then `<base>.other`, then the flat base, then English. Requiring the forms here
+            // would mean seeding twelve packs with English text they cannot yet translate.
+            let missing: Vec<&String> = build
+                .difference(&locale)
+                .filter(|k| plural_form(k.as_str()).is_none())
+                .collect();
+            // The other direction keeps its teeth: a key English does not have is still an
+            // invented key, unless it is a form of a base key the catalogue carries.
+            let extra: Vec<&String> = locale
+                .difference(&build)
+                .filter(|k| match plural_form(k.as_str()) {
+                    Some(base) => !build.contains(base),
+                    None => true,
+                })
+                .collect();
             assert!(
                 missing.is_empty() && extra.is_empty(),
-                "{code} does not match catalog.build.json: {} missing, {} extra (first missing: {:?})",
+                "{code} does not match catalog.build.json: {} base key(s) missing, {} unexpected key(s) (first missing: {:?})",
                 missing.len(),
                 extra.len(),
                 missing.first()

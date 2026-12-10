@@ -377,6 +377,12 @@
       "native-ui"
     ]
   },
+  "set.packs.one": {
+    "en": "{0} language pack — the interface follows the chosen one"
+  },
+  "set.packs.other": {
+    "en": "{0} language packs — the interface follows the chosen one"
+  },
   "set.path-hint": {
     "en": "Leave empty to use the copy the engine ships with.",
     "sites": [
@@ -1941,6 +1947,12 @@
         "line": 0
       }
     ]
+  },
+  "t.added-to-the-engine.one": {
+    "en": "{0} added to the engine"
+  },
+  "t.added-to-the-engine.other": {
+    "en": "{0} added to the engine"
   },
   "t.added-to-the-engine-queue": {
     "en": "Added to the engine queue",
@@ -6658,6 +6670,12 @@
         "line": 3788
       }
     ]
+  },
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": {
+    "en": "Imported {0} download from {1} — it is in the queue now"
+  },
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": {
+    "en": "Imported {0} downloads from {1} — they are in the queue now"
   },
   "t.indigo": {
     "en": "Indigo",
@@ -14109,6 +14127,12 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "unit.parts.one": {
+    "en": "{0} part"
+  },
+  "unit.parts.other": {
+    "en": "{0} parts"
   },
   "vg.analyze_first": {
     "en": "Analyze first — real formats come from the engine",
