@@ -1823,7 +1823,8 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
                 <div class="fmt"><div><b>Audio · MP3</b><span>128k · MP3</span></div><span class="ck"><svg class="icon"><use href="#i-check"/></svg></span></div>
               </div>
               <div class="srow" style="border:0;padding:4px 0"><div class="info"><b style="font-size:12.5px">Subtitles (SRT)</b><span>ar · en</span></div><div class="ctl"><span class="tgl on" data-tgl></span></div></div>
-              <div class="srow" style="border:0;padding:0 0 4px"><div class="info"><b style="font-size:12.5px">Trim clip</b></div><div class="ctl trim-row"><input value="00:00:30"><span class="dash">→</span><input value="00:02:10"></div></div>
+              <!-- Trim clip is disabled on purpose: this shell sends only {url, format} to videoDownload, so a range typed here would be dropped by the engine. Off, not hidden, and no sentence invented. -->
+              <div class="srow" style="border:0;padding:0 0 4px"><div class="info"><b style="font-size:12.5px">Trim clip</b></div><div class="ctl trim-row"><input value="00:00:30" disabled><span class="dash">→</span><input value="00:02:10" disabled></div></div>
               <div style="flex:1"></div>
               <button class="btn pri wide" data-act="video-start"><svg class="icon"><use href="#i-download"/></svg>Download video</button>
               <button class="btn gho wide" data-toast="Queue changes are real only through the engine (queueMove) — nothing was sent">Add to queue</button>
@@ -1900,9 +1901,10 @@ body.compact-layout .acard .mid{flex-direction:row;align-items:center}
           <label class="check"><input type="checkbox" checked>Remember this path for category “Video”</label>
           <div class="field"><label>Description</label><textarea rows="2" placeholder="Optional note shown in Properties…"></textarea></div>
           <div class="panel" style="gap:9px">
-            <label class="check"><input type="checkbox" checked><b>Trim clip</b></label>
+            <!-- Trim clip is disabled for the same reason as the video dialog's: no range reaches the engine from this shell. -->
+            <label class="check"><input type="checkbox" checked disabled><b>Trim clip</b></label>
             <div class="trim-row">
-              <input value="00:00:30"><span class="dash">→</span><input value="00:02:10">
+              <input value="00:00:30" disabled><span class="dash">→</span><input value="00:02:10" disabled>
               <span class="micro" style="margin-left:auto;letter-spacing:.04em">00:01:40 clip</span>
             </div>
           </div>
