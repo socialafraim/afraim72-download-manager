@@ -408,7 +408,7 @@
     ]
   },
   "set.queue-row": {
-    "en": "{0} items · limit {1} · on finish {2}",
+    "en": "{0} items · limit {1} · on finish: {2}",
     "sites": [
       "native-ui"
     ]
@@ -13967,7 +13967,7 @@
     ]
   },
   "torrent.add.engine_line": {
-    "en": "BitTorrent engine · AFRAIM72 BT engine · DHT",
+    "en": "BitTorrent engine · AFRAIM72 BT · DHT",
     "sites": [
       "native-ui"
     ]
