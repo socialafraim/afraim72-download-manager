@@ -1298,6 +1298,7 @@
   "torrent.add.metadata_note": "تأتي البيانات الوصفية (الاسم · الحجم · الملفات · المتتبّعات) من المحرك بعد إضافة تورنت",
   "torrent.add.path_label": "Magnet أو مسار .torrent",
   "torrent.add.real_manager": "مدير تورنت حقيقي — تصل البيانات الوصفية من المتتبّعات/DHT عندما يستجيب الأقران؛ لا شيء مُحاكى",
+  "torrent.add.subtitle": "إضافة تورنت · محرك BitTorrent · {0} · تم جلب البيانات الوصفية ✓",
   "torrent.content.free_space_source": "تُقرأ المساحة الحرة من المحرك",
   "torrent.content.engine_source": "محرك BitTorrent — الاسم والحجم وشجرة الملفات تأتي من المحرك",
   "torrent.content.items": "المحتوى · {n} عناصر",

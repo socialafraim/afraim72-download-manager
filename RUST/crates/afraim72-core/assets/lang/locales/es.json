@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "Los metadatos (nombre · tamaño · archivos · trackers) vienen del motor después de añadir un torrent",
   "torrent.add.path_label": "Magnet o ruta del .torrent",
   "torrent.add.real_manager": "Gestor de torrents real — los metadatos llegan de los trackers/DHT cuando los pares responden; nada se simula",
+  "torrent.add.subtitle": "Añadir torrent · motor BitTorrent · {0} · metadatos obtenidos ✓",
   "torrent.content.free_space_source": "El espacio libre se lee del motor",
   "torrent.content.engine_source": "Motor BitTorrent — el nombre, el tamaño y el árbol de archivos vienen del motor",
   "torrent.content.items": "Contenido · {n} elementos",

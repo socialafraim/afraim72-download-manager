@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "添加种子后，元数据（名称 · 大小 · 文件 · Tracker）由引擎提供",
   "torrent.add.path_label": "Magnet 或 .torrent 路径",
   "torrent.add.real_manager": "真实的种子管理器 — 当对等端响应时，元数据来自 Tracker/DHT；没有任何模拟",
+  "torrent.add.subtitle": "添加种子 · BitTorrent 引擎 · {0} · 元数据已获取 ✓",
   "torrent.content.free_space_source": "可用空间由引擎读取",
   "torrent.content.engine_source": "BitTorrent 引擎 — 名称、大小和文件树来自引擎",
   "torrent.content.items": "内容 · {n} 项",

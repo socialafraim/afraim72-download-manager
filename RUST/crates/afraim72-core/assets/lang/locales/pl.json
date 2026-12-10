@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "Metadane (nazwa · rozmiar · pliki · trackery) pochodzą z silnika po dodaniu torrenta",
   "torrent.add.path_label": "Magnet lub ścieżka do .torrent",
   "torrent.add.real_manager": "Prawdziwy menedżer torrentów — metadane przychodzą z trackerów/DHT, gdy odpowiedzą peery; nic nie jest symulowane",
+  "torrent.add.subtitle": "Dodaj torrent · silnik BitTorrent · {0} · metadane pobrane ✓",
   "torrent.content.free_space_source": "Wolne miejsce jest odczytywane z silnika",
   "torrent.content.engine_source": "Silnik BitTorrent — nazwa, rozmiar i drzewo plików pochodzą z silnika",
   "torrent.content.items": "Zawartość · {n} elementów",

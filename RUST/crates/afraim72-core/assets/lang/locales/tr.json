@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "Üst veriler (ad · boyut · dosyalar · tracker'lar) bir torrent ekledikten sonra motordan gelir",
   "torrent.add.path_label": "Magnet veya .torrent yolu",
   "torrent.add.real_manager": "Gerçek torrent yöneticisi — peer'ler yanıt verdiğinde üst veriler tracker'lardan/DHT'den gelir; hiçbir şey simüle edilmez",
+  "torrent.add.subtitle": "Torrent ekle · BitTorrent motoru · {0} · üst veri alındı ✓",
   "torrent.content.free_space_source": "Boş alan motordan okunur",
   "torrent.content.engine_source": "BitTorrent motoru — ad, boyut ve dosya ağacı motordan gelir",
   "torrent.content.items": "İçerik · {n} öğe",

@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "Metadata (naam · grootte · bestanden · trackers) komt van de engine nadat je een torrent hebt toegevoegd",
   "torrent.add.path_label": "Magnet of .torrent-pad",
   "torrent.add.real_manager": "Echte torrentmanager — metadata komt van trackers/DHT zodra peers antwoorden; er wordt niets gesimuleerd",
+  "torrent.add.subtitle": "Torrent toevoegen · BitTorrent-engine · {0} · metadata opgehaald ✓",
   "torrent.content.free_space_source": "Vrije ruimte wordt uit de engine gelezen",
   "torrent.content.engine_source": "BitTorrent-engine — naam, grootte en bestandsboom komen uit de engine",
   "torrent.content.items": "Inhoud · {n} items",

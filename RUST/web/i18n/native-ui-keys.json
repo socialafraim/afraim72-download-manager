@@ -158,6 +158,7 @@
   "torrent.add.metadata_note",
   "torrent.add.path_label",
   "torrent.add.real_manager",
+  "torrent.add.subtitle",
   "torrent.content.add_remove_hint",
   "torrent.content.engine_source",
   "torrent.content.files_selected",

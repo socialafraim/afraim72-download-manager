@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "टोरेंट जोड़ने के बाद मेटाडेटा (नाम · आकार · फ़ाइलें · ट्रैकर) इंजन से आता है",
   "torrent.add.path_label": "Magnet या .torrent पथ",
   "torrent.add.real_manager": "असली टोरेंट मैनेजर — पीयर के जवाब देने पर मेटाडेटा ट्रैकर/DHT से आता है; कुछ भी नकली नहीं है",
+  "torrent.add.subtitle": "टोरेंट जोड़ें · BitTorrent इंजन · {0} · मेटाडेटा प्राप्त ✓",
   "torrent.content.free_space_source": "मुक्त स्थान इंजन से पढ़ा जाता है",
   "torrent.content.engine_source": "BitTorrent इंजन — नाम, आकार और फ़ाइल ट्री इंजन से आते हैं",
   "torrent.content.items": "सामग्री · {n} आइटम",

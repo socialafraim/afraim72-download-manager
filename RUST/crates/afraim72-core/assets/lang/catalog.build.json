@@ -14002,6 +14002,12 @@
       "native-ui"
     ]
   },
+  "torrent.add.subtitle": {
+    "en": "Add torrent · BitTorrent engine · {0} · metadata retrieved ✓",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "torrent.content.add_remove_hint": {
     "en": "Click [+] to add/remove",
     "sites": [

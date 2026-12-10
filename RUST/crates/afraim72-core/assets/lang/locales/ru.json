@@ -1286,6 +1286,7 @@
   "torrent.add.metadata_note": "Метаданные (имя · размер · файлы · трекеры) поступают от движка после добавления торрента",
   "torrent.add.path_label": "Magnet или путь к .torrent",
   "torrent.add.real_manager": "Настоящий менеджер торрентов — метаданные приходят от трекеров/DHT, когда отвечают пиры; ничего не имитируется",
+  "torrent.add.subtitle": "Добавить торрент · движок BitTorrent · {0} · метаданные получены ✓",
   "torrent.content.free_space_source": "Свободное место читается из движка",
   "torrent.content.engine_source": "Движок BitTorrent — имя, размер и дерево файлов берутся из движка",
   "torrent.content.items": "Содержимое · {n} элементов",
