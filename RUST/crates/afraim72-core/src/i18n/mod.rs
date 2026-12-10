@@ -540,6 +540,7 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "t.export",
     "t.from-the-engine",
     "t.import",
+    "t.items",
     "t.move-rename-bad-name",
     "t.move-rename-name-exists",
     "t.queue-quota",

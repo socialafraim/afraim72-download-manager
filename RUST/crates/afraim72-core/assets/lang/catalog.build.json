@@ -6906,6 +6906,18 @@
     "en": "Italian",
     "sites": []
   },
+  "t.items": {
+    "en": "items",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.items.one": {
+    "en": "{0} item"
+  },
+  "t.items.other": {
+    "en": "{0} items"
+  },
   "t.ivory": {
     "en": "Ivory",
     "sites": [

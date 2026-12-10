@@ -437,6 +437,7 @@
   "t.en-english": "अंग्रेज़ी",
   "t.enable-speed-limit-for-this-download": "इस डाउनलोड के लिए गति सीमा चालू करें",
   "t.enabled": "चालू",
+  "t.items": "आइटम",
   "t.no-path-set": "कोई पथ सेट नहीं",
   "t.encrypted-with-windows-dpapi": "Windows DPAPI से एन्क्रिप्टेड",
   "t.eng-err-bridge": "ब्राउज़र ब्रिज के लिए नेटिव ऐप चाहिए — यह सत्र केवल इंजन RPC से चलता है; डेमो पेज में कोई असली लिंक नहीं है।",

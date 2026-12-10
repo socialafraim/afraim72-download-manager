@@ -967,6 +967,37 @@ fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> 
     )
 }
 
+/// A checkbox row at the reading edge. iced's own checkbox keeps the box on the physical left
+/// of its text, and a plain row lays out from the physical left whatever the language, so
+/// Arabic would leave the box - and the whole row - on the wrong side. The box goes to the
+/// reading edge with its label, and the label still toggles when the row carries an action.
+/// A dialog that only paints the reference's controls passes `None` and keeps the box inert.
+fn check_row(
+    app: &App,
+    label: String,
+    on: bool,
+    make: Option<fn(bool) -> Msg>,
+) -> Element<'static, Msg> {
+    let al = if app.rtl() {
+        Alignment::End
+    } else {
+        Alignment::Start
+    };
+    let mark = match make {
+        Some(f) => Element::from(checkbox(on).size(14).on_toggle(f)),
+        None => Element::from(checkbox(on).size(14)),
+    };
+    let words = match make {
+        Some(f) => Element::from(mouse_area(txt_c(label, 11.5, TXT)).on_press(f(!on))),
+        None => txt_c(label, 11.5, TXT),
+    };
+    Element::from(
+        Container::new(row_of(order(app.rtl(), vec![mark, words]), 8.0))
+            .width(Length::Fill)
+            .align_x(al),
+    )
+}
+
 /// `.pbar`
 /// `.seg8`: one track per part, 8px tall, 4px apart, each part filled to its own share. The
 /// reference has a fraction per part; the source seam gives a count and one progress figure,
@@ -5379,8 +5410,6 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let boxed = |inner: Element<'static, Msg>, w: f32| {
         Element::from(Container::new(inner).width(Length::Fixed(w)))
     };
-    let check =
-        |label: String, on: bool| Element::from(checkbox(on).label(label).size(14).text_size(11.5));
     let kv = |k: String, v: Element<'static, Msg>| {
         row_of(
             order(app.rtl(), vec![txt_c(k, 11.0, TXT3), boxed(v, 210.0)]),
@@ -5419,8 +5448,13 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 8.0,
             ),
-            check(app.tr("t.use-another-path-for-incomplete-torrent"), false),
-            check(app.tr("t.remember-last-used-save-path"), true),
+            check_row(
+                app,
+                app.tr("t.use-another-path-for-incomplete-torrent"),
+                false,
+                None,
+            ),
+            check_row(app, app.tr("t.remember-last-used-save-path"), true, None),
         ],
         8.0,
     ));
@@ -5475,7 +5509,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 10.0,
             ),
-            check(app.tr("t.set-as-default-category"), false),
+            check_row(app, app.tr("t.set-as-default-category"), false, None),
             // The reference's grid runs row-major through the markup
             // (p2_dialogs.html: the six checks with the stop-condition select second, then
             // content layout across both columns at the end).
@@ -5483,7 +5517,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        boxed(check(app.tr("t.start-torrent"), true), 200.0),
+                        boxed(check_row(app, app.tr("t.start-torrent"), true, None), 200.0),
                         boxed(
                             row_of(
                                 order(
@@ -5505,8 +5539,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        boxed(check(app.tr("t.add-to-top-of-queue"), false), 200.0),
-                        boxed(check(app.tr("t.seed-mode"), false), 200.0),
+                        boxed(
+                            check_row(app, app.tr("t.add-to-top-of-queue"), false, None),
+                            200.0,
+                        ),
+                        boxed(check_row(app, app.tr("t.seed-mode"), false, None), 200.0),
                     ],
                 ),
                 14.0,
@@ -5516,11 +5553,16 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     vec![
                         boxed(
-                            check(app.tr("t.download-in-sequential-order"), false),
+                            check_row(app, app.tr("t.download-in-sequential-order"), false, None),
                             200.0,
                         ),
                         boxed(
-                            check(app.tr("t.download-first-and-last-pieces-first"), false),
+                            check_row(
+                                app,
+                                app.tr("t.download-first-and-last-pieces-first"),
+                                false,
+                                None,
+                            ),
                             200.0,
                         ),
                     ],
@@ -5552,22 +5594,48 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             head(app.tr("t.torrent-information"), app.tr("t.read-only")),
             kv(app.tr("t.size"), {
                 // The size is the fixture's; the free-space words are the pack's own
-                // sentence. The reference wraps it in parentheses - "1.77 GiB (Free on
-                // disk: 77.55 GiB)" - and without them the pair reads as one run-on value.
-                // Parentheses are direction-neutral and mirror with the line.
+                // sentence (torrent.content.free_disk, "Free on disk: {size}"). The reference
+                // runs the two together in parentheses, but in this 210-wide column the pair
+                // broke inside "1.77 GiB" and the parentheses mirrored around the two
+                // directions. The sentence takes its own line, as the key is written, so
+                // neither the number nor the drive letter can split.
                 let note = free_disk_note(app);
                 if note.is_empty() {
                     txt_c(content_src.size.clone(), 11.0, TXT)
                 } else {
-                    row_of(
-                        order(
-                            app.rtl(),
-                            vec![
-                                txt_c(content_src.size.clone(), 11.0, TXT),
-                                txt_c(format!("({note})"), 11.0, TXT3),
-                            ],
-                        ),
-                        8.0,
+                    // The key is a label, a colon and a value: "Free on disk: {size}". iced
+                    // shapes a Text as one left-to-right paragraph, so the colon - a neutral
+                    // between the Arabic label and the Latin figure - resolved to the left of
+                    // the number and dangled at the end of the line. The same characters are
+                    // painted as two runs here, the label keeping its colon, in the order the
+                    // language reads them; not a word and not a mark is changed.
+                    let (label, value) = match note.split_once(':') {
+                        Some((l, v)) => (format!("{l}:"), v.trim().to_string()),
+                        None => (String::new(), note.clone()),
+                    };
+                    let line = if label.is_empty() {
+                        txt_c(note, 10.5, TXT3)
+                    } else {
+                        row_of(
+                            order(
+                                app.rtl(),
+                                vec![txt_c(label, 10.5, TXT3), txt_c(value, 10.5, TXT3)],
+                            ),
+                            4.0,
+                        )
+                    };
+                    Element::from(
+                        Container::new(col_dir(
+                            app,
+                            vec![txt_c(content_src.size.clone(), 11.0, TXT), line],
+                            2.0,
+                        ))
+                        .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
                     )
                 }
             }),
@@ -6592,25 +6660,8 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     let fill = move |e: Element<'static, Msg>| -> Element<'static, Msg> {
         Element::from(Container::new(e).width(Length::Fill).align_x(al))
     };
-    // The box goes to the reading edge with its label, and the label still toggles: iced's
-    // own checkbox keeps the box on the left of its text.
-    let check_row =
-        move |label: String, on: bool, make: fn(bool) -> Msg| -> Element<'static, Msg> {
-            Element::from(
-                Container::new(row_of(
-                    order(
-                        app.rtl(),
-                        vec![
-                            Element::from(checkbox(on).size(14).on_toggle(make)),
-                            Element::from(mouse_area(txt_c(label, 11.5, TXT)).on_press(make(!on))),
-                        ],
-                    ),
-                    8.0,
-                ))
-                .width(Length::Fill)
-                .align_x(al),
-            )
-        };
+    // The checkbox rows here are check_row, the shared helper above: the same box-at-the-
+    // reading-edge row the add-url and torrent dialogs paint.
     let tile = Element::from(
         Container::new(Element::from(
             canvas::Canvas::new(Glyph { kind: 5 })
@@ -6853,9 +6904,10 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     let remember = check_row(
+        app,
         app.tr("t.remember-this-path-for-category-video"),
         app.remember,
-        Msg::ToggleRemember,
+        Some(Msg::ToggleRemember),
     );
 
     let description = col_of(
@@ -6877,7 +6929,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     let trim = Element::from(
         Container::new(col_of(
             vec![
-                check_row(app.tr("t.trim-clip"), app.trim, Msg::ToggleTrim),
+                check_row(app, app.tr("t.trim-clip"), app.trim, Some(Msg::ToggleTrim)),
                 row_of(
                     order(
                         app.rtl(),
@@ -8719,27 +8771,34 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     let remember = Element::from(
         Container::new(col_of(
             vec![
-                Element::from(
-                    checkbox(app.remember)
-                        .label(tf(
-                            app,
-                            "add.remember_path",
-                            &[("category", &app.tr("category.builtin.video"))],
-                        ))
-                        .on_toggle(Msg::ToggleRemember)
-                        .size(14)
-                        .text_size(11.5),
+                check_row(
+                    app,
+                    tf(
+                        app,
+                        "add.remember_path",
+                        &[("category", &app.tr("category.builtin.video"))],
+                    ),
+                    app.remember,
+                    Some(Msg::ToggleRemember),
                 ),
                 // Read-only, as the reference's is (index.html:1594, `readonly tabindex=-1`):
                 // it shows where the engine will put the file rather than taking a second path.
-                txt_c(
-                    if folder.is_empty() {
-                        "—".to_string()
+                Element::from(
+                    Container::new(txt_c(
+                        if folder.is_empty() {
+                            "—".to_string()
+                        } else {
+                            folder.clone()
+                        },
+                        11.0,
+                        TXT3,
+                    ))
+                    .width(Length::Fill)
+                    .align_x(if app.rtl() {
+                        Alignment::End
                     } else {
-                        folder.clone()
-                    },
-                    11.0,
-                    TXT3,
+                        Alignment::Start
+                    }),
                 ),
             ],
             8.0,
@@ -13905,25 +13964,37 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
     if queues.is_empty() {
         queues.push("Main".to_string());
     }
+    // The aside is a column of rows and the column's cross axis is the physical left, so every
+    // row in it sat against the left edge of the sidebar. `al` is the reading edge.
+    let al = if app.rtl() {
+        Alignment::End
+    } else {
+        Alignment::Start
+    };
     let mut qlist: Vec<Element<'static, Msg>> = vec![Element::from(
         Container::new(txt_c(app.tr("t.queues"), 10.5, TXT3))
             .padding([2, 8])
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .align_x(al),
     )];
     for (i, q) in queues.iter().enumerate() {
         let on = i == 0;
         let name = q.clone();
         let count = app.items.iter().filter(|it| &it.queue == q).count();
         qlist.push(Element::from(
-            Container::new(col_of(
+            Container::new(col_dir(
+                app,
                 vec![
                     bold(name, 13.0, TXT),
-                    txt_c(format!("{count} {}", app.tr("t.items")), 11.0, TXT3),
+                    // The count the engine reports, with the noun form this language asks
+                    // for: t.items carries one form per CLDR category.
+                    txt_c(app.tr_n("t.items", count as u64), 11.0, TXT3),
                 ],
                 2.0,
             ))
             .padding([10, 12])
             .width(Length::Fill)
+            .align_x(al)
             .style(move |_t: &Theme| container::Style {
                 background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
                 border: iced::border::rounded(11),
@@ -13934,15 +14005,19 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
     qlist.push(Element::from(
         Container::new(txt_c("", 1.0, TXT3)).height(Length::Fill),
     ));
-    qlist.push(row_of(
-        order(
-            app.rtl(),
-            vec![
-                btn(app.tr("t.new"), false, Msg::SchedAdd),
-                btn(app.tr("t.delete"), false, Msg::SchedDel(0)),
-            ],
-        ),
-        7.0,
+    qlist.push(Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    btn(app.tr("t.new"), false, Msg::SchedAdd),
+                    btn(app.tr("t.delete"), false, Msg::SchedDel(0)),
+                ],
+            ),
+            7.0,
+        ))
+        .width(Length::Fill)
+        .align_x(al),
     ));
     let aside = Element::from(
         Container::new(col_of(qlist, 4.0))

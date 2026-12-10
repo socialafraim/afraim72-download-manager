@@ -437,6 +437,7 @@
   "t.en-english": "英语",
   "t.enable-speed-limit-for-this-download": "为此下载启用速度限制",
   "t.enabled": "已启用",
+  "t.items": "项",
   "t.no-path-set": "未设置路径",
   "t.encrypted-with-windows-dpapi": "使用 Windows DPAPI 加密",
   "t.eng-err-bridge": "浏览器桥接需要本机应用 — 本次会话只通过引擎 RPC 工作；演示页面不包含真实链接。",
