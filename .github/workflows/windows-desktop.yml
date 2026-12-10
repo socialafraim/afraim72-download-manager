@@ -296,6 +296,53 @@ jobs:
           if (-not (Test-Path "$data\serve.pid")) { throw "expected the first instance to have left serve.pid behind for step 3 to survive; it did not, so step 3 proved less than claimed" }
           Write-Host "single instance: second refused by the mutex, third served after the kill"
 
+      # Asked at 11:03 on 10 Dec: webui binds 7272 for the browser bridge at
+      # main.rs:521 and then binds the same port again for its own page server at
+      # main.rs:555, so a default run may exit 1 before serving a page. That is a
+      # question of fact about the shipped binary, so the answer is recorded, not
+      # asserted: start it with no arguments and no AFRAIM72_* environment at all,
+      # keep the exit code, whether the port was listening, whether the bridge
+      # answered, and whether the page answered. A live port with a dead page is a
+      # different bug from nothing binding at all, so the log separates them.
+      # The step fails only on the dishonest combination (exit 0 and no page).
+      - name: default run with no environment (exit code, port, page)
+        shell: pwsh
+        working-directory: .
+        run: |
+          $exe = "RUST\target\release\afraim72-webui.exe"
+          if (-not (Test-Path $exe)) { throw "afraim72-webui.exe was not built - nothing to run" }
+          foreach ($v in @("AFRAIM72_DATA_DIR","AFRAIM72_WEB_DIR","AFRAIM72_BRIDGE","AFRAIM72_BRIDGE_PORT","AFRAIM72_BRIDGE_TOKEN_FILE","AFRAIM72_SERVE_HIDDEN","AFRAIM72_SERVE_PORT","AFRAIM72_REQUIRE_LIBTORRENT")) {
+            Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+          }
+          $out = Join-Path $env:RUNNER_TEMP "default-run.out"
+          $err = Join-Path $env:RUNNER_TEMP "default-run.err"
+          $port = 7272
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Resolve-Path ".").Path -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
+          $page = $false
+          $listening = $false
+          $ping = "none"
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if ($p.HasExited) { break }
+            $listening = [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
+            try { $pr = Invoke-WebRequest -Uri "http://127.0.0.1:$port/ping" -UseBasicParsing -TimeoutSec 2; $ping = "$($pr.StatusCode)" } catch { if ($listening) { $ping = "no-answer" } }
+            try {
+              $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 2
+              if ($r.StatusCode -eq 200 -and "$($r.Content)".Length -gt 0) { $page = $true; break }
+            } catch { }
+          }
+          $exited = $p.HasExited
+          $code = if ($exited) { $p.ExitCode } else { -999 }
+          if (-not $exited) { $p.Kill(); $p.WaitForExit() }
+          Write-Host "WEBUI_DEFAULT_RUN_RESULT exit=$(if ($exited) { $code } else { 'still-running-when-killed' }) listening=$listening ping=$ping page_served=$page port=$port"
+          foreach ($f in @($out, $err)) { if (Test-Path $f) { Write-Host "--- $f"; Get-Content $f | Write-Host } }
+          if ($exited -and $code -ne 0) {
+            Write-Host "::warning::afraim72-webui.exe exited $code with no environment set: listening=$listening ping=$ping page_served=$page - recorded, not asserted, until the port order is decided"
+          }
+          if ($exited -and $code -eq 0 -and -not $page) {
+            throw "afraim72-webui.exe exited 0 without ever serving a page on 127.0.0.1:$port - a clean exit that serves nothing is the dishonest case"
+          }
+
   # The installer used to be the last step of the test job, so every red test hid it:
   # six r10 runs in a row reported `build installer` skipped and uploaded no artifact,
   # which is why the setup exe in the owner's package has never been reproduced by CI.
