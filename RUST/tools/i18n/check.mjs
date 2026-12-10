@@ -105,6 +105,14 @@ for (const code of nameMap.keys()) {
 }
 for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but missing from en.json: ${k}`);
 
+// ---- what "native-reachable" means, because it decides whether a string is worth translating
+// A key is native-reachable only if NATIVE_UI_KEYS lists it or a Rust source names it. A key
+// painted only by the old page is not reachable from the interface: that page is the parity
+// reference, and its demo values and pre-fills are not interface text. A string nobody can reach
+// is not worth translating, and a key whose only consumer is a prototype value belongs in
+// allow-english.json with that reason written down, not in thirteen packs as an English sentence.
+// Four defects in one afternoon - a Latin "OK" in an Arabic window and three demo measurements -
+// would each have been caught by asking this question before the key reached a pack.
 // ---- every catalog key is claimed by the page, or declared native, and by nothing else
 // A native string can never be painted by the page, so "not used anywhere" was the wrong alarm for
 // it. Two things say a key is native: the catalog's own `sites` (native-ui, native-shell) and

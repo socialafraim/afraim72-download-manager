@@ -142,9 +142,9 @@
       "why": "a measurement and its unit: translating it would break the number"
     },
     "t.19-2-gb-of-50-gb-used": {
-      "category": "unit",
+      "category": "code",
       "en": "19.2 GB of 50 GB used",
-      "why": "a measurement and its unit: translating it would break the number"
+      "why": "a demo value the old page's quota panel carries, with the numbers written into the key; no script writes that node and the native interface does not paint it"
     },
     "t.1f7727ee711516d27a79abe35af71c668c8272c0": {
       "category": "code",
@@ -172,9 +172,9 @@
       "why": "a measurement and its unit: translating it would break the number"
     },
     "t.25-mb-s-cap": {
-      "category": "unit",
+      "category": "code",
       "en": "25 MB/s cap",
-      "why": "a measurement and its unit: translating it would break the number"
+      "why": "the old page's speed-limit badge; the cap is written into the key, so the label is wrong for any other cap, and the native interface does not paint it"
     },
     "t.26-3-mib": {
       "category": "unit",
@@ -292,9 +292,9 @@
       "why": "a measurement and its unit: translating it would break the number"
     },
     "t.77-55-gib-free-on-c": {
-      "category": "unit",
+      "category": "code",
       "en": "77.55 GiB free on C:\\",
-      "why": "a measurement and its unit: translating it would break the number"
+      "why": "the old page's save-location pre-fill, with the numbers written into the key; no script writes that node and the native interface does not paint it"
     },
     "t.8-h": {
       "category": "unit",

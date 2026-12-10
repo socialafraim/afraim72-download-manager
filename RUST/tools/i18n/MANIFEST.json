@@ -2,7 +2,7 @@
   "_note": "sha256 of every file whose behaviour is what check.mjs measures: this directory's tools, the policy files in RUST/web/i18n, and the page files the check scans. Locale packs, en.json, runs.json, patches/ and translate/ are not covered because they change on purpose. A mismatch means the tree has a different copy of a file than the gate was written against, not that the manifest is stale.",
   "_command": "node RUST/tools/i18n/manifest.mjs --write",
   "files": {
-    "RUST/tools/i18n/check.mjs": "6c391baa9eec484f845fb1eca9439ceb49ddd7bd401fea45100951e6a8c3f32d",
+    "RUST/tools/i18n/check.mjs": "b477b10bc5cac88edff3c15433fd42a119f4e8186c3994420b36bc9e8e067940",
     "RUST/tools/i18n/chunks.mjs": "a4f2556bcc99bf6ea77f23ebc295e5b08afdd6ea03ae9c1313e53f3f248097fc",
     "RUST/tools/i18n/dnt.mjs": "637690b99c7c307a5f818e10f1ef7e7608d4acf93a3539ab50388f8b82b38cf9",
     "RUST/tools/i18n/embedded.mjs": "231c62dc1570b893ab863cf124abe1a304be5ecfe4be95f9cdc47d7d9149fff6",
@@ -32,7 +32,7 @@
     "RUST/web/bridge-real.js": "a3731357f504431c08af623e2ec2aa8b9c54a41703bfa7cf49118489285979bf",
     "RUST/web/desktop.js": "5047cc3a56d8ced0cd2c2fedd02222aaba6f884285fe0a7c2aed954d6c3f87d7",
     "RUST/web/i18n.js": "5d9aaec12941d2b186cc35017a435f39a0c995a44fa5dd82ee01f7182231256e",
-    "RUST/web/i18n/allow-english.json": "ec62a0a09ca28a65dd79353b38bcf53f75adc0cb6b61ada0695d42ca4aa88be8",
+    "RUST/web/i18n/allow-english.json": "0a97391958e2a7f726fd83b583c359bc095258d54a639b3a44da68ba8fae35e1",
     "RUST/web/i18n/dnt.json": "f1531bd5c8a1541d2390aafca6c7d5d69da00f419b8e5c7db80ff7bc68b60655",
     "RUST/web/i18n/native-ui-keys.json": "9512aa15e852a3a4f58a97fe5f7c975997dd84b321e5f3bb9db72520aa755b68",
     "RUST/web/i18n/source-fixes.json": "8f1b820eeece384362294a8176d7560576256e0df2a567e5c5735b82f42bbdee",
