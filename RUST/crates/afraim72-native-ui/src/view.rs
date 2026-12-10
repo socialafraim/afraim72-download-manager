@@ -398,6 +398,10 @@ pub enum Msg {
     /// The add-url dialog's two buttons: the engine's `add`, started now or queued.
     StartUrl,
     AddLater,
+    /// The torrent dialog's Add button: `torrentAdd` with the magnet it holds.
+    TorrentGo,
+    /// The torrent dialog's "Choose files…": the content picker for the same torrent.
+    OpenContent,
     CloseDialog,
     UrlChanged(String),
     SaveAsChanged(String),
@@ -3699,8 +3703,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.menu = false;
             app.dialog = Some(Dialog::Torrent);
         }
+        Msg::OpenContent => app.dialog = Some(Dialog::Content),
         Msg::StartUrl => add_from_dialog(app, true),
         Msg::AddLater => add_from_dialog(app, false),
+        Msg::TorrentGo => torrent_add(app),
         Msg::PauseAll => {
             app.menu = false;
             for i in &app.items {
@@ -4474,6 +4480,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
         Container::new(
             text_input(&hint, &app.magnet)
                 .on_input(Msg::MagnetChanged)
+                .on_submit(Msg::TorrentGo)
                 .padding(10)
                 .size(11.5)
                 .width(Length::Fill)
@@ -4500,7 +4507,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     let choose = Element::from(
         button(txt_c(app.tr("torrent.add.choose_files"), 11.5, TXT2))
             .padding([7, 12])
-            .on_press(Msg::CloseDialog)
+            .on_press(Msg::OpenContent)
             .style(|_t: &Theme, _s| button::Style {
                 background: Some(CHIP_BG.into()),
                 text_color: TXT2,
@@ -4536,7 +4543,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 filler(),
-                btn("+  ".to_string() + &app.tr("t.add"), true, Msg::CloseDialog),
+                btn("+  ".to_string() + &app.tr("t.add"), true, Msg::TorrentGo),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
             ],
         ),
@@ -7384,8 +7391,8 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
 }
 
 // ---------------------------------------------------------------------------
-// The add the window can start: the engine's `add`, from the fields the add-url dialog
-// already collects.
+// The two adds the window can start: the engine's `add` for a link and its `torrentAdd`
+// for a magnet. Each dialog collects its own fields; these send exactly those.
 // ---------------------------------------------------------------------------
 
 /// The `add` request behind the add-url dialog's two buttons. The save-as field holds a full
@@ -7420,6 +7427,24 @@ fn add_from_dialog(app: &mut App, auto_start: bool) {
         return;
     }
     match app.src.rpc("add", add_params(app, auto_start)) {
+        Ok(_) => {
+            app.dialog = None;
+            app.refresh();
+        }
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
+fn torrent_add(app: &mut App) {
+    let uri = app.magnet.trim().to_string();
+    if uri.is_empty() {
+        app.notice = Some((
+            true,
+            app.tr("t.paste-a-magnet-link-or-choose-a-torrent-file-fir"),
+        ));
+        return;
+    }
+    match app.src.rpc("torrentAdd", serde_json::json!({ "uri": uri })) {
         Ok(_) => {
             app.dialog = None;
             app.refresh();
