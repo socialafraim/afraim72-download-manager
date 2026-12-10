@@ -39,7 +39,7 @@ use sha1::{Digest as _, Sha1};
 use std::collections::HashMap;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -55,6 +55,10 @@ use std::collections::HashSet;
 const ST_FETCHING: &str = "FetchingMetadata";
 const ST_DOWNLOADING: &str = "Downloading";
 const ST_SEEDING: &str = "Seeding";
+/// A seed that has ended. Its own state, not `Completed`: "the download finished" and
+/// "the seed ended" are two different facts, and the second one always has an ending to
+/// explain. The catalogue key `state.seeded` is this state's label.
+pub(crate) const ST_SEEDED: &str = "Seeded";
 const ST_PAUSED: &str = "Paused";
 pub(crate) const ST_COMPLETED: &str = "Completed";
 pub(crate) const ST_FAILED: &str = "Failed";
@@ -107,6 +111,9 @@ pub struct TorrentJobState {
     /// Why seeding stopped on its own (a ratio or time limit), `None` while it runs and
     /// `None` when a person stopped it: the two are different facts.
     pub seed_stop_reason: Option<String>,
+    /// Who ended the seed: `person` when someone stopped it, `ratio` or `time` when a
+    /// limit did. `None` while it runs, and `None` for a seed that has not ended.
+    pub seed_stopped_by: Option<String>,
     /// Which listener this seed is actually serving on: `dual-stack [::]` when one socket
     /// takes IPv4 and IPv6, `ipv4 only` when the system refused the dual-stack socket. A
     /// run has to say which one it got, or a result cannot be attributed to a configuration.
@@ -167,6 +174,10 @@ struct JobInner {
     /// is serving on.
     seed_started: Option<Instant>,
     seed_stop_reason: Option<String>,
+    seed_stopped_by: Option<String>,
+    /// How long the seed ran, frozen when it ended: a stopped seed that kept counting
+    /// would report a run longer than the one that actually happened.
+    seed_elapsed_secs: i64,
     seed_listener: Option<String>,
     /// This job's own seeding rule: it starts as a copy of the app-wide rule and can be
     /// changed for this item alone, so one torrent can stop at 1.5x while another seeds on
@@ -547,6 +558,12 @@ pub struct TorrentManager {
     /// When seeding stops on its own. Shared with the seed threads so a change reaches a
     /// seed that is already running.
     seeding_rules: Arc<Mutex<SeedingRules>>,
+    /// What ended each seed, keyed by infohash, and written to the data directory: the
+    /// manager holds no jobs across a restart, so a reason kept only in memory would turn
+    /// into "stopped, no reason" the moment the window closed.
+    seed_outcomes: Arc<Mutex<HashMap<String, SeedOutcome>>>,
+    /// Where those endings are written. `None` keeps them in memory only.
+    seed_outcome_path: Arc<Mutex<Option<PathBuf>>>,
     /// Whether a finished download starts serving on its own (`AFRAIM72_AUTO_SEED`).
     auto_seed: Arc<AtomicBool>,
     /// Whether a seed this manager starts runs in BEP 16 super-seed mode: one piece on the
@@ -569,6 +586,10 @@ impl TorrentManager {
     /// Creates a manager that accepts at most `max_jobs` registered jobs (a limit on
     /// total jobs, including completed/paused ones — remove a job to free a slot).
     pub fn new(max_jobs: usize) -> TorrentManager {
+        // the data directory the rest of the app uses, so a restart finds the reason a
+        // seed stopped instead of a blank "stopped"
+        let outcome_path = crate::paths::data_dir().join("torrent-seed-outcomes.json");
+        let loaded = load_seed_outcomes(&outcome_path);
         TorrentManager {
             max_jobs,
             events: Arc::new(Mutex::new(None)),
@@ -580,6 +601,8 @@ impl TorrentManager {
             auto_seed: Arc::new(AtomicBool::new(auto_seed_from_env())),
             super_seed: Arc::new(AtomicBool::new(false)),
             seeding_rules: Arc::new(Mutex::new(SeedingRules::from_env())),
+            seed_outcomes: Arc::new(Mutex::new(loaded)),
+            seed_outcome_path: Arc::new(Mutex::new(Some(outcome_path))),
             lsd: Arc::new(Mutex::new(None)),
             lsd_auto: Arc::new(AtomicBool::new(true)),
             dht_use: Arc::new(AtomicBool::new(true)),
@@ -719,6 +742,93 @@ impl TorrentManager {
         let g = lock_ok(&job);
         let rules = *lock_ok(&g.seed_rules);
         Ok(rules)
+    }
+
+    /// Stops a seed that is running and leaves the data where it is. The job becomes
+    /// `Seeded` - the data is complete and nothing is serving it - and it says a person
+    /// did it, with no invented limit reason beside it. A job that is not seeding is
+    /// refused with the state it is actually in.
+    pub fn stop_seeding(&self, id: &str) -> Result<TorrentJobState, String> {
+        let job = lock_ok(&self.jobs)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("no torrent job {id}"))?;
+        let (infohash, uploaded, seconds, evs, job_id) = {
+            let mut g = lock_ok(&job);
+            if g.state != ST_SEEDING {
+                return Err(format!(
+                    "torrent job {id} is {}, not seeding; there is no seed to stop",
+                    g.state
+                ));
+            }
+            g.seed_cancel.store(true, Ordering::SeqCst);
+            g.seed_elapsed_secs = g
+                .seed_started
+                .take()
+                .map(|s| s.elapsed().as_secs() as i64)
+                .unwrap_or(g.seed_elapsed_secs);
+            g.listen_port = None;
+            g.state = ST_SEEDED.to_string();
+            g.seed_stopped_by = Some(SEED_STOPPED_BY_PERSON.to_string());
+            g.seed_stop_reason = None;
+            g.last_activity = Some(now_rfc3339());
+            (
+                g.infohash.clone(),
+                g.uploaded_bytes.load(Ordering::SeqCst),
+                g.seed_elapsed_secs as u64,
+                g.events.clone(),
+                g.id.clone(),
+            )
+        };
+        self.record_seed_outcome(
+            &infohash,
+            SeedOutcome {
+                stopped_by: SEED_STOPPED_BY_PERSON.to_string(),
+                reason: None,
+                uploaded_bytes: uploaded,
+                seed_seconds: seconds,
+                stopped_at: now_rfc3339(),
+            },
+        );
+        if let Some(e) = evs {
+            e.publish(AppEvent::ItemStateChanged {
+                id: job_id,
+                state: ST_SEEDED.to_string(),
+            });
+        }
+        self.details(id)
+            .ok_or_else(|| format!("torrent job {id} vanished while it was being stopped"))
+    }
+
+    /// Points the seed-ending store at another file, or turns the file off with `None`
+    /// (the endings then live only as long as this manager). Pointing at a file reads it:
+    /// a store that silently ignored what is already on disk would report "no ending" for
+    /// a seed that plainly ended, which is the same lie as a blank reason. A test uses its
+    /// own file, so one run cannot read another's endings.
+    pub fn set_seed_outcome_path(&self, path: Option<PathBuf>) {
+        if let Some(p) = path.as_ref() {
+            // the file at the new path IS the history from here on: merging it under what
+            // this manager already holds would let an older in-memory ending answer for a
+            // seed that the file says ended differently
+            let on_disk = load_seed_outcomes(p);
+            *lock_ok(&self.seed_outcomes) = on_disk;
+        }
+        *lock_ok(&self.seed_outcome_path) = path;
+    }
+
+    /// What ended the seed for this infohash: from this run, or from the file a previous
+    /// run wrote. `None` means no seed has ended for it, which is a fact, not "unknown".
+    pub fn seed_outcome(&self, infohash: &str) -> Option<SeedOutcome> {
+        lock_ok(&self.seed_outcomes).get(infohash).cloned()
+    }
+
+    fn record_seed_outcome(&self, infohash: &str, outcome: SeedOutcome) {
+        record_outcome(
+            &self.seed_outcomes,
+            &self.seed_outcome_path,
+            infohash,
+            outcome,
+        );
     }
 
     /// Whether a finished download starts seeding without being asked. Off unless
@@ -867,6 +977,8 @@ impl TorrentManager {
             seed_last_refusal: None,
             seed_started: None,
             seed_stop_reason: None,
+            seed_stopped_by: None,
+            seed_elapsed_secs: 0,
             seed_listener: None,
             super_seed: false,
             super_seed_offers: 0,
@@ -931,6 +1043,8 @@ impl TorrentManager {
             seed_last_refusal: None,
             seed_started: None,
             seed_stop_reason: None,
+            seed_stopped_by: None,
+            seed_elapsed_secs: 0,
             seed_listener: None,
             super_seed: false,
             super_seed_offers: 0,
@@ -984,7 +1098,7 @@ impl TorrentManager {
         let mut g = lock_ok(&job);
         match g.state.as_str() {
             ST_PAUSED => Ok(()),
-            ST_COMPLETED | ST_FAILED => Err(format!(
+            ST_COMPLETED | ST_FAILED | ST_SEEDED => Err(format!(
                 "torrent job {id} is {} and cannot be paused",
                 g.state
             )),
@@ -992,6 +1106,11 @@ impl TorrentManager {
                 g.generation += 1;
                 g.cancel.store(true, Ordering::SeqCst);
                 g.seed_cancel.store(true, Ordering::SeqCst);
+                g.seed_elapsed_secs = g
+                    .seed_started
+                    .take()
+                    .map(|s| s.elapsed().as_secs() as i64)
+                    .unwrap_or(g.seed_elapsed_secs);
                 g.listen_port = None;
                 g.state = ST_PAUSED.to_string();
                 g.last_activity = Some(now_rfc3339());
@@ -1359,6 +1478,8 @@ impl TorrentManager {
             &Arc::clone(&self.lsd),
             limits,
             &job_rules,
+            &self.seed_outcomes,
+            &self.seed_outcome_path,
         )
     }
 
@@ -1392,6 +1513,8 @@ impl TorrentManager {
             lsd: Arc::clone(&self.lsd),
             limits: Arc::clone(&self.seed_limits),
             rules: lock_ok(job).seed_rules.clone(),
+            outcomes: Arc::clone(&self.seed_outcomes),
+            outcome_path: Arc::clone(&self.seed_outcome_path),
             auto: self.auto_seed.load(Ordering::SeqCst),
             super_seed: self.super_seed.load(Ordering::SeqCst),
         };
@@ -1440,10 +1563,11 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
         last_activity: g.last_activity.clone(),
         seed_refused: g.seed_refused,
         seed_last_refusal: g.seed_last_refusal.clone(),
+        // a stopped seed reports the run it had, not a clock that keeps counting
         seed_seconds: g
             .seed_started
             .map(|s| s.elapsed().as_secs() as i64)
-            .unwrap_or(0),
+            .unwrap_or(g.seed_elapsed_secs),
         seed_ratio: {
             let up = g.uploaded_bytes.load(Ordering::SeqCst) as f64;
             let total = meta.as_ref().map(|m| m.total_size).unwrap_or(0) as f64;
@@ -1454,6 +1578,7 @@ fn snapshot(job: &Arc<Mutex<JobInner>>) -> TorrentJobState {
             }
         },
         seed_stop_reason: g.seed_stop_reason.clone(),
+        seed_stopped_by: g.seed_stopped_by.clone(),
         seed_listener: g.seed_listener.clone(),
         seed_ratio_limit: seed_rules.ratio,
         seed_time_limit_secs: seed_rules.time_limit_secs,
@@ -1718,6 +1843,8 @@ fn maybe_auto_seed(job: &Arc<Mutex<JobInner>>, gen: u64, ctx: &SeedCtx) {
         &ctx.lsd,
         limits,
         &ctx.rules,
+        &ctx.outcomes,
+        &ctx.outcome_path,
     ) {
         let mut g = lock_ok(job);
         if g.generation == gen_now {
@@ -2654,6 +2781,113 @@ impl SeedLimits {
     }
 }
 
+/// Who ended a seed. A person stopping a seed and a limit stopping it are different
+/// facts, and the interface has to be able to say which one happened.
+pub const SEED_STOPPED_BY_PERSON: &str = "person";
+
+/// What ended one seed run, and the numbers it ended with. Keyed by infohash and kept
+/// past the run: the manager holds no jobs across a restart, so an ending that only lived
+/// in memory would become a blank "stopped" as soon as the window closed.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SeedOutcome {
+    /// `person`, `ratio` or `time`.
+    pub stopped_by: String,
+    /// The limit's own sentence; `None` when a person stopped it, because a person who
+    /// pressed stop did not hit a limit and no reason is invented for them.
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub uploaded_bytes: u64,
+    #[serde(default)]
+    pub seed_seconds: u64,
+    #[serde(default)]
+    pub stopped_at: String,
+}
+
+/// Which limit ended a seed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedStopKind {
+    Ratio,
+    Time,
+}
+
+impl SeedStopKind {
+    /// The word stored in `SeedOutcome::stopped_by` and reported as `seed_stopped_by`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SeedStopKind::Ratio => "ratio",
+            SeedStopKind::Time => "time",
+        }
+    }
+}
+
+/// How many endings are kept. The file is read one infohash at a time; an unbounded file
+/// would grow for the life of the install.
+const SEED_OUTCOMES_KEPT: usize = 200;
+
+/// The endings a previous run wrote. An unreadable or corrupt file is not something the
+/// caller can act on, and it is never deleted: it is logged and treated as no history,
+/// because inventing an ending would be worse than not knowing one.
+fn load_seed_outcomes(path: &Path) -> HashMap<String, SeedOutcome> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return HashMap::new(),
+        Err(e) => {
+            eprintln!("[seed] cannot read {}: {e}", path.display());
+            return HashMap::new();
+        }
+    };
+    match serde_json::from_str::<HashMap<String, SeedOutcome>>(&text) {
+        Ok(map) => map,
+        Err(e) => {
+            eprintln!(
+                "[seed] {} is not a seed-ending file ({e}); starting with no history",
+                path.display()
+            );
+            HashMap::new()
+        }
+    }
+}
+
+/// Records one ending in memory and, when a file is configured, on disk. A failed write is
+/// logged rather than swallowed: the ending still shows for this run, and the file is what
+/// makes it survive the next one.
+fn record_outcome(
+    outcomes: &Arc<Mutex<HashMap<String, SeedOutcome>>>,
+    path: &Arc<Mutex<Option<PathBuf>>>,
+    infohash: &str,
+    outcome: SeedOutcome,
+) {
+    let snapshot = {
+        let mut map = lock_ok(outcomes);
+        map.insert(infohash.to_string(), outcome);
+        if map.len() > SEED_OUTCOMES_KEPT {
+            let mut by_age: Vec<(String, String)> = map
+                .iter()
+                .map(|(k, v)| (k.clone(), v.stopped_at.clone()))
+                .collect();
+            by_age.sort_by(|a, b| a.1.cmp(&b.1));
+            for (k, _) in by_age.into_iter().take(map.len() - SEED_OUTCOMES_KEPT) {
+                map.remove(&k);
+            }
+        }
+        map.clone()
+    };
+    let target = lock_ok(path).clone();
+    if let Some(target) = target {
+        let bytes = match serde_json::to_vec(&snapshot) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("[seed] cannot serialise seed endings: {e}");
+                return;
+            }
+        };
+        if let Err(e) = crate::durable::write_atomic(&target, &bytes) {
+            eprintln!("[seed] cannot write {}: {e}", target.display());
+        }
+    }
+}
+
 /// When a seed stops on its own. Both limits are optional and both default to none: a
 /// client that was told nothing about limits seeds until it is paused or removed. The
 /// numbers come from the environment like the connection limits, and zero is never a
@@ -2700,19 +2934,38 @@ impl SeedingRules {
     /// are the real byte counters; a torrent with no size has no ratio, so only the time
     /// limit can apply to it.
     pub fn stop_reason(&self, uploaded: u64, total: i64, elapsed: Duration) -> Option<String> {
+        self.stop_limit(uploaded, total, elapsed)
+            .map(|(_, reason)| reason)
+    }
+
+    /// The same check, naming which limit ended the seed: the interface says "stopped at
+    /// the ratio" or "stopped at the time limit", and a reason string alone would have to
+    /// be parsed to tell the two apart.
+    pub fn stop_limit(
+        &self,
+        uploaded: u64,
+        total: i64,
+        elapsed: Duration,
+    ) -> Option<(SeedStopKind, String)> {
         if let Some(limit) = self.ratio {
             if total > 0 {
                 let ratio = uploaded as f64 / total as f64;
                 if ratio >= limit {
-                    return Some(format!("ratio limit reached: {ratio:.2} of {limit:.2}"));
+                    return Some((
+                        SeedStopKind::Ratio,
+                        format!("ratio limit reached: {ratio:.2} of {limit:.2}"),
+                    ));
                 }
             }
         }
         if let Some(secs) = self.time_limit_secs {
             if elapsed >= Duration::from_secs(secs) {
-                return Some(format!(
-                    "time limit reached: seeded {}s of {secs}s",
-                    elapsed.as_secs()
+                return Some((
+                    SeedStopKind::Time,
+                    format!(
+                        "time limit reached: seeded {}s of {secs}s",
+                        elapsed.as_secs()
+                    ),
                 ));
             }
         }
@@ -2943,6 +3196,9 @@ struct SeedCtx {
     lsd: LsdServe,
     limits: Arc<Mutex<SeedLimits>>,
     rules: Arc<Mutex<SeedingRules>>,
+    /// Where a seed this run started on its own records how it ended.
+    outcomes: Arc<Mutex<HashMap<String, SeedOutcome>>>,
+    outcome_path: Arc<Mutex<Option<PathBuf>>>,
     auto: bool,
     /// BEP 16 for a seed this run starts on its own: the mode is read when the worker is
     /// spawned, so an automatic seed obeys what was set at that moment.
@@ -3035,6 +3291,8 @@ fn start_seed_run(
     lsd: &LsdServe,
     limits: SeedLimits,
     rules: &Arc<Mutex<SeedingRules>>,
+    outcomes: &Arc<Mutex<HashMap<String, SeedOutcome>>>,
+    outcome_path: &Arc<Mutex<Option<PathBuf>>>,
 ) -> Result<u16, String> {
     let (listener, listener_kind) = bind_seed_listener()
         .map_err(|e| format!("torrent job {id}: cannot bind a seeding listener: {e}"))?;
@@ -3057,7 +3315,9 @@ fn start_seed_run(
         g.error = None;
         g.last_activity = Some(now_rfc3339());
         g.seed_started = Some(Instant::now());
+        g.seed_elapsed_secs = 0;
         g.seed_stop_reason = None;
+        g.seed_stopped_by = None;
         g.seed_listener = Some(listener_kind.to_string());
         g.super_seed = super_seed;
     }
@@ -3081,6 +3341,8 @@ fn start_seed_run(
     // says off
     let admission = SeedAdmission::new(limits);
     let rules = Arc::clone(rules);
+    let outcomes = Arc::clone(outcomes);
+    let outcome_path = Arc::clone(outcome_path);
     // BEP 16 hands out the scarcest piece first, and "scarcest" is a fact about the whole
     // run, not about one connection: the ledger is created once here and shared by every
     // peer thread this seed will serve.
@@ -3107,6 +3369,8 @@ fn start_seed_run(
                 ledger,
                 admission,
                 rules,
+                outcomes,
+                outcome_path,
             )
         })
         .map_err(|e| format!("torrent job {id}: cannot spawn the seeding thread: {e}"))?;
@@ -3137,6 +3401,8 @@ fn seed_thread(
     ledger: Arc<crate::torrent_superseed::CopyLedger>,
     admission: Arc<SeedAdmission>,
     rules: Arc<Mutex<SeedingRules>>,
+    outcomes: Arc<Mutex<HashMap<String, SeedOutcome>>>,
+    outcome_path: Arc<Mutex<Option<PathBuf>>>,
 ) {
     let _ = listener.set_nonblocking(true);
     // the peer threads carry the listener's port in their name, which is how a run can be
@@ -3155,21 +3421,43 @@ fn seed_thread(
             if let Some(started) = started {
                 let rules_now = *lock_ok(&rules);
                 let up = uploaded.load(Ordering::SeqCst);
-                if let Some(reason) = rules_now.stop_reason(up, meta.total_size, started.elapsed())
+                if let Some((kind, reason)) =
+                    rules_now.stop_limit(up, meta.total_size, started.elapsed())
                 {
-                    let mut g = lock_ok(&job);
-                    g.state = ST_COMPLETED.to_string();
-                    g.seed_stop_reason = Some(reason.clone());
-                    g.last_activity = Some(now_rfc3339());
-                    let evs = g.events.clone();
-                    let id = g.id.clone();
-                    drop(g);
+                    let (infohash, seconds, evs, id) = {
+                        let mut g = lock_ok(&job);
+                        g.state = ST_SEEDED.to_string();
+                        g.seed_stop_reason = Some(reason.clone());
+                        g.seed_stopped_by = Some(kind.as_str().to_string());
+                        // the seed is over: freeze the clock at the run it actually had
+                        g.seed_elapsed_secs = started.elapsed().as_secs() as i64;
+                        g.seed_started = None;
+                        g.last_activity = Some(now_rfc3339());
+                        (
+                            g.infohash.clone(),
+                            g.seed_elapsed_secs as u64,
+                            g.events.clone(),
+                            g.id.clone(),
+                        )
+                    };
                     cancel.store(true, Ordering::SeqCst);
+                    record_outcome(
+                        &outcomes,
+                        &outcome_path,
+                        &infohash,
+                        SeedOutcome {
+                            stopped_by: kind.as_str().to_string(),
+                            reason: Some(reason.clone()),
+                            uploaded_bytes: up,
+                            seed_seconds: seconds,
+                            stopped_at: now_rfc3339(),
+                        },
+                    );
                     eprintln!("[seed] stopped: {reason}");
                     if let Some(e) = evs {
                         e.publish(AppEvent::ItemStateChanged {
                             id,
-                            state: ST_COMPLETED.to_string(),
+                            state: ST_SEEDED.to_string(),
                         });
                     }
                     return;
@@ -4998,13 +5286,18 @@ mod tests {
             &cancel,
         )
         .expect("leech download from our seeder succeeds");
-        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Completed");
-        assert_eq!(stopped.state, "Completed", "the seed stopped itself");
+        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Seeded");
+        assert_eq!(stopped.state, "Seeded", "the seed stopped itself");
         let reason = stopped
             .seed_stop_reason
             .clone()
             .expect("a reason for stopping on its own");
         assert!(reason.contains("ratio limit"), "{reason}");
+        assert_eq!(
+            stopped.seed_stopped_by.as_deref(),
+            Some("ratio"),
+            "the ending names the limit that caused it"
+        );
         assert!(
             stopped.seed_ratio >= 0.5,
             "ratio {} must have crossed the limit",
@@ -5034,13 +5327,18 @@ mod tests {
             .expect("torrent accepted");
         std::thread::sleep(Duration::from_millis(100));
         mgr.seed(&id).expect("seeding accepted");
-        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Completed");
-        assert_eq!(stopped.state, "Completed", "the seed stopped itself");
+        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Seeded");
+        assert_eq!(stopped.state, "Seeded", "the seed stopped itself");
         let reason = stopped
             .seed_stop_reason
             .clone()
             .expect("a reason for stopping on its own");
         assert!(reason.contains("time limit"), "{reason}");
+        assert_eq!(
+            stopped.seed_stopped_by.as_deref(),
+            Some("time"),
+            "the ending names the limit that caused it"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5116,6 +5414,97 @@ mod tests {
         let _ = std::fs::remove_dir_all(&leech_dir);
     }
 
+    /// A person can stop a running seed: the job lands on `Seeded` (the data is complete
+    /// and nothing is serving it), it says a person did it, no limit reason is invented,
+    /// and the seed clock stops with the seed.
+    #[test]
+    fn stop_seeding_stops_a_running_seed_and_says_a_person_did_it() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-stop-person");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let mgr = TorrentManager::new(4);
+        mgr.set_seed_outcome_path(Some(dir.join("outcomes.json")));
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        mgr.seed(&id).expect("seeding accepted");
+        let stopped = mgr
+            .stop_seeding(&id)
+            .expect("a running seed can be stopped");
+        assert_eq!(
+            stopped.state, "Seeded",
+            "the data is complete, the seed ended"
+        );
+        assert_eq!(
+            stopped.seed_stopped_by.as_deref(),
+            Some("person"),
+            "a person stopped it"
+        );
+        assert_eq!(stopped.seed_stop_reason, None, "no invented limit reason");
+        let first = mgr.details(&id).expect("job listed").seed_seconds;
+        std::thread::sleep(Duration::from_millis(1100));
+        let second = mgr.details(&id).expect("job listed").seed_seconds;
+        assert_eq!(first, second, "a stopped seed's clock stops with it");
+        // and a second stop is refused, naming the state it is actually in
+        let err = mgr.stop_seeding(&id).expect_err("nothing is seeding now");
+        assert!(err.contains("not seeding"), "{err}");
+        assert!(err.contains("Seeded"), "names the real state: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The reason a seed stopped survives a restart: a new manager reads the ending from
+    /// the file the first one wrote, so a seed that hit the time limit still says so after
+    /// the app is reopened instead of reverting to a blank "stopped".
+    #[test]
+    fn a_seed_ending_survives_a_new_manager() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let dir = temp_test_dir("seed-ending-restart");
+        std::fs::write(dir.join("fixture.bin"), &fx.payload).expect("pre-place the file");
+        let path = dir.join("outcomes.json");
+        let mgr = TorrentManager::new(4);
+        mgr.set_seed_outcome_path(Some(path.clone()));
+        mgr.set_seeding_rules(SeedingRules {
+            ratio: None,
+            time_limit_secs: Some(1),
+        });
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("torrent accepted");
+        std::thread::sleep(Duration::from_millis(100));
+        mgr.seed(&id).expect("seeding accepted");
+        let stopped = wait_for(&mgr, &id, 15, |s| s.state == "Seeded");
+        assert_eq!(
+            stopped.seed_stopped_by.as_deref(),
+            Some("time"),
+            "the time limit ended it"
+        );
+        let infohash = stopped.infohash.clone();
+        // the app closing: no jobs survive it, the file does
+        drop(mgr);
+        let reopened = TorrentManager::new(4);
+        reopened.set_seed_outcome_path(Some(path));
+        let kept = reopened
+            .seed_outcome(&infohash)
+            .expect("the ending was written to disk");
+        assert_eq!(kept.stopped_by, "time");
+        assert!(
+            kept.reason
+                .as_deref()
+                .unwrap_or_default()
+                .contains("time limit"),
+            "the reason itself is kept: {:?}",
+            kept.reason
+        );
+        assert!(
+            kept.seed_seconds >= 1,
+            "the run it had is kept, not zeroed: {}",
+            kept.seed_seconds
+        );
+        assert!(!kept.stopped_at.is_empty(), "when it ended is kept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The same automatic seed obeys the seeding rules: with a one-second limit it stops
     /// itself and says why.
     #[test]
@@ -5141,7 +5530,7 @@ mod tests {
             .add_from_meta(meta, dir.to_str().expect("dir"))
             .expect("accepted");
         let stopped = wait_for(&mgr, &id, 40, |s| {
-            s.state == "Completed" && s.seed_stop_reason.is_some()
+            s.state == "Seeded" && s.seed_stop_reason.is_some()
         });
         let reason = stopped
             .seed_stop_reason
