@@ -770,6 +770,13 @@ fn isolated_runs(s: &str) -> String {
 }
 
 fn micro(s: impl Into<String>) -> Element<'static, Msg> {
+    micro_c(s, TXT3)
+}
+
+/// The same micro label in a colour the surface asks for. `.hero-speed .micro` sets
+/// `#7E9CCB` on the navy band (index.html:176) while the card labels stay `--txt3`, and the
+/// capitals and letter-spacing are the label's own, not the surface's.
+fn micro_c(s: impl Into<String>, color: Color) -> Element<'static, Msg> {
     // `.micro{letter-spacing:.14em;text-transform:uppercase}` (index.html:86): the page
     // sets every micro label in capitals, so the native one is capitalised here rather
     // than at each of its call sites.
@@ -778,7 +785,7 @@ fn micro(s: impl Into<String>) -> Element<'static, Msg> {
         text(s.clone())
             .size(10.5)
             .font(font_for_bold(&s))
-            .color(TXT3)
+            .color(color)
             .shaping(Shaping::Advanced),
     )
 }
@@ -2071,7 +2078,7 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
 
     let body = col_of(
         vec![
-            txt_c(app.tr("t.live-speed"), 10.5, c(0x7E, 0x9C, 0xCB)),
+            micro_c(app.tr("t.live-speed"), c(0x7E, 0x9C, 0xCB)),
             row_of(
                 vec![
                     bold(speed, 38.0, Color::WHITE),
@@ -2138,27 +2145,127 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// `.drop2{border:1.5px dashed #C7D0E2}` (index.html:189). iced's `Border` has no dash
+/// style, so the outline is drawn: the rounded rectangle is walked as a polyline and the
+/// stroke is laid down in dashes along its length. A solid 1.5px line was the nearest a
+/// container could paint, and it read as a text field rather than as a place to drop.
+struct DashOutline {
+    color: Color,
+    radius: f32,
+    width: f32,
+}
+
+impl canvas::Program<Msg> for DashOutline {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let inset = self.width / 2.0;
+        let (x0, y0) = (inset, inset);
+        let (x1, y1) = (bounds.width - inset, bounds.height - inset);
+        let r = self
+            .radius
+            .min((x1 - x0) / 2.0)
+            .min((y1 - y0) / 2.0)
+            .max(0.0);
+        // The outline, clockwise from the top-left corner's end: straight edge, corner arc,
+        // repeated. The arcs are walked in small steps so the dashes bend with them.
+        let mut pts: Vec<iced::Point> = Vec::new();
+        let arc = |pts: &mut Vec<iced::Point>, cx: f32, cy: f32, from: f32, to: f32| {
+            for i in 0..=12 {
+                let a = from + (to - from) * (i as f32 / 12.0);
+                pts.push(iced::Point::new(cx + r * a.cos(), cy + r * a.sin()));
+            }
+        };
+        use std::f32::consts::{FRAC_PI_2, PI};
+        pts.push(iced::Point::new(x0 + r, y0));
+        pts.push(iced::Point::new(x1 - r, y0));
+        arc(&mut pts, x1 - r, y0 + r, -FRAC_PI_2, 0.0);
+        pts.push(iced::Point::new(x1, y1 - r));
+        arc(&mut pts, x1 - r, y1 - r, 0.0, FRAC_PI_2);
+        pts.push(iced::Point::new(x0 + r, y1));
+        arc(&mut pts, x0 + r, y1 - r, FRAC_PI_2, PI);
+        pts.push(iced::Point::new(x0, y0 + r));
+        arc(&mut pts, x0 + r, y0 + r, PI, PI + FRAC_PI_2);
+        pts.push(iced::Point::new(x0 + r, y0));
+        // Dash 4, gap 3 at a 1.5px stroke: the rhythm a browser gives a dashed 1.5px border.
+        const DASH: f32 = 4.0;
+        const GAP: f32 = 3.0;
+        let mut left = DASH;
+        let mut on = true;
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let seg = (dx * dx + dy * dy).sqrt();
+            if seg <= 0.0001 {
+                continue;
+            }
+            let mut t = 0.0;
+            while t < seg {
+                let step = left.min(seg - t);
+                if on {
+                    let p = |d: f32| a + (b - a) * (d / seg);
+                    frame.stroke(
+                        &canvas::Path::line(p(t), p(t + step)),
+                        canvas::Stroke::default()
+                            .with_color(self.color)
+                            .with_width(self.width),
+                    );
+                }
+                t += step;
+                left -= step;
+                if left <= 0.0001 {
+                    on = !on;
+                    left = if on { DASH } else { GAP };
+                }
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
 fn hero_add(app: &App) -> Element<'static, Msg> {
-    let drop = Element::from(
-        Container::new(col_of(
-            vec![
-                bold(app.tr("t.drop-a-link-magnet-or-torrent"), 12.5, TXT),
-                txt_c(app.tr("t.or-paste-with-ctrl-v"), 11.0, TXT3),
-            ],
-            3.0,
-        ))
-        .width(Length::Fill)
-        .height(Length::Fixed(96.0))
-        .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
-        .style(|_t: &Theme| container::Style {
-            background: Some(c(0xFB, 0xFC, 0xFE).into()),
-            border: iced::border::rounded(R_MD)
-                .width(1.5)
-                .color(c(0xC7, 0xD0, 0xE2)),
-            ..Default::default()
-        }),
-    );
+    let drop = Element::from(iced::widget::stack(vec![
+        Element::from(
+            Container::new(Element::from(text("")))
+                .width(Length::Fill)
+                .height(Length::Fixed(96.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(c(0xFB, 0xFC, 0xFE).into()),
+                    border: iced::border::rounded(R_MD),
+                    ..Default::default()
+                }),
+        ),
+        Element::from(
+            canvas::Canvas::new(DashOutline {
+                color: c(0xC7, 0xD0, 0xE2),
+                radius: R_MD,
+                width: 1.5,
+            })
+            .width(Length::Fill)
+            .height(Length::Fixed(96.0)),
+        ),
+        Element::from(
+            Container::new(col_of(
+                vec![
+                    bold(app.tr("t.drop-a-link-magnet-or-torrent"), 12.5, TXT),
+                    txt_c(app.tr("t.or-paste-with-ctrl-v"), 11.0, TXT3),
+                ],
+                3.0,
+            ))
+            .width(Length::Fill)
+            .height(Length::Fixed(96.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+        ),
+    ]));
     card(col_of(
         vec![
             micro(app.tr("t.add-a-download")),
