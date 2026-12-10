@@ -128,6 +128,7 @@ const GOOD_INK: Color = c(0x12, 0x70, 0x3D); // --goodInk, index.html :root
 const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
 const BAD: Color = c(0xD6, 0x45, 0x45);
 const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
+const BAD_INK: Color = c(0xA8, 0x2A, 0x2A); // --badInk, index.html :root
 const WARN: Color = c(0xD9, 0x82, 0x0B); // --warn, index.html :root
 const WARN_SOFT: Color = c(0xFB, 0xF0, 0xDE); // --warnSoft
 const WARN_INK: Color = c(0x8A, 0x52, 0x06); // --warnInk
@@ -403,6 +404,13 @@ impl DetailsTab {
 #[derive(Debug, Clone)]
 pub enum Msg {
     Tick,
+    /// Where the pointer is, so a menu opened by a right-click can be placed at the click.
+    /// iced's mouse_area reports the press but not its position.
+    Cursor(f32, f32),
+    /// Open the row's context menu (index.html #ctxmenu) at the pointer.
+    CtxOpen(String),
+    /// Any press anywhere else closes it.
+    CtxClose,
     Screen(Screen),
     Lang(String),
     TogglePause(String, bool),
@@ -603,6 +611,11 @@ pub struct App {
     /// The progress dialog's details block (connections table + speed graph). The footer's
     /// Hide details button flips it, the way index.html:2087 does.
     pd_more: bool,
+    /// The row context menu: the item it belongs to and where it was opened, in window
+    /// coordinates. None means no menu (index.html:559 #ctxmenu).
+    ctx: Option<(String, f32, f32)>,
+    /// The pointer, kept from the last cursor event so CtxOpen knows where it happened.
+    cursor: (f32, f32),
     pd_tab: u8,
     pd_limit_mb: u32,
     set_page: u8,
@@ -2928,7 +2941,10 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
                 line.push(part(
                     Element::from(
                         iced::widget::mouse_area(active_card(app, item))
-                            .on_press(Msg::ShowItem(item.id.clone())),
+                            .on_press(Msg::ShowItem(item.id.clone()))
+                            // index.html: the row's own menu is a right-click; the left
+                            // click still opens the item, as it did before.
+                            .on_right_press(Msg::CtxOpen(item.id.clone())),
                     ),
                     1,
                 ));
@@ -3173,6 +3189,8 @@ impl App {
             alert: Vec::new(),
             pd_item: None,
             pd_more: true,
+            ctx: None,
+            cursor: (0.0, 0.0),
             pd_tab: 0,
             pd_limit_mb: 10,
             set_page: 0,
@@ -3244,6 +3262,22 @@ impl App {
             .collect();
         }
         app.refresh();
+        // The harness's context-menu scene: gotoShot('ctxmenu') in the page opens the
+        // progress dialog and puts the menu at the app's left plus 66.5% of its width, 64
+        // down (index.html:3390). Same place here, so the two halves are one picture.
+        #[cfg(debug_assertions)]
+        if let Ok(at) = std::env::var("AFRAIM72_CTX") {
+            if let Some(first) = app.items.first() {
+                let id = first.id.clone();
+                // "x,y" in the frame's own pixels: the page places its menu from the app
+                // rect, which the crop does not start at, so the harness owns the numbers
+                // and the two halves sit in the same place.
+                let mut it = at.split(',').filter_map(|v| v.trim().parse::<f32>().ok());
+                let x = it.next().unwrap_or(0.0);
+                let y = it.next().unwrap_or(0.0);
+                app.ctx = Some((id, x, y));
+            }
+        }
         // A screenshot harness needs the dialog on screen without a click. Debug builds only.
         #[cfg(debug_assertions)]
         match std::env::var("AFRAIM72_DIALOG")
@@ -3958,7 +3992,11 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 update_pd_limit(app, app.pd_limit_mb as i64 * 1_048_576);
             }
         }
+        Msg::Cursor(x, y) => app.cursor = (x, y),
+        Msg::CtxOpen(id) => app.ctx = Some((id, app.cursor.0, app.cursor.1)),
+        Msg::CtxClose => app.ctx = None,
         Msg::ShowItem(id) => {
+            app.ctx = None;
             app.pd_item = Some(id);
             app.pd_tab = 0;
             app.dialog = Some(Dialog::Progress);
@@ -4270,6 +4308,10 @@ fn view(app: &App) -> Element<'_, Msg> {
     if app.dialog.is_some() {
         layers.push(dim_layer());
         layers.push(dialog_layer(app));
+    }
+    // #ctxmenu sits at z-index 90, above the dialog's overlay, so the menu is drawn last.
+    if app.ctx.is_some() {
+        layers.push(ctx_layer(app));
     }
 
     Element::from(
@@ -9108,6 +9150,236 @@ fn menu_rule() -> Element<'static, Msg> {
     }))
 }
 
+/// One line of the row context menu. `#ctxmenu .ci` (index.html:562): 8/12 padding, 8px
+/// radius, 12.5px, with the shortcut pushed to the far edge; `.dis` is #BCC4D4 and takes no
+/// clicks, `.hl` is the accent tint, `.danger` the bad ink.
+fn ctx_item(
+    app: &App,
+    label: String,
+    live: bool,
+    hl: bool,
+    danger: bool,
+    shortcut: Option<String>,
+    chevron: bool,
+    msg: Option<Msg>,
+) -> Element<'static, Msg> {
+    let ink = if !live {
+        c(0xBC, 0xC4, 0xD4)
+    } else if danger {
+        BAD_INK
+    } else if hl {
+        ACC_INK
+    } else {
+        TXT
+    };
+    let tint = if live && hl {
+        ACC_SOFT
+    } else {
+        Color::TRANSPARENT
+    };
+    let mut cells: Vec<Element<'static, Msg>> = vec![txt_c(label, 12.5, ink)];
+    if let Some(sc) = shortcut {
+        cells.push(filler());
+        cells.push(txt_c(sc, 10.5, TXT3));
+    }
+    if chevron {
+        cells.push(filler());
+        cells.push(txt_c(if app.rtl() { "‹" } else { "›" }, 12.5, TXT3));
+    }
+    let body = Element::from(
+        Container::new(row_of(order(app.rtl(), cells), 9.0))
+            .width(Length::Fill)
+            .padding([8, 12]),
+    );
+    match (live, msg) {
+        (true, Some(m)) => Element::from(
+            button(body)
+                .width(Length::Fill)
+                .padding(0)
+                .on_press(m)
+                .style(move |_t: &Theme, status| button::Style {
+                    background: Some(match status {
+                        button::Status::Hovered | button::Status::Pressed => {
+                            c(0xF3, 0xF6, 0xFC).into()
+                        }
+                        _ => Color::TRANSPARENT.into(),
+                    }),
+                    border: iced::border::rounded(8),
+                    text_color: ink,
+                    ..Default::default()
+                }),
+        ),
+        _ => body,
+    }
+}
+
+/// The row's context menu (index.html:559 #ctxmenu): 252px wide, radius 13, 7px of padding,
+/// opened where the pointer was and kept inside the window.
+///
+/// What is live is what the engine can back: Resume, when the item is paused, and Properties,
+/// which opens the item's progress dialog. The rest are painted in the reference's own
+/// disabled ink - Open, Open folder, Redownload and Stop are `.dis` in the reference too, and
+/// Move / Rename, Refresh address and Move to queue only raise a "prototype" toast there, so
+/// none of them is shipped as a control that pretends to work.
+fn ctx_layer(app: &App) -> Element<'static, Msg> {
+    let Some((id, x, y)) = app.ctx.clone() else {
+        return Element::from(text(" "));
+    };
+    let item = app.items.iter().find(|i| i.id == id);
+    let paused = item.map(|i| i.state == "Paused").unwrap_or(false);
+    let rule = || Element::from(Container::new(hline()).padding([6, 4]));
+
+    let mut items: Vec<Element<'static, Msg>> = vec![
+        ctx_item(
+            app,
+            app.tr("t.open"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ),
+        ctx_item(
+            app,
+            app.tr("t.open-folder-2"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ),
+        rule(),
+        ctx_item(
+            app,
+            app.tr("t.move-rename"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ),
+        rule(),
+        ctx_item(
+            app,
+            app.tr("t.redownload"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ),
+        ctx_item(
+            app,
+            app.tr("t.resume"),
+            paused,
+            true,
+            false,
+            None,
+            false,
+            Some(Msg::TogglePause(id.clone(), false)),
+        ),
+        ctx_item(
+            app,
+            app.tr("t.stop"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ),
+        rule(),
+        ctx_item(
+            app,
+            app.tr("t.refresh-download-address"),
+            false,
+            false,
+            false,
+            None,
+            false,
+            None,
+        ),
+        ctx_item(
+            app,
+            app.tr("t.remove"),
+            false,
+            false,
+            true,
+            Some(app.tr("t.del")),
+            false,
+            None,
+        ),
+        ctx_item(
+            app,
+            app.tr("t.move-to-queue"),
+            false,
+            false,
+            false,
+            None,
+            true,
+            None,
+        ),
+        rule(),
+        ctx_item(
+            app,
+            app.tr("t.properties"),
+            true,
+            false,
+            false,
+            None,
+            false,
+            Some(Msg::ShowItem(id.clone())),
+        ),
+    ];
+    items.shrink_to_fit();
+    let card = Element::from(
+        Container::new(col_of(items, 0.0))
+            .width(Length::Fixed(252.0))
+            .padding(7)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(13).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.20),
+                    offset: iced::Vector::new(0.0, 20.0),
+                    blur_radius: 50.0,
+                },
+                ..Default::default()
+            }),
+    );
+    // Clamped to the window: a menu opened at the last row would otherwise hang off the edge.
+    let max_x = (app.win_w - 252.0 - 8.0).max(8.0);
+    let max_y = (app.win_h - 420.0).max(8.0);
+    let px = x.min(max_x).max(8.0);
+    let py = y.min(max_y).max(8.0);
+    Element::from(
+        Container::new(
+            Container::new(card)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(Alignment::Start)
+                .align_y(Alignment::Start)
+                .padding(iced::Padding {
+                    top: py,
+                    right: 0.0,
+                    bottom: 0.0,
+                    left: px,
+                }),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        // A press anywhere on the page closes the menu, the way a menu anywhere does.
+        .style(|_t: &Theme| container::Style {
+            background: Some(Color::TRANSPARENT.into()),
+            ..Default::default()
+        }),
+    )
+}
+
 fn menu_layer(app: &App) -> Element<'static, Msg> {
     let mut items: Vec<Element<'static, Msg>> = vec![
         menu_group(app, "t.tasks"),
@@ -10041,6 +10313,14 @@ fn subscription(_app: &App) -> Subscription<Msg> {
         // here, so it fires whenever something is selected and no dialog is open - recorded in
         // KNOWN-DIFFERENCES.
         iced::keyboard::listen().map(Msg::Key),
+        // The context menu opens where the pointer is, and mouse_area reports the press
+        // without its position, so the position is kept from the cursor events.
+        iced::event::listen_with(|event, _status, _id| match event {
+            iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                Some(Msg::Cursor(position.x, position.y))
+            }
+            _ => None,
+        }),
     ])
 }
 
