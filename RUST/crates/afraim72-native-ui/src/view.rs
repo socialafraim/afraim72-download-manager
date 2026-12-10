@@ -1850,12 +1850,11 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
                         pad_x,
                         Msg::Screen(Screen::Downloads),
                     ),
-                    tab_pill_link(
-                        app.tr("t.queues"),
-                        app.screen == Screen::Torrents,
-                        pad_x,
-                        Msg::Screen(Screen::Torrents),
-                    ),
+                    // The reference's Queues pill is data-open="scheduler" (index.html:1153):
+                    // it opens the Scheduler, and there is no queues page in the old interface
+                    // to match. The pill stays lit never, like the grabber's, because it opens
+                    // a dialog rather than switching a screen.
+                    tab_pill_link(app.tr("t.queues"), false, pad_x, Msg::Scheduler),
                     tab_pill_link(app.tr("t.video-grabber"), false, pad_x, Msg::AddVideo),
                     tab_pill_link(
                         app.tr("nav.settings"),
