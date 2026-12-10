@@ -2,7 +2,7 @@
   "_note": "sha256 of every file whose behaviour is what check.mjs measures: this directory's tools, the policy files in RUST/web/i18n, and the page files the check scans. Locale packs, en.json, runs.json, patches/ and translate/ are not covered because they change on purpose. A mismatch means the tree has a different copy of a file than the gate was written against, not that the manifest is stale.",
   "_command": "node RUST/tools/i18n/manifest.mjs --write",
   "files": {
-    "RUST/tools/i18n/check.mjs": "32aedce86b00fad5bad94ae2109f6044660768efbecf87626810301ace277fc1",
+    "RUST/tools/i18n/check.mjs": "bff0dc4fc684f77852f28631e45237fa0955f1cf55601b814e57acaa82606015",
     "RUST/tools/i18n/chunks.mjs": "a4f2556bcc99bf6ea77f23ebc295e5b08afdd6ea03ae9c1313e53f3f248097fc",
     "RUST/tools/i18n/dnt.mjs": "8eb9b6fe4950f197d3ee0e1c39627e2709ba7b8c77a30686479087dc86cf12b6",
     "RUST/tools/i18n/embedded.mjs": "231c62dc1570b893ab863cf124abe1a304be5ecfe4be95f9cdc47d7d9149fff6",

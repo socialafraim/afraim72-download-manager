@@ -259,10 +259,27 @@ for (const k of enKeys) {
 if (artifactMissing.length) warnings.push(`catalog.build.json has no entry for ${artifactMissing.length} catalog key(s), so the artifact is older than the catalog (the builder regenerates it): ${artifactMissing.join(' ')}`);
 
 // Data keys (numbers and units the engine prints) are not language, so they are counted apart.
+// ---- a key the native interface's own sources name is painted, even though the page never will
+// This scan reads the five page files only, so a key the iced build paints used to look unclaimed
+// until somebody copied it into NATIVE_UI_KEYS by hand. That was a manual step for every
+// native-only key, and a key view.rs paints is painted. The Rust pass strips comments and
+// #[cfg(test)] modules the same way the shell check does, and it does NOT widen `used`: that set
+// still means the page, because `both` has to keep meaning page-and-native or its warning fires
+// for every native key.
+const nativeUiUses = new Set();
+for (const file of rustSources(path.join(REPO, 'RUST', 'crates', 'afraim72-native-ui', 'src'))) {
+  // Any quoted literal that IS a catalogue key counts, not just the t.* namespace: the native
+  // interface paints set.*, about.* and td.* too, and a t.-only pattern would have missed every
+  // one of them and quietly reported the same unclaimed keys it was written to stop reporting.
+  for (const m of stripRust(fs.readFileSync(file, 'utf8')).matchAll(/"([^"\\\n]+)"/g)) {
+    if (enSet.has(m[1])) nativeUiUses.add(m[1]);
+  }
+}
 const paintedKeys = enKeys.filter((k) => used.has(k) && !dntKeys.has(k));
+const nativePainted = enKeys.filter((k) => !used.has(k) && !dntKeys.has(k) && nativeUiUses.has(k));
 const nativeKeys = enKeys.filter((k) => !used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
 const bothKeys = enKeys.filter((k) => used.has(k) && nativeSet.has(k) && !dntKeys.has(k));
-const neitherKeys = enKeys.filter((k) => !used.has(k) && !nativeSet.has(k) && !dntKeys.has(k));
+const neitherKeys = enKeys.filter((k) => !used.has(k) && !nativeSet.has(k) && !dntKeys.has(k) && !nativeUiUses.has(k));
 // ---- a key the interface has asked for but this tree's page does not paint yet
 // The catalogue and the page land in separate branches, so a key asked for during a page rebuild is
 // briefly unclaimed. Listing it here with the page and the reason keeps it a warning with a name
@@ -273,10 +290,11 @@ const pendingFile = path.join(META, 'pending-consumer.json');
 const pendingDoc = fs.existsSync(pendingFile) ? JSON.parse(fs.readFileSync(pendingFile, 'utf8')) : { keys: {} };
 const pendingKeys = new Set(Object.keys(pendingDoc.keys || {}));
 const unclaimed = neitherKeys.filter((k) => !pendingKeys.has(k));
-for (const k of unclaimed) errors.push(`key in en.json that neither the page nor any native declaration names: ${k}`);
+for (const k of unclaimed) errors.push(`key in en.json that nothing names - not the page, not a native declaration, not the native interface's sources: ${k}`);
 for (const k of pendingKeys) {
   if (!enSet.has(k)) errors.push(`pending-consumer.json names a key that is not in en.json: ${k}`);
   else if (used.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the page paints it now; delete the entry`);
+  else if (nativeUiUses.has(k)) errors.push(`pending-consumer.json still lists ${k}, but the native interface's sources paint it now; delete the entry`);
 }
 if (pendingKeys.size) warnings.push(`${pendingKeys.size} key(s) asked for by the interface are declared in pending-consumer.json because this tree's page does not paint them yet: ${[...pendingKeys].join(' ')}`);
 for (const k of bothKeys) warnings.push(`key painted by the page and also declared native: ${k}`);
@@ -288,7 +306,9 @@ if (catShell.length && rustUses.size === 0) {
 } else if (shellOrphan.length) {
   warnings.push(`${shellOrphan.length} native-shell key(s) have no consumer: no Rust source names them and the page does not paint them: ${shellOrphan.join(' ')}`);
 }
-if (shellNamed.length) console.log(`${shellNamed.length} native-shell key(s) a Rust source names: ${shellNamed.map((k) => `${k} (${rustUses.get(k).join(', ')})`).join(' · ')}\n`);
+// Not under --json: this line went to stdout before the JSON document, so `check.mjs --json` printed a
+// sentence and then an object and no parser could read it. The text report is unchanged.
+if (shellNamed.length && !asJson) console.log(`${shellNamed.length} native-shell key(s) a Rust source names: ${shellNamed.map((k) => `${k} (${rustUses.get(k).join(', ')})`).join(' · ')}\n`);
 
 // ---- the allow-list audit: every excuse carries a narrow category, and a sentence is not one
 const allowDoc = JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8'));
@@ -425,14 +445,20 @@ if (update) {
 }
 
 if (asJson) {
-  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, mixed_digits: mixedDigitValues, artifact_drift: artifactDrift, artifact_missing: artifactMissing.length, non_latin_digits: nonLatinDigitValues, report, errors, warnings }, null, 2));
+  console.log(JSON.stringify({ keys: enKeys.length, painted: paintedKeys.length, native: nativeKeys.length, both: bothKeys.length, neither: neitherKeys.length, native_source: declared ? declared.file : "none", native_painted: nativePainted.length, neither_pending: neitherKeys.filter((k) => pendingKeys.has(k)).length, neither_unaccounted: neitherKeys.filter((k) => !pendingKeys.has(k)).length, tagged_native: taggedNative, tagged_catalogue: taggedCatalogue, mixed_digits: mixedDigitValues, artifact_drift: artifactDrift, artifact_missing: artifactMissing.length, non_latin_digits: nonLatinDigitValues, report, errors, warnings }, null, 2));
 } else {
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`${enKeys.length} keys in the English source (${dntKeys.size} are data, not language)\n`);
   console.log(`${taggedNative} native key value(s) carry markup (must be 0), against ${taggedCatalogue} catalogue value(s) that do and are painted by the page as HTML\n`);
   console.log(`${artifactDrift} value(s) where catalog.build.json and en.json disagree (must be 0)\n`);
   console.log(`${mixedDigitValues} value(s) mix digit sets (must be 0), against ${nonLatinDigitValues} value(s) whose every number is in a non-Latin set\n`);
-  console.log(`${paintedKeys.length} keys painted by the page, ${nativeKeys.length + bothKeys.length} declared native (${declared ? declared.file : 'none'} plus the catalog\'s native-shell), ${neitherKeys.length} neither (must be 0)\n`);
+  // A neither key that is declared in pending-consumer.json is not a failure - it is a key asked
+  // for and not painted yet - so the line says which of the two numbers it is printing. It said
+  // "must be 0" over a number the tool permits to be 4, and a requirement printed beside a number
+  // that does not meet it is how people learn to stop reading the line.
+  const neitherPending = neitherKeys.filter((k) => pendingKeys.has(k)).length;
+  const neitherOpen = neitherKeys.length - neitherPending;
+  console.log(`${paintedKeys.length} keys painted by the page, ${nativePainted.length} painted by the native interface's sources, ${nativeKeys.length + bothKeys.length} declared native (${declared ? declared.file : 'none'} plus the catalog\'s native-shell), ${neitherKeys.length} neither (${neitherPending} of them declared in pending-consumer.json, so not a failure; ${neitherOpen} unaccounted and must be 0)\n`);
   console.log(pad('lang', 8) + pad('name', 24) + pad('translated', 12) + pad('coverage', 10) + pad('claim', 8) + pad('target', 8) + 'status');
   for (const r of report) {
     console.log(pad(r.code, 8) + pad(r.name.slice(0, 22), 24) + pad(`${r.translated}/${r.total}`, 12) + pad(`${r.coverage}%`, 10) + pad(r.claim ? `${r.claim}%` : '-', 8) + pad(`${r.target}%`, 8) + r.status + (r.coverage < r.target ? '  (short by ' + (Math.round((r.target - r.coverage) * 10) / 10) + ')' : ''));
