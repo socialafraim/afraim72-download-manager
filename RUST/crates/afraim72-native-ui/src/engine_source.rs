@@ -99,6 +99,13 @@ impl view::Source for EngineSource {
                     .iter()
                     .map(|s| (s.received as f32 / s.span().max(1) as f32).clamp(0.0, 1.0))
                     .collect(),
+                // The same segments, as bytes: the progress dialog's connections table prints
+                // what each one has received against its own span.
+                seg_bytes: i
+                    .seg
+                    .iter()
+                    .map(|s| (s.received.max(0), s.span().max(0)))
+                    .collect(),
                 // `DownloadItem` carries no resumability field, so there is nothing here to
                 // report and the flag is false: the part count is not evidence, because a
                 // single-stream item with range support resumes and a segmented item is not

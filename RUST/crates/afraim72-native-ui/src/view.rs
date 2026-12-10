@@ -124,6 +124,7 @@ const TXT3: Color = c(0x77, 0x84, 0x9B);
 const ACC: Color = c(0x1B, 0x70, 0xDB);
 const ACC_SOFT: Color = c(0xE8, 0xF0, 0xFD);
 const GOOD: Color = c(0x18, 0x9A, 0x54);
+const GOOD_INK: Color = c(0x12, 0x70, 0x3D); // --goodInk, index.html :root
 const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
 const BAD: Color = c(0xD6, 0x45, 0x45);
 const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
@@ -167,6 +168,10 @@ pub struct Item {
     /// and the engine has the figure in `DownloadItem.seg`. Without it every bar on a
     /// multi-part row is grey at any progress, which reads as a stalled item.
     pub seg_frac: Vec<f32>,
+    /// Each segment's own byte span and how much of it has arrived, in the engine's order:
+    /// (received, span). The progress dialog's connections table prints the received bytes
+    /// per connection, and the reference gets them from the same place (parts[].frac*size).
+    pub seg_bytes: Vec<(i64, i64)>,
     pub resumable: bool,
     /// The item's own byte cap from the engine; 0 means no per-item cap.
     pub limit_bps: i64,
@@ -431,6 +436,8 @@ pub enum Msg {
     PickFormat(usize),
     ShowItem(String),
     PdTab(u8),
+    /// The progress dialog's Hide details / Show details.
+    PdMore(bool),
     PdLimitOn(bool),
     PdLimitSlide(u32),
     PdLimitApply,
@@ -593,6 +600,9 @@ pub struct App {
     scene: bool,
     alert: Vec<String>,
     pd_item: Option<String>,
+    /// The progress dialog's details block (connections table + speed graph). The footer's
+    /// Hide details button flips it, the way index.html:2087 does.
+    pd_more: bool,
     pd_tab: u8,
     pd_limit_mb: u32,
     set_page: u8,
@@ -3183,6 +3193,7 @@ impl App {
             scene: scene_fixture(),
             alert: Vec::new(),
             pd_item: None,
+            pd_more: true,
             pd_tab: 0,
             pd_limit_mb: 10,
             set_page: 0,
@@ -3559,6 +3570,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         // Browse opens the picker from inside Settings, so closing it goes back there
         // rather than dropping the window behind the page the user was working on.
+        Msg::PdMore(on) => app.pd_more = on,
         Msg::CloseDialog => {
             app.dialog = if app.dialog == Some(Dialog::Picker) && app.pick_mode == 4 {
                 Some(Dialog::Settings)
@@ -7016,15 +7028,14 @@ fn pd_stat(app: &App, key: &str, value: String) -> Element<'static, Msg> {
                         .align_x(al),
                 ),
                 Element::from(
-                    Container::new(bold(ltr_run(&value), 13.0, TXT))
+                    Container::new(bold(ltr_run(&value), 13.5, TXT))
                         .width(Length::Fill)
                         .align_x(al),
                 ),
             ],
-            3.0,
+            2.0,
         ))
-        .width(Length::Fill)
-        .padding([4, 4]),
+        .width(Length::Fill),
     )
 }
 
@@ -7043,6 +7054,385 @@ fn pd_check(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
         } else {
             Alignment::Start
         }),
+    )
+}
+
+/// A one-pixel rule. iced's containers take a border on all four sides or none, and the
+/// reference's dialog head, table head and footer each carry a single line
+/// (index.html:464 .dlg-foot, :724 .ct-head).
+fn rule(color: Color) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fixed(1.0))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(color.into()),
+                ..Default::default()
+            }),
+    )
+}
+
+/// A run in the page's monospace face: `.pdurl` (index.html:707) and `.ct-row .kb` (:728).
+fn mono(s: String, size: f32, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        text(s)
+            .size(size)
+            .font(iced::Font::MONOSPACE)
+            .color(color)
+            .shaping(Shaping::Advanced),
+    )
+}
+
+fn pd_dot(size: f32, color: Color) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(text(" "))
+            .width(Length::Fixed(size))
+            .height(Length::Fixed(size))
+            .style(move |_t: &Theme| container::Style {
+                background: Some(color.into()),
+                border: iced::border::rounded(99),
+                ..Default::default()
+            }),
+    )
+}
+
+/// What one connection is doing, from its own fraction: the state word and the colour the
+/// reference gives it (index.html:3296 connState, :730 .ct-row.done).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Conn {
+    Done,
+    Active,
+    Waiting,
+}
+
+/// One row per segment the engine reports, in its own order: the number, the bytes that
+/// segment has received, and the state word the reference prints for that fraction.
+fn conn_rows(tr: &dyn Fn(&str) -> String, item: &Item) -> Vec<(String, String, String, Conn)> {
+    item.seg_bytes
+        .iter()
+        .enumerate()
+        .map(|(i, (received, span))| {
+            let frac = if *span > 0 {
+                *received as f32 / *span as f32
+            } else {
+                0.0
+            };
+            let (info, state) = if frac >= 1.0 {
+                (tr("t.status-completed"), Conn::Done)
+            } else if frac > 0.0 {
+                (tr("t.status-receiving-data"), Conn::Active)
+            } else {
+                (tr("t.status-send-get"), Conn::Waiting)
+            };
+            ((i + 1).to_string(), human_bytes(*received), info, state)
+        })
+        .collect()
+}
+
+/// `.pdline` (index.html:711): a 16px --track pill, the accent fill under it, and the page's
+/// eight white separators laid over both at 55% opacity.
+struct PdLine {
+    value: f32,
+}
+
+impl canvas::Program<Msg> for PdLine {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        let pill = |x: f32, width: f32| {
+            canvas::Path::rounded_rectangle(
+                iced::Point::new(x, 0.0),
+                iced::Size::new(width, h),
+                iced::border::radius(99.0),
+            )
+        };
+        frame.fill(&pill(0.0, w), TRACK);
+        let v = self.value.clamp(0.0, 1.0);
+        if v > 0.0 {
+            frame.fill(&pill(0.0, (w * v).max(h)), ACC);
+        }
+        for k in 1..8 {
+            let x = w * k as f32 / 8.0;
+            frame.fill_rectangle(
+                iced::Point::new(x - 1.0, 0.0),
+                iced::Size::new(2.0, h),
+                Color::from_rgba(1.0, 1.0, 1.0, 0.55),
+            );
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// `.startbar` (index.html:714): one cell per connection, the finished ones in the accent,
+/// the one inside the download in the light half of the page's hatch pair, the rest on
+/// --track. 3px apart, 16px tall, 2px of margin above and 10 below.
+fn start_bar(segs: &[(i64, i64)], rtl: bool) -> Element<'static, Msg> {
+    let mut cells: Vec<Element<'static, Msg>> = Vec::with_capacity(segs.len());
+    for (received, span) in segs {
+        let frac = if *span > 0 {
+            *received as f32 / *span as f32
+        } else {
+            0.0
+        };
+        let color = if frac >= 1.0 {
+            ACC
+        } else if frac > 0.0 {
+            c(0xA9, 0xCB, 0xF4)
+        } else {
+            TRACK
+        };
+        cells.push(Element::from(
+            Container::new(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(16.0))
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(color.into()),
+                    border: iced::border::rounded(4),
+                    ..Default::default()
+                }),
+        ));
+    }
+    Element::from(
+        Container::new(row_of(order(rtl, cells), 3.0))
+            .width(Length::Fill)
+            .padding(iced::Padding {
+                top: 2.0,
+                right: 0.0,
+                bottom: 10.0,
+                left: 0.0,
+            }),
+    )
+}
+
+/// `.pdmeta` (index.html:704): the URL and status rows in one recessed card, their labels in
+/// a 64px column, upper-cased and tracked, the URL in the monospace accent and the status as
+/// the pulsing dot plus its word.
+fn pd_meta(app: &App, item: &Item) -> Element<'static, Msg> {
+    let label = |k: &str| -> Element<'static, Msg> { fixed(micro(app.tr(k)), 64.0) };
+    let url = mono(
+        ltr_run(if item.url.is_empty() {
+            &item.host
+        } else {
+            &item.url
+        }),
+        11.5,
+        ACC,
+    );
+    let status = row_of(
+        order(
+            app.rtl(),
+            vec![
+                pd_dot(7.0, ACC),
+                bold(app.tr("t.status-receiving-data"), 12.5, ACC_INK),
+            ],
+        ),
+        8.0,
+    );
+    let rows = vec![
+        row_of(
+            order(
+                app.rtl(),
+                vec![
+                    label("t.url"),
+                    Element::from(Container::new(url).width(Length::Fill)),
+                ],
+            ),
+            12.0,
+        ),
+        row_of(order(app.rtl(), vec![label("t.status"), status]), 12.0),
+    ];
+    Element::from(
+        Container::new(col_of(rows, 7.0))
+            .width(Length::Fill)
+            .padding([11, 13])
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// The details block the progress dialog's Hide details button folds away
+/// (index.html:2045 #pdMore): the connections card and the speed card, in that order.
+fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
+    if !app.pd_more {
+        return Element::from(Container::new(text(" ")).height(Length::Fixed(0.0)));
+    }
+    let rows = conn_rows(&|k| app.tr(k), item);
+    let mut table: Vec<Element<'static, Msg>> = vec![
+        Element::from(
+            Container::new(row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        fixed(bold(app.tr("t.n"), 10.5, TXT3), 44.0),
+                        Element::from(
+                            Container::new(bold(app.tr("t.downloaded"), 10.5, TXT3))
+                                .width(Length::Fill),
+                        ),
+                        fixed(bold(app.tr("t.info"), 10.5, TXT3), 150.0),
+                    ],
+                ),
+                10.0,
+            ))
+            .width(Length::Fill)
+            .height(Length::Fixed(32.0))
+            .padding([0, 12])
+            .align_y(Alignment::Center)
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                ..Default::default()
+            }),
+        ),
+        rule(LINE),
+    ];
+    if rows.is_empty() {
+        table.push(Element::from(
+            Container::new(txt_c(
+                app.tr("t.no-connections-reported-by-the-engine-yet"),
+                11.5,
+                TXT3,
+            ))
+            .padding([10, 12]),
+        ));
+    } else {
+        let total = rows.len();
+        for (i, (num, got, info, state)) in rows.into_iter().enumerate() {
+            let ink = match state {
+                Conn::Done => GOOD_INK,
+                Conn::Active | Conn::Waiting => TXT2,
+            };
+            let mini = match state {
+                Conn::Done => GOOD,
+                Conn::Active => ACC,
+                Conn::Waiting => TXT3,
+            };
+            table.push(Element::from(
+                Container::new(row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            fixed(bold(num, 11.0, TXT3), 44.0),
+                            fixed(mono(ltr_run(&got), 11.5, ink), 150.0),
+                            Element::from(
+                                Container::new(row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![pd_dot(6.0, mini), txt_c(info, 11.5, ink)],
+                                    ),
+                                    7.0,
+                                ))
+                                .width(Length::Fill),
+                            ),
+                        ],
+                    ),
+                    10.0,
+                ))
+                .width(Length::Fill)
+                .height(Length::Fixed(31.0))
+                .padding([0, 12])
+                .align_y(Alignment::Center),
+            ));
+            if i + 1 < total {
+                table.push(rule(LINE));
+            }
+        }
+    }
+    let count = if item.seg_bytes.is_empty() {
+        String::new()
+    } else {
+        filled(
+            app,
+            "t.connections-2",
+            &[
+                ("{0}", &item.seg_bytes.len().to_string()),
+                ("{1}", &human_bytes(item.size)),
+            ],
+        )
+    };
+    let conn_card = panel_card(col_of(
+        vec![
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        micro(app.tr("t.start-positions-download-progress-by-connections")),
+                        filler(),
+                        micro(count),
+                    ],
+                ),
+                8.0,
+            ),
+            start_bar(&item.seg_bytes, app.rtl()),
+            Element::from(
+                Container::new(col_of(table, 0.0))
+                    .width(Length::Fill)
+                    .style(|_t: &Theme| container::Style {
+                        background: Some(CARD.into()),
+                        border: iced::border::rounded(10).width(1.0).color(LINE),
+                        ..Default::default()
+                    }),
+            ),
+        ],
+        0.0,
+    ));
+    let speed_card = panel_card(col_of(
+        vec![
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        micro(app.tr("t.speed-last-60-s")),
+                        filler(),
+                        bold(fmt_speed(item.speed_bps), 12.0, ACC_INK),
+                    ],
+                ),
+                8.0,
+            ),
+            Element::from(
+                canvas::Canvas::new(Spark {
+                    samples: app.spd_hist.clone(),
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(70.0)),
+            ),
+        ],
+        6.0,
+    ));
+    Element::from(
+        Container::new(col_of(vec![conn_card, speed_card], 10.0))
+            .width(Length::Fill)
+            .padding(iced::Padding {
+                top: 12.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            }),
+    )
+}
+
+/// `.canvas-card` (index.html:549): the recessed panel the details block's two cards sit in.
+fn panel_card(inner: Element<'static, Msg>) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(inner)
+            .width(Length::Fill)
+            .padding([10, 12])
+            .style(|_t: &Theme| container::Style {
+                background: Some(SURFACE3.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
     )
 }
 
@@ -7066,14 +7456,19 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         .rsplit_once('.')
         .map(|(_, e)| e.to_uppercase())
         .unwrap_or_default();
+    // .fbadge (index.html:437) in the dialog head (:320): a blue gradient tile with the
+    // ink set to #0B1220, so the extension reads dark on the accent, not white.
+    let badge_bg = iced::gradient::Linear::new(150.0_f32.to_radians())
+        .add_stop(0.0, c(0x4D, 0x9B, 0xF0))
+        .add_stop(1.0, c(0x12, 0x59, 0xBE));
     let badge = Element::from(
-        Container::new(bold(ext, 9.0, ACC))
+        Container::new(bold(ext, 9.0, c(0x0B, 0x12, 0x20)))
             .width(Length::Fixed(40.0))
             .height(Length::Fixed(40.0))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
-            .style(|_t: &Theme| container::Style {
-                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+            .style(move |_t: &Theme| container::Style {
+                background: Some(badge_bg.into()),
                 border: iced::border::rounded(11),
                 ..Default::default()
             }),
@@ -7094,6 +7489,20 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                 // The head's chip is the state's own word ("Downloading"), while the Status
                 // row below says "Receiving data...". Two strings for two jobs.
                 chip(state_label(|k| app.tr(k), &item.state), None),
+                // #pdMin (index.html:2011): the reference's own minimize, ahead of the close.
+                // Minimizing closes the dialog and the download keeps running in the list,
+                // which is what the button's title says it does, so it is backed rather than
+                // shipped inert.
+                Element::from(
+                    button(txt_c("–", 13.0, TXT3))
+                        .padding([4, 7])
+                        .on_press(Msg::CloseDialog)
+                        .style(|_t: &Theme, _s| button::Style {
+                            background: None,
+                            text_color: TXT3,
+                            ..Default::default()
+                        }),
+                ),
                 Element::from(
                     button(txt_c("✕", 13.0, TXT3))
                         .padding([4, 7])
@@ -7123,12 +7532,12 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                     .align_x(Alignment::Center),
                             )
                             .width(Length::Fill)
-                            .padding([7, 10])
+                            .padding([8, 10])
                             .on_press(Msg::PdTab(*i))
                             .style(move |_t: &Theme, _s| {
                                 button::Style {
                                     background: Some(if on { CARD } else { PILLS_BG }.into()),
-                                    border: iced::border::rounded(999),
+                                    border: iced::border::rounded(9),
                                     text_color: TXT,
                                     ..Default::default()
                                 }
@@ -7137,13 +7546,13 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                     })
                     .collect(),
             ),
-            2.0,
+            4.0,
         ))
         .width(Length::Fill)
-        .padding(3)
+        .padding(4)
         .style(|_t: &Theme| container::Style {
             background: Some(PILLS_BG.into()),
-            border: iced::border::rounded(999),
+            border: iced::border::rounded(R_MD),
             ..Default::default()
         }),
     );
@@ -7270,7 +7679,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                 pd_stat(app, "t.downloaded", done),
                             ],
                         ),
-                        8.0,
+                        18.0,
                     ),
                     row_of(
                         order(
@@ -7280,7 +7689,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                 pd_stat(app, "t.time-left", dash.clone()),
                             ],
                         ),
-                        8.0,
+                        18.0,
                     ),
                     row_of(
                         order(
@@ -7294,85 +7703,36 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                 pd_stat(app, "t.connections", item.parts.to_string()),
                             ],
                         ),
-                        8.0,
+                        18.0,
                     ),
                 ],
-                8.0,
+                13.0,
             );
             col_of(
                 vec![
-                    row_of(
-                        order(
-                            app.rtl(),
-                            vec![
-                                txt_c(app.tr("t.url"), 11.0, TXT3),
-                                // The whole URL as text, the way the reference shows it
-                                // (<b class="pdurl">, no anchor): the host alone is a
-                                // summary, and a link here would be behaviour the old
-                                // interface does not have.
-                                bold(
-                                    ltr_run(if item.url.is_empty() {
-                                        &item.host
-                                    } else {
-                                        &item.url
-                                    }),
-                                    11.5,
-                                    TXT,
-                                ),
-                            ],
-                        ),
-                        10.0,
-                    ),
-                    // The reference's Status tab carries a STATUS row under the URL: the
-                    // state again, as a chip with its dot, not only in the dialog head.
-                    row_of(
-                        order(
-                            app.rtl(),
-                            vec![
-                                txt_c(app.tr("t.status"), 11.0, TXT3),
-                                // The reference's row is a dot and plain text
-                                // (index.html:2018: `<b class="pdstatus">` holding the
-                                // pulsing dot plus "Receiving data..."), not a chip: the chip
-                                // belongs to the dialog head.
-                                row_of(
-                                    order(
-                                        app.rtl(),
-                                        vec![
-                                            Element::from(
-                                                Container::new(text(" "))
-                                                    .width(Length::Fixed(7.0))
-                                                    .height(Length::Fixed(7.0))
-                                                    .style(|_t: &Theme| container::Style {
-                                                        background: Some(ACC.into()),
-                                                        border: iced::border::rounded(99),
-                                                        ..Default::default()
-                                                    }),
-                                            ),
-                                            txt_c(app.tr("t.status-receiving-data"), 11.5, TXT),
-                                        ],
-                                    ),
-                                    6.0,
-                                ),
-                            ],
-                        ),
-                        10.0,
-                    ),
-                    row_of(
-                        order(
-                            app.rtl(),
-                            vec![
-                                ring,
-                                Element::from(Container::new(stats).width(Length::Fill)),
-                            ],
-                        ),
-                        18.0,
+                    pd_meta(app, item),
+                    Element::from(
+                        Container::new(row_of(
+                            order(
+                                app.rtl(),
+                                vec![
+                                    ring,
+                                    Element::from(Container::new(stats).width(Length::Fill)),
+                                ],
+                            ),
+                            22.0,
+                        ))
+                        .width(Length::Fill)
+                        .padding([4, 2]),
                     ),
                     Element::from(
-                        progress_bar(0.0..=1.0, item.progress)
-                            .length(Length::Fill)
-                            .girth(Length::Fixed(6.0)),
+                        canvas::Canvas::new(PdLine {
+                            value: item.progress,
+                        })
+                        .width(Length::Fill)
+                        .height(Length::Fixed(16.0)),
                     ),
-                    txt_c(app.tr("pd.detail_none"), 10.5, TXT3),
+                    pd_details(app, item),
                 ],
                 12.0,
             )
@@ -7383,6 +7743,17 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
+                // The reference puts Hide details on the footer's leading edge
+                // (index.html:2087) and its label flips between hide and show.
+                btn(
+                    app.tr(if app.pd_more {
+                        "t.hide-details"
+                    } else {
+                        "t.show-details"
+                    }),
+                    false,
+                    Msg::PdMore(!app.pd_more),
+                ),
                 filler(),
                 btn(
                     app.tr(if paused { "t.resume" } else { "t.pause" }),
@@ -7394,15 +7765,39 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         ),
         8.0,
     );
+    // The reference's box model (:524 .dialog.pd, :.dlg-head, .dlg-body, :464 .dlg-foot):
+    // the card itself has no padding, each band carries its own, and a hairline separates
+    // head from body and body from foot.
+    let band = |inner: Element<'static, Msg>, pad: [f32; 4]| -> Element<'static, Msg> {
+        Element::from(
+            Container::new(inner)
+                .width(Length::Fill)
+                .padding(iced::Padding {
+                    top: pad[0],
+                    right: pad[1],
+                    bottom: pad[2],
+                    left: pad[3],
+                }),
+        )
+    };
     Element::from(
-        Container::new(col_of(vec![header, tabs, body, footer], 14.0))
-            .width(Length::Fixed(640.0))
-            .padding(18)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
+        Container::new(col_of(
+            vec![
+                band(header, [15.0, 18.0, 13.0, 18.0]),
+                rule(LINE),
+                band(col_of(vec![tabs, body], 12.0), [16.0, 18.0, 16.0, 18.0]),
+                rule(LINE),
+                band(footer, [13.0, 18.0, 13.0, 18.0]),
+            ],
+            0.0,
+        ))
+        .width(Length::Fixed(640.0))
+        .padding(0)
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(16).width(1.0).color(LINE),
+            ..Default::default()
+        }),
     )
 }
 
@@ -8413,23 +8808,44 @@ impl canvas::Program<Msg> for Spark {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let w = bounds.width;
         let h = bounds.height;
-        frame.fill_rectangle(
-            iced::Point::new(0.0, h - 1.0),
-            iced::Size::new(w, 1.0),
-            TRACK,
-        );
+        // drawGraph (index.html:3163): three hairlines at a quarter, a half and three
+        // quarters of the height in rgba(23,35,64,.08), and nothing else when there are
+        // fewer than two samples. No bottom axis - the reference draws none.
+        let grid = Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.08);
+        for i in 1..4 {
+            let y = h * i as f32 / 4.0;
+            frame.fill_rectangle(iced::Point::new(0.0, y), iced::Size::new(w, 1.0), grid);
+        }
         let max = self.samples.iter().copied().max().unwrap_or(0);
         if max > 0 && self.samples.len() > 1 {
-            let step = w / (self.samples.len() - 1) as f32;
+            // The series is anchored to the right edge and one step is a 1/119th of the
+            // width (HIST_MAX 120, index.html:3162), so a short history draws in the last
+            // few pixels of the plot rather than stretching to fill it.
+            const HIST_MAX: usize = 120;
+            let pad = 6.0;
+            let step = w / (HIST_MAX - 1) as f32;
+            let maxf = (max as f32) * 1.15;
+            let n = self.samples.len();
+            let px = |i: usize| w - (n - 1 - i) as f32 * step;
+            let py = |v: u64| h - pad - (v as f32 / maxf) * (h - pad * 2.0);
             let pts: Vec<iced::Point> = self
                 .samples
                 .iter()
                 .enumerate()
-                .map(|(i, s)| {
-                    let y = (h - 3.0) - (*s as f32 / max as f32) * (h - 8.0);
-                    iced::Point::new(i as f32 * step, y)
-                })
+                .map(|(i, s)| iced::Point::new(px(i), py(*s)))
                 .collect();
+            // The area under the curve, the reference's gradient from 27% to 0% of the
+            // accent; a flat 13% is the closest a solid fill gets to it.
+            let area = canvas::Path::new(|b| {
+                b.move_to(pts[0]);
+                for q in &pts[1..] {
+                    b.line_to(*q);
+                }
+                b.line_to(iced::Point::new(pts[n - 1].x, h));
+                b.line_to(iced::Point::new(pts[0].x, h));
+                b.close();
+            });
+            frame.fill(&area, Color::from_rgba(ACC.r, ACC.g, ACC.b, 0.13));
             stroke(
                 &mut frame,
                 canvas::Path::new(|b| {
@@ -8439,8 +8855,11 @@ impl canvas::Program<Msg> for Spark {
                     }
                 }),
                 ACC,
-                2.0,
+                2.4,
             );
+            // The dot on the newest sample.
+            let last = pts[n - 1];
+            frame.fill(&canvas::Path::circle(last, 3.4), ACC);
         }
         vec![frame.into_geometry()]
     }
@@ -13209,6 +13628,60 @@ mod proof_hook_tests {
             "PROOF HOOK GUARD: {} window hooks, each read once through proof_hook_var",
             WINDOW_HOOKS.len()
         );
+    }
+}
+
+#[cfg(test)]
+mod conn_tests {
+    use super::{conn_rows, Item};
+
+    fn item(segs: Vec<(i64, i64)>) -> Item {
+        Item {
+            id: "1".into(),
+            name: "a.bin".into(),
+            host: "cdn.example.com".into(),
+            url: "https://cdn.example.com/a.bin".into(),
+            size: 100,
+            state: "Downloading".into(),
+            progress: 0.5,
+            speed_bps: 0,
+            parts: segs.len() as u32,
+            seg_frac: segs
+                .iter()
+                .map(|(r, s)| *r as f32 / (*s).max(1) as f32)
+                .collect(),
+            seg_bytes: segs,
+            resumable: false,
+            limit_bps: 0,
+            queue: "Main".into(),
+        }
+    }
+
+    /// One row per segment the engine reports, numbered from one, with the bytes that segment
+    /// has received and the state word the reference prints for its fraction.
+    #[test]
+    fn the_connections_table_has_one_row_per_segment() {
+        let tr = |k: &str| k.to_string();
+        let it = item(vec![(10, 10), (5, 10), (0, 10)]);
+        let rows = conn_rows(&tr, &it);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].0, "1");
+        assert_eq!(rows[0].1, "10 B");
+        assert_eq!(rows[2].2, "t.status-send-get");
+        assert_eq!(rows[0].2, "t.status-completed");
+        assert_eq!(rows[1].2, "t.status-receiving-data");
+        assert_eq!(rows[0].3, super::Conn::Done);
+        assert_eq!(rows[1].3, super::Conn::Active);
+        assert_eq!(rows[2].3, super::Conn::Waiting);
+    }
+
+    /// A segment whose span is zero cannot divide: it reads as waiting rather than NaN.
+    #[test]
+    fn a_zero_span_segment_waits() {
+        let tr = |k: &str| k.to_string();
+        let rows = conn_rows(&tr, &item(vec![(0, 0)]));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].2, "t.status-send-get");
     }
 }
 

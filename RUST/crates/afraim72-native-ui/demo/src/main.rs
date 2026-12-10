@@ -41,6 +41,7 @@ impl view::Source for Fixture {
                 parts: 8,
                 // The reference's own demo row: five parts done, one transferring, two waiting.
                 seg_frac: vec![1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 0.0],
+                seg_bytes: seg_bytes(size, &[1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 0.0]),
                 resumable: true,
                 queue: "Main".into(),
                 limit_bps: 0,
@@ -58,6 +59,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 seg_frac: vec![0.1],
+                seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
                 limit_bps: 0,
@@ -73,6 +75,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 seg_frac: vec![0.1],
+                seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
                 limit_bps: 0,
@@ -88,6 +91,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 seg_frac: vec![0.1],
+                seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
                 limit_bps: 0,
@@ -103,6 +107,7 @@ impl view::Source for Fixture {
                 speed_bps: 0,
                 parts: 1,
                 seg_frac: vec![0.1],
+                seg_bytes: seg_bytes(104857600, &[0.1]),
                 resumable: true,
                 queue: "Main".into(),
                 limit_bps: 0,
@@ -119,6 +124,7 @@ impl view::Source for Fixture {
                 parts: 2,
                 // One part finished, one not started: 50% with two parts.
                 seg_frac: vec![1.0, 0.0],
+                seg_bytes: seg_bytes(33554432, &[1.0, 0.0]),
                 resumable: false,
                 queue: "Video".into(),
                 limit_bps: 0,
@@ -383,6 +389,18 @@ static SETTINGS: std::sync::Mutex<Option<serde_json::Map<String, serde_json::Val
     std::sync::Mutex::new(None);
 
 /// The settings as last written, in the engine's own shape (browser_api.rs "settings").
+/// The demo's segment bytes: the item's size split evenly across its parts, with each part's
+/// received bytes taken from its own fraction. Real numbers, from the demo's own data, so the
+/// progress dialog's connections table has something true to print.
+fn seg_bytes(size: i64, fracs: &[f32]) -> Vec<(i64, i64)> {
+    let n = fracs.len().max(1) as i64;
+    let span = size / n;
+    fracs
+        .iter()
+        .map(|f| ((span as f64 * *f as f64) as i64, span))
+        .collect()
+}
+
 fn settings_store() -> serde_json::Map<String, serde_json::Value> {
     let mut held = SETTINGS.lock().unwrap();
     held.get_or_insert_with(|| {
