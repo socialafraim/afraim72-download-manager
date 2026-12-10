@@ -5643,14 +5643,30 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 app.tr("t.date"),
                 txt_c(app.tr("t.not-available"), 11.0, TXT),
             ),
-            kv(
-                app.tr("t.info-hash-v1"),
-                txt_c(
-                    "1f7727ee711516d27a79abe35af71c668c8272c0".to_string(),
-                    10.5,
-                    TXT,
-                ),
-            ),
+            kv(app.tr("t.info-hash-v1"), {
+                // Forty hex characters are wider than this value column at 10.5px and carry no
+                // space to break on, so the hash ran under its own label. The same characters
+                // are painted as two lines of twenty, in order: nothing is dropped and neither
+                // the font nor the column changes.
+                let hash = "1f7727ee711516d27a79abe35af71c668c8272c0";
+                let (head, tail) = hash.split_at(hash.len() / 2);
+                Element::from(
+                    Container::new(col_dir(
+                        app,
+                        vec![
+                            txt_c(head.to_string(), 10.5, TXT),
+                            txt_c(tail.to_string(), 10.5, TXT),
+                        ],
+                        1.0,
+                    ))
+                    .width(Length::Fill)
+                    .align_x(if app.rtl() {
+                        Alignment::End
+                    } else {
+                        Alignment::Start
+                    }),
+                )
+            }),
             kv(app.tr("t.info-hash-v2"), txt_c(app.tr("t.n-a"), 11.0, TXT)),
             kv(app.tr("t.comment"), txt_c("—", 11.0, TXT)),
         ],
