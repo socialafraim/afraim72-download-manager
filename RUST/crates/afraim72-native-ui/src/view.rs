@@ -34,6 +34,10 @@ use crate::i18n::Catalog;
 /// The page's own family: Segoe UI Variable Text with Noto Sans behind it. The file is loaded
 /// at startup when it is present, and every widget asks for this family by name, so bold and
 /// regular share metrics instead of drifting apart.
+/// The one documentation surface this build has: the project's own GitHub page, the same
+/// destination the About dialog's "Official download page" opens. Named once so the two
+/// cannot drift apart, and never guessed from a path.
+const DOCS_URL: &str = "https://github.com/Afraim72";
 const UI_FAMILY: &str = "Noto Sans";
 
 /// The Arabic and Hebrew faces are not borrowed from the machine: they are compiled into the
@@ -215,6 +219,11 @@ pub trait Source: Send {
     fn open_item(&self, _id: &str) -> Result<(), String> {
         Ok(())
     }
+    /// Open a web address in the platform's browser. The interface never guesses where a
+    /// link goes: every caller passes a URL the screen itself names.
+    fn open_url(&self, _url: &str) -> Result<(), String> {
+        Err("this source cannot open a web address".into())
+    }
     fn engine_online(&self) -> bool {
         true
     }
@@ -341,6 +350,7 @@ pub enum Dialog {
     NoSpace,
     Changed,
     Cli,
+    About,
     Progress,
     Settings,
     Scheduler,
@@ -438,6 +448,8 @@ pub enum Msg {
     MenuPick(u8),
     OpenStats,
     OpenCli,
+    OpenAbout,
+    OpenUrl(&'static str),
     LangSub(bool),
     ClearDone,
     RetryFailed,
@@ -2824,6 +2836,7 @@ impl App {
             }
             "12" => app.minimon = true,
             "17" => app.dialog = Some(Dialog::Cli),
+            "18" => app.dialog = Some(Dialog::About),
             "13" => {
                 app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
                 app.dialog = Some(Dialog::Stats);
@@ -2908,6 +2921,15 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::OpenCli => {
             app.menu = false;
             app.dialog = Some(Dialog::Cli);
+        }
+        Msg::OpenAbout => {
+            app.menu = false;
+            app.dialog = Some(Dialog::About);
+        }
+        Msg::OpenUrl(url) => {
+            if let Err(e) = app.src.open_url(url) {
+                app.notice = Some((true, e));
+            }
         }
         Msg::OpenStats => {
             app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
@@ -3769,6 +3791,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Stats) => stats_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
             Some(Dialog::Cli) => cli_dialog(app),
+            Some(Dialog::About) => about_dialog(app),
             Some(Dialog::Picker) => picker_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -6301,6 +6324,207 @@ fn no_space_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// The About dialog — index.html:2053-2145, `.dialog.about` at 440px wide.
+///
+/// Two things are deliberately not the reference's. The hero's version is the program's own
+/// (`Source::version`, which the engine answers with `env!("CARGO_PKG_VERSION")`), and the
+/// three tool chips carry a dash instead of the reference's "Bridge 2.4.1", "yt-dlp
+/// 2026.10.30" and "FFmpeg 7.1": no RPC reports a tool version, so those three numbers would
+/// be invented, and the reference's FFmpeg 7.1 already contradicts the 9.1 this build
+/// installs. The sentence under the chips says so in the catalogue's own words.
+fn about_dialog(app: &App) -> Element<'static, Msg> {
+    let centered = |e: Element<'static, Msg>| -> Element<'static, Msg> {
+        Element::from(Container::new(e).width(Length::Fill).center_x(Length::Fill))
+    };
+    let hero = col_of(
+        vec![
+            centered(bold("AFRAIM72", 19.0, TXT)),
+            centered(txt_c(app.tr("t.download-manager"), 9.5, TXT3)),
+            centered(txt_c(
+                tf(app, "t.version-3", &[("0", &app.src.version())]),
+                12.0,
+                TXT2,
+            )),
+            centered(txt_c(app.tr("t.coded-by-afraim72"), 10.5, TXT3)),
+        ],
+        6.0,
+    );
+    let chip = |label: String| -> Element<'static, Msg> {
+        Element::from(
+            Container::new(txt_c(label, 10.5, TXT2))
+                .padding([3, 10])
+                .style(|_t: &Theme| container::Style {
+                    background: Some(c(0xF1, 0xF4, 0xFA).into()),
+                    border: iced::border::rounded(999).width(1.0).color(LINE),
+                    ..Default::default()
+                }),
+        )
+    };
+    let chips = row_of(
+        order(
+            app.rtl(),
+            vec![
+                chip(format!("{} —", app.tr("t.yt-dlp"))),
+                chip(format!("{} —", app.tr("t.ffmpeg"))),
+                chip(app.tr("t.afraim72-bt-engine")),
+            ],
+        ),
+        6.0,
+    );
+    // One update row per tool, with the reference's own button. Check for updates is wired to
+    // the engine's update check, so the button is live and not a placeholder.
+    let upd_row = |name: String, icon: u8| -> Element<'static, Msg> {
+        row_of(
+            order(
+                app.rtl(),
+                vec![
+                    fixed(
+                        Element::from(
+                            Container::new(Element::from(
+                                canvas::Canvas::new(Glyph { kind: icon })
+                                    .width(Length::Fixed(14.0))
+                                    .height(Length::Fixed(14.0)),
+                            ))
+                            .width(Length::Fixed(26.0))
+                            .height(Length::Fixed(26.0))
+                            .align_x(Alignment::Center)
+                            .align_y(Alignment::Center)
+                            .style(|_t: &Theme| container::Style {
+                                background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                                border: iced::border::rounded(8),
+                                ..Default::default()
+                            }),
+                        ),
+                        26.0,
+                    ),
+                    wide(col_of(
+                        vec![bold(name, 12.0, TXT), txt_c("—", 10.5, TXT3)],
+                        2.0,
+                    )),
+                    btn(app.tr("t.check-for-updates"), false, Msg::CheckUpdates),
+                ],
+            ),
+            8.0,
+        )
+    };
+    let link = |label: String, url: &'static str| -> Element<'static, Msg> {
+        btn(label, false, Msg::OpenUrl(url))
+    };
+    let micro = |key: &str| -> Element<'static, Msg> { txt_c(app.tr(key), 10.0, TXT3) };
+    let updates = col_of(
+        vec![
+            micro("t.updates-checked-live-against-github-releases"),
+            upd_row(app.tr("t.afraim72"), 9),
+            upd_row(app.tr("t.video-downloader-yt-dlp"), 4),
+            upd_row(app.tr("t.ffmpeg"), 5),
+            txt_c(
+                app.tr("t.live-github-releases-checks-results-are-never-ca"),
+                10.0,
+                TXT3,
+            ),
+        ],
+        8.0,
+    );
+    let links = row_of(
+        order(
+            app.rtl(),
+            vec![
+                link(app.tr("t.youtube"), "https://www.youtube.com/@afraim72"),
+                link(app.tr("t.facebook"), "https://www.facebook.com/afraim72"),
+                link(app.tr("t.official-download-page"), DOCS_URL),
+            ],
+        ),
+        8.0,
+    );
+    let warn = row_of(
+        order(
+            app.rtl(),
+            vec![txt_c(
+                app.tr("t.download-afraim72-only-from-its-official-page"),
+                10.5,
+                TXT2,
+            )],
+        ),
+        0.0,
+    );
+    let support = col_of(
+        vec![
+            micro("t.support-the-development"),
+            txt_c(
+                app.tr("t.like-afraim72-you-can-support-its-development"),
+                11.0,
+                TXT2,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        btn(
+                            app.tr("t.support-with-instapay"),
+                            true,
+                            Msg::OpenUrl("https://ipn.eg/S/afraim70/instapay/2v4YXN"),
+                        ),
+                        txt_c(
+                            plain(&app.tr("t.instapay-afraim70-instapay-ipn-eg-s-afraim70")),
+                            10.5,
+                            TXT3,
+                        ),
+                    ],
+                ),
+                8.0,
+            ),
+        ],
+        6.0,
+    );
+    // The reference's feedback box posts to a service the engine does not have. It is shown
+    // with its own sentence rather than hidden, and both of its buttons are inert.
+    let feedback = col_of(
+        vec![
+            micro("t.feedback"),
+            btn_off(app.tr("t.attach-log")),
+            btn_off(app.tr("t.send-feedback")),
+            txt_c(app.tr("t.eng-err-feedback"), 10.0, TXT3),
+        ],
+        6.0,
+    );
+    Element::from(
+        Container::new(
+            Container::new(col_of(
+                vec![
+                    hero,
+                    txt_c(app.tr("about.engine_version"), 10.0, TXT3),
+                    chips,
+                    txt_c(app.tr("set.ffmpeg-gap"), 10.0, TXT3),
+                    hline(),
+                    updates,
+                    hline(),
+                    links,
+                    warn,
+                    hline(),
+                    support,
+                    hline(),
+                    feedback,
+                    centered(txt_c(
+                        app.tr("t.2026-afraim72-all-rights-reserved"),
+                        10.0,
+                        TXT3,
+                    )),
+                ],
+                12.0,
+            ))
+            .width(Length::Fill)
+            .padding(18),
+        )
+        .width(Length::Fixed(440.0))
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            shadow: card_shadow(),
+            ..Default::default()
+        }),
+    )
+}
+
 /// The CLI reference — index.html:2161-2178. The reference draws it as a dark card (800px,
 /// background #0A1E41, border #12305F) holding a head and a transcript.
 ///
@@ -7097,6 +7321,12 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
         "t.headless-cli-reference",
         None,
         Some(Msg::OpenCli),
+    ));
+    items.push(menu_line(
+        app,
+        "t.about-afraim72",
+        None,
+        Some(Msg::OpenAbout),
     ));
 
     // index.html .appmenu: 264px wide, radius 14, padding 8, top 58, and the menu sits on the
@@ -9858,7 +10088,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             app,
                             "t.per-download-overrides",
                             "t.headers-ua-referrer-editable-per-item-properties",
-                            chip(app.tr("t.docs"), None),
+                            btn(app.tr("t.docs"), false, Msg::OpenUrl(DOCS_URL)),
                             Some("set.pd-overrides-gap"),
                             true,
                         ),

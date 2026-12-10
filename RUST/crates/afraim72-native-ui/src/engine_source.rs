@@ -56,6 +56,13 @@ impl EngineSource {
 }
 
 impl view::Source for EngineSource {
+    /// The About links and the docs opener hand their address to the platform's own opener.
+    /// The address is a URL string, so `open_file`'s per-platform path handling carries it:
+    /// ShellExecuteW on Windows, `open` on macOS, `xdg-open` elsewhere.
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        afraim72_core::engine_post_steps::open_file(std::path::Path::new(url))
+    }
+
     fn version(&self) -> String {
         crate::VERSION.to_string()
     }
