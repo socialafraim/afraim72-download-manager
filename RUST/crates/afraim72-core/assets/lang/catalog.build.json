@@ -7800,6 +7800,18 @@
       }
     ]
   },
+  "t.move-rename-bad-name": {
+    "en": "A name can't contain \\ / : * ? \" < > | or be a reserved name like CON or LPT1.",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "t.move-rename-name-exists": {
+    "en": "There's already a file with that name here.",
+    "sites": [
+      "native-ui"
+    ]
+  },
   "t.move-to-queue": {
     "en": "Move to queue",
     "sites": [
