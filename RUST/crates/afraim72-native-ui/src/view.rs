@@ -2858,6 +2858,16 @@ impl App {
                 pick_read(&mut app);
                 app.dialog = Some(Dialog::Picker);
             }
+            "22" => {
+                // The picker in import mode, so the button's word can be rendered.
+                app.pick_mode = 0;
+                app.pick_name = "afraim72.a72list".to_string();
+                app.pick_dir = std::env::var("AFRAIM72_PICK_DIR")
+                    .or_else(|_| std::env::var("HOME"))
+                    .unwrap_or_else(|_| ".".to_string());
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
+            }
             "16" => {
                 // The picker in folder mode, the one Browse opens from the Downloads page.
                 app.pick_mode = 4;
@@ -3839,6 +3849,11 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         4 => "t.choose-folder",
         _ => "t.export-list-a72list",
     };
+    let confirm_key = match app.pick_mode {
+        4 => "t.ok",
+        0 | 1 => "t.import",
+        _ => "t.export",
+    };
     let mut body: Vec<Element<'static, Msg>> = vec![
         bold(app.tr(title), 15.5, TXT),
         row_of(
@@ -3909,13 +3924,10 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         c(0xE9, 0xF1, 0xFE),
         body,
         vec![
-            // The reference confirms a picker with OK; folder mode keeps that word rather
-            // than inventing one for a dialog that has no document to name.
-            btn(
-                app.tr(if app.pick_mode == 4 { "t.ok" } else { title }),
-                true,
-                Msg::PickGo,
-            ),
+            // The button names the action, not the heading: the heading already carries the
+            // file type, so repeating it here said "Export list... (.a72list)" twice. Folder
+            // mode keeps the reference's OK, because a folder has no document to name.
+            btn(app.tr(confirm_key), true, Msg::PickGo),
             btn(app.tr("t.cancel"), false, Msg::CloseDialog),
         ],
     )
