@@ -3068,28 +3068,7 @@ impl App {
     /// only the categories its language uses, so no step may assume a form exists, and the
     /// count alone is painted only if nothing at all is found.
     fn tr_n(&self, base: &str, n: u64) -> String {
-        let cat = plural_category(&self.lang, n);
-        let chain = [
-            (self.lang.as_str(), format!("{base}.{cat}"), true),
-            (self.lang.as_str(), format!("{base}.other"), true),
-            (self.lang.as_str(), base.to_string(), false),
-            ("en", format!("{base}.{cat}"), true),
-            ("en", format!("{base}.other"), true),
-            ("en", base.to_string(), false),
-        ];
-        for (lang, key, counted) in chain {
-            let Some(s) = self.catalog.exact(lang, &key) else {
-                continue;
-            };
-            if s.contains("{0}") {
-                return fill(&s, &[("{0}", &n.to_string())]);
-            }
-            // A counted form states its own number, and Arabic's one and two carry it in the
-            // word, so it is painted as written. A flat word has no slot by definition and
-            // takes the number in front, which is the shape the reference painted.
-            return if counted { s } else { format!("{n} {s}") };
-        }
-        n.to_string()
+        counted(&self.catalog, &self.lang, base, n)
     }
 
     fn rtl(&self) -> bool {
@@ -10065,6 +10044,38 @@ fn subscription(_app: &App) -> Subscription<Msg> {
     ])
 }
 
+/// A count with the noun form the language asks for, as tr_n resolves it. Free-standing so a
+/// test can run the same chain against the built catalogue without an App.
+///
+/// The catalogue carries one form per CLDR category as `<base>.zero`, `.one`, `.two`, `.few`,
+/// `.many`, `.other`; the base key itself is the flat word. The order is fixed here, not in
+/// the packs: this language's form for the category, then this language's `other`, then this
+/// language's flat word as "{n} {flat}", then English's form for the category, then English's
+/// `other`, then English's flat word. A pack carries only the categories its language uses,
+/// so no step may assume a form exists, and the count alone is painted only if nothing at all
+/// is found - which is a bare number with no word beside it, the shape a missing key takes.
+fn counted(cat: &Catalog, lang: &str, base: &str, n: u64) -> String {
+    let category = plural_category(lang, n);
+    let chain = [
+        (lang, format!("{base}.{category}"), true),
+        (lang, format!("{base}.other"), true),
+        (lang, base.to_string(), false),
+        ("en", format!("{base}.{category}"), true),
+        ("en", format!("{base}.other"), true),
+        ("en", base.to_string(), false),
+    ];
+    for (language, key, counted) in chain {
+        let Some(s) = cat.exact(language, &key) else {
+            continue;
+        };
+        if s.contains("{0}") {
+            return fill(&s, &[("{0}", &n.to_string())]);
+        }
+        return if counted { s } else { format!("{n} {s}") };
+    }
+    n.to_string()
+}
+
 /// The window size, overridable so a screenshot can be rendered at the reference width.
 /// The height a screen may paint in: the window, less the page padding (24 top and
 /// bottom), the title bar (54) and the command bar row (46).
@@ -13635,6 +13646,62 @@ mod proof_hook_tests {
             "PROOF HOOK GUARD: {} window hooks, each read once through proof_hook_var",
             WINDOW_HOOKS.len()
         );
+    }
+}
+
+#[cfg(test)]
+mod count_tests {
+    use super::counted;
+    use crate::i18n::Catalog;
+    use std::path::Path;
+
+    fn catalog() -> Catalog {
+        Catalog::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../afraim72-core/assets/lang")
+                .as_path(),
+        )
+    }
+
+    /// A counted string must come back as a word with the count in it, never as the count
+    /// alone. counted()'s last resort is `n.to_string()`, so a key that is missing from a
+    /// shipped pack paints a bare number with no noun beside it - the panel reads "1" and
+    /// nothing says what one of. This walks the built catalogue for the languages this
+    /// build ships and fails on that shape, for the counts the rules distinguish.
+    #[test]
+    fn the_connections_count_is_never_a_bare_number() {
+        let cat = catalog();
+        for lang in ["en", "ar"] {
+            for n in [0u64, 1, 2, 3, 11] {
+                let s = counted(&cat, lang, "torrent.connections", n);
+                assert!(
+                    !s.contains("torrent.connections"),
+                    "{lang} n={n}: the raw key was painted: {s:?}"
+                );
+                assert_ne!(
+                    s,
+                    n.to_string(),
+                    "{lang} n={n}: the count came back alone - torrent.connections has no \
+                     form this catalogue can use"
+                );
+                assert!(
+                    s.chars().any(|c| c.is_alphabetic()),
+                    "{lang} n={n}: no word beside the count: {s:?}"
+                );
+            }
+        }
+    }
+
+    /// Where the language's own form carries the count as {0}, the number is in the result.
+    /// Arabic's one and two put the number inside the word, so the check is made on English,
+    /// whose both forms carry the slot.
+    #[test]
+    fn the_english_count_carries_the_number() {
+        let cat = catalog();
+        for n in [0u64, 1, 2, 3, 11] {
+            let s = counted(&cat, "en", "torrent.connections", n);
+            assert!(s.contains(&n.to_string()), "en n={n}: {s:?}");
+        }
     }
 }
 
