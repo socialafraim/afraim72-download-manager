@@ -10097,9 +10097,15 @@ fn set_row_extra(
                 Alignment::Start
             }),
     );
+    // `.srow{padding:11px 0;border-bottom:1px solid var(--line)}` with a two-line body gives
+    // the reference a uniform 70px pitch (its hairlines sit at 155, 227, 296, 366, 435). A
+    // row here can carry a third line - the engine's own sentence about a setting it cannot
+    // back - and sizing to content made the list change rhythm as it was read, 67 then 80
+    // then 81 then 65. The height is the pitch instead: 69 plus the hairline, with the body
+    // centred, so a two-line row breathes and a three-line row still fits.
     let row = Element::from(
         Container::new(row_of(order(app.rtl(), vec![info_col, ctl]), 14.0))
-            .padding([11, 0])
+            .height(Length::Fixed(69.0))
             .width(Length::Fill),
     );
     if last {
@@ -10303,8 +10309,11 @@ fn queue_row_sentence(app: &App, count: usize, limit: u32, finish: String) -> St
 }
 
 fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
+    // No gap between rows: the reference's `.srow` carries its own `border-bottom`, so the
+    // rows touch and the pitch is the row plus its hairline. The 10px that was here added to
+    // every row and is why the list measured 80 where the reference measures 70.
     Element::from(
-        Container::new(col_of(children, 10.0))
+        Container::new(col_of(children, 0.0))
             .padding([12, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
