@@ -395,6 +395,9 @@ pub enum Msg {
     ResumeAll,
     Scheduler,
     AddUrl,
+    /// The add-url dialog's two buttons: the engine's `add`, started now or queued.
+    StartUrl,
+    AddLater,
     CloseDialog,
     UrlChanged(String),
     SaveAsChanged(String),
@@ -3684,16 +3687,20 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::TrimToChanged(v) => app.trim_to = v,
-        Msg::AddUrl => {
+        Msg::AddUrl | Msg::PasteLink => {
             app.dialog = Some(Dialog::Url);
             app.menu = false;
         }
-        Msg::PasteLink | Msg::AddVideo | Msg::AddTorrent => {
+        Msg::AddVideo => {
             app.menu = false;
-            if let Err(e) = app.src.rpc("app.add", serde_json::Value::Null) {
-                app.notice = Some((true, e));
-            }
+            app.dialog = Some(Dialog::Grabber);
         }
+        Msg::AddTorrent => {
+            app.menu = false;
+            app.dialog = Some(Dialog::Torrent);
+        }
+        Msg::StartUrl => add_from_dialog(app, true),
+        Msg::AddLater => add_from_dialog(app, false),
         Msg::PauseAll => {
             app.menu = false;
             for i in &app.items {
@@ -4213,14 +4220,29 @@ fn field(app: &App, key: &str) -> Element<'static, Msg> {
 }
 
 fn input(app: &App, ph_key: &str, value: &str, on: fn(String) -> Msg) -> Element<'static, Msg> {
+    input_enter(app, ph_key, value, on, None)
+}
+
+/// The same field with Enter wired to an action. A dialog whose primary button is the thing
+/// Enter means sends the same message from the keyboard and from the button.
+fn input_enter(
+    app: &App,
+    ph_key: &str,
+    value: &str,
+    on: fn(String) -> Msg,
+    submit: Option<Msg>,
+) -> Element<'static, Msg> {
     let ph = if ph_key.is_empty() {
         String::new()
     } else {
         app.tr(ph_key)
     };
+    let mut field = text_input(&ph, value).on_input(on);
+    if let Some(m) = submit {
+        field = field.on_submit(m);
+    }
     Element::from(
-        text_input(&ph, value)
-            .on_input(on)
+        field
             .padding(12)
             .size(12)
             .width(Length::Fill)
@@ -7361,6 +7383,51 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
+// ---------------------------------------------------------------------------
+// The add the window can start: the engine's `add`, from the fields the add-url dialog
+// already collects.
+// ---------------------------------------------------------------------------
+
+/// The `add` request behind the add-url dialog's two buttons. The save-as field holds a full
+/// path and `add` takes a folder and a bare file name, so the path is split here: a name with
+/// no directory falls back to the dialog's folder field, and an empty save-as lets the engine
+/// name the file from the URL. The category row the dialog paints is one fixed row, so the id
+/// sent is the one that row names; `Source::categories()` is what would make it a real choice.
+fn add_params(app: &App, auto_start: bool) -> serde_json::Value {
+    let save_as = app.save_as.trim();
+    let (folder, file_name) = match save_as.rsplit_once(|c| c == '\\' || c == '/') {
+        Some((dir, name)) if !name.trim().is_empty() && !dir.trim().is_empty() => {
+            (dir.trim().to_string(), name.trim().to_string())
+        }
+        _ => (app.path.trim().to_string(), save_as.to_string()),
+    };
+    serde_json::json!({
+        "url": app.url.trim(),
+        "folder": folder,
+        "fileName": file_name,
+        "category": "builtin:video",
+        "queue": "Main",
+        "autoStart": auto_start,
+    })
+}
+
+fn add_from_dialog(app: &mut App, auto_start: bool) {
+    if app.url.trim().is_empty() {
+        app.notice = Some((
+            true,
+            app.tr("t.paste-a-link-first-afraim72-has-nothing-to-downl"),
+        ));
+        return;
+    }
+    match app.src.rpc("add", add_params(app, auto_start)) {
+        Ok(_) => {
+            app.dialog = None;
+            app.refresh();
+        }
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
 fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     let header = row_of(
         order(
@@ -7435,11 +7502,12 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
     let fields = col_of(
         vec![
             field(app, "t.url"),
-            input(
+            input_enter(
                 app,
                 "t.paste-a-link-http-s-ftp-magnet-or-torrent",
                 &app.url,
                 Msg::UrlChanged,
+                Some(Msg::StartUrl),
             ),
             Element::from(
                 Container::new(txt_c(
@@ -7535,8 +7603,8 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                 Element::from(
                     Container::new(txt_c(app.tr("add.disk_note"), 11.0, TXT3)).width(Length::Fill),
                 ),
-                btn(app.tr("t.download-later"), false, Msg::CloseDialog),
-                btn(app.tr("t.start-download"), true, Msg::CloseDialog),
+                btn(app.tr("t.download-later"), false, Msg::AddLater),
+                btn(app.tr("t.start-download"), true, Msg::StartUrl),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
             ],
         ),
