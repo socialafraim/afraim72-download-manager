@@ -20,6 +20,16 @@
       "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Themes grid the interface is rebuilding",
       "since": "2026-12-10",
       "reason": "asked for in round 18: the same label for the light state; the interface replaces the raw engine value with this key"
+    },
+    "set.verify-always-on": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Downloads settings page the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 18: the native Downloads page says \"Not in this version.\" about hash verification, which is false - the engine verifies every file with a hash unconditionally and there is no switch"
+    },
+    "set.resume-always-on": {
+      "page": "RUST/crates/afraim72-native-ui/src/view.rs, the Downloads settings page the interface is rebuilding",
+      "since": "2026-12-10",
+      "reason": "asked for in round 18: the same false \"Not in this version.\" about range support, which the engine checks before every download with no setting"
     }
   }
 }

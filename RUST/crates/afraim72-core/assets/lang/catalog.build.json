@@ -413,6 +413,9 @@
       "native-ui"
     ]
   },
+  "set.resume-always-on": {
+    "en": "Always on. The server's range support is checked before every download."
+  },
   "set.rss-add": {
     "en": "Add feed",
     "sites": [
@@ -568,6 +571,9 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "set.verify-always-on": {
+    "en": "Always on. Every file with a hash is verified after assembly."
   },
   "set.virus-cmd-hint": {
     "en": "Command, with the file path as an argument",
