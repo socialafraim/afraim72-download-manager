@@ -813,6 +813,14 @@ impl DownloadEngine {
             );
         }
         let url = item.url.clone();
+        // A start ends whatever pause came before it: whoever paused this item, it is being
+        // started again now, and a running download must never keep reporting an author for its
+        // pause. The scheduler gate below re-stamps `paused_by = "schedule"` when a 0-kbps
+        // window really parks the item, and the learned-penalty gate clears it because a
+        // refusal is not a pause. Without this, every dispatch that returns before the ordinary
+        // proceeding seam (ftp/ftps, hls, and any future one) resumed the work while leaving
+        // `paused_by = "user"` behind, so the screen said paused over a running transfer.
+        item.paused_by.clear();
         // ftp/ftps links are served by the real FTP client (probe via SIZE, stream via RETR)
         // R4-TR12 carve-out (disclosure, not enforcement): this dispatch BYPASSES the
         // scheduler-pause gate and the speed-cap handoff below — start_ftp() never
@@ -7357,6 +7365,35 @@ mod tests {
             _max_seen.load(Ordering::SeqCst) >= 2,
             "an uncapped host lets both workers pump concurrently (GET high-water = {})",
             _max_seen.load(Ordering::SeqCst)
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A resumed transfer must not keep reporting who paused it: `paused_by` answers "why is
+    /// this not running", and a running download has no such answer. The ftp dispatch returns
+    /// before the ordinary proceeding seam that used to clear it, so this pins the clear at the
+    /// top of start(), where every dispatch passes.
+    #[test]
+    fn a_started_item_does_not_keep_reporting_a_pause_author() {
+        let d = temp_dir("paused-by-resume");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let nd = NewDownload {
+            url: "ftp://127.0.0.1:1/x.bin".into(),
+            file_name: "x.bin".into(),
+            auto_start: false,
+            ..Default::default()
+        };
+        let id = e.add(nd).unwrap();
+        {
+            let item = e.store.find_mut(id).unwrap();
+            item.paused_by = "user".into();
+            item.state = DownloadState::Paused;
+        }
+        e.start_with_probe_budget(id, 200).unwrap();
+        assert_eq!(
+            e.store.find(id).unwrap().paused_by,
+            "",
+            "a started transfer must not still claim a pause author"
         );
         std::fs::remove_dir_all(d).ok();
     }
