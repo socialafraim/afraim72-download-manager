@@ -128,7 +128,11 @@ impl Default for AppSettings {
             minimize_to_tray: true,
             close_to_tray: false,
             start_with_windows: false,
-            clipboard_monitor: false,
+            // On: the reference shows this switch on, and the watcher is the feature that
+            // makes this a download manager rather than a browser. The C# contract's `false`
+            // is not a reason to ship a product whose headline behaviour is off until the
+            // user finds a switch they have no reason to look for.
+            clipboard_monitor: true,
             capture_extensions: default_capture_extensions(),
             confirm_delete: true,
             double_click_action: "Open".into(),
@@ -598,13 +602,16 @@ mod tests {
     fn a_settings_file_without_the_monitor_switch_loads_the_default() {
         // The clipboard watcher reads this switch from the engine now, so a file written
         // before anyone turned it on must still load: absent means the default, not an error.
+        // And the default is ON - the reference shows the switch on, and a monitor that starts
+        // silent would be the feature missing, not a setting waiting to be found.
+        assert!(
+            AppSettings::default().clipboard_monitor,
+            "the shipped default is on"
+        );
         let d = temp_dir("monitor-missing");
         std::fs::write(d.join("settings.json"), r#"{"language":"en"}"#).unwrap();
         let s = AppSettings::load(&d, true);
-        assert_eq!(
-            s.clipboard_monitor,
-            AppSettings::default().clipboard_monitor
-        );
+        assert!(s.clipboard_monitor, "an old file without the key is on too");
         // and the Options row can turn it, which needs the key on the write whitelist
         assert!(
             crate::browser_api::SETTINGS_WHITELIST.contains(&"clipboard_monitor"),
