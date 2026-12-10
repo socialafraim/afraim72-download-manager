@@ -4852,30 +4852,6 @@ fn prio_chip(app: &App, value: String) -> Element<'static, Msg> {
     )
 }
 
-fn select_compact(app: &App, value: String) -> Element<'static, Msg> {
-    let inner = row_of(
-        order(
-            app.rtl(),
-            vec![
-                txt_c(value, 11.0, TXT),
-                filler(),
-                txt_c("\u{2304}", 10.0, TXT3),
-            ],
-        ),
-        6.0,
-    );
-    Element::from(
-        Container::new(inner)
-            .padding([4, 9])
-            .width(Length::Fill)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_SM).width(1.0).color(LINE),
-                ..Default::default()
-            }),
-    )
-}
-
 /// A row that shows one value and offers nothing. The category and queue the add dialog sends
 /// are fixed until the engine can list them, so a chevron there would promise a choice the
 /// window cannot offer.
@@ -9298,8 +9274,8 @@ fn remove_item(app: &mut App, id: &str) {
 /// One line of the row context menu. `#ctxmenu .ci` (index.html:562): 8/12 padding, 8px
 /// radius, 12.5px, with the shortcut pushed to the far edge; `.dis` is #BCC4D4 and takes no
 /// clicks, `.hl` is the accent tint, `.danger` the bad ink.
-fn ctx_item(
-    app: &App,
+/// One line of a menu: what it says, whether the engine can back it, and how it looks.
+struct CtxLine {
     label: String,
     live: bool,
     hl: bool,
@@ -9307,7 +9283,18 @@ fn ctx_item(
     shortcut: Option<String>,
     chevron: bool,
     msg: Option<Msg>,
-) -> Element<'static, Msg> {
+}
+
+fn ctx_item(app: &App, line: CtxLine) -> Element<'static, Msg> {
+    let CtxLine {
+        label,
+        live,
+        hl,
+        danger,
+        shortcut,
+        chevron,
+        msg,
+    } = line;
     let ink = if !live {
         c(0xBC, 0xC4, 0xD4)
     } else if danger {
@@ -9469,25 +9456,29 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
             let to = queues.get(i).cloned();
             rows.push(ctx_item(
                 app,
-                app.tr(key),
-                to.is_some(),
-                false,
-                false,
-                None,
-                false,
-                to.map(Msg::CtxQueueTo),
+                CtxLine {
+                    label: app.tr(key),
+                    live: to.is_some(),
+                    hl: false,
+                    danger: false,
+                    shortcut: None,
+                    chevron: false,
+                    msg: to.map(Msg::CtxQueueTo),
+                },
             ));
         }
         rows.push(rule());
         rows.push(ctx_item(
             app,
-            app.tr("t.dequeue"),
-            false,
-            false,
-            false,
-            None,
-            false,
-            None,
+            CtxLine {
+                label: app.tr("t.dequeue"),
+                live: false,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: None,
+            },
         ));
         let card = Container::new(Column::with_children(rows).spacing(2).width(Length::Fill))
             .padding(6)
@@ -9525,107 +9516,127 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
     let mut items: Vec<Element<'static, Msg>> = vec![
         ctx_item(
             app,
-            app.tr("t.open"),
-            false,
-            false,
-            false,
-            None,
-            false,
-            None,
+            CtxLine {
+                label: app.tr("t.open"),
+                live: false,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: None,
+            },
         ),
         ctx_item(
             app,
-            app.tr("t.open-folder-2"),
-            item.map(|i| !i.folder.is_empty()).unwrap_or(false),
-            false,
-            false,
-            None,
-            false,
-            Some(Msg::CtxOpenFolder(id.clone())),
-        ),
-        rule(),
-        ctx_item(
-            app,
-            app.tr("t.move-rename"),
-            false,
-            false,
-            false,
-            None,
-            false,
-            None,
+            CtxLine {
+                label: app.tr("t.open-folder-2"),
+                live: item.map(|i| !i.folder.is_empty()).unwrap_or(false),
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: Some(Msg::CtxOpenFolder(id.clone())),
+            },
         ),
         rule(),
         ctx_item(
             app,
-            app.tr("t.redownload"),
-            false,
-            false,
-            false,
-            None,
-            false,
-            None,
-        ),
-        ctx_item(
-            app,
-            app.tr("t.resume"),
-            paused,
-            true,
-            false,
-            None,
-            false,
-            Some(Msg::TogglePause(id.clone(), false)),
-        ),
-        ctx_item(
-            app,
-            app.tr("t.stop"),
-            false,
-            false,
-            false,
-            None,
-            false,
-            None,
+            CtxLine {
+                label: app.tr("t.move-rename"),
+                live: false,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: None,
+            },
         ),
         rule(),
         ctx_item(
             app,
-            app.tr("t.refresh-download-address"),
-            false,
-            false,
-            false,
-            None,
-            false,
-            None,
+            CtxLine {
+                label: app.tr("t.redownload"),
+                live: false,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: None,
+            },
         ),
         ctx_item(
             app,
-            app.tr("t.remove"),
-            true,
-            false,
-            true,
-            Some(app.tr("t.del")),
-            false,
-            Some(Msg::CtxRemove(id.clone())),
+            CtxLine {
+                label: app.tr("t.resume"),
+                live: paused,
+                hl: true,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: Some(Msg::TogglePause(id.clone(), false)),
+            },
         ),
         ctx_item(
             app,
-            app.tr("t.move-to-queue"),
-            !app.src.settings().queues.is_empty(),
-            false,
-            false,
-            None,
-            true,
-            Some(Msg::CtxQueue),
+            CtxLine {
+                label: app.tr("t.stop"),
+                live: false,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: None,
+            },
         ),
         rule(),
         ctx_item(
             app,
-            app.tr("t.properties"),
-            true,
-            false,
-            false,
-            None,
-            false,
-            Some(Msg::ShowItem(id.clone())),
+            CtxLine {
+                label: app.tr("t.refresh-download-address"),
+                live: false,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: None,
+            },
+        ),
+        ctx_item(
+            app,
+            CtxLine {
+                label: app.tr("t.remove"),
+                live: true,
+                hl: false,
+                danger: true,
+                shortcut: Some(app.tr("t.del")),
+                chevron: false,
+                msg: Some(Msg::CtxRemove(id.clone())),
+            },
+        ),
+        ctx_item(
+            app,
+            CtxLine {
+                label: app.tr("t.move-to-queue"),
+                live: !app.src.settings().queues.is_empty(),
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: true,
+                msg: Some(Msg::CtxQueue),
+            },
+        ),
+        rule(),
+        ctx_item(
+            app,
+            CtxLine {
+                label: app.tr("t.properties"),
+                live: true,
+                hl: false,
+                danger: false,
+                shortcut: None,
+                chevron: false,
+                msg: Some(Msg::ShowItem(id.clone())),
+            },
         ),
     ];
     items.shrink_to_fit();
