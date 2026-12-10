@@ -3025,13 +3025,13 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             if matches!(
                 key,
                 iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
-            ) {
-                if app.dialog.is_none() && app.sel_fresh {
-                    if let Some(id) = app.dl_sel.clone() {
-                        app.del_id = Some(id);
-                        app.del_scope = 0;
-                        app.dialog = Some(Dialog::Delete);
-                    }
+            ) && app.dialog.is_none()
+                && app.sel_fresh
+            {
+                if let Some(id) = app.dl_sel.clone() {
+                    app.del_id = Some(id);
+                    app.del_scope = 0;
+                    app.dialog = Some(Dialog::Delete);
                 }
             }
         }
@@ -9127,7 +9127,7 @@ fn set_row(
     note: Option<&str>,
     last: bool,
 ) -> Element<'static, Msg> {
-    set_row_extra(app, title, sub, ctl, note, None, false, last)
+    set_row_extra(app, title, (sub, false), ctl, note, None, last)
 }
 
 /// The same row with one extra line already resolved to text - the engine's own words about
@@ -9135,15 +9135,17 @@ fn set_row(
 fn set_row_extra(
     app: &App,
     title: &str,
-    sub: &str,
+    // The catalogue key of the sub line, and whether it is a configuration string.
+    // The reference marks a few sub lines as such (`class="mono"`, the Signed bridge row
+    // among them), so those are painted in the monospace face the page asks for. The flag
+    // travels with the string it applies to rather than as an eighth parameter.
+    sub: (&str, bool),
     ctl: Element<'static, Msg>,
     note: Option<&str>,
     extra: Option<String>,
-    sub_mono: bool,
     last: bool,
 ) -> Element<'static, Msg> {
-    // The reference marks a few sub lines as configuration strings (`class="mono"`, the Signed
-    // bridge row among them), so those are painted in the monospace face the page asks for.
+    let (sub, sub_mono) = sub;
     let sub_el = if sub_mono {
         Element::from(
             text(app.tr(sub))
@@ -11244,11 +11246,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         set_row_extra(
                             app,
                             "t.signed-bridge",
-                            "t.port-7272-token-nonce-origin-check-local-only",
+                            ("t.port-7272-token-nonce-origin-check-local-only", true),
                             btn(app.tr("t.regenerate"), false, Msg::BridgeRegen),
                             None,
                             app.bridge_note.clone(),
-                            true,
                             false,
                         ),
                         set_row(
