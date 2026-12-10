@@ -10105,6 +10105,10 @@ fn set_row_extra(
     // puts its control, so the description stays a description and the row keeps the pitch.
     let mut tail: Vec<Element<'static, Msg>> = Vec::new();
     if let Some(n) = note {
+        // The chip takes the column instead of the control, not beside it: a switch that
+        // cannot be thrown looks exactly like a working one that is off, and the sentence
+        // already says why the row is empty. When the engine key lands, the control replaces
+        // the chip and this branch stops firing.
         tail.push(Element::from(
             Container::new(txt_c(app.tr(n), 10.5, TXT3))
                 .height(Length::Fixed(24.0))
@@ -10116,8 +10120,9 @@ fn set_row_extra(
                     ..Default::default()
                 }),
         ));
+    } else {
+        tail.push(ctl);
     }
-    tail.push(ctl);
     let row = Element::from(
         Container::new(row_of(
             order(app.rtl(), vec![info_col].into_iter().chain(tail).collect()),
