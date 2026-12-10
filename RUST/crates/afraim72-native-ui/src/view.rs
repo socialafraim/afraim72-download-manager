@@ -9177,17 +9177,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 // carries a proxy, so its controls are shown off with the reason under them,
                 // and no password field is built: nothing here could hold one.
                 set_panel(vec![
-                    row_of(
-                        order(
-                            app.rtl(),
-                            vec![
-                                bold(app.tr("t.proxy"), 12.5, TXT),
-                                filler(),
-                                txt_c(app.tr("t.manual-proxy-supported"), 10.5, TXT3),
-                            ],
-                        ),
-                        8.0,
-                    ),
+                    // The reference's header note reads "Manual proxy supported", which is
+                    // true of the engine and false of this page: settingsWrite has no proxy
+                    // branch, so the row below it is inert. The note is not painted, because
+                    // a card cannot claim support above a control that says it is not here.
+                    bold(app.tr("t.proxy"), 12.5, TXT),
                     radio_row(true, app.tr("t.none-direct-connection")),
                     row_of(
                         order(
