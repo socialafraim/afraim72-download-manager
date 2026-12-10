@@ -2129,13 +2129,25 @@ fn toggle(on: bool) -> Element<'static, Msg> {
     )
 }
 
+/// A catalogue sentence with its slots filled. Each value is wrapped in a first-strong
+/// isolate (U+2068 .. U+2069) so a Latin size or number keeps its own order inside an
+/// Arabic sentence instead of being reordered around the Arabic word between two of them.
+fn filled(app: &App, key: &str, pairs: &[(&str, &str)]) -> String {
+    let mut s = app.tr(key).to_string();
+    for (slot, value) in pairs {
+        s = s.replace(slot, &format!("\u{2068}{value}\u{2069}"));
+    }
+    s
+}
+
 /// The engine's free-space reading in the catalogue's own sentence. The pack carries the
 /// words and the placeholder; the number is the engine's, so no sentence is minted here.
 fn free_disk_note(app: &App) -> String {
     match app.src.disk_free() {
-        Some(bytes) => app
-            .tr("torrent.content.free_disk")
-            .replace("{size}", &human_bytes(bytes)),
+        Some(bytes) => {
+            let size = human_bytes(bytes);
+            filled(app, "torrent.content.free_disk", &[("{size}", &size)])
+        }
         None => String::new(),
     }
 }
@@ -5017,11 +5029,16 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 // The pack's own counters, with the fixture's numbers filled in: no English
                 // sentence is assembled here, so the Arabic window reads Arabic.
                 head(
-                    app.tr("torrent.content.items").replace("{n}", "8"),
-                    app.tr("torrent.content.selected_summary")
-                        .replace("{selected}", "8")
-                        .replace("{total}", "8")
-                        .replace("{size}", "1.77 GiB"),
+                    filled(app, "torrent.content.items", &[("{n}", "8")]),
+                    filled(
+                        app,
+                        "torrent.content.selected_summary",
+                        &[
+                            ("{selected}", "8"),
+                            ("{total}", "8"),
+                            ("{size}", "1.77 GiB"),
+                        ],
+                    ),
                 ),
                 row_of(
                     order(
@@ -5070,16 +5087,20 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             col_of(
                                 vec![
                                     txt_c(
-                                        app.tr("torrent.content.files_selected")
-                                            .replace("{done}", "8")
-                                            .replace("{total}", "8"),
+                                        filled(
+                                            app,
+                                            "torrent.content.files_selected",
+                                            &[("{done}", "8"), ("{total}", "8")],
+                                        ),
                                         10.5,
                                         TXT2,
                                     ),
                                     txt_c(
-                                        app.tr("torrent.content.size_of_total")
-                                            .replace("{size}", "1.77 GiB")
-                                            .replace("{total_size}", "1.77 GiB"),
+                                        filled(
+                                            app,
+                                            "torrent.content.size_of_total",
+                                            &[("{size}", "1.77 GiB"), ("{total_size}", "1.77 GiB")],
+                                        ),
                                         10.0,
                                         TXT3,
                                     ),
