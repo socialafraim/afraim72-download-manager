@@ -2833,7 +2833,10 @@ impl App {
             trim: false,
             trim_from: String::new(),
             trim_to: String::new(),
-            scene: std::env::var("AFRAIM72_SCENE").is_ok(),
+            // Debug builds only: a release build must not open a fixture scene from an
+            // environment variable. Every other harness hook in this file is guarded the same
+            // way, so a shipped binary reads no AFRAIM72_* at all.
+            scene: scene_fixture(),
             alert: Vec::new(),
             pd_item: None,
             pd_tab: 0,
@@ -2875,6 +2878,7 @@ impl App {
         // baseline. AFRAIM72_MINI hands the harness the reference markup's own figures
         // (18.2 MB/s, 67%, ETA 01:42) with a 40-sample ramp so the line itself can be seen
         // and paired. Nothing here is reached unless the flag is set.
+        #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_MINI").is_ok() {
             let peak = 19_084_083f64;
             app.spd_hist = (0..40)
@@ -2903,7 +2907,8 @@ impl App {
             .collect();
         }
         app.refresh();
-        // A screenshot harness needs the dialog on screen without a click.
+        // A screenshot harness needs the dialog on screen without a click. Debug builds only.
+        #[cfg(debug_assertions)]
         match std::env::var("AFRAIM72_DIALOG")
             .unwrap_or_default()
             .as_str()
@@ -3070,6 +3075,7 @@ impl App {
         }
         // A screenshot harness needs the app menu open without a click, and its Language
         // submenu expanded when the capture is of that state.
+        #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_LAYOUT")
             .map(|v| v == "compact")
             .unwrap_or(false)
@@ -3079,16 +3085,19 @@ impl App {
         // The harness can open the Queues screen with its first job selected, so the details
         // panel paints and a render shows the row's own numbers. Without it the panel says
         // "pick a torrent job" and the counts on it are never on screen.
+        #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_TORRENT").is_ok() {
             app.screen = Screen::Torrents;
             app.selected = app.torrents.first().map(|t| t.id.clone());
             app.refresh_details();
         }
+        #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_MENU").is_ok() {
             app.menu = true;
             app.langsub = std::env::var("AFRAIM72_LANGSUB").is_ok();
         }
         // The header's search field, open and holding a query, for the capture of that state.
+        #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_SEARCH").is_ok() {
             app.search_open = true;
             if let Ok(q) = std::env::var("AFRAIM72_SEARCH") {
@@ -8861,7 +8870,9 @@ fn plural_category(lang: &str, n: u64) -> &'static str {
 fn content_height(app: &App) -> f32 {
     // The harness can pin this to a small number: content must then stop exactly at that
     // line with the bar still at the bottom, which is how the clip is proved rather than
-    // described.
+    // described. Debug builds only, so a shipped binary cannot take a height from the
+    // environment.
+    #[cfg(debug_assertions)]
     if let Ok(v) = std::env::var("AFRAIM72_CLIP_TEST") {
         if let Ok(h) = v.parse::<f32>() {
             return h;
@@ -8915,8 +8926,21 @@ fn card_chars(app: &App, per_char: f32, reserved: f32) -> usize {
     (((card_w - reserved) / per_char).max(6.0)) as usize
 }
 
+/// The harness's fixture scene. Debug builds only: a release build has no fixture scene and
+/// the environment cannot ask for one.
+#[cfg(debug_assertions)]
+fn scene_fixture() -> bool {
+    std::env::var("AFRAIM72_SCENE").is_ok()
+}
+
+/// A release build never paints the fixture scene.
+#[cfg(not(debug_assertions))]
+fn scene_fixture() -> bool {
+    false
+}
+
 fn window_size() -> [f32; 2] {
-    let Ok(v) = std::env::var("AFRAIM72_WINDOW") else {
+    let Ok(v) = window_size_override() else {
         return [1440.0, 900.0];
     };
     let mut it = v.split('x');
@@ -8927,6 +8951,19 @@ fn window_size() -> [f32; 2] {
         (Some(w), Some(h)) => [w, h],
         _ => [1440.0, 900.0],
     }
+}
+
+/// The harness's window size, so a render can be taken at a chosen breakpoint. Debug builds
+/// only: a release build has no override and the environment cannot set one.
+#[cfg(debug_assertions)]
+fn window_size_override() -> Result<String, std::env::VarError> {
+    std::env::var("AFRAIM72_WINDOW")
+}
+
+/// A release build reads no window size from the environment.
+#[cfg(not(debug_assertions))]
+fn window_size_override() -> Result<String, std::env::VarError> {
+    Err(std::env::VarError::NotPresent)
 }
 
 pub fn run(
