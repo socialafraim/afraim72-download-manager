@@ -15,6 +15,7 @@
     "RUST/tools/i18n/manifest.mjs": "ec217215b05a6d5bcec74891b95bf2010e324b985039ea820aac9765a210df06",
     "RUST/tools/i18n/menu.mjs": "019207563fdbe32585a62ca82ac92b30e81dd7272b4a47eee1fa81fd63c22216",
     "RUST/tools/i18n/merge-by-text.mjs": "abf31810375e4c4f66cad5f152ef8332b27c3c58888b64870a897dbaaf0b642b",
+    "RUST/tools/i18n/orthography.mjs": "35642d8a5326127f5bc2100c708bb3842a2425715533693f3a40312bbcb9a875",
     "RUST/tools/i18n/paths.mjs": "6b9c111d0d5dfb5fe74776cfc9f0d6c5e8b1350e101337bc2a957a7dea3cfd1f",
     "RUST/tools/i18n/prune.mjs": "a41cc3b9d6eef8421b3c7cc9e4051bb2c3ec3c8e97aff02f576c59a6fd434cda",
     "RUST/tools/i18n/rendered.mjs": "df980f5a6d82e708d0062417d8f8816fcbcc7672dd4090661bc9551a3023b0ed",

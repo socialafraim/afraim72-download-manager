@@ -1,0 +1,35 @@
+{
+  "_note": "Legitimate Arabic homographs for tools/i18n/orthography.mjs: words that fold to the same string after hamza normalisation, or that are correct without a hamza. Each entry needs a reason. Keyed by the surface form as written in the pack.",
+  "أبدا": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "adverb \"never\"; it is a different word from the imperative ابدأ (\"start!\") and they only collide after hamza folding"
+  },
+  "ابدأ": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "imperative \"start!\" - correct as written; collides with أبدا only after hamza folding"
+  },
+  "أن": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "\"that\" as a conjunction; إن is a different word with its own meaning, not a misspelling of it"
+  },
+  "إن": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "\"if\"/emphatic particle; correct as written and not a variant spelling of أن"
+  },
+  "الصق": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "imperative of لصق (\"paste\"); ألصق is the same verb in another form, and both are standard"
+  },
+  "ألصق": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "the same verb as الصق in its other standard form, not a misspelling"
+  },
+  "ا": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "a lone alif, produced by tokenising a standalone letter or a stray mark; not a word"
+  },
+  "أ": {
+    "locales": ["ar", "cs", "de", "es", "fr", "hi", "it", "nl", "pl", "ru", "sv", "tr", "zh"],
+    "why": "a lone hamza-alif, the same tokenisation artifact as ا"
+  }
+}
