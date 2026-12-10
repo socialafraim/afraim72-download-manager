@@ -1430,5 +1430,13 @@
   "day.5": "пт",
   "daylong.5": "пт",
   "day.6": "сб",
-  "daylong.6": "сб"
+  "daylong.6": "сб",
+  "t.peers.one": "{0} пир",
+  "t.peers.few": "{0} пира",
+  "t.peers.many": "{0} пиров",
+  "t.peers.other": "{0} пира",
+  "unit.parts.one": "{0} часть",
+  "unit.parts.few": "{0} части",
+  "unit.parts.many": "{0} частей",
+  "unit.parts.other": "{0} части"
 }

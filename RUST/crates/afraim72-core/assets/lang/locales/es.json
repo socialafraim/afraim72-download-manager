@@ -1430,5 +1430,9 @@
   "day.5": "VI",
   "daylong.5": "vie",
   "day.6": "SA",
-  "daylong.6": "sáb"
+  "daylong.6": "sáb",
+  "t.peers.one": "{0} par",
+  "t.peers.other": "{0} pares",
+  "unit.parts.one": "{0} parte",
+  "unit.parts.other": "{0} partes"
 }

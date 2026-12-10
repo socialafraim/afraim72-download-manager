@@ -1430,5 +1430,9 @@
   "day.5": "fr",
   "daylong.5": "fre",
   "day.6": "lö",
-  "daylong.6": "lör"
+  "daylong.6": "lör",
+  "t.peers.one": "{0} peer",
+  "t.peers.other": "{0} peers",
+  "unit.parts.one": "{0} del",
+  "unit.parts.other": "{0} delar"
 }

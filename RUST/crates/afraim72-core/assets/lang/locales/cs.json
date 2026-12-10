@@ -1430,5 +1430,11 @@
   "day.5": "pá",
   "daylong.5": "pá",
   "day.6": "so",
-  "daylong.6": "so"
+  "daylong.6": "so",
+  "t.peers.one": "{0} peer",
+  "t.peers.few": "{0} peeři",
+  "t.peers.other": "{0} peerů",
+  "unit.parts.one": "{0} část",
+  "unit.parts.few": "{0} části",
+  "unit.parts.other": "{0} částí"
 }

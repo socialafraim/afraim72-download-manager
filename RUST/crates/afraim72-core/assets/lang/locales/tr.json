@@ -1430,5 +1430,9 @@
   "day.5": "Cu",
   "daylong.5": "cum",
   "day.6": "Ct",
-  "daylong.6": "cmt"
+  "daylong.6": "cmt",
+  "t.peers.one": "{0} Peer",
+  "t.peers.other": "{0} Peer",
+  "unit.parts.one": "{0} parça",
+  "unit.parts.other": "{0} parça"
 }

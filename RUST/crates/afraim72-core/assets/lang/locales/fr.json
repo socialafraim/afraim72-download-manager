@@ -1430,5 +1430,9 @@
   "day.5": "ve",
   "daylong.5": "ven.",
   "day.6": "sa",
-  "daylong.6": "sam."
+  "daylong.6": "sam.",
+  "t.peers.one": "{0} pair",
+  "t.peers.other": "{0} pairs",
+  "unit.parts.one": "{0} partie",
+  "unit.parts.other": "{0} parties"
 }
