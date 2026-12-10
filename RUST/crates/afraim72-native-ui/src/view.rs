@@ -5217,8 +5217,9 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             head(app.tr("t.torrent-information"), app.tr("t.read-only")),
             kv(app.tr("t.size"), {
                 // The size is the fixture's; the free-space words are the pack's own
-                // sentence, painted beside it rather than wrapped in Latin parentheses,
-                // so its punctuation stays where the pack put it in either direction.
+                // sentence. The reference wraps it in parentheses - "1.77 GiB (Free on
+                // disk: 77.55 GiB)" - and without them the pair reads as one run-on value.
+                // Parentheses are direction-neutral and mirror with the line.
                 let note = free_disk_note(app);
                 if note.is_empty() {
                     txt_c(content_src.size.clone(), 11.0, TXT)
@@ -5228,7 +5229,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             app.rtl(),
                             vec![
                                 txt_c(content_src.size.clone(), 11.0, TXT),
-                                txt_c(note, 11.0, TXT3),
+                                txt_c(format!("({note})"), 11.0, TXT3),
                             ],
                         ),
                         8.0,
