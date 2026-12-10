@@ -3084,8 +3084,8 @@ function statChip(it){
 function rowAction(it){
   if(it.status==="downloading") return `<button class="qbtn" data-act2="pause" data-id="${it.id}">${ic("pause")}Pause</button>`;
   if(it.status==="paused") return `<button class="qbtn pri" data-act2="resume" data-id="${it.id}">Resume</button>`;
-  if(it.status==="queued") return `<button class="qbtn" data-act2="resume" data-id="${it.id}">Start</button>`;
-  if(it.status==="failed"||it.status==="missing") return `<button class="qbtn" data-act2="retry" data-id="${it.id}">${ic("retry")}${it.status==="missing"?"Redownload":"Retry"}</button>`;
+  if(it.status==="queued") return `<button class="qbtn" data-act2="resume" data-id="${it.id}">${T("t.start")}</button>`;
+  if(it.status==="failed"||it.status==="missing") return `<button class="qbtn" data-act2="retry" data-id="${it.id}">${ic("retry")}${it.status==="missing"?"Redownload":T("t.retry")}</button>`;
   return `<button class="qbtn" data-act2="open" data-id="${it.id}">Open</button>`;
 }
 function renderActiveCards(){

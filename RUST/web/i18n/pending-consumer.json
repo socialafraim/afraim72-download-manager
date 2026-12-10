@@ -10,16 +10,6 @@
       "page": "RUST/web/index.html, the Settings screen the interface is rebuilding",
       "since": "2026-12-09",
       "reason": "asked for in round 14: says only the app checks for updates and component updates are not in this version"
-    },
-    "t.start": {
-      "page": "RUST/web/index.html, the queue row the interface is rebuilding",
-      "since": "2026-12-09",
-      "reason": "asked for in round 17: rowAction (index.html:3085) builds the queued-state button from a hard-coded English \"Start\"; the interface replaces that literal with this key"
-    },
-    "t.retry": {
-      "page": "RUST/web/index.html, the queue row the interface is rebuilding",
-      "since": "2026-12-09",
-      "reason": "asked for in round 17: rowAction (index.html:3089) builds the failed-state button from a hard-coded English \"Retry\"; the interface replaces that literal with this key"
     }
   }
 }
