@@ -1426,5 +1426,19 @@
   "t.every-number-comes-from-the-engine": "Every number comes from the engine.",
   "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine counters — all-time totals, this session and the run log",
   "t.peers.one": "{0} peer",
-  "t.peers.other": "{0} peers"
+  "t.peers.other": "{0} peers",
+  "day.0": "Su",
+  "daylong.0": "sun",
+  "day.1": "Mo",
+  "daylong.1": "mon",
+  "day.2": "Tu",
+  "daylong.2": "tue",
+  "day.3": "We",
+  "daylong.3": "wed",
+  "day.4": "Th",
+  "daylong.4": "thu",
+  "day.5": "Fr",
+  "daylong.5": "fri",
+  "day.6": "Sa",
+  "daylong.6": "sat"
 }

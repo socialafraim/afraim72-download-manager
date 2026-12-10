@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Квота очереди",
   "t.counters-from-the-engine-empty-until-it-answers": "Счётчики приходят от движка — пусты, пока он не ответит",
   "t.every-number-comes-from-the-engine": "Каждое число приходит из движка.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Счётчики движка — итоги за всё время, этот сеанс и журнал запусков"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Счётчики движка — итоги за всё время, этот сеанс и журнал запусков",
+  "day.0": "вс",
+  "daylong.0": "вс",
+  "day.1": "пн",
+  "daylong.1": "пн",
+  "day.2": "вт",
+  "daylong.2": "вт",
+  "day.3": "ср",
+  "daylong.3": "ср",
+  "day.4": "чт",
+  "daylong.4": "чт",
+  "day.5": "пт",
+  "daylong.5": "пт",
+  "day.6": "сб",
+  "daylong.6": "сб"
 }

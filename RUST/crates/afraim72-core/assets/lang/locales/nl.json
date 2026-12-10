@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Wachtrijquotum",
   "t.counters-from-the-engine-empty-until-it-answers": "Tellers komen van de engine — leeg tot die antwoordt",
   "t.every-number-comes-from-the-engine": "Elk getal komt van de engine.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Tellers van de engine — totalen aller tijden, deze sessie en het uitvoeringslogboek"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Tellers van de engine — totalen aller tijden, deze sessie en het uitvoeringslogboek",
+  "day.0": "zo",
+  "daylong.0": "zo",
+  "day.1": "ma",
+  "daylong.1": "ma",
+  "day.2": "di",
+  "daylong.2": "di",
+  "day.3": "wo",
+  "daylong.3": "wo",
+  "day.4": "do",
+  "daylong.4": "do",
+  "day.5": "vr",
+  "daylong.5": "vr",
+  "day.6": "za",
+  "daylong.6": "za"
 }

@@ -1416,5 +1416,19 @@
   "t.queue-quota": "队列配额",
   "t.counters-from-the-engine-empty-until-it-answers": "计数器来自引擎 — 在引擎响应前为空",
   "t.every-number-comes-from-the-engine": "每个数字都来自引擎。",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "引擎计数器 — 累计总计、本次会话和运行日志"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "引擎计数器 — 累计总计、本次会话和运行日志",
+  "day.0": "周日",
+  "daylong.0": "周日",
+  "day.1": "周一",
+  "daylong.1": "周一",
+  "day.2": "周二",
+  "daylong.2": "周二",
+  "day.3": "周三",
+  "daylong.3": "周三",
+  "day.4": "周四",
+  "daylong.4": "周四",
+  "day.5": "周五",
+  "daylong.5": "周五",
+  "day.6": "周六",
+  "daylong.6": "周六"
 }

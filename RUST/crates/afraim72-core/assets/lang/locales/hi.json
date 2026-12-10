@@ -1416,5 +1416,19 @@
   "t.queue-quota": "कतार कोटा",
   "t.counters-from-the-engine-empty-until-it-answers": "काउंटर इंजन से आते हैं — जवाब देने तक खाली",
   "t.every-number-comes-from-the-engine": "हर नंबर इंजन से आता है।",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "इंजन काउंटर — अब तक के कुल, यह सत्र और रन लॉग"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "इंजन काउंटर — अब तक के कुल, यह सत्र और रन लॉग",
+  "day.0": "र",
+  "daylong.0": "रवि",
+  "day.1": "सो",
+  "daylong.1": "सोम",
+  "day.2": "मं",
+  "daylong.2": "मंगल",
+  "day.3": "बु",
+  "daylong.3": "बुध",
+  "day.4": "गु",
+  "daylong.4": "गुरु",
+  "day.5": "शु",
+  "daylong.5": "शुक्र",
+  "day.6": "श",
+  "daylong.6": "शनि"
 }

@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Cuota de la cola",
   "t.counters-from-the-engine-empty-until-it-answers": "Los contadores vienen del motor — vacíos hasta que responda",
   "t.every-number-comes-from-the-engine": "Cada número viene del motor.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Contadores del motor — totales acumulados, esta sesión y el registro de ejecuciones"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Contadores del motor — totales acumulados, esta sesión y el registro de ejecuciones",
+  "day.0": "DO",
+  "daylong.0": "dom",
+  "day.1": "LU",
+  "daylong.1": "lun",
+  "day.2": "MA",
+  "daylong.2": "mar",
+  "day.3": "MI",
+  "daylong.3": "mié",
+  "day.4": "JU",
+  "daylong.4": "jue",
+  "day.5": "VI",
+  "daylong.5": "vie",
+  "day.6": "SA",
+  "daylong.6": "sáb"
 }

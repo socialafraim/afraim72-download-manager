@@ -14265,5 +14265,89 @@
     "sites": [
       "native-ui"
     ]
+  },
+  "day.0": {
+    "en": "Su",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.0": {
+    "en": "sun",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "day.1": {
+    "en": "Mo",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.1": {
+    "en": "mon",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "day.2": {
+    "en": "Tu",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.2": {
+    "en": "tue",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "day.3": {
+    "en": "We",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.3": {
+    "en": "wed",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "day.4": {
+    "en": "Th",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.4": {
+    "en": "thu",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "day.5": {
+    "en": "Fr",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.5": {
+    "en": "fri",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "day.6": {
+    "en": "Sa",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "daylong.6": {
+    "en": "sat",
+    "sites": [
+      "native-ui"
+    ]
   }
 }

@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Limit kolejki",
   "t.counters-from-the-engine-empty-until-it-answers": "Liczniki pochodzą z silnika — puste, dopóki nie odpowie",
   "t.every-number-comes-from-the-engine": "Każda liczba pochodzi z silnika.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Liczniki silnika — sumy łączne, ta sesja i dziennik uruchomień"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Liczniki silnika — sumy łączne, ta sesja i dziennik uruchomień",
+  "day.0": "nie",
+  "daylong.0": "niedz.",
+  "day.1": "pon",
+  "daylong.1": "pon.",
+  "day.2": "wto",
+  "daylong.2": "wt.",
+  "day.3": "śro",
+  "daylong.3": "śr.",
+  "day.4": "czw",
+  "daylong.4": "czw.",
+  "day.5": "pią",
+  "daylong.5": "pt.",
+  "day.6": "sob",
+  "daylong.6": "sob."
 }

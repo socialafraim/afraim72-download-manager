@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Warteschlangen-Kontingent",
   "t.counters-from-the-engine-empty-until-it-answers": "Zähler kommen von der Engine — leer, bis sie antwortet",
   "t.every-number-comes-from-the-engine": "Jede Zahl kommt vom Motor.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine-Zähler — Gesamtsummen, diese Sitzung und das Ausführungsprotokoll"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Engine-Zähler — Gesamtsummen, diese Sitzung und das Ausführungsprotokoll",
+  "day.0": "So.",
+  "daylong.0": "so.",
+  "day.1": "Mo.",
+  "daylong.1": "mo.",
+  "day.2": "Di.",
+  "daylong.2": "di.",
+  "day.3": "Mi.",
+  "daylong.3": "mi.",
+  "day.4": "Do.",
+  "daylong.4": "do.",
+  "day.5": "Fr.",
+  "daylong.5": "fr.",
+  "day.6": "Sa.",
+  "daylong.6": "sa."
 }

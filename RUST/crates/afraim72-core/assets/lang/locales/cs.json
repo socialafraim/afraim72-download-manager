@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Kvóta fronty",
   "t.counters-from-the-engine-empty-until-it-answers": "Počítadla pocházejí z enginu — prázdná, dokud neodpoví",
   "t.every-number-comes-from-the-engine": "Každé číslo pochází z enginu.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Počítadla enginu — celkové součty, toto sezení a protokol spuštění"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Počítadla enginu — celkové součty, toto sezení a protokol spuštění",
+  "day.0": "ne",
+  "daylong.0": "ne",
+  "day.1": "po",
+  "daylong.1": "po",
+  "day.2": "út",
+  "daylong.2": "út",
+  "day.3": "st",
+  "daylong.3": "st",
+  "day.4": "čt",
+  "daylong.4": "čt",
+  "day.5": "pá",
+  "daylong.5": "pá",
+  "day.6": "so",
+  "daylong.6": "so"
 }

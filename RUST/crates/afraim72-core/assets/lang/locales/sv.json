@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Kökvot",
   "t.counters-from-the-engine-empty-until-it-answers": "Räknarna kommer från motorn — tomma tills den svarar",
   "t.every-number-comes-from-the-engine": "Varje tal kommer från motorn.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Motorns räknare — totalsummor, den här sessionen och körningsloggen"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Motorns räknare — totalsummor, den här sessionen och körningsloggen",
+  "day.0": "sö",
+  "daylong.0": "sön",
+  "day.1": "må",
+  "daylong.1": "mån",
+  "day.2": "ti",
+  "daylong.2": "tis",
+  "day.3": "on",
+  "daylong.3": "ons",
+  "day.4": "to",
+  "daylong.4": "tors",
+  "day.5": "fr",
+  "daylong.5": "fre",
+  "day.6": "lö",
+  "daylong.6": "lör"
 }

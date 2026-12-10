@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Kuyruk kotası",
   "t.counters-from-the-engine-empty-until-it-answers": "Sayaçlar motordan gelir — yanıt verene kadar boş",
   "t.every-number-comes-from-the-engine": "Her sayı motordan gelir.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Motor sayaçları — tüm zamanların toplamları, bu oturum ve çalıştırma günlüğü"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Motor sayaçları — tüm zamanların toplamları, bu oturum ve çalıştırma günlüğü",
+  "day.0": "Pa",
+  "daylong.0": "paz",
+  "day.1": "Pt",
+  "daylong.1": "pzt",
+  "day.2": "Sa",
+  "daylong.2": "sal",
+  "day.3": "Ça",
+  "daylong.3": "çar",
+  "day.4": "Pe",
+  "daylong.4": "per",
+  "day.5": "Cu",
+  "daylong.5": "cum",
+  "day.6": "Ct",
+  "daylong.6": "cmt"
 }

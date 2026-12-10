@@ -1416,5 +1416,19 @@
   "t.queue-quota": "Quota de la file",
   "t.counters-from-the-engine-empty-until-it-answers": "Les compteurs viennent du moteur — vides jusqu'à sa réponse",
   "t.every-number-comes-from-the-engine": "Chaque nombre vient du moteur.",
-  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Compteurs du moteur — totaux cumulés, cette session et le journal des exécutions"
+  "t.engine-counters-all-time-totals-this-session-and-the-run-log": "Compteurs du moteur — totaux cumulés, cette session et le journal des exécutions",
+  "day.0": "di",
+  "daylong.0": "dim.",
+  "day.1": "lu",
+  "daylong.1": "lun.",
+  "day.2": "ma",
+  "daylong.2": "mar.",
+  "day.3": "me",
+  "daylong.3": "mer.",
+  "day.4": "je",
+  "daylong.4": "jeu.",
+  "day.5": "ve",
+  "daylong.5": "ven.",
+  "day.6": "sa",
+  "daylong.6": "sam."
 }
