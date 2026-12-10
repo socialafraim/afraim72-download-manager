@@ -184,17 +184,6 @@ pub struct Item {
 }
 
 #[derive(Debug, Clone)]
-pub struct Details {
-    pub name: String,
-    pub state: String,
-    pub downloaded: i64,
-    pub total: i64,
-    pub peers: u32,
-    pub seed_ratio: Option<f64>,
-    pub seed_minutes: Option<u32>,
-}
-
-#[derive(Debug, Clone)]
 pub struct SettingsView {
     pub folder: String,
     pub start_with_windows: bool,
@@ -246,7 +235,6 @@ pub trait Source: Send {
     fn torrent_content(&self) -> TorrentContent {
         TorrentContent::default()
     }
-    fn details(&self, id: &str) -> Option<Details>;
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
     fn set_paused(&self, id: &str, paused: bool) -> Result<(), String>;
@@ -370,10 +358,19 @@ pub enum Dialog {
     Url,
     Torrent,
     Content,
-    Details,
     VideoInfo,
     Grabber,
+    /// Kept on purpose: this build cannot raise it yet, and the dialog is the shape the
+    /// reference has for the state. It waits for a refusal code or event out of the disk guard
+    /// in `afraim72-core` (`min_free_mb`); nothing in core reports "not enough space" today, so
+    /// no path here can construct it and a release build sees it as dead. Removing it would
+    /// delete the only thing that knows what that state looks like.
+    #[allow(dead_code)]
     NoSpace,
+    /// Kept on purpose for the same reason: the reference raises it when the file on the server
+    /// changed under a resume, and `afraim72-core` reports no ETag or If-Range at all (grep for
+    /// etag|If-Range|if_range in core returns nothing), so nothing can raise it yet.
+    #[allow(dead_code)]
     Changed,
     Cli,
     About,
@@ -385,26 +382,6 @@ pub enum Dialog {
     Stats,
     Picker,
     MoveRename,
-}
-
-/// The four tabs of the torrent details dialog.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DetailsTab {
-    Files,
-    Trackers,
-    Peers,
-    Torrent,
-}
-
-impl DetailsTab {
-    fn key(self) -> &'static str {
-        match self {
-            DetailsTab::Files => "t.files",
-            DetailsTab::Trackers => "t.trackers",
-            DetailsTab::Peers => "t.peers",
-            DetailsTab::Torrent => "t.torrent",
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -479,7 +456,6 @@ pub enum Msg {
     GrabTab(u8),
     TrimToChanged(String),
     MagnetChanged(String),
-    DetailsTab(DetailsTab),
     Filter(QueueFilter),
     SetPage(u8),
     /// The Settings pill in the header opens the Options dialog (index.html:1371 opens
@@ -600,7 +576,6 @@ pub struct App {
     /// that did is gone, and the details dialog has no route. This is what the render
     /// harness selects from to paint that dialog, and what a future route would list.
     torrents: Vec<String>,
-    selected: Option<String>,
     /// What the engine said about the last bridge-token regeneration, in its own words.
     bridge_note: Option<String>,
     /// The window's logical width. Every breakpoint reads this instead of assuming 1440.
@@ -625,7 +600,6 @@ pub struct App {
     mr_name: String,
     mr_folder: String,
     mr_err: Option<String>,
-    details: Option<Details>,
     notice: Option<(bool, String)>,
     /// The last update check: (failed, current-or-error, latest, release page). Kept so the
     /// dialog can be reopened without asking the engine again.
@@ -678,7 +652,6 @@ pub struct App {
     video_status: String,
     grab_tab: u8,
     magnet: String,
-    details_tab: DetailsTab,
     rss_url: String,
     rss_feeds: Vec<(String, String, bool)>,
     rss_note: String,
@@ -3068,21 +3041,6 @@ impl App {
             self.spd_hist.remove(0);
         }
         self.torrents = self.src.torrents();
-        self.refresh_details();
-    }
-
-    fn refresh_details(&mut self) {
-        let Some(id) = self.selected.clone() else {
-            self.details = None;
-            return;
-        };
-        match self.src.details(&id) {
-            Some(d) => self.details = Some(d),
-            None => {
-                self.details = None;
-                self.notice = Some((true, self.tr("torrents.gone")));
-            }
-        }
     }
 
     /// Whether a proof hook should fire. Every hook is a debug-build-only read of one
@@ -3124,7 +3082,6 @@ impl App {
             items: Vec::new(),
             speed_bps: 0,
             torrents: Vec::new(),
-            selected: None,
             dl_sel: None,
             bridge_note: None,
             win_w: window_size()[0],
@@ -3136,7 +3093,6 @@ impl App {
             mr_name: String::new(),
             mr_folder: String::new(),
             mr_err: None,
-            details: None,
             notice: None,
             upd: None,
             filter: QueueFilter::Queued,
@@ -3181,7 +3137,6 @@ impl App {
             video_status: String::new(),
             grab_tab: 0,
             magnet: String::new(),
-            details_tab: DetailsTab::Files,
             rss_url: String::new(),
             rss_feeds: Vec::new(),
             rss_note: String::new(),
@@ -3323,18 +3278,6 @@ impl App {
                     .map(|x| x.to_string())
                     .collect();
                 }
-            }
-            "4" => {
-                app.dialog = Some(Dialog::Details);
-                app.details_tab = match std::env::var("AFRAIM72_TD_TAB")
-                    .unwrap_or_default()
-                    .as_str()
-                {
-                    "trackers" => DetailsTab::Trackers,
-                    "peers" => DetailsTab::Peers,
-                    "torrent" => DetailsTab::Torrent,
-                    _ => DetailsTab::Files,
-                };
             }
             "15" => {
                 // The picker's own action, run without a click so the write can be checked:
@@ -3492,15 +3435,6 @@ impl App {
             .unwrap_or(false)
         {
             app.layout_cards = false;
-        }
-        // The details dialog has no route in the shipped window, because the old interface
-        // has none either (index.html:2294 is a prototype shot and no control opens it), so
-        // this hook is the only way to paint it for a render. Debug builds only.
-        #[cfg(debug_assertions)]
-        if std::env::var("AFRAIM72_TORRENT").is_ok() {
-            app.selected = app.torrents.first().cloned();
-            app.refresh_details();
-            app.dialog = Some(Dialog::Details);
         }
         #[cfg(debug_assertions)]
         if std::env::var("AFRAIM72_MENU").is_ok() {
@@ -3812,7 +3746,6 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
             app.dialog = Some(Dialog::Upd);
         }
-        Msg::DetailsTab(tab) => app.details_tab = tab,
         Msg::MagnetChanged(v) => app.magnet = v,
         Msg::UrlChanged(v) => app.url = v,
         Msg::SaveAsChanged(v) => app.save_as = v,
@@ -4722,7 +4655,6 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
         Container::new(match app.dialog {
             Some(Dialog::Torrent) => add_torrent_dialog(app),
             Some(Dialog::Content) => add_torrent_content_dialog(app),
-            Some(Dialog::Details) => torrent_details_dialog(app),
             Some(Dialog::VideoInfo) => video_info_dialog(app),
             Some(Dialog::Grabber) => video_grabber_dialog(app),
             Some(Dialog::NoSpace) => no_space_dialog(app),
@@ -5724,247 +5656,6 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
-/// Torrent details: the open job's own values across four tabs. Every row comes from the
-/// engine's answer for the selected job; a tab with nothing to show says so instead of
-/// drawing a sample row.
-fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
-    let mark = Element::from(
-        canvas::Canvas::new(Glyph { kind: 3 })
-            .width(Length::Fixed(22.0))
-            .height(Length::Fixed(22.0)),
-    );
-    let tile = Element::from(
-        Container::new(mark)
-            .width(Length::Fixed(46.0))
-            .height(Length::Fixed(46.0))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center)
-            .style(|_t: &Theme| container::Style {
-                background: Some(c(0xE9, 0xF1, 0xFE).into()),
-                border: iced::border::rounded(13),
-                ..Default::default()
-            }),
-    );
-
-    let name = app
-        .details
-        .as_ref()
-        .map(|d| ltr_run(&d.name))
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "—".to_string());
-
-    let header = row_of(
-        order(
-            app.rtl(),
-            vec![
-                tile,
-                col_of(
-                    vec![
-                        bold(name, 14.0, TXT),
-                        txt_c(
-                            app.details
-                                .as_ref()
-                                .map(|d| state_label(|k| app.tr(k), &d.state))
-                                .unwrap_or_else(|| app.tr("torrents.pick")),
-                            11.0,
-                            TXT3,
-                        ),
-                    ],
-                    2.0,
-                ),
-                filler(),
-                Element::from(
-                    button(txt_c("✕", 13.0, TXT3))
-                        .padding([4, 7])
-                        .on_press(Msg::CloseDialog)
-                        .style(|_t: &Theme, _s| button::Style {
-                            background: None,
-                            text_color: TXT3,
-                            ..Default::default()
-                        }),
-                ),
-            ],
-        ),
-        10.0,
-    );
-
-    let tab = |t: DetailsTab| -> Element<'static, Msg> {
-        let on = app.details_tab == t;
-        Element::from(
-            Container::new(
-                button(txt_c(app.tr(t.key()), 12.0, if on { TXT } else { TXT2 }))
-                    .width(Length::Fill)
-                    .padding([7, 0])
-                    .on_press(Msg::DetailsTab(t))
-                    .style(move |_t: &Theme, _s| button::Style {
-                        background: if on { Some(CARD.into()) } else { None },
-                        text_color: if on { TXT } else { TXT2 },
-                        border: iced::border::rounded(9),
-                        shadow: if on {
-                            iced::Shadow {
-                                color: Color::from_rgba(
-                                    15.0 / 255.0,
-                                    30.0 / 255.0,
-                                    65.0 / 255.0,
-                                    0.10,
-                                ),
-                                offset: iced::Vector::new(0.0, 1.0),
-                                blur_radius: 3.0,
-                            }
-                        } else {
-                            iced::Shadow::default()
-                        },
-                        ..Default::default()
-                    }),
-            )
-            .width(Length::FillPortion(1)),
-        )
-    };
-    let tabs = Element::from(
-        Container::new(row_of(
-            order(
-                app.rtl(),
-                vec![
-                    tab(DetailsTab::Files),
-                    tab(DetailsTab::Trackers),
-                    tab(DetailsTab::Peers),
-                    tab(DetailsTab::Torrent),
-                ],
-            ),
-            4.0,
-        ))
-        .width(Length::Fill)
-        .padding(4)
-        .style(|_t: &Theme| container::Style {
-            background: Some(CHIP_BG.into()),
-            border: iced::border::rounded(12),
-            ..Default::default()
-        }),
-    );
-
-    let head = |title: String, cap: String| {
-        row_of(
-            order(
-                app.rtl(),
-                vec![bold(title, 12.5, TXT), filler(), txt_c(cap, 10.5, TXT3)],
-            ),
-            8.0,
-        )
-    };
-    let note = |line: String| txt_c(line, 11.5, TXT3);
-
-    let body: Element<'static, Msg> = match app.details_tab {
-        DetailsTab::Files => col_dir(
-            app,
-            vec![
-                head(
-                    app.tr("t.content"),
-                    app.details
-                        .as_ref()
-                        .map(|d| human_bytes(d.total))
-                        .unwrap_or_else(|| "—".to_string()),
-                ),
-                note(app.tr("td.files_empty")),
-            ],
-            8.0,
-        ),
-        DetailsTab::Trackers => col_dir(
-            app,
-            vec![
-                head(app.tr("t.trackers"), String::new()),
-                note(app.tr("td.trackers_note")),
-            ],
-            8.0,
-        ),
-        DetailsTab::Peers => col_dir(
-            app,
-            vec![
-                bold(app.tr("t.no-peers-to-show-yet"), 12.0, TXT),
-                note(app.tr("td.peers_note")),
-            ],
-            6.0,
-        ),
-        DetailsTab::Torrent => {
-            let mut rows = vec![head(app.tr("t.torrent"), String::new())];
-            match &app.details {
-                None => rows.push(note(app.tr("torrents.pick"))),
-                Some(d) => {
-                    rows.push(note(app.tr("td.torrent_note")));
-                    rows.push(txt_c(
-                        format!(
-                            "{}  ·  {}",
-                            ltr_run(&d.name),
-                            state_label(|k| app.tr(k), &d.state)
-                        ),
-                        11.5,
-                        TXT2,
-                    ));
-                    rows.push(txt_c(
-                        format!("{} / {}", human_bytes(d.downloaded), human_bytes(d.total)),
-                        11.5,
-                        TXT2,
-                    ));
-                    rows.push(txt_c(app.tr_n("t.peers", d.peers as u64), 11.5, TXT3));
-                    rows.push(txt_c(
-                        format!(
-                            "{}  {}   {}  {}",
-                            app.tr("torrents.seed.ratio"),
-                            d.seed_ratio
-                                .map(|r| format!("{r:.2}"))
-                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
-                            app.tr("torrents.seed.minutes"),
-                            d.seed_minutes
-                                .map(|m| m.to_string())
-                                .unwrap_or_else(|| app.tr("torrents.seed.none")),
-                        ),
-                        11.5,
-                        TXT2,
-                    ));
-                }
-            }
-            col_dir(app, rows, 6.0)
-        }
-    };
-
-    let panel = Element::from(
-        Container::new(body)
-            .width(Length::Fill)
-            .height(Length::Fixed(150.0))
-            .padding(12)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
-    );
-
-    let footer = row_of(
-        order(
-            app.rtl(),
-            vec![
-                txt_c(app.tr("td.foot_note"), 11.0, TXT3),
-                filler(),
-                btn(app.tr("t.close"), true, Msg::CloseDialog),
-            ],
-        ),
-        8.0,
-    );
-
-    Element::from(
-        Container::new(col_dir(app, vec![header, tabs, panel, footer], 12.0))
-            .width(Length::Fixed(1000.0))
-            .padding(18)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                ..Default::default()
-            }),
-    )
-}
-
-/// Video info: the IDM-style Save As form. The page URL, the ladder and the format chips
-/// are the engine's answers; a field the engine has not answered stays empty with its
-/// placeholder saying what fills it, never a sample value.
 /// The grabber's stream card: the quality grid the engine actually reported, or the
 /// sentence that says what to do first. No format, no number.
 fn stream_card(app: &App) -> Element<'static, Msg> {
@@ -14676,9 +14367,6 @@ mod dialog_reachability_tests {
         fn torrents(&self) -> Vec<String> {
             Vec::new()
         }
-        fn details(&self, _id: &str) -> Option<Details> {
-            None
-        }
         fn settings(&self) -> SettingsView {
             SettingsView {
                 folder: String::new(),
@@ -14733,12 +14421,6 @@ mod dialog_reachability_tests {
             Dialog::Stats => Route::Message("OpenStats", || Msg::OpenStats),
             Dialog::Picker => Route::Message("PickOpen", || Msg::PickOpen(0)),
             Dialog::Delete => Route::Key,
-            Dialog::Details => Route::Missing(
-                "the old interface cannot open torrent details either: #dlg-torrentdetails \
-                 (index.html:2294) is a prototype shot, the only data-open=\"torrentdetails\" \
-                 anywhere is wiring.js:599, and no element in the page carries that attribute",
-                0,
-            ),
             // index.html:1371: the header's Settings pill is data-open="settings" and opens
             // #dlg-settings, so the Options dialog is a route, not a dialog with none.
             Dialog::Settings => Route::Message("OpenSettings", || Msg::OpenSettings),
@@ -14770,7 +14452,6 @@ mod dialog_reachability_tests {
             Dialog::Url,
             Dialog::Torrent,
             Dialog::Content,
-            Dialog::Details,
             Dialog::VideoInfo,
             Dialog::Grabber,
             Dialog::NoSpace,
@@ -15023,9 +14704,6 @@ mod settings_write_tests {
         }
         fn torrents(&self) -> Vec<String> {
             Vec::new()
-        }
-        fn details(&self, _id: &str) -> Option<Details> {
-            None
         }
         fn settings(&self) -> SettingsView {
             SettingsView {

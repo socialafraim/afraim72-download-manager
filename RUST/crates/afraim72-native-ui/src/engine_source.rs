@@ -133,33 +133,6 @@ impl view::Source for EngineSource {
         self.torrents.list().into_iter().map(|t| t.id).collect()
     }
 
-    fn details(&self, id: &str) -> Option<view::Details> {
-        let d = self
-            .rpc_call("torrentDetails", serde_json::json!({ "id": id }))
-            .ok()?;
-        let text = |key: &str| {
-            d.get(key)
-                .and_then(|v| v.as_str())
-                .unwrap_or_default()
-                .to_string()
-        };
-        Some(view::Details {
-            name: text("name"),
-            state: text("state"),
-            downloaded: d
-                .get("downloaded_bytes")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0),
-            total: d.get("total_size").and_then(|v| v.as_i64()).unwrap_or(0),
-            peers: d.get("peers_known").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-            seed_ratio: d.get("seed_ratio").and_then(|v| v.as_f64()),
-            seed_minutes: d
-                .get("seed_minutes")
-                .and_then(|v| v.as_u64())
-                .map(|v| v as u32),
-        })
-    }
-
     fn settings(&self) -> view::SettingsView {
         match &self.engine {
             Some(e) => {

@@ -214,21 +214,6 @@ impl view::Source for Fixture {
         vec!["t1".to_string()]
     }
 
-    fn details(&self, id: &str) -> Option<view::Details> {
-        if id != "t1" {
-            return None;
-        }
-        Some(view::Details {
-            name: "debian-13-netinst".into(),
-            state: "Seeding".into(),
-            downloaded: 682_000_000,
-            total: 682_000_000,
-            peers: 6,
-            seed_ratio: Some(1.5),
-            seed_minutes: Some(30),
-        })
-    }
-
     fn engine_online(&self) -> bool {
         // The fixture is the stand-in for a running engine, so the pair shows the screen
         // the reference shows. AFRAIM72_OFFLINE=1 keeps the error path in the harness:
