@@ -3143,7 +3143,10 @@ impl App {
             url: String::new(),
             save_as: String::new(),
             note: String::new(),
-            path: "C:\\Users\\Afraim\\Downloads\\Video\\".to_string(),
+            // Empty, not a path: this build must not carry a personal folder, and a folder
+            // built from a user name is a guess. An empty field sends no folder at all and the
+            // engine names the file from the URL.
+            path: String::new(),
             remember: true,
             trim: false,
             trim_from: String::new(),
@@ -4766,11 +4769,10 @@ fn chain_icon() -> Element<'static, Msg> {
 }
 
 fn probe_panel(app: &App) -> Element<'static, Msg> {
-    let ext = app
-        .items
-        .first()
-        .and_then(|i| i.name.rsplit_once('.').map(|(_, e)| e.to_uppercase()))
-        .unwrap_or_else(|| "—".to_string());
+    // Nothing is probed, so nothing is shown. This used to take the extension of
+    // app.items.first(), the first row of the list, which is not the address being typed: a
+    // card that answers a question with someone else's data is worse than an empty card.
+    let ext = "—".to_string();
     let tile = Element::from(
         Container::new(txt_c(ext, 13.0, Color::WHITE))
             .width(Length::Fixed(64.0))
@@ -7874,14 +7876,20 @@ fn add_params(app: &App, auto_start: bool) -> serde_json::Value {
         }
         _ => (app.path.trim().to_string(), save_as.to_string()),
     };
-    serde_json::json!({
+    let mut body = serde_json::json!({
         "url": app.url.trim(),
-        "folder": folder,
         "fileName": file_name,
         "category": "builtin:video",
         "queue": "Main",
         "autoStart": auto_start,
-    })
+    });
+    // No folder at all when the field is empty: the engine names the file from the URL, which
+    // is what it already does for the other add dialog. Sending a path the user never chose is
+    // how a personal folder got into the source and then rejected as path-escape.
+    if !folder.is_empty() {
+        body["folder"] = serde_json::Value::String(folder);
+    }
+    body
 }
 
 fn add_from_dialog(app: &mut App, auto_start: bool) {
@@ -8000,20 +8008,10 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                 Msg::UrlChanged,
                 Some(Msg::StartUrl),
             ),
-            Element::from(
-                Container::new(txt_c(
-                    app.tr("t.paste-a-link-above-afraim72-probes-the-server-th"),
-                    11.5,
-                    TXT3,
-                ))
-                .padding([8, 10])
-                .width(Length::Fill)
-                .style(|_t: &Theme| container::Style {
-                    background: Some(c(0xFA, 0xFB, 0xFE).into()),
-                    border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                    ..Default::default()
-                }),
-            ),
+            // The sentence that stood here promised a probe on every keystroke: nothing fires
+            // on input or Enter, so it was a promise the window does not keep. The probe is
+            // engine work and sits on the ledger with the other gaps; until it lands the dialog
+            // says nothing about it.
             row_of(
                 order(
                     app.rtl(),
