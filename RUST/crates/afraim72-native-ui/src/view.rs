@@ -463,6 +463,7 @@ pub enum Msg {
     SchedAdd,
     SchedDel(usize),
     SchedApply,
+    SchedTab(u8),
     Menu(bool),
     MiniMon(bool),
     MenuPick(u8),
@@ -607,6 +608,7 @@ pub struct App {
     /// The engine's scheduler windows: (start "HH:MM", end "HH:MM", days, kbps).
     sched: Vec<(String, String, Vec<u8>, i32)>,
     sched_note: String,
+    sched_tab: u8,
     /// The Mini Monitor panel, and the app menu it is opened from (index.html #minimon).
     minimon: bool,
     menu: bool,
@@ -3181,6 +3183,7 @@ impl App {
             rss_note: String::new(),
             sched: Vec::new(),
             sched_note: String::new(),
+            sched_tab: 0,
             minimon: false,
             menu: false,
             langsub: false,
@@ -4124,6 +4127,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 }
             }
         }
+        Msg::SchedTab(t) => app.sched_tab = t.min(2),
         Msg::SchedAdd => app.sched.push((
             "00:00".to_string(),
             "06:00".to_string(),
@@ -12418,191 +12422,294 @@ fn sched_load(app: &mut App) {
 }
 
 fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
-    let mut rows: Vec<Element<'static, Msg>> = Vec::new();
-    if app.sched.is_empty() {
-        rows.push(Element::from(
-            Container::new(txt_c(app.tr("set.sched-empty"), 11.5, TXT3))
-                .padding([10, 0])
-                .width(Length::Fill),
-        ));
-    }
-    for (i, (start, end, days, kbps)) in app.sched.iter().enumerate() {
-        let fld = move |k: u8, v: String| -> Element<'static, Msg> {
-            Element::from(
-                text_input("", &v)
-                    .on_input(move |s| Msg::SchedField(i, k, s))
-                    .padding([5, 8])
-                    .size(11.0)
-                    .width(Length::Fixed(84.0)),
-            )
-        };
-        let mut chips: Vec<Element<'static, Msg>> = Vec::new();
-        for d in 0..7u8 {
-            let on = days.contains(&d);
-            let fg = if on { Color::WHITE } else { TXT3 };
-            chips.push(Element::from(
-                button(col_of(
-                    vec![
-                        txt_c(app.tr(&format!("day.{d}")), 11.0, fg),
-                        txt_c(app.tr(&format!("daylong.{d}")), 9.0, fg),
-                    ],
-                    0.0,
-                ))
-                .width(Length::Fixed(46.0))
-                .height(Length::Fixed(42.0))
-                .padding([4, 6])
-                .on_press(Msg::SchedDay(i, d))
-                .style(move |_t: &Theme, _s| button::Style {
-                    background: Some(if on { ACC } else { CHIP_BG }.into()),
-                    border: iced::border::rounded(11),
-                    ..Default::default()
-                }),
-            ));
-        }
-        let del = Element::from(
-            button(txt_c("x", 12.0, TXT3))
-                .padding([4, 7])
-                .on_press(Msg::SchedDel(i))
-                .style(|_t: &Theme, _s| button::Style {
-                    background: None,
-                    text_color: TXT3,
-                    ..Default::default()
-                }),
-        );
-        rows.push(set_row(
-            app,
-            "set.sched-window",
-            "",
-            row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        txt_c(app.tr("t.start-at"), 10.5, TXT3),
-                        fld(0, start.clone()),
-                        txt_c(app.tr("t.stop-at"), 10.5, TXT3),
-                        fld(1, end.clone()),
-                        del,
-                    ],
-                ),
-                6.0,
-            ),
-            None,
-            false,
-        ));
-        rows.push(set_row(
-            app,
-            "t.active-days",
-            "",
-            row_of(order(app.rtl(), chips), 7.0),
-            None,
-            false,
-        ));
-        rows.push(set_row(
-            app,
-            "t.speed-limit",
-            "",
-            row_of(
-                order(
-                    app.rtl(),
-                    vec![
-                        fld(2, kbps.to_string()),
-                        txt_c(app.tr("unit.kbps"), 10.5, TXT3),
-                    ],
-                ),
-                6.0,
-            ),
-            None,
-            i + 1 == app.sched.len(),
-        ));
-    }
-    if !app.sched_note.is_empty() {
-        rows.push(Element::from(
-            Container::new(txt_c(
-                format!("{} — {}", app.tr("set.sched-unreach"), app.sched_note),
-                11.5,
-                TXT3,
-            ))
-            .padding([10, 0])
-            .width(Length::Fill),
-        ));
-    }
-    let unbacked = set_panel(vec![
-        set_row(
-            app,
-            "set.sched-rail",
-            "",
-            txt_c(app.tr("set.sched-new"), 11.5, TXT3),
-            Some("set.sched-rail-gap"),
-            false,
-        ),
-        set_row(
-            app,
-            "set.sched-repeat",
-            "",
-            btn_off(app.tr("t.apply")),
-            Some("set.sched-repeat-gap"),
-            false,
-        ),
-        set_row(
-            app,
-            "t.data-quota",
-            "",
-            set_box("—".into(), false, true, 70.0),
-            Some("set.sched-quota-gap"),
-            true,
-        ),
-    ]);
-    let head = row_of(
-        order(
-            app.rtl(),
-            vec![
-                bold(app.tr("t.scheduler"), 15.0, TXT),
-                filler(),
-                Element::from(
-                    button(txt_c("x", 13.0, TXT3))
-                        .padding([4, 7])
-                        .on_press(Msg::CloseDialog)
-                        .style(|_t: &Theme, _s| button::Style {
-                            background: None,
-                            text_color: TXT3,
-                            ..Default::default()
-                        }),
-                ),
-            ],
-        ),
-        10.0,
+    // .dialog.scheduler is 1000x648 with a 252-wide queue aside and a main column carrying
+    // three tabs. The old build painted one column of labelled rows, which is why the pair
+    // showed two different screens.
+    let icon = Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind: 5 })
+                .width(Length::Fixed(20.0))
+                .height(Length::Fixed(20.0)),
+        ))
+        .width(Length::Fixed(40.0))
+        .height(Length::Fixed(40.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(ACC_SOFT.into()),
+            border: iced::border::rounded(12),
+            ..Default::default()
+        }),
     );
-    let body = Element::from(
-        scrollable(
-            Container::new(col_dir(
-                app,
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
                 vec![
-                    txt_c(app.tr("dlg.scheduler-sub"), 11.5, TXT3),
-                    set_panel(rows),
-                    unbacked,
+                    icon,
+                    col_of(
+                        vec![
+                            bold(app.tr("t.scheduler"), 15.0, TXT),
+                            txt_c(app.tr("dlg.scheduler-sub"), 11.5, TXT3),
+                        ],
+                        2.0,
+                    ),
+                    filler(),
+                    Element::from(
+                        button(txt_c("✕", 13.0, TXT3))
+                            .padding([4, 7])
+                            .on_press(Msg::CloseDialog)
+                            .style(|_t: &Theme, _s| button::Style {
+                                background: None,
+                                text_color: TXT3,
+                                ..Default::default()
+                            }),
+                    ),
                 ],
-                14.0,
-            ))
-            .width(Length::Fill),
-        )
-        .height(Length::Fixed(560.0)),
+            ),
+            12.0,
+        ))
+        .padding([16, 20])
+        .width(Length::Fill),
     );
-    let foot = row_of(
+
+    // The queues the engine actually has: every queue named by an item. A list painted from
+    // nothing would be decoration.
+    let mut queues: Vec<String> = Vec::new();
+    for it in &app.items {
+        if !it.queue.is_empty() && !queues.contains(&it.queue) {
+            queues.push(it.queue.clone());
+        }
+    }
+    if queues.is_empty() {
+        queues.push("Main".to_string());
+    }
+    let mut qlist: Vec<Element<'static, Msg>> = vec![Element::from(
+        Container::new(txt_c(app.tr("t.queues"), 10.5, TXT3))
+            .padding([2, 8])
+            .width(Length::Fill),
+    )];
+    for (i, q) in queues.iter().enumerate() {
+        let on = i == 0;
+        let name = q.clone();
+        let count = app.items.iter().filter(|it| &it.queue == q).count();
+        qlist.push(Element::from(
+            Container::new(col_of(
+                vec![
+                    bold(name, 13.0, TXT),
+                    txt_c(format!("{count} {}", app.tr("t.items")), 11.0, TXT3),
+                ],
+                2.0,
+            ))
+            .padding([10, 12])
+            .width(Length::Fill)
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+                border: iced::border::rounded(11),
+                ..Default::default()
+            }),
+        ));
+    }
+    qlist.push(Element::from(
+        Container::new(txt_c("", 1.0, TXT3)).height(Length::Fill),
+    ));
+    qlist.push(row_of(
         order(
             app.rtl(),
             vec![
-                filler(),
-                btn(app.tr("set.sched-add"), false, Msg::SchedAdd),
-                btn(app.tr("t.apply"), true, Msg::SchedApply),
-                btn(app.tr("t.close"), false, Msg::CloseDialog),
+                btn(app.tr("t.new"), false, Msg::SchedAdd),
+                btn(app.tr("t.delete"), false, Msg::SchedDel(0)),
             ],
         ),
-        8.0,
+        7.0,
+    ));
+    let aside = Element::from(
+        Container::new(col_of(qlist, 4.0))
+            .width(Length::Fixed(252.0))
+            .height(Length::Fill)
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xFA, 0xFB, 0xFE).into()),
+                ..Default::default()
+            }),
     );
+
+    let mut tab_items: Vec<Element<'static, Msg>> = Vec::new();
+    for t in 0..3u8 {
+        let label = app.tr(["t.schedule", "t.files-in-the-queue", "t.data-quota"][t as usize]);
+        let on = app.sched_tab == t;
+        tab_items.push(Element::from(
+            button(txt_c(label, 12.5, if on { TXT } else { TXT2 }))
+                .padding([8, 18])
+                .on_press(Msg::SchedTab(t))
+                .style(move |_t: &Theme, _s| button::Style {
+                    background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
+                    text_color: if on { TXT } else { TXT2 },
+                    border: iced::border::rounded(9),
+                    ..Default::default()
+                }),
+        ));
+    }
+    let tabs = Element::from(
+        Container::new(row_of(order(app.rtl(), tab_items), 4.0))
+            .padding(4)
+            .width(Length::Fill)
+            .style(|_t: &Theme| container::Style {
+                background: Some(c(0xEE, 0xF1, 0xF7).into()),
+                border: iced::border::rounded(12),
+                ..Default::default()
+            }),
+    );
+
+    let panel = |rows: Vec<Element<'static, Msg>>| -> Element<'static, Msg> {
+        Element::from(
+            Container::new(col_of(rows, 10.0))
+                .padding([12, 14])
+                .width(Length::Fill)
+                .style(|_t: &Theme| container::Style {
+                    background: Some(c(0xFB, 0xFC, 0xFE).into()),
+                    border: iced::border::rounded(13).width(1.0).color(LINE),
+                    ..Default::default()
+                }),
+        )
+    };
+
+    let page: Element<'static, Msg> = match app.sched_tab {
+        1 => {
+            let mut rows: Vec<Element<'static, Msg>> = Vec::new();
+            for it in &app.items {
+                rows.push(row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            bold(it.name.clone(), 12.0, TXT),
+                            filler(),
+                            txt_c(human_bytes(it.size), 11.0, TXT3),
+                        ],
+                    ),
+                    8.0,
+                ));
+            }
+            if rows.is_empty() {
+                rows.push(txt_c(app.tr("set.sched-empty"), 11.5, TXT3));
+            }
+            panel(rows)
+        }
+        2 => panel(vec![txt_c(app.tr("set.sched-quota-gap"), 11.5, TXT3)]),
+        _ => {
+            let (start_hm, end_hm, days, kbps) = app
+                .sched
+                .first()
+                .cloned()
+                .unwrap_or_else(|| (String::new(), String::new(), (0..7u8).collect(), 0));
+            let fld = |k: u8, v: String| -> Element<'static, Msg> {
+                Element::from(
+                    text_input("", &v)
+                        .on_input(move |s| Msg::SchedField(0, k, s))
+                        .padding([6, 9])
+                        .size(11.5)
+                        .width(Length::Fixed(92.0)),
+                )
+            };
+            let mut chips: Vec<Element<'static, Msg>> = Vec::new();
+            for d in 0..7u8 {
+                let on = days.contains(&d);
+                let fg = if on { Color::WHITE } else { TXT3 };
+                chips.push(Element::from(
+                    button(col_of(
+                        vec![
+                            txt_c(app.tr(&format!("day.{d}")), 11.0, fg),
+                            txt_c(app.tr(&format!("daylong.{d}")), 9.0, fg),
+                        ],
+                        0.0,
+                    ))
+                    .width(Length::Fixed(46.0))
+                    .height(Length::Fixed(42.0))
+                    .padding([4, 6])
+                    .on_press(Msg::SchedDay(0, d))
+                    .style(move |_t: &Theme, _s| button::Style {
+                        background: Some(if on { ACC } else { CHIP_BG }.into()),
+                        border: iced::border::rounded(11),
+                        ..Default::default()
+                    }),
+                ));
+            }
+            let p1 = panel(vec![row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        field(app, "t.start-at"),
+                        fld(0, start_hm),
+                        field(app, "t.stop-at"),
+                        fld(1, end_hm),
+                        filler(),
+                    ],
+                ),
+                10.0,
+            )]);
+            let p2 = panel(vec![
+                field(app, "t.active-days"),
+                row_of(order(app.rtl(), chips), 7.0),
+                row_of(
+                    order(
+                        app.rtl(),
+                        vec![
+                            field(app, "t.speed-limit"),
+                            fld(2, kbps.to_string()),
+                            txt_c(app.tr("unit.kbps"), 10.5, TXT3),
+                            filler(),
+                        ],
+                    ),
+                    6.0,
+                ),
+            ]);
+            // The engine's ScheduleWindow carries start, end, days and a speed cap. It has no
+            // one-time or periodic plan, no retry ladder and no data quota, so those are one
+            // sentence rather than controls that cannot be operated.
+            let p3 = panel(vec![txt_c(app.tr("set.sched-rail-gap"), 11.5, TXT3)]);
+            col_of(vec![p1, p2, p3], 14.0)
+        }
+    };
+
+    let main = Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(Container::new(tabs).padding([12, 16]).width(Length::Fill)),
+                Element::from(Container::new(page).padding([0, 16]).width(Length::Fill)),
+            ],
+            0.0,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill),
+    );
+
+    let body = Element::from(
+        Container::new(row_of(order(app.rtl(), vec![aside, main]), 0.0))
+            .width(Length::Fill)
+            .height(Length::Fill),
+    );
+
+    let mut foot_rows: Vec<Element<'static, Msg>> = Vec::new();
+    if !app.sched_note.is_empty() {
+        foot_rows.push(txt_c(
+            format!("{} — {}", app.tr("set.sched-unreach"), app.sched_note),
+            11.0,
+            TXT3,
+        ));
+    }
+    foot_rows.push(filler());
+    foot_rows.push(btn(app.tr("t.apply"), true, Msg::SchedApply));
+    foot_rows.push(btn(app.tr("t.close"), false, Msg::CloseDialog));
+    let foot = Element::from(
+        Container::new(row_of(order(app.rtl(), foot_rows), 8.0))
+            .padding([12, 16])
+            .width(Length::Fill),
+    );
+
     Element::from(
-        Container::new(col_dir(app, vec![head, body, foot], 12.0))
-            .width(Length::Fixed(975.0))
-            .padding(18)
+        Container::new(col_of(vec![head, body, foot], 0.0))
+            .width(Length::Fixed(1000.0))
+            .height(Length::Fixed(648.0))
             .style(|_t: &Theme| container::Style {
                 background: Some(Color::WHITE.into()),
                 border: iced::border::rounded(16),
