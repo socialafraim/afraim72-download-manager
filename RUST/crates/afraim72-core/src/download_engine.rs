@@ -9251,6 +9251,87 @@ mod tests {
     }
 
     #[test]
+    fn every_test_in_this_module_actually_runs() {
+        // Standing hazard in this module: a test inserted ABOVE a `fn` line steals that test's
+        // `#[test]` attribute (or its attribute is duplicated). The victim then stops running
+        // while the suite total still looks plausible, and the compiler only whispers
+        // ("function is never used"). Three checks, all from the source plus the real harness:
+        //   1. no two `#[test]` attributes in a row (the fingerprint of a stolen one);
+        //   2. every fn in the tests module carries a test attribute unless it is a declared
+        //      helper (so a stolen attribute leaves an undecorated test fn behind);
+        //   3. every decorated fn is listed as a running test by the harness itself.
+        const HELPERS: &[&str] = &[
+            "temp_dir",
+            "json_vec",
+            "wait_until",
+            "start_digest_fixture",
+            "start_basic_fixture",
+            "start_digest_user_fixture",
+            "window_active_now",
+            "reject_get_fixture",
+            "concurrency_fixture",
+        ];
+        let src = include_str!("download_engine.rs");
+        let body = &src[src.find("mod tests {").expect("tests module")..];
+        let lines: Vec<&str> = body.lines().collect();
+        let mut problems: Vec<String> = Vec::new();
+        let mut decorated: Vec<String> = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            let t = l.trim();
+            if t == "#[test]" {
+                if let Some(prev) = lines[..i].iter().rev().find(|p| !p.trim().is_empty()) {
+                    if prev.trim() == "#[test]" {
+                        problems.push(format!("two #[test] attributes in a row near `{}`", t));
+                    }
+                }
+            }
+            let Some(rest) = l
+                .strip_prefix("    fn ")
+                .or_else(|| l.strip_prefix("    async fn "))
+            else {
+                continue;
+            };
+            let Some(name) = rest.split(['(', '<']).next() else {
+                continue;
+            };
+            // walk back over doc comments and blank lines to the nearest attribute
+            let mut has_attr = false;
+            for prev in lines[..i].iter().rev() {
+                let pt = prev.trim();
+                if pt.is_empty() || pt.starts_with("//") {
+                    continue;
+                }
+                has_attr = pt.starts_with("#[");
+                break;
+            }
+            if has_attr {
+                decorated.push(name.to_string());
+            } else if !HELPERS.contains(&name) {
+                problems.push(format!(
+                    "`{name}` has no test attribute and is not a declared helper"
+                ));
+            }
+        }
+        if problems.is_empty() {
+            let exe = std::env::current_exe().expect("test binary path");
+            let out = std::process::Command::new(exe)
+                .args(["--list", "--format", "terse"])
+                .output()
+                .expect("run the harness list");
+            let listed = String::from_utf8_lossy(&out.stdout);
+            for name in &decorated {
+                let want = format!("download_engine::tests::{name}: test");
+                if !listed.lines().any(|l| l.trim() == want) {
+                    problems.push(format!(
+                        "`{name}` is decorated but the harness does not run it"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("; "));
+    }
+
+    #[test]
     fn an_items_speed_is_measured_from_its_own_bytes_not_the_session_total() {
         // The row read the SESSION speed, which is 0 unless some pump happened to finish a
         // 500ms window, and which is one number for every row. An item's speed now comes
