@@ -1893,13 +1893,23 @@ fn magnet_peer_pool(connections: usize) -> usize {
     (connections / 25).clamp(4, 16)
 }
 
-/// What one concurrent metadata round found: the peer that served the verified info dict, and
-/// how long the swarm took to deliver it. `delivered_after` is measured at the moment the bytes
-/// arrive, not when the call returns — the call also waits for the attempts still in flight to
-/// finish or time out, because no attempt is allowed to outlive it.
+/// The outcome of handing verified metadata bytes to the job: stamped (the job now holds its
+/// meta and the screen has been told it is downloading), not usable (a peer's lie or a broken
+/// dict — keep asking the others), or abandoned (the job was paused or removed while the bytes
+/// were in flight, so nothing is stamped and the pool stops).
+enum Delivery {
+    Stamped,
+    NotUsable(String),
+    Abandoned,
+}
+
+/// What one concurrent metadata round found. `delivered_after` is measured at the moment the
+/// bytes arrived and were handed to `deliver`, NOT when the call returns: the call then waits
+/// for the attempts still in flight to finish or time out, because no attempt is allowed to
+/// outlive it, and that wait is cleanup only — the job already has its metadata and the
+/// delivering worker published the state change itself.
 struct MetadataHit {
     peer: String,
-    info_bytes: Vec<u8>,
     delivered_after: Duration,
 }
 
@@ -1915,6 +1925,7 @@ fn fetch_metadata_from_any(
     infohash: &str,
     pool: usize,
     crypto: crate::torrent_wire::PeerCrypto,
+    deliver: &(dyn Fn(&str, &[u8]) -> Delivery + Sync),
 ) -> Result<MetadataHit, String> {
     let started = Instant::now();
     let want = infohash.to_ascii_lowercase();
@@ -1947,16 +1958,26 @@ fn fetch_metadata_from_any(
                             );
                             continue;
                         }
-                        let mut slot = lock_ok(&found);
-                        if slot.is_none() {
-                            *slot = Some(MetadataHit {
-                                peer: peer.to_string(),
-                                info_bytes: bytes,
-                                delivered_after: started.elapsed(),
-                            });
+                        // The delivering worker stamps the job ITSELF, before the pool
+                        // joins: the screen moves the moment the bytes are here, not when the
+                        // attempts that are still running have finished.
+                        match deliver(&peer.to_string(), &bytes) {
+                            Delivery::Stamped => {
+                                *lock_ok(&found) = Some(MetadataHit {
+                                    peer: peer.to_string(),
+                                    delivered_after: started.elapsed(),
+                                });
+                                stop.store(true, Ordering::SeqCst);
+                                return;
+                            }
+                            Delivery::NotUsable(why) => {
+                                *lock_ok(&last_err) = why;
+                            }
+                            Delivery::Abandoned => {
+                                stop.store(true, Ordering::SeqCst);
+                                return;
+                            }
                         }
-                        stop.store(true, Ordering::SeqCst);
-                        return;
                     }
                     Err(e) => {
                         *lock_ok(&last_err) = format!("metadata fetch from {peer} failed: {e}");
@@ -2028,50 +2049,69 @@ fn fetch_metadata_loop(
         if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
             return None;
         }
-        let fetched = fetch_metadata_from_any(&peers, &infohash, pool, crypto);
+        let job_id = { lock_ok(job).id.clone() };
+        let deliver = |peer: &str, info_bytes: &[u8]| -> Delivery {
+            // wrap the raw info dict verbatim so the infohash stays intact
+            let mut doc = Vec::with_capacity(info_bytes.len() + 9);
+            doc.extend_from_slice(b"d4:info");
+            doc.extend_from_slice(info_bytes);
+            doc.push(b'e');
+            let mut meta = match crate::torrent_meta::from_bytes(&doc) {
+                Ok(m) => m,
+                Err(e) => {
+                    return Delivery::NotUsable(format!(
+                        "peer {peer} served metadata that does not parse: {e}"
+                    ))
+                }
+            };
+            let mut g = lock_ok(job);
+            if g.generation != gen || cancel.load(Ordering::SeqCst) {
+                return Delivery::Abandoned;
+            }
+            meta.trackers = g.magnet_trackers.clone(); // tr= verbatim, tier order
+            g.meta = Some(meta.clone());
+            // R5-TR-A-E: the metadata just arrived — initialize the per-file
+            // priorities to all-Normal (download everything by default)
+            g.file_priorities = vec![2; meta.files.len()];
+            g.name = meta.name.clone();
+            g.error = None;
+            g.last_activity = Some(now_rfc3339());
+            // the metadata is here, so the job is downloading NOW: the state change is
+            // published from this thread, not from the code after the pool joins
+            g.state = ST_DOWNLOADING.to_string();
+            let evs = g.events.clone();
+            drop(g);
+            if let Some(e) = evs {
+                e.publish(AppEvent::ItemStateChanged {
+                    id: job_id.clone(),
+                    state: ST_DOWNLOADING.to_string(),
+                });
+            }
+            Delivery::Stamped
+        };
+        let fetched = fetch_metadata_from_any(&peers, &infohash, pool, crypto, &deliver);
         if cancel.load(Ordering::SeqCst) || !run_is_current(job, gen) {
             return None;
         }
-        let last_err = match fetched {
-            Ok(MetadataHit {
-                peer,
-                info_bytes,
-                delivered_after,
-            }) => {
+        match fetched {
+            Ok(hit) => {
                 eprintln!(
-                    "[magnet] metadata from {peer} {delivered_after:?} after the round started"
+                    "[magnet] metadata from {} {:?} after the round started; the attempts still \
+                     running are cleanup only",
+                    hit.peer, hit.delivered_after
                 );
-                // wrap the raw info dict verbatim so the infohash stays intact
-                let mut doc = Vec::with_capacity(info_bytes.len() + 9);
-                doc.extend_from_slice(b"d4:info");
-                doc.extend_from_slice(&info_bytes);
-                doc.push(b'e');
-                match crate::torrent_meta::from_bytes(&doc) {
-                    Ok(mut meta) => {
-                        let mut g = lock_ok(job);
-                        meta.trackers = g.magnet_trackers.clone(); // tr= verbatim, tier order
-                        if g.generation != gen || cancel.load(Ordering::SeqCst) {
-                            return None;
-                        }
-                        g.meta = Some(meta.clone());
-                        // R5-TR-A-E: the metadata just arrived — initialize the per-file
-                        // priorities to all-Normal (download everything by default)
-                        g.file_priorities = vec![2; meta.files.len()];
-                        g.name = meta.name.clone();
-                        g.error = None;
-                        g.last_activity = Some(now_rfc3339());
-                        drop(g);
-                        return Some(meta);
-                    }
-                    Err(e) => format!("peer {peer} served metadata that does not parse: {e}"),
+                // the delivering worker already stamped the job and published the state change
+                let g = lock_ok(job);
+                if g.generation != gen || cancel.load(Ordering::SeqCst) {
+                    return None;
                 }
+                return g.meta.clone();
             }
-            Err(e) => e,
-        };
-        {
-            let mut g = lock_ok(job);
-            if g.generation == gen {
-                g.error = Some(last_err);
+            Err(e) => {
+                let mut g = lock_ok(job);
+                if g.generation == gen {
+                    g.error = Some(e);
+                }
             }
         }
         if !sleep_cancelable(Duration::from_secs(3), cancel) {
@@ -4653,6 +4693,62 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The moment a peer delivers, the job must already be in Downloading — the pool's join is
+    /// cleanup, not a gate. The slow peer here stalls for ten seconds, so the join cannot finish
+    /// before that; if the state change waited for the function to return, the screen would sit
+    /// on FetchingMetadata for those ten seconds after the metadata had already arrived. The
+    /// assertion is on the time to Downloading, which must be a fraction of the stall.
+    #[test]
+    fn a_magnet_shows_downloading_when_the_metadata_arrives_not_when_the_pool_joins() {
+        let fx = build_fixture("fixture.bin", &[]);
+        let stall = Duration::from_secs(10);
+        let slow = start_loop_seeder(&fx, stall);
+        let fast = start_loop_seeder(&fx, Duration::ZERO);
+        let tracker = start_loop_tracker(
+            vec![
+                slow.addr.parse::<SocketAddr>().expect("slow addr"),
+                fast.addr.parse::<SocketAddr>().expect("fast addr"),
+            ],
+            1,
+            0,
+            60,
+        );
+        let uri = format!(
+            "magnet:?xt=urn:btih:{}&dn=fixture.bin&tr={}",
+            fx.meta.infohash,
+            percent_encode(&tracker.url)
+        );
+        let dir = temp_test_dir("magnet-state-timing");
+        let mgr = TorrentManager::new(8);
+        let id = mgr
+            .add_from_magnet(&uri, dir.to_str().expect("dir"))
+            .expect("magnet accepted");
+        let started = Instant::now();
+        let mut to_downloading = None;
+        for _ in 0..600 {
+            let s = mgr.details(&id).expect("details");
+            if s.state == "Downloading" || s.state == "Completed" {
+                to_downloading = Some(started.elapsed());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let took = to_downloading.expect("the job never reached Downloading");
+        assert!(
+            took < Duration::from_secs(3),
+            "the job reached Downloading only after {took:?}, with a {stall:?} stalling peer in \
+             the swarm: the state change is waiting for the pool to join"
+        );
+        println!(
+            "MAGNET STATE PROOF: downloading_after={took:?} stall={stall:?} (the join is cleanup)"
+        );
+        let done = wait_for(&mgr, &id, 60, |s| {
+            s.state == "Completed" || s.state == "Failed"
+        });
+        assert_eq!(done.state, "Completed", "honest error: {:?}", done.error);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The metadata phase has to be concurrent, not merely eventually successful: a peer that
     /// stalls for ten seconds sits in front of a healthy one, and the metadata still arrives in
     /// under a second, which is a fraction of the ten the serial loop would have paid first.
@@ -4679,14 +4775,10 @@ mod tests {
             &fx.meta.infohash,
             pool,
             crate::torrent_wire::PeerCrypto::Off,
+            &|_peer, _bytes| Delivery::Stamped,
         );
         let joined_after = started.elapsed();
         let hit = got.unwrap_or_else(|e| panic!("the pool returned no metadata: {e}"));
-        assert_eq!(
-            hex::encode(Sha1::digest(&hit.info_bytes)),
-            fx.meta.infohash.to_ascii_lowercase(),
-            "the pool must return metadata for the infohash it was asked for"
-        );
         assert_eq!(
             hit.peer, fast.addr,
             "the healthy peer is the one that delivers"
