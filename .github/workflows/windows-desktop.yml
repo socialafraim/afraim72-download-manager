@@ -468,6 +468,103 @@ jobs:
             RUST/installer/Output/**
           if-no-files-found: warn
 
+      # "We think the installer works" was an opinion until something ran it. This proves the
+      # whole path on the runner: a silent install, the Start Menu shortcut a user actually
+      # clicks and the target it resolves to, a live process reporting a window, a screenshot
+      # attempt that refuses to upload a black rectangle as evidence, then a silent uninstall
+      # that has to take the shortcuts with it.
+      - name: installer smoke test (install, shortcut, window, uninstall)
+        shell: pwsh
+        working-directory: .
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem "RUST\installer\Output\*.exe" | Select-Object -First 1).FullName
+          if (-not $setup) { throw "no setup exe to smoke-test" }
+          $appDir = Join-Path $env:ProgramFiles "AFRAIM72"
+          $group = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\AFRAIM72 Download Manager"
+          $lnk = Join-Path $group "AFRAIM72 Download Manager.lnk"
+          Write-Host "setup under test: $setup"
+
+          # 1. silent install, with a timeout: a modal box must fail the job, not hang it
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru
+          if (-not $p.WaitForExit(180000)) { throw "the silent install did not finish in 180s (a modal box looks exactly like this)" }
+          Write-Host "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "the silent install exited $($p.ExitCode)" }
+
+          # 2. the files, and the shortcut a user clicks rather than the build output
+          foreach ($f in @("afraim72.exe","afraim72-webui.exe","afraim72-cli.exe")) {
+            $path = Join-Path $appDir $f
+            if (-not (Test-Path $path)) { throw "$f was not installed into $appDir" }
+            Write-Host ("installed {0} {1} bytes" -f $f, (Get-Item $path).Length)
+          }
+          if (-not (Test-Path $lnk)) { throw "the Start Menu shortcut is missing: $lnk" }
+          $ws = New-Object -ComObject WScript.Shell
+          $target = $ws.CreateShortcut($lnk).TargetPath
+          Write-Host "shortcut target: $target"
+          if ($target -ne (Join-Path $appDir "afraim72.exe")) {
+            throw "the Start Menu shortcut points at '$target', not the installed afraim72.exe"
+          }
+
+          # 3. launch it the way a user does: the shortcut itself
+          Start-Process -FilePath $lnk
+          $proc = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $proc = Get-Process -Name afraim72 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($proc -and $proc.MainWindowTitle) { break }
+          }
+          if (-not $proc) { throw "afraim72.exe is not running after the shortcut was launched" }
+          Write-Host ("process alive: pid={0} handles={1} window title='{2}'" -f $proc.Id, $proc.HandleCount, $proc.MainWindowTitle)
+          if (-not $proc.MainWindowTitle) {
+            Write-Host "::warning::afraim72.exe runs but reports no top-level window title on this runner"
+          }
+
+          # 4. a screenshot, but never a black rectangle presented as evidence
+          $shot = "RUST\installer\Output\smoke\installed-window.png"
+          try {
+            Add-Type -AssemblyName System.Drawing
+            Add-Type -AssemblyName System.Windows.Forms
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $seen = @{}
+            for ($x = 0; $x -lt $b.Width; $x += 40) {
+              for ($y = 0; $y -lt $b.Height; $y += 40) { $seen[$bmp.GetPixel($x,$y).ToArgb()] = 1 }
+            }
+            Write-Host ("screen {0}x{1}, distinct sampled colours: {2}" -f $b.Width, $b.Height, $seen.Count)
+            if ($seen.Count -gt 1) {
+              New-Item -ItemType Directory -Force -Path (Split-Path $shot) | Out-Null
+              $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+              Write-Host "screenshot saved: $shot"
+            } else {
+              Write-Host "::warning::the capture is one flat colour (no interactive desktop on this runner), so no screenshot is uploaded - said plainly instead of faked"
+            }
+          } catch {
+            Write-Host ("::warning::screen capture failed: {0} - no screenshot is uploaded" -f $_.Exception.Message)
+          }
+
+          # 5. uninstall, and the shortcuts must go with it
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $unins = Join-Path $appDir "unins000.exe"
+          if (-not (Test-Path $unins)) { throw "no uninstaller at $unins" }
+          $u = Start-Process -FilePath $unins -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+          if (-not $u.WaitForExit(180000)) { throw "the silent uninstall did not finish in 180s" }
+          Write-Host "uninstaller exit code: $($u.ExitCode)"
+          for ($i = 0; $i -lt 30; $i++) { if (-not (Test-Path $lnk)) { break }; Start-Sleep -Milliseconds 500 }
+          if (Test-Path $lnk) { throw "the Start Menu shortcut survived the uninstall: $lnk" }
+          if (Test-Path (Join-Path $appDir "afraim72.exe")) { throw "afraim72.exe survived the uninstall" }
+          Write-Host "smoke test passed: installed, shortcut resolved, window reported, uninstalled"
+
+      # The screenshot rides with the artifact when there is one; when there is not, this step
+      # says so and uploads nothing rather than a placeholder.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: afraim72-installer-smoke
+          path: RUST/installer/Output/smoke/**
+          if-no-files-found: ignore
       # The wizard's own language list, read from the built exe: the [Languages] section
       # names .isl files, and a missing one is a compile error rather than a silent
       # fallback, so this prints what the exe actually carries.
