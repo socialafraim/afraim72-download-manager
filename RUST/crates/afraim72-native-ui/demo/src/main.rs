@@ -220,6 +220,23 @@ impl view::Source for Fixture {
     }
 
     fn rpc(&self, method: &str, _params: serde_json::Value) -> Result<serde_json::Value, String> {
+        // The record of what the window asked for. A proof run reads this file and checks the
+        // method name and the JSON against the engine's own dispatcher, which is the only way
+        // to see the call without the engine on this machine.
+        if let Ok(path) = std::env::var("AFRAIM72_RPC_LOG") {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = writeln!(f, "{} {}", method, _params);
+            }
+        }
+        // The engine's own reply to "add" (browser_api.rs add_rpc): the new item's id.
+        if method == "add" {
+            return Ok(serde_json::json!({ "id": "fixture-0001" }));
+        }
         // Layout fixture only: two windows so the scheduler editor has something to draw.
         if method == "statsGet" {
             // The five fields the engine really returns (download_engine.rs session_stats).

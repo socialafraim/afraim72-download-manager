@@ -3162,6 +3162,16 @@ impl App {
             }
             _ => {}
         }
+        // A proof hook, not a screenshot hook: the URL is set and the message the Add URL
+        // dialog's Start download button sends is dispatched through the same `update` the
+        // button reaches, so a headless run can show what the window asks the engine for.
+        // It proves the message path, not the click. Debug builds only.
+        #[cfg(debug_assertions)]
+        if let Ok(url) = std::env::var("AFRAIM72_ADD_URL") {
+            app.url = url;
+            app.dialog = Some(Dialog::Url);
+            let _ = update(&mut app, Msg::StartUrl);
+        }
         // A screenshot harness needs the app menu open without a click, and its Language
         // submenu expanded when the capture is of that state.
         #[cfg(debug_assertions)]
