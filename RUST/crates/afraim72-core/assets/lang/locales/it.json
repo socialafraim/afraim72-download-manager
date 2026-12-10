@@ -1377,7 +1377,7 @@
   "set.ytdlp-path": "Percorso di yt-dlp",
   "vg.analyze_first": "Analizza prima — i formati reali arrivano dal motore",
   "vg.downloads_empty": "In diretta dal motore AFRAIM72",
-  "vg.empty_hint": "Incolla il link del video in Info video e premi Analizza, oppure apri la pagina nel browser integrato così il suo contenuto può essere letto.",
+  "vg.empty_hint": "Incolla il link del video nella barra degli indirizzi qui sopra e premi Invio per analizzarlo, oppure apri la pagina nel browser integrato così il suo contenuto può essere letto.",
   "vg.formats_from_engine": "I formati compaiono qui quando il motore ha analizzato una pagina",
   "vg.links_empty": "Apri una pagina nel browser integrato e i suoi link vengono letti qui.",
   "vg.no_page": "Nessuna pagina aperta",

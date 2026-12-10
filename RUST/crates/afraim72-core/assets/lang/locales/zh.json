@@ -1375,7 +1375,7 @@
   "set.ytdlp-path": "yt-dlp 路径",
   "vg.analyze_first": "请先分析 — 真实格式来自引擎",
   "vg.downloads_empty": "来自 AFRAIM72 引擎的实时数据",
-  "vg.empty_hint": "把视频链接粘贴到视频信息中并点击分析，或者在内置浏览器中打开页面，以便读取其内容。",
+  "vg.empty_hint": "把视频链接粘贴到上方的地址栏并按 Enter 进行分析，或者在内置浏览器中打开页面，以便读取其内容。",
   "vg.formats_from_engine": "引擎分析完页面后，格式会显示在这里",
   "vg.links_empty": "在内置浏览器中打开页面，其链接会读取到这里。",
   "vg.no_page": "未打开页面",

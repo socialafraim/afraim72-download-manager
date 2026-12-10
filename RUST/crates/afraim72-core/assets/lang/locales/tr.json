@@ -1377,7 +1377,7 @@
   "set.ytdlp-path": "yt-dlp yolu",
   "vg.analyze_first": "Önce çözümle — gerçek biçimler motordan gelir",
   "vg.downloads_empty": "AFRAIM72 motorundan canlı",
-  "vg.empty_hint": "Video bağlantısını Video bilgisi içine yapıştırıp Çözümle'ye basın veya sayfayı yerleşik tarayıcıda açın; böylece içeriği okunabilsin.",
+  "vg.empty_hint": "Video bağlantısını yukarıdaki adres çubuğuna yapıştırıp analiz etmek için Enter'a basın veya sayfayı yerleşik tarayıcıda açın; böylece içeriği okunabilsin.",
   "vg.formats_from_engine": "Biçimler, motor bir sayfayı çözümledikten sonra burada görünür",
   "vg.links_empty": "Yerleşik tarayıcıda bir sayfa açın, bağlantıları burada okunur.",
   "vg.no_page": "Açık sayfa yok",

@@ -1379,7 +1379,7 @@
   "set.ytdlp-path": "Ścieżka do yt-dlp",
   "vg.analyze_first": "Najpierw analizuj — prawdziwe formaty pochodzą z silnika",
   "vg.downloads_empty": "Na żywo z silnika AFRAIM72",
-  "vg.empty_hint": "Wklej link do wideo w Informacjach o wideo i naciśnij Analizuj albo otwórz stronę w wbudowanej przeglądarce, aby można było odczytać jej zawartość.",
+  "vg.empty_hint": "Wklej link do wideo w pasku adresu powyżej i naciśnij Enter, aby go przeanalizować, albo otwórz stronę w wbudowanej przeglądarce, aby można było odczytać jej zawartość.",
   "vg.formats_from_engine": "Formaty pojawią się tutaj, gdy silnik przeanalizuje stronę",
   "vg.links_empty": "Otwórz stronę w wbudowanej przeglądarce, a jej linki zostaną odczytane tutaj.",
   "vg.no_page": "Brak otwartej strony",

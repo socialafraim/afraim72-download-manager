@@ -1378,7 +1378,7 @@
   "set.ytdlp-path": "Cesta k yt-dlp",
   "vg.analyze_first": "Nejprve analyzovat — skutečné formáty pocházejí z enginu",
   "vg.downloads_empty": "Živě z enginu AFRAIM72",
-  "vg.empty_hint": "Vložte odkaz na video do Informace o videu a stiskněte Analyzovat, nebo otevřete stránku ve vestavěném prohlížeči, aby se její obsah mohl přečíst.",
+  "vg.empty_hint": "Vložte odkaz na video do adresního řádku výše a stiskněte Enter, aby se analyzoval, nebo otevřete stránku ve vestavěném prohlížeči, aby se její obsah mohl přečíst.",
   "vg.formats_from_engine": "Formáty se zde objeví, jakmile engine stránku analyzuje",
   "vg.links_empty": "Otevřete stránku ve vestavěném prohlížeči a její odkazy se načtou sem.",
   "vg.no_page": "Žádná stránka není otevřená",

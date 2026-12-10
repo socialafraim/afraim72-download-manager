@@ -1377,7 +1377,7 @@
   "set.ytdlp-path": "Sökväg till yt-dlp",
   "vg.analyze_first": "Analysera först — de riktiga formaten kommer från motorn",
   "vg.downloads_empty": "Live från AFRAIM72-motorn",
-  "vg.empty_hint": "Klistra in videolänken i Videoinfo och tryck på Analysera, eller öppna sidan i den inbyggda webbläsaren så att innehållet kan läsas.",
+  "vg.empty_hint": "Klistra in videolänken i adressfältet ovan och tryck på Enter för att analysera den, eller öppna sidan i den inbyggda webbläsaren så att innehållet kan läsas.",
   "vg.formats_from_engine": "Formaten visas här när motorn har analyserat en sida",
   "vg.links_empty": "Öppna en sida i den inbyggda webbläsaren så läses dess länkar här.",
   "vg.no_page": "Ingen sida öppen",

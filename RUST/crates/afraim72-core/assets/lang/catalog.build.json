@@ -14177,7 +14177,7 @@
     ]
   },
   "vg.empty_hint": {
-    "en": "Paste the video link in Video info and press Analyze, or open the page in the built-in browser so its content can be read.",
+    "en": "Paste the video link in the address bar above and press Enter to analyze it, or open the page in the built-in browser so its content can be read.",
     "sites": [
       "native-ui"
     ]

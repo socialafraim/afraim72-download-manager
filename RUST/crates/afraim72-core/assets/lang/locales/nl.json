@@ -1377,7 +1377,7 @@
   "set.ytdlp-path": "Pad naar yt-dlp",
   "vg.analyze_first": "Eerst analyseren — de echte formaten komen van de engine",
   "vg.downloads_empty": "Live vanuit de engine van AFRAIM72",
-  "vg.empty_hint": "Plak de videolink in Video-info en druk op Analyseren, of open de pagina in de ingebouwde browser zodat de inhoud gelezen kan worden.",
+  "vg.empty_hint": "Plak de videolink in de adresbalk hierboven en druk op Enter om hem te analyseren, of open de pagina in de ingebouwde browser zodat de inhoud gelezen kan worden.",
   "vg.formats_from_engine": "Formaten verschijnen hier zodra de engine een pagina heeft geanalyseerd",
   "vg.links_empty": "Open een pagina in de ingebouwde browser en de links worden hier gelezen.",
   "vg.no_page": "Geen pagina geopend",

@@ -1377,7 +1377,7 @@
   "set.ytdlp-path": "Pfad zu yt-dlp",
   "vg.analyze_first": "Zuerst analysieren — die echten Formate kommen von der Engine",
   "vg.downloads_empty": "Live aus der Engine von AFRAIM72",
-  "vg.empty_hint": "Fügen Sie den Videolink in Video-Info ein und drücken Sie Analysieren, oder öffnen Sie die Seite im integrierten Browser, damit ihr Inhalt gelesen werden kann.",
+  "vg.empty_hint": "Fügen Sie den Videolink in die Adressleiste oben ein und drücken Sie die Eingabetaste, um ihn zu analysieren, oder öffnen Sie die Seite im integrierten Browser, damit ihr Inhalt gelesen werden kann.",
   "vg.formats_from_engine": "Formate erscheinen hier, sobald die Engine eine Seite analysiert hat",
   "vg.links_empty": "Öffnen Sie eine Seite im integrierten Browser, ihre Links werden hier gelesen.",
   "vg.no_page": "Keine Seite geöffnet",
