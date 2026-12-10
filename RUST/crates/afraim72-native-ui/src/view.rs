@@ -5831,18 +5831,41 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                         .width(Length::Fixed(12.0))
                                         .height(Length::Fixed(12.0)),
                                     ),
-                                    txt_c(
-                                        if app.scene {
-                                            "video-site.example/watch".to_string()
-                                        } else if app.url.trim().is_empty() {
-                                            app.tr("vg.no_page")
-                                        } else {
-                                            ltr_run(&app.url)
-                                        },
-                                        11.5,
-                                        TXT2,
+                                    // The address is where a typed video starts, so the
+                                    // chrome's bar is the field and not a label: the empty
+                                    // state is a hint in it, which is the state a person
+                                    // who clicked Video grabber to paste a link lands in.
+                                    Element::from(
+                                        text_input(
+                                            &app.tr("vi.url_hint"),
+                                            &if app.scene {
+                                                "video-site.example/watch".to_string()
+                                            } else {
+                                                app.url.clone()
+                                            },
+                                        )
+                                        .on_input(Msg::UrlChanged)
+                                        .padding([7, 15])
+                                        .size(11.5)
+                                        .width(Length::Fill)
+                                        .style(
+                                            |_t: &Theme, status| {
+                                                let focused = matches!(
+                                                    status,
+                                                    text_input::Status::Focused { .. }
+                                                );
+                                                text_input::Style {
+                                                    background: CHIP_BG.into(),
+                                                    border: iced::border::rounded(999)
+                                                        .width(if focused { 1.0 } else { 0.0 }),
+                                                    icon: TXT3,
+                                                    placeholder: TXT3,
+                                                    value: TXT2,
+                                                    selection: ACC,
+                                                }
+                                            },
+                                        ),
                                     ),
-                                    filler(),
                                 ],
                             ),
                             7.0,
@@ -5850,7 +5873,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                         .width(Length::Fill)
                         .padding([7, 10])
                         .style(|_t: &Theme| container::Style {
-                            background: Some(CARD.into()),
+                            background: Some(CHIP_BG.into()),
                             border: iced::border::rounded(999),
                             ..Default::default()
                         }),
@@ -5871,7 +5894,19 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
             10.0,
         ))
         .width(Length::Fill)
-        .padding([10, 12]),
+        .padding([10, 14]),
+    );
+
+    // The chrome sits inside the card, so its edge is a rule and not a panel: a grey band
+    // with rounded top corners is the second card this shell is supposed to have.
+    let chrome_rule = Element::from(
+        Container::new(txt_c("", 1.0, TXT3))
+            .width(Length::Fill)
+            .height(Length::Fixed(1.0))
+            .style(|_t: &Theme| container::Style {
+                background: Some(LINE.into()),
+                ..Default::default()
+            }),
     );
 
     let player_body = col_of(
@@ -5938,7 +5973,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
     let player = Element::from(
         Container::new(player_body)
             .width(Length::Fill)
-            .height(Length::Fixed(520.0))
+            .height(Length::Fill)
             .padding([14, 0])
             .style(|_t: &Theme| container::Style {
                 background: Some(c(0x0E, 0x1C, 0x33).into()),
@@ -5986,26 +6021,21 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                 vec![
                     Element::from(Container::new(chrome).width(Length::Fill).style(
                         |_t: &Theme| container::Style {
-                            background: Some(c(0xE8, 0xEC, 0xF3).into()),
-                            border: iced::border::rounded(iced::border::Radius {
-                                top_left: 10.0,
-                                top_right: 10.0,
-                                bottom_left: 0.0,
-                                bottom_right: 0.0,
-                            }),
+                            background: Some(CARD.into()),
                             ..Default::default()
                         },
                     )),
+                    chrome_rule,
                     player,
                     meta,
                 ],
                 0.0,
             ))
-            .width(Length::Fixed(668.0))
-            .height(Length::Fixed(655.0))
+            .width(Length::Fixed(670.0))
+            .height(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(c(0xE8, 0xEC, 0xF3).into()),
-                border: iced::border::rounded(10),
+                background: Some(CARD.into()),
+                border: iced::border::rounded(16),
                 shadow: iced::Shadow {
                     color: Color {
                         a: 0.22,
@@ -6190,8 +6220,8 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
             ],
             10.0,
         ))
-        .width(Length::Fixed(351.0))
-        .height(Length::Fixed(655.0))
+        .width(Length::Fixed(352.0))
+        .height(Length::Fill)
         .padding(14)
         .style(|_t: &Theme| container::Style {
             background: Some(CARD.into()),
@@ -6208,10 +6238,12 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
         }),
     );
 
+    // .dialog.video is transparent and borderless: the two columns are the cards, and a card
+    // around them paints a white frame the reference does not have.
     Element::from(
-        Container::new(row_of(order(app.rtl(), vec![left, right]), 14.0))
+        Container::new(row_of(order(app.rtl(), vec![left, right]), 18.0))
             .width(Length::Fixed(1080.0))
-            .height(Length::Fixed(655.0)),
+            .height(Length::Fixed(660.0)),
     )
 }
 
