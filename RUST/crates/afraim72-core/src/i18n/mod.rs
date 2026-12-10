@@ -441,6 +441,7 @@ pub const NATIVE_UI_KEYS: &[&str] = &[
     "torrent.add.metadata_note",
     "torrent.add.path_label",
     "torrent.add.real_manager",
+    "torrent.connections",
     "torrent.add.subtitle",
     "torrent.content.add_remove_hint",
     "torrent.content.engine_source",

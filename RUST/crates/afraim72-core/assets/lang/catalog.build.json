@@ -14002,6 +14002,18 @@
       "native-ui"
     ]
   },
+  "torrent.connections": {
+    "en": "{0} connections · {1}",
+    "sites": [
+      "native-ui"
+    ]
+  },
+  "torrent.connections.one": {
+    "en": "{0} connection · {1}"
+  },
+  "torrent.connections.other": {
+    "en": "{0} connections · {1}"
+  },
   "torrent.add.subtitle": {
     "en": "Add torrent · BitTorrent engine · {0} · metadata retrieved ✓",
     "sites": [
