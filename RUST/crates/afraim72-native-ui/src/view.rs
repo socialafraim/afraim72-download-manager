@@ -2378,7 +2378,9 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
     card(col_of(
         vec![
             micro(app.tr("t.queue-recent")),
-            row_of(chips, 6.0),
+            // One logical order for both languages: Queued first, All last. The direction
+            // mirrors the row, so Arabic reads Queued at the right and All at the left.
+            row_of(order(app.rtl(), chips), 6.0),
             txt_c(app.tr("empty.filter"), 12.0, TXT3),
         ],
         10.0,
