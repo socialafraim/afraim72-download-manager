@@ -10355,16 +10355,15 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         true,
                     )]),
                     set_panel(vec![
-                        row_of(
-                            order(
-                                app.rtl(),
-                                vec![
-                                    bold(app.tr("t.pairing-wizard"), 12.5, TXT),
-                                    filler(),
-                                    wide(txt_c(app.tr("t.13-8-help-afraim72"), 10.5, TXT3)),
-                                ],
-                            ),
-                            8.0,
+                        // The wizard's sentence is long, so it sits under the title at the
+                        // panel's own width instead of being squeezed into the trailing
+                        // column, where it wrapped into a stack and ran into the row below.
+                        col_of(
+                            vec![
+                                bold(app.tr("t.pairing-wizard"), 12.5, TXT),
+                                txt_c(app.tr("t.13-8-help-afraim72"), 10.5, TXT3),
+                            ],
+                            2.0,
                         ),
                         set_row(
                             app,
