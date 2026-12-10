@@ -3076,6 +3076,14 @@ impl App {
         {
             app.layout_cards = false;
         }
+        // The harness can open the Queues screen with its first job selected, so the details
+        // panel paints and a render shows the row's own numbers. Without it the panel says
+        // "pick a torrent job" and the counts on it are never on screen.
+        if std::env::var("AFRAIM72_TORRENT").is_ok() {
+            app.screen = Screen::Torrents;
+            app.selected = app.torrents.first().map(|t| t.id.clone());
+            app.refresh_details();
+        }
         if std::env::var("AFRAIM72_MENU").is_ok() {
             app.menu = true;
             app.langsub = std::env::var("AFRAIM72_LANGSUB").is_ok();
