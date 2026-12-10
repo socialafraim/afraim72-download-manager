@@ -5845,6 +5845,10 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                             },
                                         )
                                         .on_input(Msg::UrlChanged)
+                                        // The caption names Analyze, so the field presses
+                                        // it: a sentence that tells the reader to press
+                                        // something must have the thing to press.
+                                        .on_submit(Msg::Analyze)
                                         .padding([7, 15])
                                         .size(11.5)
                                         .width(Length::Fill)
