@@ -973,12 +973,30 @@ fn btn_off_dim(label: impl Into<String>) -> Element<'static, Msg> {
     )
 }
 
-fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
-    let mut out = app.tr(key);
-    for (name, value) in vars {
-        out = out.replace(&format!("{{{name}}}"), value);
+/// One place a value enters a catalogue sentence. `slots` are the placeholders exactly as the
+/// pack writes them - `{0}` in a numbered sentence, `{name}` in a named one - so no caller
+/// formats braces and no caller decides how a value is joined to the words around it. Nothing
+/// here isolates or reorders: every string this returns is painted through micro(), txt_c() or
+/// bold(), and the paint boundary settles direction once for all of them.
+fn fill(template: &str, slots: &[(&str, &str)]) -> String {
+    let mut out = String::from(template);
+    for (slot, value) in slots {
+        // A pack writes a numbered slot as `{0}` and a named one as `{name}`. A caller that
+        // hands over the bare name is asking for that same placeholder, so the braces are put
+        // on here rather than at every call site: replacing a bare "0" in a template that
+        // carries `{0}` leaves the braces behind and paints "{00:00}", which is exactly the
+        // shape this helper exists to make impossible.
+        if slot.starts_with('{') {
+            out = out.replace(slot, value);
+        } else {
+            out = out.replace(&format!("{{{slot}}}"), value);
+        }
     }
-    out.trim().to_string()
+    out
+}
+
+fn tf(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
+    fill(&app.tr(key), vars).trim().to_string()
 }
 
 /// A status chip sitting on the navy band: translucent, not the light card chip.
@@ -2091,7 +2109,7 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
                             c(0xC6, 0xD4, 0xEA),
                         )),
                         hero_chip(txt_c(
-                            tf(app, "stat.today", &[("n", &fmt_size(bps))]),
+                            tf(app, "stat.today", &[("{n}", &fmt_size(bps))]),
                             11.0,
                             c(0xC6, 0xD4, 0xEA),
                         )),
@@ -2187,11 +2205,7 @@ fn toggle(on: bool) -> Element<'static, Msg> {
 /// isolate (U+2068 .. U+2069) so a Latin size or number keeps its own order inside an
 /// Arabic sentence instead of being reordered around the Arabic word between two of them.
 fn filled(app: &App, key: &str, pairs: &[(&str, &str)]) -> String {
-    let mut s = app.tr(key).to_string();
-    for (slot, value) in pairs {
-        s = s.replace(slot, value);
-    }
-    s
+    fill(&app.tr(key), pairs)
 }
 
 /// The engine's free-space reading in the catalogue's own sentence. The pack carries the
@@ -2921,7 +2935,7 @@ impl App {
                 continue;
             };
             if s.contains("{0}") {
-                return s.replace("{0}", &n.to_string());
+                return fill(&s, &[("{0}", &n.to_string())]);
             }
             // A counted form states its own number, and Arabic's one and two carry it in the
             // word, so it is painted as written. A flat word has no slot by definition and
@@ -4240,9 +4254,10 @@ fn pick_go(app: &mut App) {
                         // The catalogue's sentence for a write that landed, with the path the
                         // picker wrote to. It arrived as t.exported-to after this dialog was
                         // built; until it did, the notice was the bare path.
-                        let said = app
-                            .tr("t.exported-to")
-                            .replace("{0}", &path.display().to_string());
+                        let said = fill(
+                            &app.tr("t.exported-to"),
+                            &[("{0}", &path.display().to_string())],
+                        );
                         app.notice = Some((false, said));
                         app.dialog = None;
                     }
@@ -4267,9 +4282,10 @@ fn pick_go(app: &mut App) {
                         // assembles words - the translator keeps the order and the plural, and
                         // the sentence says where the entries went. Filled after refresh(),
                         // which can set a notice of its own.
-                        let said = app
-                            .tr_n("t.imported-downloads-from-they-are-in-the-queue-no", added)
-                            .replace("{1}", &app.pick_name);
+                        let said = fill(
+                            &app.tr_n("t.imported-downloads-from-they-are-in-the-queue-no", added),
+                            &[("{1}", &app.pick_name)],
+                        );
                         app.dialog = None;
                         app.refresh();
                         app.notice = Some((false, said));
@@ -7038,7 +7054,7 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
             centered(bold("AFRAIM72", 19.0, TXT)),
             centered(txt_c(app.tr("t.download-manager"), 9.5, TXT3)),
             centered(txt_c(
-                tf(app, "t.version-3", &[("0", &app.src.version())]),
+                tf(app, "t.version-3", &[("{0}", &app.src.version())]),
                 12.0,
                 TXT2,
             )),
@@ -7647,7 +7663,11 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
             8.0,
         )
     };
-    let sentence = tf(app, "fc.partial", &[("size", &ltr_run(&alert_at(app, 4)))]);
+    let sentence = tf(
+        app,
+        "fc.partial",
+        &[("{size}", &ltr_run(&alert_at(app, 4)))],
+    );
     confirm_shell(
         app,
         520.0,
@@ -8045,7 +8065,7 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
     // halves keep a space on both sides whichever language fills the slot.
     let tail = format!(
         " · {}",
-        tf(app, "t.eta", &[("0", &eta)]).trim_start_matches(['·', ' '])
+        tf(app, "t.eta", &[("{0}", &eta)]).trim_start_matches(['·', ' '])
     );
     // `t.eta` already carries its own leading separator (" · ETA {0}"), so it follows the
     // percentage directly instead of picking up a second dot.
@@ -10126,25 +10146,27 @@ fn queue_row_sentence(app: &App, count: usize, limit: u32, finish: String) -> St
     let limit_ok = limit > 0;
     let mut parts: Vec<String> = Vec::new();
     for seg in tpl.split('\u{00B7}') {
-        let mut out = seg.to_string();
+        let mut values: Vec<(&str, String)> = Vec::new();
         let mut keep = true;
-        if out.contains("{0}") {
-            out = out.replace("{0}", &count.to_string());
+        if seg.contains("{0}") {
+            values.push(("{0}", count.to_string()));
         }
-        if out.contains("{1}") {
+        if seg.contains("{1}") {
             if limit_ok {
-                out = out.replace("{1}", &limit.to_string());
+                values.push(("{1}", limit.to_string()));
             } else {
                 keep = false;
             }
         }
-        if out.contains("{2}") {
+        if seg.contains("{2}") {
             if finish.is_empty() {
                 keep = false;
             } else {
-                out = out.replace("{2}", &finish);
+                values.push(("{2}", finish.clone()));
             }
         }
+        let slots: Vec<(&str, &str)> = values.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let out = fill(seg, &slots);
         if keep && !out.trim().is_empty() {
             parts.push(out.trim().to_string());
         }
