@@ -2379,7 +2379,8 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
         vec![
             micro(app.tr("t.queue-recent")),
             // One logical order for both languages: Queued first, All last. The direction
-            // mirrors the row, so Arabic reads Queued at the right and All at the left.
+            // mirrors the row, so English reads Queued at the left and Arabic at the right.
+            // English is the unmirrored case; do not "fix" the English row.
             row_of(order(app.rtl(), chips), 6.0),
             txt_c(app.tr("empty.filter"), 12.0, TXT3),
         ],
