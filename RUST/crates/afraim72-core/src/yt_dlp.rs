@@ -424,6 +424,113 @@ pub fn download_args(
     args
 }
 
+/// The fields a `videoDownload` call carries, in the words the page sends them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VideoRequestFields {
+    pub format: String,
+    pub quality: String,
+    pub audio_only: bool,
+    pub audio_format: String,
+    pub subtitles: String,
+    pub clip: String,
+    pub clip_from: String,
+    pub clip_to: String,
+    pub container: String,
+}
+
+/// Turns the page's words into one request. Every branch is a documented yt-dlp flag; a
+/// field the page did not send adds no flag at all, and a half-specified clip is refused by
+/// name instead of quietly downloading the whole video.
+///
+/// A quality row is `<height>p<fps>` (`1080p60`) and becomes a height cap; anything else in
+/// `quality` is used exactly as given, because a bare number is a format id to yt-dlp
+/// (`18`), not a height.
+pub fn video_download_options(f: &VideoRequestFields) -> Result<DownloadOptions, String> {
+    let wants_audio = f.audio_only || f.quality.trim().eq_ignore_ascii_case("audio only");
+    let selector = if wants_audio {
+        let format = if f.audio_format.trim().is_empty() {
+            "mp3".to_string()
+        } else {
+            f.audio_format.trim().to_string()
+        };
+        Selector::AudioOnly { format }
+    } else {
+        let quality = f.quality.trim();
+        if !quality.is_empty() {
+            let digits: String = quality.chars().take_while(|c| c.is_ascii_digit()).collect();
+            let rest = &quality[digits.len()..];
+            let height_like =
+                !digits.is_empty() && (rest.starts_with('p') || rest.starts_with('P'));
+            match (height_like, digits.parse::<u32>()) {
+                (true, Ok(height)) => Selector::MaxHeight(height),
+                _ => Selector::Explicit(quality.to_string()),
+            }
+        } else if !f.format.trim().is_empty() {
+            Selector::Explicit(f.format.trim().to_string())
+        } else {
+            // yt-dlp's own documented default selection spec, passed rather than invented
+            Selector::Explicit("bv*+ba/b".to_string())
+        }
+    };
+    let subtitles = match f.subtitles.trim() {
+        "" | "none" => Subtitles::None,
+        "all" => Subtitles::All,
+        other => {
+            let languages: Vec<String> = other
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if languages.is_empty() {
+                Subtitles::None
+            } else {
+                Subtitles::Languages(languages)
+            }
+        }
+    };
+    let clip = {
+        let named = !f.clip.trim().is_empty();
+        let halves = !f.clip_from.trim().is_empty() || !f.clip_to.trim().is_empty();
+        if named {
+            let raw = f.clip.trim();
+            match raw.split_once('-') {
+                Some((from, to)) if !from.trim().is_empty() && !to.trim().is_empty() => {
+                    Some(Clip {
+                        from: from.trim().to_string(),
+                        to: to.trim().to_string(),
+                    })
+                }
+                _ => {
+                    return Err(format!(
+                        "clip {raw:?} is not a from-to range (expected something like 00:30-01:00)"
+                    ))
+                }
+            }
+        } else if halves {
+            if f.clip_from.trim().is_empty() || f.clip_to.trim().is_empty() {
+                return Err("a clip needs both a start and an end; only one was given".to_string());
+            }
+            Some(Clip {
+                from: f.clip_from.trim().to_string(),
+                to: f.clip_to.trim().to_string(),
+            })
+        } else {
+            None
+        }
+    };
+    let container = if f.container.trim().is_empty() {
+        None
+    } else {
+        Some(f.container.trim().to_string())
+    };
+    Ok(DownloadOptions {
+        selector,
+        subtitles,
+        clip,
+        container,
+    })
+}
+
 /// One row of a quality list: what a person chooses from, in the words a person reads.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct QualityChoice {
@@ -1166,5 +1273,121 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.contains("failed to launch"), "err={err}");
+    }
+}
+
+#[cfg(test)]
+mod video_request_tests {
+    use super::*;
+
+    fn fields() -> VideoRequestFields {
+        VideoRequestFields::default()
+    }
+
+    fn argv(f: &VideoRequestFields) -> Vec<String> {
+        let opts = video_download_options(f).unwrap();
+        download_args(
+            "https://example.invalid/v",
+            &opts,
+            std::path::Path::new("/out"),
+        )
+    }
+
+    fn has(args: &[String], needle: &str) -> bool {
+        args.iter().any(|a| a == needle)
+    }
+
+    fn after(args: &[String], flag: &str) -> String {
+        let i = args
+            .iter()
+            .position(|a| a == flag)
+            .unwrap_or_else(|| panic!("{flag} is not in the argv"));
+        args[i + 1].clone()
+    }
+
+    /// No field at all is the old call: yt-dlp's own default selector, flag for flag.
+    #[test]
+    fn an_empty_request_is_the_documented_default_and_nothing_else() {
+        let a = argv(&fields());
+        assert_eq!(after(&a, "-f"), "bv*+ba/b");
+        assert!(!has(&a, "-x"));
+        assert!(!has(&a, "--write-subs"));
+        assert!(!has(&a, "--download-sections"));
+        assert!(!has(&a, "--merge-output-format"));
+    }
+
+    #[test]
+    fn a_quality_row_is_a_height_cap_and_a_bare_number_is_a_format_id() {
+        let mut f = fields();
+        f.quality = "1080p60".into();
+        assert_eq!(
+            after(&argv(&f), "-f"),
+            "bv*[height<=1080]+ba/b[height<=1080]"
+        );
+        let mut f = fields();
+        f.quality = "18".into();
+        assert_eq!(after(&argv(&f), "-f"), "18");
+        let mut f = fields();
+        f.format = "bestvideo".into();
+        assert_eq!(after(&argv(&f), "-f"), "bestvideo");
+    }
+
+    #[test]
+    fn audio_only_extracts_to_the_named_format() {
+        let mut f = fields();
+        f.audio_only = true;
+        let a = argv(&f);
+        assert_eq!(after(&a, "-f"), "ba/b");
+        assert!(has(&a, "-x"));
+        assert_eq!(after(&a, "--audio-format"), "mp3");
+        let mut f = fields();
+        f.quality = "audio only".into();
+        f.audio_format = "m4a".into();
+        assert_eq!(after(&argv(&f), "--audio-format"), "m4a");
+    }
+
+    #[test]
+    fn subtitles_are_the_languages_named_and_never_a_silent_all() {
+        let mut f = fields();
+        f.subtitles = "en, ar".into();
+        let a = argv(&f);
+        assert!(has(&a, "--write-subs"));
+        assert_eq!(after(&a, "--sub-langs"), "en,ar");
+        let mut f = fields();
+        f.subtitles = "all".into();
+        assert_eq!(after(&argv(&f), "--sub-langs"), "all");
+        let mut f = fields();
+        f.subtitles = "none".into();
+        assert!(!has(&argv(&f), "--write-subs"));
+    }
+
+    #[test]
+    fn a_clip_needs_both_ends_and_is_refused_otherwise() {
+        let mut f = fields();
+        f.clip = "00:30-01:00".into();
+        assert_eq!(after(&argv(&f), "--download-sections"), "*00:30-01:00");
+        let mut f = fields();
+        f.clip = "00:30".into();
+        assert!(
+            video_download_options(&f).is_err(),
+            "a one-ended clip is refused"
+        );
+        let mut f = fields();
+        f.clip_from = "00:30".into();
+        assert!(
+            video_download_options(&f).is_err(),
+            "half a clip is refused"
+        );
+        let mut f = fields();
+        f.clip_from = "00:30".into();
+        f.clip_to = "01:00".into();
+        assert_eq!(after(&argv(&f), "--download-sections"), "*00:30-01:00");
+    }
+
+    #[test]
+    fn the_container_is_the_merge_format() {
+        let mut f = fields();
+        f.container = "mp4".into();
+        assert_eq!(after(&argv(&f), "--merge-output-format"), "mp4");
     }
 }

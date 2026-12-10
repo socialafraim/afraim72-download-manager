@@ -2477,7 +2477,6 @@ pub fn settings_rpc(
                 return Err("videoDownload needs a url".into());
             }
             let binary = resolve_ytdlp_binary(engine)?;
-            let format = get("format");
             let out_dir = {
                 let e = engine.lock().unwrap();
                 PathBuf::from(e.settings.downloads_dir.trim())
@@ -2490,19 +2489,34 @@ pub fn settings_rpc(
             let events = engine.lock().unwrap().events.clone();
             let ytdlp = crate::yt_dlp::YtDlp { binary };
             let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            // an absent format uses yt-dlp's own documented default selection spec —
-            // we pass its default rather than inventing one
-            let format_used = if format.trim().is_empty() {
-                "bv*+ba/b".to_string()
-            } else {
-                format.clone()
+            // the request is built from the page's words once, and the exact argv is handed
+            // back with the reply so what was asked for can be read without running anything
+            let fields = crate::yt_dlp::VideoRequestFields {
+                format: get("format"),
+                quality: get("quality"),
+                audio_only: params
+                    .get("audioOnly")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                    || matches!(
+                        get("audioOnly").trim().to_ascii_lowercase().as_str(),
+                        "true" | "1" | "yes"
+                    ),
+                audio_format: get("audioFormat"),
+                subtitles: get("subtitles"),
+                clip: get("clip"),
+                clip_from: get("clipFrom"),
+                clip_to: get("clipTo"),
+                container: get("container"),
             };
+            let options = crate::yt_dlp::video_download_options(&fields)?;
+            let argv = crate::yt_dlp::download_args(&url, &options, &out_dir);
             let folder_str = out_dir.to_string_lossy().into_owned();
             // honest worker: the real yt-dlp runs to completion off-thread; only its real
             // outcome is published (final path or the real error text)
             std::thread::spawn(move || {
                 let on_line = |_line: &str| {};
-                match ytdlp.download(&url, &format_used, &out_dir, &on_line, &cancel) {
+                match ytdlp.download_with(&url, &options, &out_dir, &on_line, &cancel) {
                     Ok(path) => events.publish(AppEvent::Message {
                         text: format!("yt-dlp finished: {}", path.display()),
                     }),
@@ -2514,7 +2528,8 @@ pub fn settings_rpc(
             Ok(serde_json::json!({
                 "started": true,
                 "folder": folder_str,
-                "format": format,
+                "format": fields.format,
+                "argv": argv,
                 "note": "the yt-dlp process was launched; its real result is published on the event bus and is not claimed here",
             }))
         }
