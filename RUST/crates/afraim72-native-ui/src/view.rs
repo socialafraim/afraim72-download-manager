@@ -402,6 +402,8 @@ pub enum Msg {
     TorrentGo,
     /// The torrent dialog's "Choose files…": the content picker for the same torrent.
     OpenContent,
+    /// The add-url and video dialogs' Save As browse box: the reference's own answer.
+    SaveAsBrowse,
     CloseDialog,
     UrlChanged(String),
     SaveAsChanged(String),
@@ -3704,6 +3706,9 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.dialog = Some(Dialog::Torrent);
         }
         Msg::OpenContent => app.dialog = Some(Dialog::Content),
+        Msg::SaveAsBrowse => {
+            app.notice = Some((false, app.tr("t.save-as-file-dialog-prototype")));
+        }
         Msg::StartUrl => add_from_dialog(app, true),
         Msg::AddLater => add_from_dialog(app, false),
         Msg::TorrentGo => torrent_add(app),
@@ -4332,6 +4337,43 @@ fn square_affordance(glyph: &str) -> Element<'static, Msg> {
     )
 }
 
+/// A row that shows one value and offers nothing. The category and queue the add dialog sends
+/// are fixed until the engine can list them, so a chevron there would promise a choice the
+/// window cannot offer.
+fn fixed_row(app: &App, value: String) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(txt_c(value, 12.0, TXT))
+            .padding([8, 10])
+            .width(Length::Fill)
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            })
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
+/// The same square as `square_affordance`, pressable: a box that looks like a control and
+/// answers nothing is worse than one that says what it is.
+fn square_button(glyph: &str, msg: Msg) -> Element<'static, Msg> {
+    Element::from(
+        button(txt_c(glyph.to_string(), 13.0, TXT2))
+            .padding([6, 12])
+            .on_press(msg)
+            .style(|_t: &Theme, _s| button::Style {
+                background: Some(CARD.into()),
+                text_color: TXT2,
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                ..Default::default()
+            }),
+    )
+}
+
 fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
     let inner = row_of(
         order(
@@ -4515,13 +4557,11 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                 ..Default::default()
             }),
     );
-    let micro = txt_c(app.tr("torrent.add.real_manager").to_uppercase(), 9.5, TXT3);
-
     let body = col_of(
         vec![
             bold(app.tr("torrent.add.path_label"), 11.0, TXT2),
             area,
-            row_of(order(app.rtl(), vec![choose, micro]), 12.0),
+            row_of(order(app.rtl(), vec![choose]), 12.0),
         ],
         9.0,
     );
@@ -4675,7 +4715,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                                 ))
                                                 .width(Length::Fill),
                                             ),
-                                            square_affordance("…"),
+                                            square_button("…", Msg::SaveAsBrowse),
                                         ],
                                     ),
                                     8.0,
@@ -7555,15 +7595,14 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                         col_of(
                             vec![
                                 field(app, "t.category"),
-                                select_row(app, app.tr("category.builtin.video")),
+                                fixed_row(app, app.tr("category.builtin.video")),
                             ],
                             6.0,
                         ),
-                        square_affordance("+"),
                         col_of(
                             vec![
                                 field(app, "t.queue"),
-                                select_row(app, app.tr("queue.builtin.main")),
+                                fixed_row(app, app.tr("queue.builtin.main")),
                             ],
                             6.0,
                         ),
@@ -7582,7 +7621,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                             &app.save_as,
                             Msg::SaveAsChanged,
                         ),
-                        square_affordance("…"),
+                        square_button("…", Msg::SaveAsBrowse),
                     ],
                 ),
                 8.0,
@@ -7625,9 +7664,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                Element::from(
-                    Container::new(txt_c(app.tr("add.disk_note"), 11.0, TXT3)).width(Length::Fill),
-                ),
+                filler(),
                 btn(app.tr("t.download-later"), false, Msg::AddLater),
                 btn(app.tr("t.start-download"), true, Msg::StartUrl),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
