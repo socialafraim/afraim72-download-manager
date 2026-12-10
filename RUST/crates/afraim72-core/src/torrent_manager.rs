@@ -547,6 +547,14 @@ pub struct TorrentManager {
     super_seed: Arc<AtomicBool>,
     /// The local-discovery socket this manager owns: `Some` while it is running (BEP 14).
     lsd: LsdServe,
+    /// Whether the job path may start local discovery on its own. On by default, exactly as
+    /// before this flag existed; a caller that has a reason to keep the local network out of
+    /// a run turns it off with `set_local_discovery(false)`.
+    lsd_auto: Arc<AtomicBool>,
+    /// Whether the job path may ask the DHT for peers. On by default, exactly as before
+    /// this flag existed; a caller proving where a transfer came from turns it off with
+    /// `set_dht_lookup(false)`.
+    dht_use: Arc<AtomicBool>,
 }
 
 impl TorrentManager {
@@ -565,6 +573,8 @@ impl TorrentManager {
             super_seed: Arc::new(AtomicBool::new(false)),
             seeding_rules: Arc::new(Mutex::new(SeedingRules::from_env())),
             lsd: Arc::new(Mutex::new(None)),
+            lsd_auto: Arc::new(AtomicBool::new(true)),
+            dht_use: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -598,6 +608,43 @@ impl TorrentManager {
         lock_ok(&self.lsd).is_some()
     }
 
+    /// Turns the *automatic* local-discovery start on or off for this manager. The default is
+    /// on, which is the product's behaviour and stays that way; an explicit `start_lsd()` call
+    /// still works when it is off, because that is a request rather than the job path's bonus.
+    ///
+    /// This exists because a caller can have a reason to keep the local network out of a run:
+    /// a proof that a transfer came from one source and nowhere else cannot hold while this
+    /// process is announcing to, and listening for, peers on the machine. Today that caller is
+    /// the web-seed proof; it is a real control on the manager, not a test-only switch.
+    pub fn set_local_discovery(&self, on: bool) {
+        self.lsd_auto.store(on, Ordering::SeqCst);
+        if !on {
+            self.stop_lsd();
+        }
+    }
+
+    /// Whether the job path may start local discovery on its own.
+    pub fn local_discovery_enabled(&self) -> bool {
+        self.lsd_auto.load(Ordering::SeqCst)
+    }
+
+    /// Turns DHT peer lookups on or off for this manager. The default is on, which is the
+    /// product's behaviour and stays that way; `set_dht_serving` is a different switch (it
+    /// controls whether this node answers other clients) and neither implies the other.
+    ///
+    /// This exists for the same reason as the local-discovery switch: a proof that a
+    /// transfer came from one source and nowhere else cannot hold while the job path is
+    /// also asking the DHT. With it off the job asks the tracker, then local discovery,
+    /// then its web seeds.
+    pub fn set_dht_lookup(&self, on: bool) {
+        self.dht_use.store(on, Ordering::SeqCst);
+    }
+
+    /// Whether the job path may ask the DHT for peers.
+    pub fn dht_lookup_enabled(&self) -> bool {
+        self.dht_use.load(Ordering::SeqCst)
+    }
+
     /// The peers heard on the local network for one infohash. Empty when local discovery is
     /// off or nobody has announced that torrent.
     pub fn lsd_peers(&self, infohash: &str) -> Vec<SocketAddr> {
@@ -611,6 +658,9 @@ impl TorrentManager {
     /// requirement: a machine whose port 6771 is held by something that will not share it
     /// still downloads from trackers and the DHT.
     fn ensure_lsd(&self) {
+        if !self.lsd_auto.load(Ordering::SeqCst) {
+            return; // this manager was asked to keep the local network out of its runs
+        }
         if self.lsd_running() || !crate::torrent_lsd::enabled_from_env() {
             return;
         }
@@ -1297,6 +1347,7 @@ impl TorrentManager {
         let crypto = self.crypto_policy();
         self.ensure_lsd();
         let dht: DhtServe = (Arc::clone(&self.dht_node), Arc::clone(&self.dht_serve));
+        let dht_use = Arc::clone(&self.dht_use);
         let lsd = Arc::clone(&self.lsd);
         let seed_ctx = SeedCtx {
             crypto,
@@ -1308,7 +1359,7 @@ impl TorrentManager {
         };
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
-            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht, lsd, seed_ctx));
+            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht, lsd, seed_ctx, dht_use));
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -1541,6 +1592,7 @@ fn job_thread(
     dht: DhtServe,
     lsd: LsdServe,
     seed_ctx: SeedCtx,
+    dht_use: Arc<AtomicBool>,
 ) {
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
@@ -1553,13 +1605,15 @@ fn job_thread(
             }
             return;
         }
-        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &dht, &lsd) {
-            download_phase(&job, meta, &cancel, gen, "", crypto, &dht, &lsd)
+        if let Some(meta) = fetch_metadata_loop(&job, &cancel, gen, crypto, &dht, &lsd, &dht_use) {
+            download_phase(&job, meta, &cancel, gen, "", crypto, &dht, &lsd, &dht_use)
         }
     } else {
         let meta = { lock_ok(&job).meta.clone() };
         if let Some(meta) = meta {
-            download_phase(&job, meta, &cancel, gen, "started", crypto, &dht, &lsd)
+            download_phase(
+                &job, meta, &cancel, gen, "started", crypto, &dht, &lsd, &dht_use,
+            )
         }
     }
     // The download is over one way or another. If it finished and automatic seeding is on,
@@ -1627,6 +1681,7 @@ fn fetch_metadata_loop(
     crypto: crate::torrent_wire::PeerCrypto,
     dht: &DhtServe,
     lsd: &LsdServe,
+    dht_use: &AtomicBool,
 ) -> Option<TorrentMeta> {
     let mut started_sent = false;
     loop {
@@ -1650,7 +1705,7 @@ fn fetch_metadata_loop(
             peers = local_peers(&infohash, lsd);
         }
         if peers.is_empty() {
-            peers = dht_peers(job, gen, &infohash, dht);
+            peers = dht_peers(job, gen, &infohash, dht, &dht_use);
         }
         {
             let mut g = lock_ok(job);
@@ -1764,7 +1819,13 @@ fn dht_peers(
     gen: u64,
     infohash: &str,
     dht: &DhtServe,
+    dht_use: &AtomicBool,
 ) -> Vec<SocketAddr> {
+    if !dht_use.load(Ordering::SeqCst) {
+        // this manager was asked to keep the DHT out of its runs: no node, no query, no
+        // traffic. An empty answer here is the honest one, it says nothing was asked.
+        return Vec::new();
+    }
     // the DHT-use path is where the serving node starts: a job that never asks the DHT
     // never pays for a node, and the node is up before the first lookup goes out
     let _ = start_serving_node(&dht.0, &dht.1);
@@ -1836,6 +1897,7 @@ fn download_phase(
     crypto: crate::torrent_wire::PeerCrypto,
     dht: &DhtServe,
     lsd: &LsdServe,
+    dht_use: &AtomicBool,
 ) {
     // set when the peer path has already failed once: the web seed gets the next turn
     let mut web_seed_fallback = false;
@@ -1948,7 +2010,7 @@ fn download_phase(
         }
         if peers.is_empty() {
             let infohash = { lock_ok(job).infohash.clone() };
-            peers = dht_peers(job, gen, &infohash, dht);
+            peers = dht_peers(job, gen, &infohash, dht, &dht_use);
             {
                 let mut g = lock_ok(job);
                 if g.generation == gen {
@@ -3615,6 +3677,42 @@ pub(crate) mod live_fixtures {
 
     /// BEP 19 end to end: a torrent carrying `url-list` and NO tracker at all must
     /// finish from its web seed alone, byte-exact, with zero peers.
+    /// The DHT switch is a real control too, and its default is the product's behaviour.
+    #[test]
+    fn the_dht_switch_defaults_on_and_can_be_turned_off_per_manager() {
+        let mgr = crate::torrent_manager::TorrentManager::new(1);
+        assert!(
+            mgr.dht_lookup_enabled(),
+            "the product default stays as it was: the job path may ask the DHT"
+        );
+        mgr.set_dht_lookup(false);
+        assert!(!mgr.dht_lookup_enabled());
+        // a different switch: serving others is not the same knob as asking
+        assert!(mgr.dht_serving(), "the serving default did not move");
+        mgr.set_dht_lookup(true);
+        assert!(mgr.dht_lookup_enabled());
+    }
+
+    /// The opt-out is a real control on the manager: with it set, the job path does not open
+    /// a local-discovery socket, and the default (no call at all) is unchanged.
+    #[test]
+    fn a_manager_can_be_kept_out_of_local_discovery_and_the_default_is_unchanged() {
+        let mgr = crate::torrent_manager::TorrentManager::new(1);
+        assert!(
+            mgr.local_discovery_enabled(),
+            "the product default stays as it was: the job path may start LSD"
+        );
+        mgr.set_local_discovery(false);
+        assert!(!mgr.local_discovery_enabled());
+        mgr.ensure_lsd();
+        assert!(
+            !mgr.lsd_running(),
+            "an opted-out manager must not open the socket on the job path"
+        );
+        mgr.set_local_discovery(true);
+        assert!(mgr.local_discovery_enabled());
+    }
+
     #[test]
     fn a_web_seeded_torrent_completes_with_no_peers_and_no_tracker() {
         let _serial = long_counterpart_guard();
@@ -3627,15 +3725,52 @@ pub(crate) mod live_fixtures {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mgr = crate::torrent_manager::TorrentManager::new(4);
+        // this test claims "no peers and no tracker": a peer found over the local network
+        // would make that claim false, so this manager neither announces nor listens on LSD
+        mgr.set_local_discovery(false);
+        // and the DHT: a peer it returned would suppress the web seed (and make the
+        // "no peers" claim false), so this manager asks nobody
+        mgr.set_dht_lookup(false);
+        // whatever the engine says about this job, keep it: a stall that reports "0 bytes"
+        // without the engine's own reason is a symptom, not a measurement
+        let events = std::sync::Arc::new(crate::app_events::AppEvents::default());
+        mgr.set_events(std::sync::Arc::clone(&events));
+        let rx = events.subscribe();
+        let mut said: Vec<String> = Vec::new();
         let id = mgr.add_from_bytes(&fx.doc, &dir.to_string_lossy()).unwrap();
         let started = std::time::Instant::now();
-        let deadline = started + Duration::from_secs(120);
-        while std::time::Instant::now() < deadline {
+        // A slow machine is not a failure: the test fails when the transfer stops making
+        // progress, not when the clock runs out. A stall is the thing worth failing on, and
+        // it says how many bytes arrived and how long it waited.
+        let outer = started + Duration::from_secs(300);
+        let stall = Duration::from_secs(30);
+        let mut last_bytes: i64 = -1;
+        let mut last_change = started;
+        while std::time::Instant::now() < outer {
+            while let Ok(ev) = rx.try_recv() {
+                if let crate::app_events::AppEvent::Message { text } = ev {
+                    said.push(text);
+                }
+            }
             if let Some(d) = mgr.details(&id) {
                 if d.state == crate::torrent_manager::ST_COMPLETED
                     || d.state == crate::torrent_manager::ST_FAILED
                 {
                     break;
+                }
+                if d.downloaded_bytes != last_bytes {
+                    last_bytes = d.downloaded_bytes;
+                    last_change = std::time::Instant::now();
+                } else if last_change.elapsed() > stall {
+                    panic!(
+                        "no progress for {:.1}s: {} of {} bytes arrived in {:.1}s, error: {:?}, the engine said: {:?}",
+                        last_change.elapsed().as_secs_f64(),
+                        last_bytes.max(0),
+                        payload.len(),
+                        started.elapsed().as_secs_f64(),
+                        d.error,
+                        said
+                    );
                 }
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -3644,11 +3779,18 @@ pub(crate) mod live_fixtures {
         assert_eq!(
             d.state,
             crate::torrent_manager::ST_COMPLETED,
-            "after {:.1}s of waiting, error: {:?}",
+            "after {:.1}s of waiting ({} of {} bytes), error: {:?}, the engine said: {:?}",
             started.elapsed().as_secs_f64(),
-            d.error
+            d.downloaded_bytes,
+            payload.len(),
+            d.error,
+            said
         );
         assert_eq!(d.peers_known, 0, "no peer ever took part");
+        assert!(
+            !mgr.dht_node_running(),
+            "the DHT was never asked, so no serving node was started for this job"
+        );
         let file = dir.join(name);
         assert_eq!(std::fs::read(&file).unwrap(), payload, "byte-exact");
         let _ = std::fs::remove_dir_all(&dir);
