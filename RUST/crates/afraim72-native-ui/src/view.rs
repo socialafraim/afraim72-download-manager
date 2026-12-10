@@ -11891,17 +11891,18 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             chips.push(Element::from(
                 button(col_of(
                     vec![
-                        txt_c(app.tr(&format!("day.{d}")), 10.5, fg),
-                        txt_c(app.tr(&format!("daylong.{d}")), 8.5, fg),
+                        txt_c(app.tr(&format!("day.{d}")), 11.0, fg),
+                        txt_c(app.tr(&format!("daylong.{d}")), 9.0, fg),
                     ],
                     0.0,
                 ))
-                .width(Length::Fixed(34.0))
+                .width(Length::Fixed(46.0))
+                .height(Length::Fixed(42.0))
                 .padding([4, 6])
                 .on_press(Msg::SchedDay(i, d))
                 .style(move |_t: &Theme, _s| button::Style {
                     background: Some(if on { ACC } else { CHIP_BG }.into()),
-                    border: iced::border::rounded(8),
+                    border: iced::border::rounded(11),
                     ..Default::default()
                 }),
             ));
@@ -11940,7 +11941,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             app,
             "t.active-days",
             "",
-            row_of(order(app.rtl(), chips), 5.0),
+            row_of(order(app.rtl(), chips), 7.0),
             None,
             false,
         ));
