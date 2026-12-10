@@ -22,6 +22,28 @@ The sidecars and the build artefact are skipped by the loader because their file
 Build metadata that never ships stays in `RUST/web/i18n/`: `allow-english.json`, `dnt.json`,
 `runs.json`, `source-fixes.json`, `translate/`.
 
+## Counted strings and their forms
+
+A counted string is a base key whose forms are named by CLDR plural category: `t.peers`,
+`t.peers.one`, `t.peers.other`, and for Arabic `t.peers.zero`, `.two`, `.few` and `.many` as well.
+The interface asks `App::tr_n(base, n)`, which tries `<lang>.<base>.<category>`, then
+`<lang>.<base>.other`, then the flat `<lang>.<base>`, and repeats those three in English.
+
+**`tr_n` substitutes `{0}` and nothing else.** A form that states its number in the word - Arabic's
+`.one` and `.two` - carries no `{0}` and is returned exactly as written, so any other slot in it
+survives the plural step untouched. `torrent.connections` depends on that: `{0}` is the count,
+`{1}` is the size, and `اتصال واحد · {1}` comes back from `tr_n` with its size slot still in place
+for the caller to fill. The rule that follows is the one to keep: **a form must never drop a slot
+the flat base carries.** `tr_n` cannot notice a hole, and the sentence would ship with one.
+
+A language with no form for a base is not a gap. Chinese has a single category; Hindi's nouns do not
+inflect and nothing in a counted phrase agrees with the number; Czech's `připojení` is invariant
+across one, few and other. Those carry the flat base alone. A language whose forms come out
+identical - Turkish after a numeral, where `5 bağlantı` takes no plural - carries the forms written
+out anyway, so the chain resolves in one step. `check.mjs` names the languages that have no forms
+for a base at all, which is why that warning reads `zh (6/6) hi (4/6)` and is a statement about the
+languages rather than a fault in the file.
+
 ## The gates
 
     cd RUST
