@@ -115,6 +115,8 @@ const fn c(r: u8, g: u8, b: u8) -> Color {
 const BG: Color = c(0xED, 0xEF, 0xF7);
 const CARD: Color = Color::WHITE;
 const NAVY: Color = c(0x0A, 0x1E, 0x41);
+/// `.bottombar .b` colour: the label and icon on the dark bar, not a chip.
+const BAR_INK: Color = c(0xC9, 0xD9, 0xF2);
 const LINE: Color = c(0xE5, 0xE9, 0xF2);
 const TXT: Color = c(0x17, 0x23, 0x3B);
 const TXT2: Color = c(0x4A, 0x57, 0x70);
@@ -1842,6 +1844,60 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// `.bottombar .b`: a plain item on the dark bar - the label and its icon, no chip behind
+/// them, which is what the reference draws for Pause all, Resume all and Scheduler.
+fn bar_item(label: impl Into<String>, msg: Msg) -> Element<'static, Msg> {
+    let label = label.into();
+    Element::from(
+        button(Element::from(
+            text(label.clone())
+                .size(12.5)
+                .font(font_for(&label))
+                .color(BAR_INK)
+                .shaping(Shaping::Advanced)
+                .wrapping(text::Wrapping::None),
+        ))
+        .padding([8, 13])
+        .on_press(msg)
+        .style(|_t: &Theme, status| button::Style {
+            background: Some(
+                match status {
+                    button::Status::Hovered | button::Status::Pressed => {
+                        Color::from_rgba(120.0 / 255.0, 175.0 / 255.0, 245.0 / 255.0, 0.14)
+                    }
+                    _ => Color::TRANSPARENT,
+                }
+                .into(),
+            ),
+            text_color: if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                Color::WHITE
+            } else {
+                BAR_INK
+            },
+            border: iced::border::rounded(9),
+            ..Default::default()
+        }),
+    )
+}
+
+/// `.bottombar .sep`: the hairline the reference puts between Resume all and Scheduler.
+fn bar_sep() -> Element<'static, Msg> {
+    Element::from(
+        Container::new(Element::from(
+            Container::new(text(" "))
+                .width(Length::Fixed(1.0))
+                .height(Length::Fixed(20.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(
+                        Color::from_rgba(148.0 / 255.0, 180.0 / 255.0, 230.0 / 255.0, 0.18).into(),
+                    ),
+                    ..Default::default()
+                }),
+        ))
+        .padding([0, 4]),
+    )
+}
+
 fn bottombar(app: &App) -> Element<'static, Msg> {
     // The answer to the last action lands here instead of the command bar: the reference
     // announces the same things in a toast, and a notice nobody can see is no notice at all.
@@ -1870,21 +1926,10 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
     let items = order(
         app.rtl(),
         vec![
-            btn(
-                format!("⏸  {}", app.tr("t.pause-all")),
-                false,
-                Msg::PauseAll,
-            ),
-            btn(
-                format!("▶  {}", app.tr("t.resume-all")),
-                false,
-                Msg::ResumeAll,
-            ),
-            btn(
-                format!("⚙  {}", app.tr("t.scheduler")),
-                false,
-                Msg::Scheduler,
-            ),
+            bar_item(format!("⏸  {}", app.tr("t.pause-all")), Msg::PauseAll),
+            bar_item(format!("▶  {}", app.tr("t.resume-all")), Msg::ResumeAll),
+            bar_sep(),
+            bar_item(format!("⚙  {}", app.tr("t.scheduler")), Msg::Scheduler),
             btn(format!("+  {}", app.tr("t.add-url")), true, Msg::AddUrl),
         ],
     );
