@@ -11,8 +11,6 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct DesktopConfig {
-    /// Watch the Windows clipboard for download links and offer them.
-    pub clipboard_monitor: bool,
     /// Tray balloon when a download finishes or fails.
     pub notify_on_complete: bool,
     /// The window's X hides to the tray instead of quitting.
@@ -34,7 +32,6 @@ impl DesktopConfig {
             .unwrap_or(serde_json::Value::Null);
         let flag = |k: &str, d: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(d);
         Self {
-            clipboard_monitor: flag("clipboard_monitor", true),
             notify_on_complete: flag("notify_on_complete", true),
             close_to_tray: flag("close_to_tray", true),
             autostart: flag("autostart", false),
@@ -44,7 +41,6 @@ impl DesktopConfig {
 
     pub fn save(&self) -> Result<(), String> {
         let v = serde_json::json!({
-            "clipboard_monitor": self.clipboard_monitor,
             "notify_on_complete": self.notify_on_complete,
             "close_to_tray": self.close_to_tray,
             "autostart": self.autostart,

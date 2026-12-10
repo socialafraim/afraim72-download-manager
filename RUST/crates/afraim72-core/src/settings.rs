@@ -595,6 +595,25 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_file_without_the_monitor_switch_loads_the_default() {
+        // The clipboard watcher reads this switch from the engine now, so a file written
+        // before anyone turned it on must still load: absent means the default, not an error.
+        let d = temp_dir("monitor-missing");
+        std::fs::write(d.join("settings.json"), r#"{"language":"en"}"#).unwrap();
+        let s = AppSettings::load(&d, true);
+        assert_eq!(
+            s.clipboard_monitor,
+            AppSettings::default().clipboard_monitor
+        );
+        // and the Options row can turn it, which needs the key on the write whitelist
+        assert!(
+            crate::browser_api::SETTINGS_WHITELIST.contains(&"clipboard_monitor"),
+            "settingsWrite must accept the row's key"
+        );
+        cleanup(d);
+    }
+
+    #[test]
     fn a_settings_file_without_the_capture_list_gets_the_default_list() {
         // A file written before `capture_extensions` existed is not an error: the key loads
         // as the reference's own list, so the monitor row keeps working after an upgrade.

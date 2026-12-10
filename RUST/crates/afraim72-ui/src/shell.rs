@@ -13,7 +13,6 @@
 //!
 //! Nothing in this file draws a screen: every screen belongs to `afraim72-native-ui`.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
@@ -89,14 +88,10 @@ pub fn run() -> i32 {
     };
     torrents.set_events(events.clone());
 
-    // 3c. The clipboard watcher starts here, not with the other threads: its capture list is
-    //     the engine's setting, and it reads it per copy. The sender is the tray's clone
-    //     because the shell's own copy is dropped above on purpose.
-    crate::clipboard::start(
-        tray_tx.clone(),
-        Arc::new(AtomicBool::new(config.clipboard_monitor)),
-        engine.clone(),
-    );
+    // 3c. The clipboard watcher starts here, not with the other threads: its switch and its
+    //     capture list are the engine's settings, and it reads them while it runs. The sender
+    //     is the tray's clone because the shell's own copy is dropped above on purpose.
+    crate::clipboard::start(tray_tx.clone(), engine.clone());
 
     // 4b. The browser bridge on 127.0.0.1:7272, started by the app the shortcuts launch.
     //     The extension talks to this port and used to reach it only when `afraim72-webui`
