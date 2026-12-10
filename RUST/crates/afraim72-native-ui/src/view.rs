@@ -5496,8 +5496,13 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 col_of(
                     vec![
                         bold(content_src.name.clone(), 14.0, TXT),
+                        // torrent.add.subtitle carries the size as {0} and the interface
+                        // fills it with our own formatter, so the unit and the decimals stay
+                        // ours. Depends on the i18n patch that adds the key; the old baked
+                        // key is still in the catalogue until then.
                         txt_c(
-                            app.tr("t.add-torrent-bittorrent-engine-1-77-gib-metadata"),
+                            app.tr("torrent.add.subtitle")
+                                .replace("{0}", &content_src.size),
                             10.5,
                             TXT3,
                         ),
@@ -7304,6 +7309,26 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                             vec![
                                 txt_c(app.tr("t.url"), 11.0, TXT3),
                                 bold(ltr_run(&item.host), 11.5, TXT),
+                            ],
+                        ),
+                        10.0,
+                    ),
+                    // The reference's Status tab carries a STATUS row under the URL: the
+                    // state again, as a chip with its dot, not only in the dialog head.
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                txt_c(app.tr("t.status"), 11.0, TXT3),
+                                chip(
+                                    match item.state.as_str() {
+                                        "Downloading" => app.tr("t.status-receiving-data"),
+                                        "Paused" => app.tr("t.paused"),
+                                        "Queued" => app.tr("t.queued-2"),
+                                        other => state_label(|k| app.tr(k), other),
+                                    },
+                                    None,
+                                ),
                             ],
                         ),
                         10.0,
