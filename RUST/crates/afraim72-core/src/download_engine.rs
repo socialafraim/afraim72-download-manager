@@ -9552,7 +9552,8 @@ mod tests {
         // 500ms window, and which is one number for every row. An item's speed now comes
         // from that item's own byte counter.
         use std::io::{Read as _, Write as _};
-        let total = 262_144usize;
+        // 8 MiB: big enough that the item is still downloading while the rate is sampled
+        let total = 8_388_608usize;
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
@@ -9611,9 +9612,21 @@ mod tests {
         e.tick();
         // the first read only sets the baseline; the rate needs two samples apart in time
         let first = e.item_speed_bps(&id.to_string());
-        std::thread::sleep(Duration::from_millis(400));
-        e.tick();
-        let moving = e.item_speed_bps(&id.to_string());
+        // Wait for the item's own rate to APPEAR instead of sleeping a fixed 400 ms: in a
+        // loaded 8-thread test binary the pump can be left without a second sample inside a
+        // fixed window, and this test failed that way (it failed at 8 threads on the commit
+        // that introduced it, with no sidecar work involved). The body is large enough that
+        // the item cannot finish before the rate shows, so waiting cannot mask a real zero.
+        let mut moving = 0;
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while std::time::Instant::now() < deadline {
+            e.tick();
+            moving = e.item_speed_bps(&id.to_string());
+            if moving > 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         assert_eq!(first, 0, "the baseline sample has nothing to divide by yet");
         assert!(
             moving > 0,
