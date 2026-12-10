@@ -2129,6 +2129,17 @@ fn toggle(on: bool) -> Element<'static, Msg> {
     )
 }
 
+/// The engine's free-space reading in the catalogue's own sentence. The pack carries the
+/// words and the placeholder; the number is the engine's, so no sentence is minted here.
+fn free_disk_note(app: &App) -> String {
+    match app.src.disk_free() {
+        Some(bytes) => app
+            .tr("torrent.content.free_disk")
+            .replace("{size}", &human_bytes(bytes)),
+        None => String::new(),
+    }
+}
+
 fn hero_disk(app: &App) -> Element<'static, Msg> {
     let reading = app.src.disk_free();
     let free = reading.map(human_bytes).unwrap_or_else(|| "—".to_string());
@@ -4748,7 +4759,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     // --- save location
     let save = panel(col_of(
         vec![
-            head(app.tr("t.save-location"), app.tr("addt.free_space")),
+            head(app.tr("t.save-location"), free_disk_note(app)),
             row_of(
                 order(
                     app.rtl(),
@@ -4766,13 +4777,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     app.rtl(),
                     vec![
                         Element::from(
-                            Container::new(input(
-                                app,
-                                "addt.download_folder",
-                                &app.path,
-                                Msg::PathChanged,
-                            ))
-                            .width(Length::Fill),
+                            Container::new(input(app, "", &app.path, Msg::PathChanged))
+                                .width(Length::Fill),
                         ),
                         square_button("📁", Msg::PickOpen(5)),
                     ],
@@ -4816,7 +4822,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                             Element::from(
                                                 Container::new(input(
                                                     app,
-                                                    "addt.tags_hint",
+                                                    "",
                                                     "",
                                                     Msg::NoteChanged,
                                                 ))
@@ -4901,7 +4907,20 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             head(app.tr("t.torrent-information"), app.tr("t.read-only")),
             kv(
                 app.tr("t.size"),
-                txt_c("1.77 GiB (Free on disk: 77.55 GiB)".to_string(), 11.0, TXT),
+                txt_c(
+                    {
+                        // The size is the fixture's; the free-space words are the pack's, so
+                        // an Arabic window reads Arabic around a Latin unit.
+                        let note = free_disk_note(app);
+                        if note.is_empty() {
+                            "1.77 GiB".to_string()
+                        } else {
+                            format!("1.77 GiB ({note})")
+                        }
+                    },
+                    11.0,
+                    TXT,
+                ),
             ),
             kv(
                 app.tr("t.date"),
@@ -4995,9 +5014,14 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     let content = Element::from(
         Container::new(col_of(
             vec![
+                // The pack's own counters, with the fixture's numbers filled in: no English
+                // sentence is assembled here, so the Arabic window reads Arabic.
                 head(
-                    app.tr("t.content") + " · 8 items",
-                    "8 of 8 selected · 1.77 GiB".to_string(),
+                    app.tr("torrent.content.items").replace("{n}", "8"),
+                    app.tr("torrent.content.selected_summary")
+                        .replace("{selected}", "8")
+                        .replace("{total}", "8")
+                        .replace("{size}", "1.77 GiB"),
                 ),
                 row_of(
                     order(
@@ -5045,8 +5069,20 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             filler(),
                             col_of(
                                 vec![
-                                    txt_c("8 of 8 files selected".to_string(), 10.5, TXT2),
-                                    txt_c("1.77 GiB of 1.77 GiB".to_string(), 10.0, TXT3),
+                                    txt_c(
+                                        app.tr("torrent.content.files_selected")
+                                            .replace("{done}", "8")
+                                            .replace("{total}", "8"),
+                                        10.5,
+                                        TXT2,
+                                    ),
+                                    txt_c(
+                                        app.tr("torrent.content.size_of_total")
+                                            .replace("{size}", "1.77 GiB")
+                                            .replace("{total_size}", "1.77 GiB"),
+                                        10.0,
+                                        TXT3,
+                                    ),
                                 ],
                                 2.0,
                             ),
@@ -5093,13 +5129,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         ..Default::default()
                     }),
                 ),
-                col_of(
-                    vec![
-                        bold(app.tr("t.add-torrent"), 14.0, TXT),
-                        txt_c(app.tr("addt.subtitle"), 11.0, TXT3),
-                    ],
-                    2.0,
-                ),
+                col_of(vec![bold(app.tr("t.add-torrent"), 14.0, TXT)], 2.0),
                 filler(),
                 Element::from(
                     Container::new(txt_c(app.tr("torrent.add.dht"), 10.5, TXT2))
@@ -5147,7 +5177,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         .size(14)
                         .text_size(11.5),
                 ),
-                txt_c(app.tr("addt.metadata_note"), 10.5, TXT3),
+                txt_c(app.tr("torrent.add.metadata_note"), 10.5, TXT3),
                 btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
                 filler(),
                 btn(app.tr("t.ok"), true, Msg::CloseDialog),

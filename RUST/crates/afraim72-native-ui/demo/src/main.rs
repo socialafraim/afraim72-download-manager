@@ -314,6 +314,12 @@ impl view::Source for Fixture {
         Err(format!("{method}: no engine in this demo build"))
     }
 
+    // The engine reads the volume's free space; the demo answers with a number so the
+    // sentence that carries it can be seen in a render.
+    fn disk_free(&self) -> Option<i64> {
+        Some(83_268_678_451)
+    }
+
     fn set_paused(&self, _id: &str, _paused: bool) -> Result<(), String> {
         Ok(())
     }
