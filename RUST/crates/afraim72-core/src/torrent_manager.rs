@@ -1359,7 +1359,16 @@ impl TorrentManager {
         };
         let spawned = std::thread::Builder::new()
             .name(format!("torrent-job-{id}"))
-            .spawn(move || job_thread(run_job, cancel, gen, crypto, dht, lsd, seed_ctx, dht_use));
+            .spawn(move || {
+                job_thread(
+                    run_job,
+                    cancel,
+                    gen,
+                    crypto,
+                    PeerSources { dht, lsd, dht_use },
+                    seed_ctx,
+                )
+            });
         if let Err(e) = spawned {
             let mut g = lock_ok(job);
             g.state = ST_FAILED.to_string();
@@ -1584,16 +1593,22 @@ fn local_peers(infohash: &str, lsd: &LsdServe) -> Vec<SocketAddr> {
     }
 }
 
+/// where a download is allowed to look for peers, and whether it may use the DHT
+struct PeerSources {
+    dht: DhtServe,
+    lsd: LsdServe,
+    dht_use: Arc<AtomicBool>,
+}
+
 fn job_thread(
     job: Arc<Mutex<JobInner>>,
     cancel: Arc<AtomicBool>,
     gen: u64,
     crypto: crate::torrent_wire::PeerCrypto,
-    dht: DhtServe,
-    lsd: LsdServe,
+    sources: PeerSources,
     seed_ctx: SeedCtx,
-    dht_use: Arc<AtomicBool>,
 ) {
+    let PeerSources { dht, lsd, dht_use } = sources;
     let needs_metadata = { lock_ok(&job).meta.is_none() };
     if needs_metadata {
         let is_magnet = { lock_ok(&job).source_kind == "magnet" };
@@ -1705,7 +1720,7 @@ fn fetch_metadata_loop(
             peers = local_peers(&infohash, lsd);
         }
         if peers.is_empty() {
-            peers = dht_peers(job, gen, &infohash, dht, &dht_use);
+            peers = dht_peers(job, gen, &infohash, dht, dht_use);
         }
         {
             let mut g = lock_ok(job);
@@ -2010,7 +2025,7 @@ fn download_phase(
         }
         if peers.is_empty() {
             let infohash = { lock_ok(job).infohash.clone() };
-            peers = dht_peers(job, gen, &infohash, dht, &dht_use);
+            peers = dht_peers(job, gen, &infohash, dht, dht_use);
             {
                 let mut g = lock_ok(job);
                 if g.generation == gen {
