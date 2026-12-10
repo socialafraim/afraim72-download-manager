@@ -2691,14 +2691,47 @@ pub fn settings_rpc(
                 return Err("videoDownload needs a url".into());
             }
             let binary = resolve_ytdlp_binary(engine)?;
-            let out_dir = {
+            // Where it lands: the save dialog's own path when it has one, otherwise the
+            // category's folder, otherwise the downloads folder — the rule the normal
+            // download applies (AppSettings::save_dir_for), so the two cannot disagree.
+            let want_path = get("path");
+            let want_category = get("category");
+            let (out_dir, out_name) = if want_path.trim().is_empty() {
                 let e = engine.lock().unwrap();
-                PathBuf::from(e.settings.downloads_dir.trim())
+                (e.settings.save_dir_for("", &want_category)?, None)
+            } else {
+                // A category that travels with an explicit path still has to be one this
+                // build knows: a stray word must not pass just because a path came with it.
+                if !want_category.trim().is_empty() {
+                    let e = engine.lock().unwrap();
+                    if e.settings.category_by_ref(&want_category).is_none() {
+                        return Err(format!(
+                            "unknown category {:?}: pick one from the category list",
+                            want_category.trim()
+                        ));
+                    }
+                }
+                let (dir, name) = crate::video_target::output_target(&want_path)?;
+                (dir, Some(name))
             };
-            if out_dir.as_os_str().is_empty() {
-                return Err(
-                    "the downloads folder is empty; set downloads_dir in settings first".into(),
-                );
+            // The save dialog's Trim panel: {from, to} in seconds, plus the probed length
+            // when the client knows it. Absent means the whole video, and then nothing about
+            // the request changes — the old behaviour is the default, not a special case.
+            let mut clip_from = get("clipFrom");
+            let mut clip_to = get("clipTo");
+            if let Some(t) = params.get("trim").filter(|v| !v.is_null()) {
+                let from = t
+                    .get("from")
+                    .and_then(|v| v.as_f64())
+                    .ok_or_else(|| "trim.from must be a number of seconds".to_string())?;
+                let to = t
+                    .get("to")
+                    .and_then(|v| v.as_f64())
+                    .ok_or_else(|| "trim.to must be a number of seconds".to_string())?;
+                let duration = t.get("duration").and_then(|v| v.as_f64());
+                let (f, e) = crate::video_target::trim_bounds(from, to, duration)?;
+                clip_from = f;
+                clip_to = e;
             }
             let events = engine.lock().unwrap().events.clone();
             let ytdlp = crate::yt_dlp::YtDlp { binary };
@@ -2719,12 +2752,17 @@ pub fn settings_rpc(
                 audio_format: get("audioFormat"),
                 subtitles: get("subtitles"),
                 clip: get("clip"),
-                clip_from: get("clipFrom"),
-                clip_to: get("clipTo"),
+                clip_from,
+                clip_to,
                 container: get("container"),
             };
             let options = crate::yt_dlp::video_download_options(&fields)?;
-            let argv = crate::yt_dlp::download_args(&url, &options, &out_dir);
+            let argv = crate::yt_dlp::download_args_with_name(
+                &url,
+                &options,
+                &out_dir,
+                out_name.as_deref(),
+            );
             let folder_str = out_dir.to_string_lossy().into_owned();
             // honest worker: the real yt-dlp runs to completion off-thread; only its real
             // outcome is published (final path or the real error text)

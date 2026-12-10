@@ -513,6 +513,38 @@ impl AppSettings {
             .find(|c| c.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)))
     }
 
+    /// Where a download that carries an explicit folder or category lands.
+    ///
+    /// The rule is the one `DownloadEngine::add` applies — an explicit folder wins, otherwise
+    /// the category's save-root chain under `downloads_dir` — lifted out so the video save
+    /// dialog cannot land somewhere the normal download would not. A category that is not in
+    /// the list is refused by name instead of quietly falling back to the downloads folder.
+    pub fn save_dir_for(&self, folder: &str, category: &str) -> Result<std::path::PathBuf, String> {
+        let folder = folder.trim();
+        if !folder.is_empty() {
+            return Ok(std::path::PathBuf::from(folder));
+        }
+        let base = self.downloads_dir.trim();
+        if base.is_empty() {
+            return Err(
+                "the downloads folder is empty; set downloads_dir in settings first".to_string(),
+            );
+        }
+        let key = category.trim();
+        if key.is_empty() {
+            return Ok(std::path::PathBuf::from(base));
+        }
+        let c = self
+            .category_by_ref(key)
+            .ok_or_else(|| format!("unknown category {key:?}: pick one from the category list"))?;
+        let chain = self.category_save_root(&c.name).unwrap_or_default();
+        Ok(if chain.as_os_str().is_empty() {
+            std::path::PathBuf::from(base)
+        } else {
+            Path::new(base).join(chain)
+        })
+    }
+
     pub fn category_for_url(&self, url: Option<&str>) -> Option<&Category> {
         let url = url?;
         let host = url::Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();

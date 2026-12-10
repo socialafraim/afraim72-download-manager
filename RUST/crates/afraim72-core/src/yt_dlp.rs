@@ -394,7 +394,21 @@ pub fn download_args(
     options: &DownloadOptions,
     out_dir: &std::path::Path,
 ) -> Vec<String> {
-    let template = out_dir.join("%(title).180s-%(id)s.%(ext)s");
+    download_args_with_name(url, options, out_dir, None)
+}
+
+/// The same argv, but into a name the user chose in a save dialog. `None` is the derived
+/// `title-id` template every other caller already gets, so an absent name changes nothing.
+pub fn download_args_with_name(
+    url: &str,
+    options: &DownloadOptions,
+    out_dir: &std::path::Path,
+    name: Option<&str>,
+) -> Vec<String> {
+    let template = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => out_dir.join(format!("{n}.%(ext)s")),
+        None => out_dir.join("%(title).180s-%(id)s.%(ext)s"),
+    };
     let mut args: Vec<String> = Vec::new();
     options.selector.flags(&mut args);
     args.push("--newline".into());
@@ -787,6 +801,30 @@ mod tests {
 
     fn out_dir() -> std::path::PathBuf {
         std::env::temp_dir().join("afraim72-ytdlp-args")
+    }
+
+    #[test]
+    fn a_save_as_name_replaces_the_derived_template() {
+        let dir = out_dir();
+        let plain = download_args("https://v.test/1", &DownloadOptions::default(), &dir);
+        let at = plain.iter().position(|a| a == "-o").expect("an -o");
+        assert!(
+            plain[at + 1].contains("%(title).180s"),
+            "the derived template stays the default: {}",
+            plain[at + 1]
+        );
+        let named = download_args_with_name(
+            "https://v.test/1",
+            &DownloadOptions::default(),
+            &dir,
+            Some("Lecture Series Ep12"),
+        );
+        let at = named.iter().position(|a| a == "-o").expect("an -o");
+        assert!(
+            named[at + 1].ends_with("Lecture Series Ep12.%(ext)s"),
+            "the chosen name is the template, the extension is yt-dlp's: {}",
+            named[at + 1]
+        );
     }
 
     #[test]
