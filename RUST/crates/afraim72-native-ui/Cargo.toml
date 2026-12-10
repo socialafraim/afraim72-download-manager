@@ -35,6 +35,10 @@ path = "src/main.rs"
 [dependencies]
 afraim72-core = { path = "../afraim72-core" }
 afraim72-fonts = { path = "../afraim72-fonts" }
-iced = "0.14"
+# The features this crate's own code needs. They used to be declared only in demo/Cargo.toml,
+# so `cargo test -p afraim72-native-ui` on its own did not compile: canvas is imported at
+# view.rs:23 and iced::time::every is used at :7773. Feature unification with the demo crate
+# hid it, and the failure read as a missing iced API rather than a missing flag.
+iced = { version = "0.14", features = ["advanced-shaping", "tokio", "canvas"] }
 serde_json.workspace = true
 uuid.workspace = true

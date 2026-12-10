@@ -340,6 +340,7 @@ pub enum Dialog {
     Grabber,
     NoSpace,
     Changed,
+    Cli,
     Progress,
     Settings,
     Scheduler,
@@ -436,6 +437,7 @@ pub enum Msg {
     MiniMon(bool),
     MenuPick(u8),
     OpenStats,
+    OpenCli,
     LangSub(bool),
     ClearDone,
     RetryFailed,
@@ -2821,6 +2823,7 @@ impl App {
                 app.dialog = Some(Dialog::Picker);
             }
             "12" => app.minimon = true,
+            "17" => app.dialog = Some(Dialog::Cli),
             "13" => {
                 app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
                 app.dialog = Some(Dialog::Stats);
@@ -2901,6 +2904,10 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::MiniMon(on) => {
             app.minimon = on;
             app.menu = false;
+        }
+        Msg::OpenCli => {
+            app.menu = false;
+            app.dialog = Some(Dialog::Cli);
         }
         Msg::OpenStats => {
             app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
@@ -3761,6 +3768,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Scheduler) => scheduler_dialog(app),
             Some(Dialog::Stats) => stats_dialog(app),
             Some(Dialog::Changed) => changed_dialog(app),
+            Some(Dialog::Cli) => cli_dialog(app),
             Some(Dialog::Picker) => picker_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -6293,6 +6301,157 @@ fn no_space_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// The CLI reference — index.html:2161-2178. The reference draws it as a dark card (800px,
+/// background #0A1E41, border #12305F) holding a head and a transcript.
+///
+/// The head's two lines are catalogue keys. The transcript is not catalogue text: it is
+/// terminal output and the catalogue carries no key for any of its nine lines, so each is
+/// painted verbatim from the reference rather than reworded into something the pack could
+/// hold. The last line is the reference's own warning that the transcript is a mock and not
+/// a live log, and it is kept because it is true of this screen as well.
+///
+/// The transcript is painted left to right in both languages: it is command output, and the
+/// reference does not mirror it either. Two pieces of the reference's chrome are not drawn —
+/// the head's 40px terminal glyph, which this build's glyph set does not have, and the close
+/// X, which none of this build's dialogs carry.
+fn cli_dialog(app: &App) -> Element<'static, Msg> {
+    let base = c(0xB9, 0xCF, 0xF0);
+    let prm = c(0x7E, 0xE2, 0xA8);
+    let tag = c(0x6F, 0xB4, 0xF5);
+    let dim = c(0x5E, 0x7B, 0xA8);
+    let mono = |s: String, size: f32, color: Color| -> Element<'static, Msg> {
+        Element::from(
+            text(s)
+                .size(size)
+                .font(iced::Font::MONOSPACE)
+                .color(color)
+                .shaping(Shaping::Advanced),
+        )
+    };
+    let line = |segs: Vec<(&'static str, Color)>| -> Element<'static, Msg> {
+        row_of(
+            segs.into_iter()
+                .map(|(s, col)| mono(s.to_string(), 12.5, col))
+                .collect(),
+            4.0,
+        )
+    };
+    let term = col_of(
+        vec![
+            line(vec![
+                ("PS D:\\>", prm),
+                (
+                    " Afraim72.exe --headless -o D:\\Videos -q best \"https://video-site.example/watch?v=ep12\"",
+                    base,
+                ),
+            ]),
+            line(vec![
+                ("[probe]", tag),
+                (
+                    "  HEAD https://video-site.example/watch?v=ep12 ",
+                    base,
+                ),
+                ("200 OK", dim),
+            ]),
+            line(vec![
+                ("[probe]", tag),
+                (
+                    "  Accept-Ranges: bytes · ETag \"a72f9c…\" · 1.84 GB ",
+                    base,
+                ),
+                ("→ resumable", dim),
+            ]),
+            line(vec![
+                ("[video]", tag),
+                (
+                    "  yt-dlp: 5 formats · best = 1080p MP4 128 MB · subs: ar, en (SRT)",
+                    base,
+                ),
+            ]),
+            line(vec![
+                ("[video]", tag),
+                (
+                    "  ladder: anonymous ✓ → tv_embedded ✓ → android_vr — → cookies ✓ (age-gate)",
+                    base,
+                ),
+            ]),
+            line(vec![
+                ("[get]", tag),
+                ("    8 segments · parallel · 8/64 connections · ", base),
+                ("18.2 MB/s", prm),
+            ]),
+            line(vec![
+                ("[get]", tag),
+                (
+                    "    100% · 1.84 GB in 01:38 · speed-limit: none (opt-in off)",
+                    base,
+                ),
+            ]),
+            line(vec![
+                ("[hint]", tag),
+                ("   the CLI mock replays a real session only in ", base),
+                ("?demo", prm),
+                (" mode — nothing here is a live log", base),
+            ]),
+            line(vec![("PS D:\\>", prm)]),
+        ],
+        0.0,
+    );
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![Element::from(
+                Container::new(col_of(
+                    vec![
+                        bold(
+                            app.tr("t.afraim72-exe-headless-cli"),
+                            14.0,
+                            c(0xEA, 0xF2, 0xFF),
+                        ),
+                        mono(
+                            app.tr("t.afraim72-exe-headless-o-q-best-720p-audio"),
+                            10.5,
+                            c(0x7E, 0x9C, 0xCB),
+                        ),
+                    ],
+                    3.0,
+                ))
+                .width(Length::Fill),
+            )],
+        ),
+        8.0,
+    );
+    Element::from(
+        Container::new(col_of(
+            vec![
+                Element::from(
+                    Container::new(head)
+                        .width(Length::Fill)
+                        .padding([14, 20])
+                        .style(|_t: &Theme| container::Style {
+                            border: iced::border::Border {
+                                color: c(0x12, 0x30, 0x5F),
+                                width: 0.0,
+                                radius: iced::border::Radius::default(),
+                            },
+                            ..Default::default()
+                        }),
+                ),
+                Element::from(Container::new(term).width(Length::Fill).padding([16, 20])),
+            ],
+            0.0,
+        ))
+        .width(Length::Fixed(800.0))
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0x0A, 0x1E, 0x41).into()),
+            border: iced::border::rounded(R_MD)
+                .width(1.0)
+                .color(c(0x12, 0x30, 0x5F)),
+            ..Default::default()
+        }),
+    )
+}
+
 fn changed_dialog(app: &App) -> Element<'static, Msg> {
     let kv = |k: String, v: String, new: bool| {
         row_of(
@@ -6931,6 +7090,13 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
         "t.check-for-updates",
         None,
         Some(Msg::CheckUpdates),
+    ));
+    // The reference's Help group carries the CLI reference above About (index.html:1216-1217).
+    items.push(menu_line(
+        app,
+        "t.headless-cli-reference",
+        None,
+        Some(Msg::OpenCli),
     ));
 
     // index.html .appmenu: 264px wide, radius 14, padding 8, top 58, and the menu sits on the
@@ -9736,7 +9902,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 vec![
                                     btn_off(app.tr("t.wipe-staging-files")),
                                     btn_off(app.tr("t.reset-settings")),
-                                    btn_off(app.tr("t.open-cli-reference")),
+                                    btn(app.tr("t.open-cli-reference"), false, Msg::OpenCli),
                                     filler(),
                                 ],
                             ),
