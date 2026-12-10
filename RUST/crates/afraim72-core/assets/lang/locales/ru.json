@@ -1438,5 +1438,17 @@
   "unit.parts.one": "{0} часть",
   "unit.parts.few": "{0} части",
   "unit.parts.many": "{0} частей",
-  "unit.parts.other": "{0} части"
+  "unit.parts.other": "{0} части",
+  "set.packs.one": "{0} языковой пакет — интерфейс следует выбранному",
+  "set.packs.few": "{0} языковых пакета — интерфейс следует выбранному",
+  "set.packs.many": "{0} языковых пакетов — интерфейс следует выбранному",
+  "set.packs.other": "{0} языкового пакета — интерфейс следует выбранному",
+  "t.added-to-the-engine.one": "{0} добавлен в движок",
+  "t.added-to-the-engine.few": "{0} добавлено в движок",
+  "t.added-to-the-engine.many": "{0} добавлено в движок",
+  "t.added-to-the-engine.other": "{0} добавлено в движок",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "Импортирована {0} загрузка из {1} — теперь она в очереди",
+  "t.imported-downloads-from-they-are-in-the-queue-no.few": "Импортированы {0} загрузки из {1} — теперь они в очереди",
+  "t.imported-downloads-from-they-are-in-the-queue-no.many": "Импортировано {0} загрузок из {1} — теперь они в очереди",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "Импортировано {0} загрузки из {1} — теперь они в очереди"
 }

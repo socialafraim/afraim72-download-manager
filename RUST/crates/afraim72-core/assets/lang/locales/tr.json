@@ -1434,5 +1434,11 @@
   "t.peers.one": "{0} Peer",
   "t.peers.other": "{0} Peer",
   "unit.parts.one": "{0} parça",
-  "unit.parts.other": "{0} parça"
+  "unit.parts.other": "{0} parça",
+  "set.packs.one": "{0} dil paketi — arayüz seçileni izler",
+  "set.packs.other": "{0} dil paketi — arayüz seçileni izler",
+  "t.added-to-the-engine.one": "{0} motora eklendi",
+  "t.added-to-the-engine.other": "{0} motora eklendi",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "{1} kaynağından {0} indirme içe aktarıldı — artık kuyrukta",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "{1} kaynağından {0} indirme içe aktarıldı — artık kuyruktalar"
 }

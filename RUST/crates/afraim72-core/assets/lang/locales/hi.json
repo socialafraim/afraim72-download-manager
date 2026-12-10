@@ -1430,5 +1430,9 @@
   "day.5": "शु",
   "daylong.5": "शुक्र",
   "day.6": "श",
-  "daylong.6": "शनि"
+  "daylong.6": "शनि",
+  "t.added-to-the-engine.one": "{0} इंजन में जोड़ा गया",
+  "t.added-to-the-engine.other": "{0} इंजन में जोड़े गए",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "{1} से {0} डाउनलोड आयात किया — अब वह कतार में है",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "{1} से {0} डाउनलोड आयात किए — अब वे कतार में हैं"
 }

@@ -1434,5 +1434,11 @@
   "t.peers.one": "{0} pair",
   "t.peers.other": "{0} pairs",
   "unit.parts.one": "{0} partie",
-  "unit.parts.other": "{0} parties"
+  "unit.parts.other": "{0} parties",
+  "set.packs.one": "{0} pack de langue — l'interface suit celui qui est choisi",
+  "set.packs.other": "{0} packs de langue — l'interface suit celui qui est choisi",
+  "t.added-to-the-engine.one": "{0} ajouté au moteur",
+  "t.added-to-the-engine.other": "{0} ajoutés au moteur",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "{0} téléchargement importé depuis {1} — il est maintenant dans la file",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "{0} téléchargements importés depuis {1} — ils sont maintenant dans la file"
 }

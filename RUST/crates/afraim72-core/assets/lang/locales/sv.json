@@ -1434,5 +1434,11 @@
   "t.peers.one": "{0} peer",
   "t.peers.other": "{0} peers",
   "unit.parts.one": "{0} del",
-  "unit.parts.other": "{0} delar"
+  "unit.parts.other": "{0} delar",
+  "set.packs.one": "{0} språkpaket — gränssnittet följer det valda",
+  "set.packs.other": "{0} språkpaket — gränssnittet följer det valda",
+  "t.added-to-the-engine.one": "{0} tillagd i motorn",
+  "t.added-to-the-engine.other": "{0} tillagda i motorn",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "{0} hämtning från {1} importerad — den ligger i kön nu",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "{0} hämtningar från {1} importerade — de ligger i kön nu"
 }

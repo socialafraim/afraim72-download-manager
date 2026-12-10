@@ -1438,5 +1438,17 @@
   "unit.parts.one": "{0} część",
   "unit.parts.few": "{0} części",
   "unit.parts.many": "{0} części",
-  "unit.parts.other": "{0} części"
+  "unit.parts.other": "{0} części",
+  "set.packs.one": "{0} pakiet językowy — interfejs podąża za wybranym",
+  "set.packs.few": "{0} pakiety językowe — interfejs podąża za wybranym",
+  "set.packs.many": "{0} pakietów językowych — interfejs podąża za wybranym",
+  "set.packs.other": "{0} pakietu językowego — interfejs podąża za wybranym",
+  "t.added-to-the-engine.one": "{0} dodany do silnika",
+  "t.added-to-the-engine.few": "{0} dodane do silnika",
+  "t.added-to-the-engine.many": "{0} dodano do silnika",
+  "t.added-to-the-engine.other": "{0} dodano do silnika",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "Zaimportowano {0} pobranie z {1} — jest już w kolejce",
+  "t.imported-downloads-from-they-are-in-the-queue-no.few": "Zaimportowano {0} pobrania z {1} — są już w kolejce",
+  "t.imported-downloads-from-they-are-in-the-queue-no.many": "Zaimportowano {0} pobrań z {1} — są już w kolejce",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "Zaimportowano {0} pobrania z {1} — są już w kolejce"
 }

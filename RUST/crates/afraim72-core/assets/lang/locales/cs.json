@@ -1436,5 +1436,14 @@
   "t.peers.other": "{0} peerů",
   "unit.parts.one": "{0} část",
   "unit.parts.few": "{0} části",
-  "unit.parts.other": "{0} částí"
+  "unit.parts.other": "{0} částí",
+  "set.packs.one": "{0} jazykový balíček — rozhraní následuje zvolený",
+  "set.packs.few": "{0} jazykové balíčky — rozhraní následuje zvolený",
+  "set.packs.other": "{0} jazykových balíčků — rozhraní následuje zvolený",
+  "t.added-to-the-engine.one": "{0} přidán do enginu",
+  "t.added-to-the-engine.few": "{0} přidány do enginu",
+  "t.added-to-the-engine.other": "{0} přidáno do enginu",
+  "t.imported-downloads-from-they-are-in-the-queue-no.one": "Importováno {0} stahování z {1} — už je ve frontě",
+  "t.imported-downloads-from-they-are-in-the-queue-no.few": "Importována {0} stahování z {1} — už jsou ve frontě",
+  "t.imported-downloads-from-they-are-in-the-queue-no.other": "Importováno {0} stahování z {1} — už jsou ve frontě"
 }
