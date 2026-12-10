@@ -3180,6 +3180,22 @@ impl App {
             let _ = update(&mut app, Msg::SetLanguage("fr".to_string()));
             let _ = update(&mut app, Msg::SettingsCancel);
         }
+        // A proof hook for the torrent dialog's folder button: the same messages the button
+        // and the picker's own confirm send, dispatched through the same `update`. It shows
+        // the picker lands the chosen folder in the dialog's field and comes back to the
+        // dialog. Debug builds only.
+        #[cfg(debug_assertions)]
+        if let Ok(dir) = std::env::var("AFRAIM72_PICK_TEST") {
+            let _ = update(&mut app, Msg::OpenContent);
+            let _ = update(&mut app, Msg::PickOpen(5));
+            app.pick_dir = dir;
+            let _ = update(&mut app, Msg::PickGo);
+            eprintln!(
+                "PICK path={} dialog={:?}",
+                app.path,
+                app.dialog.as_ref().map(|d| format!("{d:?}"))
+            );
+        }
         // A proof hook, not a screenshot hook: the URL is set and the message the Add URL
         // dialog's Start download button sends is dispatched through the same `update` the
         // button reaches, so a headless run can show what the window asks the engine for.
@@ -3289,6 +3305,8 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::CloseDialog => {
             app.dialog = if app.dialog == Some(Dialog::Picker) && app.pick_mode == 4 {
                 Some(Dialog::Settings)
+            } else if app.dialog == Some(Dialog::Picker) && app.pick_mode == 5 {
+                Some(Dialog::Content)
             } else {
                 None
             }
@@ -3376,6 +3394,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                     let current = app.src.settings().folder;
                     if !current.trim().is_empty() {
                         app.pick_dir = current;
+                    }
+                    String::new()
+                }
+                // The torrent dialog's save-at folder: starts where that field already points,
+                // so choosing a folder is one step down from what the person is looking at.
+                5 => {
+                    if !app.path.trim().is_empty() {
+                        app.pick_dir = app.path.clone();
                     }
                     String::new()
                 }
@@ -4045,7 +4071,7 @@ fn pick_read(app: &mut App) {
                     // modes do list the documents they would write, so a name already on disk
                     // can be clicked and overwritten instead of being invisible in the save
                     // dialog; the two import modes list only the type they can read.
-                    if app.pick_mode == 4 {
+                    if app.pick_mode == 4 || app.pick_mode == 5 {
                         continue;
                     }
                     if !name.to_ascii_lowercase().ends_with(want) {
@@ -4079,6 +4105,18 @@ fn pick_go(app: &mut App) {
         }
         write_patch(app, serde_json::json!({ "downloads_dir": dir }));
         app.dialog = Some(Dialog::Settings);
+        return;
+    }
+    // The torrent dialog's save-at folder is that dialog's own field, not a setting: the
+    // engine takes the folder with the torrent when the dialog is confirmed.
+    if app.pick_mode == 5 {
+        let dir = app.pick_dir.clone();
+        if dir.trim().is_empty() {
+            app.pick_err = app.tr("t.choose-folder");
+            return;
+        }
+        app.path = dir;
+        app.dialog = Some(Dialog::Content);
         return;
     }
     if app.pick_mode >= 2 {
@@ -4148,11 +4186,11 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
     let title = match app.pick_mode {
         0 | 1 => "t.import-list",
         3 => "t.export-ef2",
-        4 => "t.choose-folder",
+        4 | 5 => "t.choose-folder",
         _ => "t.export-list-a72list",
     };
     let confirm_key = match app.pick_mode {
-        4 => "t.ok",
+        4 | 5 => "t.ok",
         0 | 1 => "t.import",
         _ => "t.export",
     };
@@ -4175,7 +4213,7 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
     let mut rows: Vec<Element<'static, Msg>> = Vec::new();
     for (name, is_dir) in &app.pick_entries {
         // A folder pick cannot land on a file, so the list carries folders only.
-        if app.pick_mode == 4 && !*is_dir {
+        if (app.pick_mode == 4 || app.pick_mode == 5) && !*is_dir {
             continue;
         }
         // The row reads in the interface's own direction: the disclosure mark sits on the side
@@ -4384,21 +4422,6 @@ fn select_compact(app: &App, value: String) -> Element<'static, Msg> {
             .style(|_t: &Theme| container::Style {
                 background: Some(CARD.into()),
                 border: iced::border::rounded(R_SM).width(1.0).color(LINE),
-                ..Default::default()
-            }),
-    )
-}
-
-fn square_affordance(glyph: &str) -> Element<'static, Msg> {
-    Element::from(
-        Container::new(txt_c(glyph.to_string(), 13.0, TXT2))
-            .width(Length::Fixed(34.0))
-            .height(Length::Fixed(34.0))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
                 ..Default::default()
             }),
     )
@@ -4734,7 +4757,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             ))
                             .width(Length::Fill),
                         ),
-                        square_affordance("📁"),
+                        square_button("📁", Msg::PickOpen(5)),
                     ],
                 ),
                 8.0,
