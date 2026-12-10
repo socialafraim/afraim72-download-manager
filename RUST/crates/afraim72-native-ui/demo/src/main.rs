@@ -377,3 +377,38 @@ fn main() -> iced::Result {
         shell_rx,
     )
 }
+
+#[cfg(test)]
+mod rpc_log_tests {
+    use super::Fixture;
+
+    /// The proof run's RPC log must not exist when nothing asks for it: a fixture that writes
+    /// files during an ordinary run is the same defect as a guard that is always on. The second
+    /// half sets the variable and checks the same call DOES write, which is what makes the
+    /// first half a test rather than an assertion about a file nobody would have written.
+    #[test]
+    fn the_rpc_log_is_written_only_when_it_is_asked_for() {
+        let dir = std::env::temp_dir().join(format!("a72-rpc-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("rpc.log");
+        std::env::remove_var("AFRAIM72_RPC_LOG");
+        let _ = crate::view::Source::rpc(&Fixture, "settings", serde_json::json!({}));
+        assert!(
+            !path.exists(),
+            "an unset AFRAIM72_RPC_LOG must not create a log file"
+        );
+        std::env::set_var("AFRAIM72_RPC_LOG", &path);
+        let _ = crate::view::Source::rpc(&Fixture, "settings", serde_json::json!({}));
+        std::env::remove_var("AFRAIM72_RPC_LOG");
+        let written = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            written.contains("settings"),
+            "a set AFRAIM72_RPC_LOG must record the call, else the first half proves nothing: {written:?}"
+        );
+        println!(
+            "RPC LOG GUARD: unset=no file set=wrote {}",
+            written.lines().count()
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

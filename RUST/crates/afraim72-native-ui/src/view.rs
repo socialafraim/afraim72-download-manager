@@ -2979,6 +2979,23 @@ impl App {
         }
     }
 
+    /// Whether a proof hook should fire. Every hook is a debug-build-only read of one
+    /// environment variable, and the default — nothing set — has to leave the window exactly as
+    /// it was before the hook existed. Kept in one function so that default is provable by a
+    /// test instead of being inferred from six inline `if`s.
+    fn proof_hook_enabled(value: Option<&str>) -> bool {
+        cfg!(debug_assertions) && value.is_some()
+    }
+
+    /// The value of a proof-hook variable, or `None`. Every window hook reads its variable here,
+    /// so a release build reads no environment at all and an unset one leaves the window on the
+    /// path it took before the hook existed.
+    fn proof_hook_var(name: &str) -> Option<String> {
+        std::env::var(name)
+            .ok()
+            .filter(|v| Self::proof_hook_enabled(Some(v.as_str())))
+    }
+
     fn boot() -> (Self, Task<Msg>) {
         // The monitor is only knowable once the window exists, so the first frame asks and the
         // answer arrives as a message.
@@ -3266,7 +3283,7 @@ impl App {
         // does, then press Cancel - all through the same `update` the controls reach. Debug
         // builds only. The RPC log then shows what was written and what was put back.
         #[cfg(debug_assertions)]
-        if std::env::var("AFRAIM72_SETTINGS_TEST").is_ok() {
+        if Self::proof_hook_var("AFRAIM72_SETTINGS_TEST").is_some() {
             open_settings(&mut app);
             let _ = update(&mut app, Msg::SetLanguage("fr".to_string()));
             let _ = update(&mut app, Msg::SettingsCancel);
@@ -3274,7 +3291,7 @@ impl App {
         // A proof hook for the contents dialog's footer: the same message its OK, its Cancel
         // and its close box send, dispatched through the same `update`. Debug builds only.
         #[cfg(debug_assertions)]
-        if std::env::var("AFRAIM72_CONTENT_CLOSE").is_ok() {
+        if Self::proof_hook_var("AFRAIM72_CONTENT_CLOSE").is_some() {
             let _ = update(&mut app, Msg::OpenContent);
             let opened = app.dialog.as_ref().map(|d| format!("{d:?}"));
             let _ = update(&mut app, Msg::CloseDialog);
@@ -3289,7 +3306,7 @@ impl App {
         // the picker lands the chosen folder in the dialog's field and comes back to the
         // dialog. Debug builds only.
         #[cfg(debug_assertions)]
-        if let Ok(dir) = std::env::var("AFRAIM72_PICK_TEST") {
+        if let Some(dir) = Self::proof_hook_var("AFRAIM72_PICK_TEST") {
             let _ = update(&mut app, Msg::OpenContent);
             let _ = update(&mut app, Msg::PickOpen(5));
             app.pick_dir = dir;
@@ -3305,7 +3322,7 @@ impl App {
         // button reaches, so a headless run can show what the window asks the engine for.
         // It proves the message path, not the click. Debug builds only.
         #[cfg(debug_assertions)]
-        if let Ok(url) = std::env::var("AFRAIM72_ADD_URL") {
+        if let Some(url) = Self::proof_hook_var("AFRAIM72_ADD_URL") {
             app.url = url;
             app.dialog = Some(Dialog::Url);
             let _ = update(&mut app, Msg::StartUrl);
@@ -3313,7 +3330,7 @@ impl App {
         // The queues page is reached by a click in the shipped window; a render harness has
         // no cursor, so this names the page directly. Debug builds only.
         #[cfg(debug_assertions)]
-        if std::env::var("AFRAIM72_QUEUES").is_ok() {
+        if Self::proof_hook_var("AFRAIM72_QUEUES").is_some() {
             app.screen = Screen::Torrents;
         }
         // A screenshot harness needs the app menu open without a click, and its Language
@@ -9285,7 +9302,7 @@ fn content_height(app: &App) -> f32 {
     // described. Debug builds only, so a shipped binary cannot take a height from the
     // environment.
     #[cfg(debug_assertions)]
-    if let Ok(v) = std::env::var("AFRAIM72_CLIP_TEST") {
+    if let Some(v) = App::proof_hook_var("AFRAIM72_CLIP_TEST") {
         if let Ok(h) = v.parse::<f32>() {
             return h;
         }
@@ -12564,5 +12581,90 @@ mod parity_tests {
         assert_eq!(rows[1].0, "");
         assert!(!rows[1].2);
         assert!(rss_rows(&serde_json::json!({})).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod proof_hook_tests {
+    use super::App;
+
+    /// The six hooks the window carries, in one list so the test that proves their default
+    /// cannot drift from the call sites. `AFRAIM72_RPC_LOG` is the seventh and it lives in the
+    /// demo's own bridge, where its test proves it end to end: the log file is absent with the
+    /// variable unset and written with it set.
+    const WINDOW_HOOKS: [&str; 6] = [
+        "AFRAIM72_ADD_URL",
+        "AFRAIM72_SETTINGS_TEST",
+        "AFRAIM72_PICK_TEST",
+        "AFRAIM72_CONTENT_CLOSE",
+        "AFRAIM72_QUEUES",
+        "AFRAIM72_CLIP_TEST",
+    ];
+
+    /// The promise of a guard is that nothing happens when it is unset, and an untested guard
+    /// is how it stops guarding. `None` here is the variable being unset.
+    #[test]
+    fn a_proof_hook_is_off_unless_its_variable_is_set() {
+        assert!(
+            !App::proof_hook_enabled(None),
+            "an unset hook must not fire, or a plain run does whatever the last proof did"
+        );
+        assert_eq!(
+            App::proof_hook_enabled(Some("1")),
+            cfg!(debug_assertions),
+            "a set hook fires in a debug build and never in a release one"
+        );
+        for name in WINDOW_HOOKS {
+            assert!(
+                std::env::var(name).is_err(),
+                "{name} is set in this environment; the unset default can only be shown with none of them set"
+            );
+            assert!(
+                App::proof_hook_var(name).is_none(),
+                "{name} unset must fire nothing, or a plain run does whatever the last proof did"
+            );
+        }
+        println!(
+            "PROOF HOOK GUARD: unset=false set={} (debug_assertions={}), {} window hooks unset -> none fires",
+            App::proof_hook_enabled(Some("1")),
+            cfg!(debug_assertions),
+            WINDOW_HOOKS.len()
+        );
+    }
+
+    /// Every window hook has to read its variable through `proof_hook_var`, and read it once.
+    /// An eighth hook written the old way would leave the default unproven, so the file itself
+    /// is the thing checked rather than a list someone has to remember to extend.
+    #[test]
+    fn every_window_hook_is_read_through_the_one_predicate() {
+        let src = include_str!("view.rs");
+        let body = src
+            .split("mod proof_hook_tests")
+            .next()
+            .expect("view.rs has a body before its tests");
+        for name in WINDOW_HOOKS {
+            let needle = format!("proof_hook_var(\"{name}\")");
+            let raw = format!("std::env::var(\"{name}\")");
+            assert!(
+                !body.lines().any(|l| l.contains(&raw)),
+                "{name} is still read raw somewhere in view.rs"
+            );
+            let hits: Vec<&str> = body.lines().filter(|l| l.contains(&needle)).collect();
+            assert_eq!(
+                hits.len(),
+                1,
+                "{name} must be read in exactly one place, found {}",
+                hits.len()
+            );
+            assert!(
+                hits[0].contains("proof_hook_var("),
+                "{name} is read outside proof_hook_var, so nothing proves it is inert when unset: {}",
+                hits[0].trim()
+            );
+        }
+        println!(
+            "PROOF HOOK GUARD: {} window hooks, each read once through proof_hook_var",
+            WINDOW_HOOKS.len()
+        );
     }
 }
