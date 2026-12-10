@@ -1378,7 +1378,7 @@
   "vg.no_page": "Ninguna página abierta",
   "vg.no_video": "Aún no hay vídeo",
   "vg.subtitles_none": "Subtítulos: aún no se ha notificado ninguno",
-  "vi.clip_suffix": "Recorte",
+  "vi.clip_suffix": "Duración del recorte",
   "vi.ladder_none": "El motor sondea con la selección de clientes de yt-dlp — no hay escalera que mostrar.",
   "vi.ladder_note": "El contexto que gana viaja con la descarga; la pausa y la reanudación lo conservan.",
   "vi.need_url": "Pega primero un enlace de página de vídeo.",

@@ -1378,7 +1378,7 @@
   "vg.no_page": "Ingen sida öppen",
   "vg.no_video": "Ingen video än",
   "vg.subtitles_none": "Undertexter: inga rapporterade än",
-  "vi.clip_suffix": "Klipp",
+  "vi.clip_suffix": "Klipplängd",
   "vi.ladder_none": "Motorn sonderar med yt-dlp:s eget klientval — det finns ingen stege att visa.",
   "vi.ladder_note": "Den kontext som vinner följer med nedladdningen; paus och återupptagning behåller den.",
   "vi.need_url": "Klistra in en länk till en videosida först.",

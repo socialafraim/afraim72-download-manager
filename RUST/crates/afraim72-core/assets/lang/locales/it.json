@@ -1378,7 +1378,7 @@
   "vg.no_page": "Nessuna pagina aperta",
   "vg.no_video": "Nessun video per ora",
   "vg.subtitles_none": "Sottotitoli: nessuno segnalato finora",
-  "vi.clip_suffix": "Ritaglio",
+  "vi.clip_suffix": "Durata del ritaglio",
   "vi.ladder_none": "Il motore sonda con la selezione client di yt-dlp — non c'è una scala da mostrare.",
   "vi.ladder_note": "Il contesto che vince viaggia con il download; pausa e ripresa lo conservano.",
   "vi.need_url": "Incolla prima il link di una pagina video.",

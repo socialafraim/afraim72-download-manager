@@ -1378,7 +1378,7 @@
   "vg.no_page": "未打开页面",
   "vg.no_video": "还没有视频",
   "vg.subtitles_none": "字幕：暂未报告",
-  "vi.clip_suffix": "片段",
+  "vi.clip_suffix": "片段时长",
   "vi.ladder_none": "引擎使用 yt-dlp 自带的客户端选择进行探测 — 没有可报告的阶梯。",
   "vi.ladder_note": "胜出的上下文随下载一起传递；暂停和继续都会保留它。",
   "vi.need_url": "请先粘贴视频页面链接。",

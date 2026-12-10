@@ -1386,7 +1386,7 @@
   "vg.no_page": "No page open",
   "vg.no_video": "No video yet",
   "vg.subtitles_none": "Subtitles: none reported yet",
-  "vi.clip_suffix": "clip",
+  "vi.clip_suffix": "clip length",
   "vi.ladder_none": "The engine probes with yt-dlp's own client selection — there is no ladder to report.",
   "vi.ladder_note": "The context that wins travels with the download; pause and resume keep it.",
   "vi.need_url": "Paste a video page link first.",

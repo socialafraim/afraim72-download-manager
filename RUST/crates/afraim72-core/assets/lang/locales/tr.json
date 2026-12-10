@@ -1378,7 +1378,7 @@
   "vg.no_page": "Açık sayfa yok",
   "vg.no_video": "Henüz video yok",
   "vg.subtitles_none": "Alt yazılar: henüz bildirilmedi",
-  "vi.clip_suffix": "Kırpma",
+  "vi.clip_suffix": "Kırpma süresi",
   "vi.ladder_none": "Motor, yt-dlp'nin kendi istemci seçimiyle yoklar — bildirilecek bir basamak yok.",
   "vi.ladder_note": "Kazanan bağlam indirmeyle birlikte taşınır; duraklatma ve sürdürme onu korur.",
   "vi.need_url": "Önce bir video sayfası bağlantısı yapıştırın.",

@@ -1378,7 +1378,7 @@
   "vg.no_page": "Aucune page ouverte",
   "vg.no_video": "Pas encore de vidéo",
   "vg.subtitles_none": "Sous-titres : aucun signalé pour l'instant",
-  "vi.clip_suffix": "Extrait",
+  "vi.clip_suffix": "Durée de l'extrait",
   "vi.ladder_none": "Le moteur sonde avec la sélection de clients de yt-dlp — il n'y a pas d'échelle à afficher.",
   "vi.ladder_note": "Le contexte retenu voyage avec le téléchargement ; la pause et la reprise le conservent.",
   "vi.need_url": "Collez d'abord un lien de page vidéo.",
