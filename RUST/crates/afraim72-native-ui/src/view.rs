@@ -2127,7 +2127,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
         // is the capitalised label other rows in the reference use.
         chips.push(chip(app.tr("t.resumable-2"), Some(ACC)));
     }
-    chips.push(chip(app.count("unit.parts", item.parts as u64), None));
+    chips.push(chip(app.tr_n("unit.parts", item.parts as u64), None));
 
     let head = row_of(
         order(
@@ -2262,7 +2262,7 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
                 } else {
                     Element::from(text(" "))
                 },
-                chip(app.count("unit.parts", item.parts as u64), None),
+                chip(app.tr_n("unit.parts", item.parts as u64), None),
                 txt_c(fmt_speed(item.speed_bps), 11.5, TXT2),
                 Element::from(control),
             ],
@@ -2575,7 +2575,7 @@ fn torrents_screen(app: &App) -> Element<'static, Msg> {
                     11.5,
                     TXT2,
                 ),
-                txt_c(format!("{} peers", d.peers), 11.5, TXT3),
+                txt_c(app.tr_n("t.peers", d.peers as u64), 11.5, TXT3),
                 row_of(
                     vec![
                         txt_c(app.tr("torrents.seed.ratio"), 11.5, TXT2),
@@ -2733,7 +2733,7 @@ impl App {
     /// form for the category, then English's `other`, then English's flat word. A pack carries
     /// only the categories its language uses, so no step may assume a form exists, and the
     /// count alone is painted only if nothing at all is found.
-    fn count(&self, base: &str, n: u64) -> String {
+    fn tr_n(&self, base: &str, n: u64) -> String {
         let cat = plural_category(&self.lang, n);
         let chain = [
             (self.lang.as_str(), format!("{base}.{cat}"), true),
@@ -4008,7 +4008,7 @@ fn pick_go(app: &mut App) {
                         // the sentence says where the entries went. Filled after refresh(),
                         // which can set a notice of its own.
                         let said = app
-                            .count("t.imported-downloads-from-they-are-in-the-queue-no", added)
+                            .tr_n("t.imported-downloads-from-they-are-in-the-queue-no", added)
                             .replace("{1}", &app.pick_name);
                         app.dialog = None;
                         app.refresh();
@@ -5135,7 +5135,7 @@ fn torrent_details_dialog(app: &App) -> Element<'static, Msg> {
                         11.5,
                         TXT2,
                     ));
-                    rows.push(txt_c(format!("{} peers", d.peers), 11.5, TXT3));
+                    rows.push(txt_c(app.tr_n("t.peers", d.peers as u64), 11.5, TXT3));
                     rows.push(txt_c(
                         format!(
                             "{}  {}   {}  {}",
@@ -10778,7 +10778,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     true,
                 ));
             }
-            let sub6 = app.count("set.packs", n as u64);
+            let sub6 = app.tr_n("set.packs", n as u64);
             col_of(
                 vec![
                     set_head(app, h2, &sub6),
