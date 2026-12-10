@@ -407,6 +407,8 @@ pub enum Msg {
     /// The add-url and video dialogs' Save As browse box: the reference's own answer.
     SaveAsBrowse,
     CloseDialog,
+    /// The Options dialog's Cancel: put back every key the dialog wrote, then close.
+    SettingsCancel,
     UrlChanged(String),
     SaveAsChanged(String),
     NoteChanged(String),
@@ -584,6 +586,11 @@ pub struct App {
     set_text: String,
     edits: std::collections::HashMap<&'static str, String>,
     settings_json: Option<serde_json::Value>,
+    /// The engine's settings as they stood when the Options dialog opened, and the keys the
+    /// dialog has written since. Cancel puts those keys back to these values, so the button
+    /// does what its word says instead of closing over changes that are already saved.
+    settings_snapshot: Option<serde_json::Value>,
+    settings_touched: Vec<String>,
     cat_edit: Option<usize>,
     cat_confirm: Option<usize>,
     cat_buf: [String; 3],
@@ -2935,6 +2942,8 @@ impl App {
             set_text: String::new(),
             edits: std::collections::HashMap::new(),
             settings_json: None,
+            settings_snapshot: None,
+            settings_touched: Vec::new(),
             cat_edit: None,
             cat_confirm: None,
             cat_buf: [String::new(), String::new(), String::new()],
@@ -3020,7 +3029,7 @@ impl App {
                     .unwrap_or(0);
             }
             "10" => {
-                app.dialog = Some(Dialog::Settings);
+                open_settings(&mut app);
                 app.set_page = std::env::var("AFRAIM72_SET_PAGE")
                     .ok()
                     .and_then(|v| v.parse().ok())
@@ -3161,6 +3170,15 @@ impl App {
                 app.dialog = Some(Dialog::Stats);
             }
             _ => {}
+        }
+        // A proof hook for Cancel: open the dialog, change a setting the way its own control
+        // does, then press Cancel - all through the same `update` the controls reach. Debug
+        // builds only. The RPC log then shows what was written and what was put back.
+        #[cfg(debug_assertions)]
+        if std::env::var("AFRAIM72_SETTINGS_TEST").is_ok() {
+            open_settings(&mut app);
+            let _ = update(&mut app, Msg::SetLanguage("fr".to_string()));
+            let _ = update(&mut app, Msg::SettingsCancel);
         }
         // A proof hook, not a screenshot hook: the URL is set and the message the Add URL
         // dialog's Start download button sends is dispatched through the same `update` the
@@ -3577,13 +3595,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         }
         Msg::SetLanguage(code) => {
             app.lang = code.clone();
-            match app.src.rpc(
-                "settingsWrite",
-                serde_json::json!({ "patch": { "language": code } }),
-            ) {
-                Ok(_) => app.refresh(),
-                Err(e) => app.notice = Some((true, e)),
-            }
+            write_patch(app, serde_json::json!({ "language": code }));
         }
         Msg::CatSave => {
             if let Some(mut arr) = settings_array(app, "categories") {
@@ -3636,40 +3648,17 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SetNum(key) => {
             let raw = app.edits.get(key).cloned().unwrap_or_default();
             match raw.trim().parse::<i64>() {
-                Ok(n) => {
-                    let patch = serde_json::json!({ key: n });
-                    match app
-                        .src
-                        .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
-                    {
-                        Ok(_) => app.refresh(),
-                        Err(e) => app.notice = Some((true, e)),
-                    }
-                }
+                Ok(n) => write_patch(app, serde_json::json!({ key: n })),
                 Err(_) => app.notice = Some((true, app.tr("set.not-a-number"))),
             }
         }
         Msg::SetText(key) => {
-            let patch = serde_json::json!({ key: app.set_text.clone() });
-            match app
-                .src
-                .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
-            {
-                Ok(_) => app.refresh(),
-                Err(e) => app.notice = Some((true, e)),
-            }
+            write_patch(app, serde_json::json!({ key: app.set_text.clone() }));
         }
         Msg::SetToggle(key, on) => {
             // The engine's own answer decides: an unlisted key comes back as its
             // "unknown settings keys" error and that is what the footer shows.
-            let patch = serde_json::json!({ key: on });
-            match app
-                .src
-                .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
-            {
-                Ok(_) => app.refresh(),
-                Err(e) => app.notice = Some((true, e)),
-            }
+            write_patch(app, serde_json::json!({ key: on }));
         }
         Msg::PdTab(t) => app.pd_tab = t,
         Msg::PdLimitSlide(v) => app.pd_limit_mb = v,
@@ -3779,6 +3768,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::SaveAsBrowse => {
             app.notice = Some((false, app.tr("t.save-as-file-dialog-prototype")));
         }
+        Msg::SettingsCancel => settings_cancel(app),
         Msg::StartUrl => add_from_dialog(app, true),
         Msg::AddLater => add_from_dialog(app, false),
         Msg::TorrentGo => torrent_add(app),
@@ -10027,11 +10017,63 @@ fn settings_array(app: &App, key: &str) -> Option<Vec<serde_json::Value>> {
 }
 
 fn write_patch(app: &mut App, patch: serde_json::Value) {
+    // Remember the keys this dialog has written, so Cancel knows exactly what to put back.
+    // Only keys that were accepted are recorded: a rejected write changed nothing.
+    match app.src.rpc(
+        "settingsWrite",
+        serde_json::json!({ "patch": patch.clone() }),
+    ) {
+        Ok(_) => {
+            if app.settings_snapshot.is_some() {
+                if let Some(obj) = patch.as_object() {
+                    for k in obj.keys() {
+                        if !app.settings_touched.iter().any(|t| t == k) {
+                            app.settings_touched.push(k.clone());
+                        }
+                    }
+                }
+            }
+            app.refresh();
+        }
+        Err(e) => app.notice = Some((true, e)),
+    }
+}
+
+/// The Options dialog's own opening: the engine's settings are read again and kept, so Cancel
+/// has something to go back to.
+fn open_settings(app: &mut App) {
+    app.settings_snapshot = app.settings_json.clone();
+    app.settings_touched.clear();
+    app.dialog = Some(Dialog::Settings);
+}
+
+/// Cancel: write back every key this dialog changed, in one patch, and close only if the
+/// engine took it. A failed revert keeps the dialog open with the engine's own error, because
+/// closing over it would be the same lie in a different place.
+fn settings_cancel(app: &mut App) {
+    let Some(snapshot) = app.settings_snapshot.take() else {
+        app.dialog = None;
+        return;
+    };
+    let touched = std::mem::take(&mut app.settings_touched);
+    let mut patch = serde_json::Map::new();
+    for k in touched {
+        if let Some(v) = snapshot.get(&k) {
+            patch.insert(k, v.clone());
+        }
+    }
+    if patch.is_empty() {
+        app.dialog = None;
+        return;
+    }
     match app
         .src
         .rpc("settingsWrite", serde_json::json!({ "patch": patch }))
     {
-        Ok(_) => app.refresh(),
+        Ok(_) => {
+            app.dialog = None;
+            app.refresh();
+        }
         Err(e) => app.notice = Some((true, e)),
     }
 }
@@ -12231,7 +12273,7 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
                 vec![
                     wide(txt_c(app.tr("set.foot"), 10.5, TXT3)),
                     btn(app.tr("t.ok"), true, Msg::CloseDialog),
-                    btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+                    btn(app.tr("t.cancel"), false, Msg::SettingsCancel),
                 ],
             ),
             8.0,

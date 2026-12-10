@@ -233,6 +233,36 @@ impl view::Source for Fixture {
                 let _ = writeln!(f, "{} {}", method, _params);
             }
         }
+        // The engine's settings reply, in its own shape (browser_api.rs "settings"): the keys
+        // the Options dialog reads and writes. Without it the dialog has nothing to snapshot.
+        if method == "settings" {
+            return Ok(serde_json::Value::Object(settings_store()));
+        }
+        // The engine's write path (browser_api.rs settingsWrite -> apply_settings_patch):
+        // it validates the whole patch first, refuses an unknown key by name, then replies
+        // with the settings as saved. The demo keeps them so a read after a write - which is
+        // what Cancel does - sees what the last write put there.
+        if method == "settingsWrite" {
+            let Some(patch) = _params.get("patch").and_then(|p| p.as_object()) else {
+                return Err("settingsWrite needs a 'patch' object".to_string());
+            };
+            let unknown: Vec<&String> = patch
+                .keys()
+                .filter(|k| !SETTINGS_KEYS.contains(&k.as_str()))
+                .collect();
+            if !unknown.is_empty() {
+                return Err(format!(
+                    "unknown settings keys: {}",
+                    unknown.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", ")
+                ));
+            }
+            let mut store = settings_store();
+            for (k, v) in patch {
+                store.insert(k.clone(), v.clone());
+            }
+            *SETTINGS.lock().unwrap() = Some(store.clone());
+            return Ok(serde_json::Value::Object(store));
+        }
         // The engine's own reply to "add" (browser_api.rs add_rpc): the new item's id.
         if method == "add" {
             return Ok(serde_json::json!({ "id": "fixture-0001" }));
@@ -287,6 +317,29 @@ impl view::Source for Fixture {
     fn set_paused(&self, _id: &str, _paused: bool) -> Result<(), String> {
         Ok(())
     }
+}
+
+/// The keys this demo answers for, matching the shape browser_api.rs `settings` returns.
+const SETTINGS_KEYS: [&str; 4] = ["language", "theme", "downloads_dir", "mark_web_files"];
+
+static SETTINGS: std::sync::Mutex<Option<serde_json::Map<String, serde_json::Value>>> =
+    std::sync::Mutex::new(None);
+
+/// The settings as last written, in the engine's own shape (browser_api.rs "settings").
+fn settings_store() -> serde_json::Map<String, serde_json::Value> {
+    let mut held = SETTINGS.lock().unwrap();
+    held.get_or_insert_with(|| {
+        serde_json::json!({
+            "language": "en",
+            "theme": "dark",
+            "downloads_dir": "D:\\Downloads",
+            "mark_web_files": true
+        })
+        .as_object()
+        .cloned()
+        .unwrap_or_default()
+    })
+    .clone()
 }
 
 fn main() -> iced::Result {
