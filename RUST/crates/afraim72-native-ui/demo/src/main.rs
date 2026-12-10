@@ -296,8 +296,6 @@ impl view::Source for Fixture {
                 ("Video queue".into(), 2, "Nothing".into()),
                 ("Nightly backups".into(), 1, "Hibernate".into()),
             ],
-            max_downloads: 4,
-            language: "ar".into(),
             theme: "dark".into(),
         }
     }

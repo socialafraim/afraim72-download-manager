@@ -214,8 +214,6 @@ pub struct SettingsView {
     pub queues: Vec<(String, u32, String)>,
     pub ytdlp_enabled: bool,
     pub ytdlp_path: String,
-    pub max_downloads: u32,
-    pub language: String,
     pub theme: String,
 }
 
@@ -355,7 +353,6 @@ mod name_tests {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Downloads,
-    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -475,6 +472,9 @@ pub enum Msg {
     DetailsTab(DetailsTab),
     Filter(QueueFilter),
     SetPage(u8),
+    /// The Settings pill in the header opens the Options dialog (index.html:1371 opens
+    /// #dlg-settings); it is a dialog, not a screen, so this is not a screen switch.
+    OpenSettings,
     BridgeRegen,
     /// The window's logical width, so the layout can answer the screen it is on.
     WinSize(f32, f32),
@@ -2043,12 +2043,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
                     // a dialog rather than switching a screen.
                     tab_pill_link(app.tr("t.queues"), false, pad_x, Msg::Scheduler),
                     tab_pill_link(app.tr("t.video-grabber"), false, pad_x, Msg::AddVideo),
-                    tab_pill_link(
-                        app.tr("nav.settings"),
-                        app.screen == Screen::Settings,
-                        pad_x,
-                        Msg::Screen(Screen::Settings),
-                    ),
+                    tab_pill_link(app.tr("nav.settings"), false, pad_x, Msg::OpenSettings),
                 ],
                 2.0,
             ))
@@ -3012,81 +3007,6 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
 // The remaining screens, same idiom (ported one at a time against their shots)
 // ---------------------------------------------------------------------------
 
-fn settings_screen(app: &App) -> Element<'static, Msg> {
-    let s = app.src.settings();
-    let menu = app.catalog.menu();
-    let current_name = menu
-        .iter()
-        .find(|l| l.code == s.language)
-        .map(|l| l.native.clone())
-        .unwrap_or_else(|| s.language.clone());
-
-    let mut rows: Vec<Element<'static, Msg>> = vec![
-        txt_c(
-            format!("{}: {}", app.tr("settings.folder"), s.folder),
-            12.0,
-            TXT,
-        ),
-        txt_c(
-            format!("{}: {}", app.tr("settings.max_downloads"), s.max_downloads),
-            12.0,
-            TXT,
-        ),
-        txt_c(
-            format!("{}: {}", app.tr("settings.language"), current_name),
-            12.0,
-            TXT,
-        ),
-        txt_c(
-            format!("{}: {}", app.tr("settings.theme"), s.theme),
-            12.0,
-            TXT,
-        ),
-        micro(app.tr("settings.catalog")),
-    ];
-    if menu.is_empty() {
-        rows.push(txt_c(app.tr("settings.no_catalog"), 11.5, TXT3));
-    } else {
-        // No flex-wrap in iced 0.14: five per line, every chip the same size, so all offered
-        // languages are reachable at the smallest window.
-        for chunk in menu.chunks(5) {
-            let mut line: Vec<Element<'static, Msg>> = Vec::new();
-            for l in chunk {
-                let label = format!("{} · {}%", l.native, l.coverage);
-                let on = l.code == app.lang;
-                line.push(Element::from(
-                    button(txt_c(label, 11.5, if on { Color::WHITE } else { TXT2 }))
-                        .padding([6, 10])
-                        .width(Length::Fixed(150.0))
-                        .on_press(Msg::Lang(l.code.clone()))
-                        .style(move |_t: &Theme, _s| button::Style {
-                            background: Some(if on { ACC } else { CHIP_BG }.into()),
-                            text_color: if on { Color::WHITE } else { TXT2 },
-                            border: iced::border::rounded(999),
-                            ..Default::default()
-                        }),
-                ));
-            }
-            rows.push(row_of(line, 8.0));
-        }
-    }
-    rows.push(txt_c(app.tr("settings.readonly"), 11.5, TXT3));
-
-    let body = col_of(
-        vec![
-            bold(app.tr("nav.settings"), 13.5, TXT),
-            card(col_of(rows, 8.0)),
-        ],
-        12.0,
-    );
-    Element::from(
-        scrollable(Element::from(
-            Container::new(body).padding([18, 20]).width(Length::Fill),
-        ))
-        .height(Length::Fill),
-    )
-}
-
 // ---------------------------------------------------------------------------
 // The application
 // ---------------------------------------------------------------------------
@@ -3726,7 +3646,9 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.menu = false;
         }
         Msg::MenuPick(page) => {
-            app.screen = Screen::Settings;
+            // The app menu's settings entries open the Options dialog on that section, the
+            // same dialog the header's Settings pill opens.
+            open_settings(app);
             app.set_page = page;
             app.menu = false;
         }
@@ -3893,6 +3815,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 }
             }
         }
+        Msg::OpenSettings => open_settings(app),
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
@@ -4340,7 +4263,6 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
 fn view(app: &App) -> Element<'_, Msg> {
     let body: Element<'static, Msg> = match app.screen {
         Screen::Downloads => dashboard(app),
-        Screen::Settings => settings_screen(app),
     };
 
     // The command bar is the content column's own last row, not a layer over it: the
@@ -14496,8 +14418,6 @@ mod dialog_reachability_tests {
                 queues: Vec::new(),
                 ytdlp_enabled: false,
                 ytdlp_path: String::new(),
-                max_downloads: 0,
-                language: "en".to_string(),
                 theme: "light".to_string(),
             }
         }
@@ -14542,15 +14462,9 @@ mod dialog_reachability_tests {
                  anywhere is wiring.js:599, and no element in the page carries that attribute",
                 0,
             ),
-            Dialog::Settings => Route::Missing(
-                "open_settings() is called only from the render harness; the Settings screen \
-                 is a screen, and this is the Options dialog, which no control in the window \
-                 opens. The picker used to be a second construction site: folder mode sent the \
-                 window back here after Browse on the settings screen, which is the screen the \
-                 person was already on - that return now closes the picker and leaves the \
-                 screen alone, so open_settings is the only thing that builds this dialog",
-                1,
-            ),
+            // index.html:1371: the header's Settings pill is data-open="settings" and opens
+            // #dlg-settings, so the Options dialog is a route, not a dialog with none.
+            Dialog::Settings => Route::Message("OpenSettings", || Msg::OpenSettings),
             Dialog::VideoInfo => Route::Missing(
                 "parked: the video info dialog has no trigger in either interface \
                  (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
@@ -14698,19 +14612,6 @@ mod dialog_reachability_tests {
                  harness stopped painting it."
             );
         }
-    }
-
-    /// The Options dialog is built by open_settings(), and nothing in the window calls it.
-    /// If a control ever does, this count rises and the dialog has to be reclassified.
-    #[test]
-    fn the_options_dialog_opens_from_nothing_yet() {
-        let shipped = source_without_the_harness();
-        assert_eq!(
-            count(&shipped, concat!("open_settings", "(")),
-            1,
-            "one mention is the definition; a second is a caller, and then this dialog has a \
-             route and belongs in Route::Message"
-        );
     }
 
     #[test]

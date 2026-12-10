@@ -195,8 +195,6 @@ impl view::Source for EngineSource {
                             )
                         })
                         .collect(),
-                    max_downloads: g.settings.max_downloads.max(0) as u32,
-                    language: g.settings.language.clone(),
                     theme: g.settings.theme.clone(),
                 }
             }
@@ -215,8 +213,6 @@ impl view::Source for EngineSource {
                 ytdlp_path: String::new(),
                 categories: Vec::new(),
                 queues: Vec::new(),
-                max_downloads: 0,
-                language: String::new(),
                 theme: String::new(),
             },
         }
