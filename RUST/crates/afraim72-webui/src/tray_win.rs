@@ -305,7 +305,8 @@ mod tests {
 
     #[test]
     fn tray_menu_appends_the_three_labels_with_their_stable_ids() {
-        let items = tray::menu_items(&arabic_labels());
+        let owned = arabic_labels();
+        let items = tray::menu_items(&owned);
         let labels: Vec<&str> = items.iter().map(|(l, _)| *l).collect();
         assert_eq!(labels, ["إظهار", "إخفاء", "خروج"]);
         let ids: Vec<usize> = items.iter().map(|(_, i)| *i).collect();
@@ -353,6 +354,7 @@ mod tests {
             port: 8080,
             events: events.clone(),
             ico_bytes: ICON_BYTES,
+            labels: arabic_labels(),
         };
         unsafe { dispatch_action(std::ptr::null_mut(), &ctx, &TrayAction::Exit) };
         assert!(

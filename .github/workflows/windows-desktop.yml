@@ -314,6 +314,12 @@ jobs:
           foreach ($v in @("AFRAIM72_DATA_DIR","AFRAIM72_WEB_DIR","AFRAIM72_BRIDGE","AFRAIM72_BRIDGE_PORT","AFRAIM72_BRIDGE_TOKEN_FILE","AFRAIM72_SERVE_HIDDEN","AFRAIM72_SERVE_PORT","AFRAIM72_REQUIRE_LIBTORRENT")) {
             Remove-Item "Env:$v" -ErrorAction SilentlyContinue
           }
+          # The web dir is the one thing the binary cannot invent: with it unset the
+          # run dies at resolve_web_dir ("webui cannot start: AFRAIM72_WEB_DIR is unset
+          # and ...\target\release\web does not exist", exit 2) and never reaches the
+          # port at all. Pointing it at the built page is what makes this a question
+          # about the port order rather than about where the page lives.
+          $env:AFRAIM72_WEB_DIR = (Resolve-Path "RUST\crates\afraim72-web-assets\files\web").Path
           $out = Join-Path $env:RUNNER_TEMP "default-run.out"
           $err = Join-Path $env:RUNNER_TEMP "default-run.err"
           $port = 7272
