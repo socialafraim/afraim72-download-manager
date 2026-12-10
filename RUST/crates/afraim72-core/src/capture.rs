@@ -72,10 +72,7 @@ fn url_extension(url: &str) -> Option<String> {
     let path = match head.find("://") {
         Some(i) => {
             let rest = &head[i + 3..];
-            match rest.find('/') {
-                Some(j) => &rest[j..],
-                None => return None,
-            }
+            &rest[rest.find('/')?..]
         }
         None => head,
     };
