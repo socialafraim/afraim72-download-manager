@@ -352,6 +352,7 @@ pub enum Dialog {
     Cli,
     About,
     Upd,
+    Delete,
     Progress,
     Settings,
     Scheduler,
@@ -451,6 +452,10 @@ pub enum Msg {
     OpenCli,
     OpenAbout,
     OpenUrl(String),
+    SelectItem(String),
+    DeleteScope(u8),
+    DeleteGo,
+    Key(iced::keyboard::Event),
     LangSub(bool),
     ClearDone,
     RetryFailed,
@@ -519,6 +524,13 @@ pub struct App {
     speed_bps: u64,
     torrents: Vec<TorrentRow>,
     selected: Option<String>,
+    /// The download the Del key acts on. The reference tracks one selected download (app.js
+    /// `selId`) and paints nothing for it, so neither does this build.
+    dl_sel: Option<String>,
+    /// The scope chosen in the remove dialog: 0 list only, 1 files only (not supported by the
+    /// engine), 2 both.
+    del_scope: u8,
+    del_id: Option<String>,
     details: Option<Details>,
     notice: Option<(bool, String)>,
     /// The last update check: (failed, current-or-error, latest, release page). Kept so the
@@ -2115,15 +2127,18 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
         11.0,
     );
     chips.push(filler());
-    card(col_of(
-        vec![
-            head,
-            mid,
-            row_of(order(app.rtl(), chips), 6.0),
-            parts_bar(item.parts, item.progress),
-        ],
-        14.0,
-    ))
+    Element::from(
+        mouse_area(card(col_of(
+            vec![
+                head,
+                mid,
+                row_of(order(app.rtl(), chips), 6.0),
+                parts_bar(item.parts, item.progress),
+            ],
+            14.0,
+        )))
+        .on_press(Msg::SelectItem(item.id.clone())),
+    )
 }
 
 /// One download as a compact row (index.html body.compact-layout .acard): the badge, the
@@ -2661,6 +2676,9 @@ impl App {
             speed_bps: 0,
             torrents: Vec::new(),
             selected: None,
+            dl_sel: None,
+            del_scope: 0,
+            del_id: None,
             details: None,
             notice: None,
             upd: None,
@@ -2844,6 +2862,12 @@ impl App {
             "18" => app.dialog = Some(Dialog::About),
             // The success branch of the update dialog, with the reference's own sample answer
             // so the layout can be compared. Reached only with AFRAIM72_DIALOG=20.
+            // The remove dialog on the first download, so the scope chooser can be compared.
+            "21" => {
+                app.del_id = app.items.first().map(|i| i.id.clone());
+                app.del_scope = 0;
+                app.dialog = Some(Dialog::Delete);
+            }
             "20" => {
                 app.upd = Some((
                     false,
@@ -2959,6 +2983,42 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::OpenCli => {
             app.menu = false;
             app.dialog = Some(Dialog::Cli);
+        }
+        // index.html app.js:1020 - Del on the selected download opens the remove dialog, and
+        // nothing is removed until a scope is chosen.
+        Msg::SelectItem(id) => app.dl_sel = Some(id),
+        Msg::Key(iced::keyboard::Event::KeyPressed { key, .. }) => {
+            if matches!(
+                key,
+                iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
+            ) {
+                if app.dialog.is_none() {
+                    if let Some(id) = app.dl_sel.clone() {
+                        app.del_id = Some(id);
+                        app.del_scope = 0;
+                        app.dialog = Some(Dialog::Delete);
+                    }
+                }
+            }
+        }
+        Msg::Key(_) => {}
+        Msg::DeleteScope(n) => app.del_scope = n,
+        Msg::DeleteGo => {
+            if let Some(id) = app.del_id.take() {
+                // The engine's remove takes the entry and, with withFiles, the files too. The
+                // middle option of the reference's three is not offered because there is no
+                // call that deletes the files and keeps the entry.
+                let with_files = app.del_scope == 2;
+                if let Err(e) = app.src.rpc(
+                    "remove",
+                    serde_json::json!({ "id": id, "withFiles": with_files }),
+                ) {
+                    app.notice = Some((true, e));
+                }
+                app.dl_sel = None;
+                app.refresh();
+            }
+            app.dialog = None;
         }
         Msg::OpenAbout => {
             app.menu = false;
@@ -3832,6 +3892,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
             Some(Dialog::Cli) => cli_dialog(app),
             Some(Dialog::About) => about_dialog(app),
             Some(Dialog::Upd) => upd_dialog(app),
+            Some(Dialog::Delete) => delete_dialog(app),
             Some(Dialog::Picker) => picker_dialog(app),
             _ => add_url_dialog(app),
         })
@@ -6565,6 +6626,163 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// The remove dialog — index.html:2142-2158, `.dialog.delete` at 520px. Three scopes, as the
+/// reference draws them, but only two of them can be honoured: the engine's remove takes the
+/// entry and, with withFiles, the files too, so "files deleted, entry stays Missing" has no
+/// call behind it. It is shown disabled with the catalogue's own sentence rather than hidden.
+fn delete_dialog(app: &App) -> Element<'static, Msg> {
+    let name = app
+        .del_id
+        .as_ref()
+        .and_then(|id| app.items.iter().find(|i| &i.id == id))
+        .map(|i| i.name.clone())
+        .unwrap_or_default();
+    let opt = |n: u8, title: &str, sub: &str, live: bool| -> Element<'static, Msg> {
+        let on = app.del_scope == n;
+        let body = col_of(
+            vec![
+                bold(app.tr(title), 12.5, if live { TXT } else { TXT3 }),
+                txt_c(app.tr(sub), 11.0, TXT3),
+            ],
+            2.0,
+        );
+        let row = row_of(
+            order(
+                app.rtl(),
+                vec![
+                    Element::from(
+                        Container::new(text(" "))
+                            .width(Length::Fixed(13.0))
+                            .height(Length::Fixed(13.0))
+                            .style(move |_t: &Theme| container::Style {
+                                background: Some(if on && live { ACC.into() } else { CARD.into() }),
+                                border: iced::border::Border {
+                                    color: if on && live { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                                    width: 1.0,
+                                    radius: 99.0.into(),
+                                },
+                                ..Default::default()
+                            }),
+                    ),
+                    wide(body),
+                ],
+            ),
+            10.0,
+        );
+        let boxed_row = Element::from(
+            Container::new(row)
+                .width(Length::Fill)
+                .padding([10, 12])
+                .style(move |_t: &Theme| container::Style {
+                    background: Some(
+                        if on && live {
+                            c(0xEF, 0xF5, 0xFE)
+                        } else {
+                            CARD
+                        }
+                        .into(),
+                    ),
+                    border: iced::border::rounded(12).width(1.0).color(if on && live {
+                        ACC
+                    } else {
+                        LINE
+                    }),
+                    ..Default::default()
+                }),
+        );
+        if live {
+            Element::from(mouse_area(boxed_row).on_press(Msg::DeleteScope(n)))
+        } else {
+            boxed_row
+        }
+    };
+    let head = row_of(
+        order(
+            app.rtl(),
+            vec![
+                fixed(
+                    Element::from(
+                        Container::new(Element::from(
+                            canvas::Canvas::new(Glyph { kind: 11 })
+                                .width(Length::Fixed(20.0))
+                                .height(Length::Fixed(20.0)),
+                        ))
+                        .width(Length::Fixed(40.0))
+                        .height(Length::Fixed(40.0))
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(|_t: &Theme| container::Style {
+                            background: Some(c(0xFE, 0xEC, 0xEC).into()),
+                            border: iced::border::rounded(12),
+                            ..Default::default()
+                        }),
+                    ),
+                    40.0,
+                ),
+                wide(col_of(
+                    vec![
+                        bold(app.tr("t.remove-download"), 15.0, TXT),
+                        txt_c(ltr_run(&name), 11.0, TXT3),
+                    ],
+                    3.0,
+                )),
+            ],
+        ),
+        12.0,
+    );
+    let body = col_of(
+        vec![
+            head,
+            opt(
+                0,
+                "t.from-the-list-only",
+                "t.afraim72-forgets-the-download-files-stay-on-disk",
+                true,
+            ),
+            opt(
+                1,
+                "t.from-the-downloads-folder",
+                "t.files-are-deleted-from-disk-the-entry-stays-mark",
+                false,
+            ),
+            txt_c(
+                app.tr("t.files-only-is-not-supported-by-the-engine-yet-re"),
+                10.0,
+                TXT3,
+            ),
+            opt(
+                2,
+                "t.both-list-and-files",
+                "t.removed-from-afraim72-and-deleted-from-the-downl",
+                true,
+            ),
+            row_of(
+                order(
+                    app.rtl(),
+                    vec![
+                        filler(),
+                        btn(app.tr("t.remove"), true, Msg::DeleteGo),
+                        btn(app.tr("t.cancel"), false, Msg::CloseDialog),
+                    ],
+                ),
+                8.0,
+            ),
+        ],
+        10.0,
+    );
+    Element::from(
+        Container::new(body)
+            .width(Length::Fixed(520.0))
+            .padding(20)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                shadow: card_shadow(),
+                ..Default::default()
+            }),
+    )
+}
+
 /// The update-check result — index.html:2123-2140, `.dialog.updresult`. The engine answers
 /// `updateCheck` with `current` and `latest`; nothing here is typed in by the interface, and a
 /// failure is shown in the same dialog as the reference does rather than as a toast.
@@ -8278,6 +8496,11 @@ fn subscription(_app: &App) -> Subscription<Msg> {
         iced::time::every(std::time::Duration::from_millis(1000)).map(|_| Msg::Tick),
         iced::time::every(std::time::Duration::from_millis(200)).map(|_| Msg::DrainShell),
         iced::window::close_requests().map(Msg::CloseRequested),
+        // index.html app.js:1020: Del asks for the selected download's remove dialog. The
+        // reference also refuses to fire while a field has focus; this build cannot see focus
+        // here, so it fires whenever something is selected and no dialog is open - recorded in
+        // KNOWN-DIFFERENCES.
+        iced::keyboard::listen().map(Msg::Key),
     ])
 }
 
