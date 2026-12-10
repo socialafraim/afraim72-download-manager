@@ -90,3 +90,60 @@ comparison is a real edit and stops the commit.
   (use the system package manager) instead of landing a PE file renamed to `ffmpeg`. The
   install and the update are the same function: a pin the managed binary already reports
   downloads nothing at all.
+
+## Native-shell keys: who owes each (recorded 2026-12-10)
+
+`check.mjs` warns that 12 keys tagged `native-shell` have no consumer in this tree. They are not
+dead strings: each names chrome that a shipped surface paints today from a hard-coded literal. The
+mapping, with the literal that should be replaced, checked against r10 `ec78159`:
+
+Tray — `crates/afraim72-ui/src/tray.rs`, and the copy in `afraim72-webui/src/tray.rs` that
+`tray_win.rs:78` reads:
+
+- `t.tray-show` "Show" — `tray.rs:49` `MENU_ITEMS` label "إظهار".
+- `t.tray-hide` "Hide" — the same list, "إخفاء".
+- `t.tray-exit` "Exit" — the same list, "خروج".
+- `t.tray-tooltip` "AFRAIM72 Download Manager" — `tray.rs:157` `fill(&mut nid.szTip, …)`, already
+  the exact English value, so wiring it also needs a `same.json` reason.
+
+The consequence is visible, not theoretical: the tray menu and the icon tooltip stay Arabic and
+English whatever language the window is in. Nothing paints these four keys.
+
+Toasts — `crates/afraim72-ui/src/shell.rs`:
+
+- `t.shell-toast-download-done` "Download complete: {0}" — `shell.rs:172` `notify("اكتمل التنزيل", &name)`.
+- `t.shell-toast-failed` "{0} failed — {1}" — `shell.rs:187` `notify("فشل التنزيل", &id)`.
+- A third toast, `shell.rs:117` `notify("AFRAIM72", &format!("المحرك لم يبدأ: {err}"))`, has no key
+  at all. The shell cannot be language-aware until that one gets one.
+
+Shell failures — no consumer anywhere:
+
+- `t.shell-window-failed` — the shell says it on stderr only (`shell.rs:128`, "the window did not
+  open: {e}"). A window that fails to open is the one case where stderr is invisible.
+- `t.shell-ui-server-failed` — nothing in `afraim72-webui` paints it; a serve failure never reaches
+  a person.
+- `t.shell-webview2-missing` — the surface is gone. `installer/AFRAIM72-Setup.iss:152` says the same
+  in its own words: the old tao+wry shell needed WebView2, the iced shell does not, and the check
+  "remains for the warning only and has no consumer". The installer still prints that warning in
+  hard-coded English (`:175-178`).
+
+Installer — `installer/AFRAIM72-Setup.iss`:
+
+- `t.installer-autostart-task`, `t.installer-native-host` and `t.installer-uninstall-name` cannot be
+  wired from Rust at all. Inno Setup compiles its own strings (`:94` `{cm:CreateDesktopIcon}`, `:143`
+  a hard-coded English description, `:41` `UninstallDisplayName`), so consuming them needs a build
+  step that emits an `.isl` from the catalogue. `t.installer-uninstall-name` is a product name and
+  belongs in `same.json` as a brand string rather than in a translation round.
+
+Ownership: the tray and toast keys are the interface's shell port; the three shell-failure keys need
+either a surface or a deletion; the three installer keys belong to the packaging pipeline.
+
+## Two keys the page should paint and does not (recorded 2026-12-10)
+
+`t.start` and `t.retry` are the only keys in `en.json` that neither the page nor a native
+declaration names, which is why `check.mjs` reports "2 neither" while exiting 0. Both sit in
+`web/i18n/pending-consumer.json` because the page still builds those buttons from literals:
+`index.html:3087` hard-codes `Start`, and `:3088` hard-codes `Retry` (with `Redownload` beside it).
+The wiring is two literals in `index.html`, which is the interface's file, so it stays a pending
+entry until that file is edited. The entry cannot rot: `check.mjs` fails if a listed key leaves
+`en.json`, and fails again the moment the page paints it while the entry is still there.
