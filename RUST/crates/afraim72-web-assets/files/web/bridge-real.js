@@ -1327,7 +1327,12 @@ function videoTabReal(kind){
   } else if (kind==="subs"){
     if (meta) meta.textContent = isAr()?"مخطط videoProbe لا يبلّغ عن مسارات الترجمة — لا تُختلق قوائم":"the videoProbe schema reports formats only — subtitle lists are not invented";
   } else if (kind==="clip"){
-    if (meta) meta.textContent = isAr()?"videoDownload لا يحمل معامل قصّ — القص غير مدعوم في هذا المحرك بصدق":"videoDownload carries no trim parameter — clipping is honestly not supported by this engine";
+    /* The engine takes clip, subtitles, container, audio-only and quality since the video
+       round (ec781596), so the note that stood here - that videoDownload carries no trim
+       parameter and clipping is not supported - is false. This shell still sends only
+       {url, format}, so replacing it with a promise would be false in the other direction.
+       Nothing is claimed: the line is cleared and the tab keeps the real probe fields. */
+    if (meta) meta.textContent = "";
   }
 }
 

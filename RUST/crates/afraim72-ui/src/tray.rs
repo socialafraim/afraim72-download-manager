@@ -1,8 +1,9 @@
 //! The real Windows tray for the DESKTOP shell.
 //!
-//! Same three owner-named commands as `afraim72-webui`'s tray (إظهار · إخفاء · خروج,
-//! ids 1001/1002/1003), but the actions drive THIS app's window: a desktop app's tray
-//! must raise its own window.
+//! Same three owner-named commands as `afraim72-webui`'s tray (Show · Hide · Exit, ids
+//! 1001/1002/1003), but the actions drive THIS app's window: a desktop app's tray must
+//! raise its own window. The words come from the catalogue (`t.tray-show`, `t.tray-hide`,
+//! `t.tray-exit`) for the language the app is running in, not from a literal here.
 //!
 //! Event loop: the tray is a thread with its own hidden window and its own
 //! `GetMessageW` pump — that is what `Shell_NotifyIconW` needs, and it is why the tray
@@ -40,11 +41,59 @@ const WM_RBUP: usize = 0x0205;
 pub const MENU_SHOW_ID: usize = 1001;
 pub const MENU_HIDE_ID: usize = 1002;
 pub const MENU_EXIT_ID: usize = 1003;
-pub const MENU_ITEMS: &[(&str, usize)] = &[
-    ("إظهار", MENU_SHOW_ID),
-    ("إخفاء", MENU_HIDE_ID),
-    ("خروج", MENU_EXIT_ID),
-];
+/// The tooltip the tray icon has always carried: the product's own name.
+///
+/// It is not resolved from `t.tray-tooltip` yet even though the catalogue has that key,
+/// because three locales translate it (`ar` "مدير التنزيل AFRAIM72", `hi`, `zh`) and
+/// renaming the product in the tray is the owner's call, not a wiring detail.
+const TOOLTIP_BRAND: &str = "AFRAIM72 Download Manager";
+
+/// The words the tray shows, resolved once for the language the app runs in.
+///
+/// Every one of them is a catalogue key the interface already carries, resolved through
+/// `i18n::t` - the same lookup the screens use, which reads the same data directory this
+/// shell loads, so the tray and the window cannot disagree.
+pub struct TrayLabels {
+    pub show: String,
+    pub hide: String,
+    pub exit: String,
+    pub tooltip: String,
+}
+
+impl TrayLabels {
+    pub fn for_lang(lang: &str) -> TrayLabels {
+        let t = |key: &str| afraim72_core::i18n::t(lang, key);
+        TrayLabels {
+            show: t("t.tray-show"),
+            hide: t("t.tray-hide"),
+            exit: t("t.tray-exit"),
+            tooltip: TOOLTIP_BRAND.to_string(),
+        }
+    }
+
+    /// The menu rows in the reference's order. The ids are fixed; only the words move.
+    fn items(&self) -> [(&str, usize); 3] {
+        [
+            (self.show.as_str(), MENU_SHOW_ID),
+            (self.hide.as_str(), MENU_HIDE_ID),
+            (self.exit.as_str(), MENU_EXIT_ID),
+        ]
+    }
+}
+
+/// Fills a catalogue sentence's `{0}`, `{1}` … placeholders, in order.
+///
+/// A balloon is drawn on the tray thread, which has no window and no catalogue of its own,
+/// so the sentence is resolved where the language is known and filled here. A sentence with
+/// more placeholders than values keeps the ones it could not fill, which is how a missing
+/// value stays visible instead of turning into a plausible blank.
+pub fn fill_template(template: &str, values: &[&str]) -> String {
+    let mut out = template.to_string();
+    for (i, value) in values.iter().enumerate() {
+        out = out.replace(&format!("{{{i}}}"), value);
+    }
+    out
+}
 
 /// The same .ico the installer ships.
 const ICON_BYTES: &[u8] = include_bytes!("../../../installer/assets/afraim72.ico");
@@ -55,6 +104,7 @@ static mut TASKBAR_CREATED: u32 = 0;
 struct TrayCtx {
     tx: Sender<ShellEvent>,
     ico_bytes: &'static [u8],
+    labels: TrayLabels,
 }
 
 pub fn wide_vec(s: &str) -> Vec<u16> {
@@ -86,8 +136,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 win32::GetCursorPos(&mut pt);
                 let menu = win32::CreatePopupMenu();
                 if !menu.is_null() {
-                    for (label, id) in MENU_ITEMS {
-                        win32::AppendMenuW(menu, win32::MF_STRING, *id, wide_vec(label).as_ptr());
+                    for (label, id) in (*ptr).labels.items() {
+                        win32::AppendMenuW(menu, win32::MF_STRING, id, wide_vec(label).as_ptr());
                     }
                     win32::SetForegroundWindow(hwnd);
                     win32::TrackPopupMenu(
@@ -154,7 +204,7 @@ unsafe fn tray_add(hwnd: HWND, ctx: &TrayCtx) -> Result<(), ()> {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = hicon;
-    fill(&mut nid.szTip, "AFRAIM72 Download Manager");
+    fill(&mut nid.szTip, &ctx.labels.tooltip);
     if Shell_NotifyIconW(NIM_ADD, &nid) == 0 {
         Err(())
     } else {
@@ -206,10 +256,11 @@ pub fn remove() {
     }
 }
 
-pub fn spawn(tx: Sender<ShellEvent>) {
+pub fn spawn(tx: Sender<ShellEvent>, labels: TrayLabels) {
     let ctx = Box::leak(Box::new(TrayCtx {
         tx,
         ico_bytes: ICON_BYTES,
+        labels,
     }));
     std::thread::spawn(move || unsafe {
         let hinstance = GetModuleHandleW(std::ptr::null());

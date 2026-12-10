@@ -45,7 +45,8 @@ pub fn run() -> i32 {
     // 3. The one channel every shell thread talks to the window through.
     let (tx, rx) = std::sync::mpsc::channel::<ShellEvent>();
 
-    crate::tray::spawn(tx.clone());
+    // The tray starts once the language is known (step 5): its three words and its tooltip
+    // are catalogue sentences now, and the language lives in the engine's settings.
     {
         let tx = tx.clone();
         crate::single_instance::watch_activation(move || {
@@ -62,7 +63,19 @@ pub fn run() -> i32 {
     //     read: hide-to-tray and exit requests become window commands, and a finished or
     //     failed download raises the tray balloon the user asked for.
     let events = Arc::new(AppEvents::default());
-    watch_engine_events(events.clone(), tx.clone(), config.notify_on_complete);
+    // A balloon's words come from the catalogue, so this thread needs the app's language.
+    // It is read from the engine's settings, which do not exist yet at this point - and the
+    // subscription has to be in place before the engine boots or the first event is lost.
+    // The language therefore arrives through a cell filled once, right after boot; every
+    // event this thread can see is published by that same engine, so the cell is always
+    // filled by the time a balloon is drawn.
+    let lang_cell: Arc<std::sync::OnceLock<String>> = Arc::new(std::sync::OnceLock::new());
+    watch_engine_events(
+        events.clone(),
+        tx.clone(),
+        config.notify_on_complete,
+        lang_cell.clone(),
+    );
 
     // The window owns the receiving end; dropping our copy here means the channel closes
     // when the window is done with it, not a moment later.
@@ -99,6 +112,11 @@ pub fn run() -> i32 {
     } else {
         theme
     };
+
+    // The language is final here; hand it to the balloon thread and start the tray with
+    // its own words resolved from the same catalogue the window reads.
+    lang_cell.set(lang.clone()).ok();
+    crate::tray::spawn(tx.clone(), crate::tray::TrayLabels::for_lang(&lang));
 
     let mut catalog = Catalog::default();
     catalog.load_into(&data_dir.join("lang"));
@@ -148,7 +166,12 @@ fn launched_hidden() -> bool {
 /// A plain thread, not a second event loop: `AppEvents` hands out an `mpsc` receiver and
 /// this thread only maps one queue onto another. Every branch below is a request the
 /// engine publishes and cannot serve itself — it owns no window and no tray icon.
-fn watch_engine_events(events: Arc<AppEvents>, tx: Sender<ShellEvent>, notify_on_complete: bool) {
+fn watch_engine_events(
+    events: Arc<AppEvents>,
+    tx: Sender<ShellEvent>,
+    notify_on_complete: bool,
+    lang: Arc<std::sync::OnceLock<String>>,
+) {
     let rx = events.subscribe();
     std::thread::spawn(move || {
         for ev in rx {
@@ -169,16 +192,35 @@ fn watch_engine_events(events: Arc<AppEvents>, tx: Sender<ShellEvent>, notify_on
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_else(|| path.clone());
-                    crate::tray::notify("اكتمل التنزيل", &name);
+                    // `t.shell-toast-download-done` = "Download complete: {0}": the
+                    // catalogue's sentence already names the file, so the balloon's title
+                    // carries it whole and the body stays empty.
+                    let sentence = crate::tray::fill_template(
+                        &afraim72_core::i18n::t(
+                            lang.get().map_or("en", |l| l.as_str()),
+                            "t.shell-toast-download-done",
+                        ),
+                        &[&name],
+                    );
+                    crate::tray::notify(&sentence, "");
                 }
                 // The failed event carries the item id, not a file name: the id is what
                 // the engine knows, so the balloon names it rather than inventing a name
                 // that may never have existed.
-                AppEvent::ItemFailed { id, .. } => {
+                AppEvent::ItemFailed { id, error } => {
                     if !notify_on_complete {
                         continue;
                     }
-                    crate::tray::notify("فشل التنزيل", &id);
+                    // `t.shell-toast-failed` = "{0} failed — {1}": the item's id and the
+                    // engine's own error, which is the pair the catalogue asks for.
+                    let sentence = crate::tray::fill_template(
+                        &afraim72_core::i18n::t(
+                            lang.get().map_or("en", |l| l.as_str()),
+                            "t.shell-toast-failed",
+                        ),
+                        &[&id, error.as_str()],
+                    );
+                    crate::tray::notify(&sentence, "");
                 }
                 _ => {}
             }
