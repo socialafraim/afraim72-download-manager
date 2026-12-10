@@ -2811,6 +2811,15 @@ impl App {
                 pick_read(&mut app);
                 app.dialog = Some(Dialog::Picker);
             }
+            "16" => {
+                // The picker in folder mode, the one Browse opens from the Downloads page.
+                app.pick_mode = 4;
+                app.pick_name = String::new();
+                app.pick_dir = std::env::var("AFRAIM72_PICK_DIR")
+                    .unwrap_or_else(|_| app.src.settings().folder);
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
+            }
             "12" => app.minimon = true,
             "13" => {
                 app.stats = app.src.rpc("statsGet", serde_json::json!({})).ok();
@@ -2879,7 +2888,15 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 app.notice = Some((true, e));
             }
         }
-        Msg::CloseDialog => app.dialog = None,
+        // Browse opens the picker from inside Settings, so closing it goes back there
+        // rather than dropping the window behind the page the user was working on.
+        Msg::CloseDialog => {
+            app.dialog = if app.dialog == Some(Dialog::Picker) && app.pick_mode == 4 {
+                Some(Dialog::Settings)
+            } else {
+                None
+            }
+        }
         Msg::Menu(on) => app.menu = on,
         Msg::MiniMon(on) => {
             app.minimon = on;
@@ -2905,6 +2922,15 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                 .unwrap_or_else(|_| ".".to_string());
             app.pick_name = match mode {
                 1 | 3 => "afraim72.ef2".to_string(),
+                // Folder mode picks a directory, so it starts in the one the engine holds
+                // now and carries no file name.
+                4 => {
+                    let current = app.src.settings().folder;
+                    if !current.trim().is_empty() {
+                        app.pick_dir = current;
+                    }
+                    String::new()
+                }
                 _ => "afraim72.a72list".to_string(),
             };
             pick_read(app);
@@ -3567,6 +3593,19 @@ fn pick_read(app: &mut App) {
 /// the file and the engine queues what it holds. Nothing is invented when either side fails.
 fn pick_go(app: &mut App) {
     let mut path = std::path::Path::new(&app.pick_dir).join(&app.pick_name);
+    // Folder mode: no document and no RPC of its own. `downloads_dir` is one of the
+    // engine's whitelisted settings, so the chosen folder goes through settingsWrite like
+    // any other field on the page and the row shows whatever the engine answers.
+    if app.pick_mode == 4 {
+        let dir = app.pick_dir.clone();
+        if dir.trim().is_empty() {
+            app.pick_err = app.tr("t.choose-folder");
+            return;
+        }
+        write_patch(app, serde_json::json!({ "downloads_dir": dir }));
+        app.dialog = Some(Dialog::Settings);
+        return;
+    }
     if app.pick_mode >= 2 {
         let (method, ext) = if app.pick_mode == 3 {
             ("ef2Export", ".ef2")
@@ -3623,6 +3662,7 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
     let title = match app.pick_mode {
         0 | 1 => "t.import-list",
         3 => "t.export-ef2",
+        4 => "t.choose-folder",
         _ => "t.export-list-a72list",
     };
     let mut body: Vec<Element<'static, Msg>> = vec![
@@ -3643,6 +3683,10 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
     ];
     let mut rows: Vec<Element<'static, Msg>> = Vec::new();
     for (name, is_dir) in &app.pick_entries {
+        // A folder pick cannot land on a file, so the list carries folders only.
+        if app.pick_mode == 4 && !*is_dir {
+            continue;
+        }
         let label = if *is_dir {
             format!("\u{25b8}  {}", name)
         } else {
@@ -3678,7 +3722,9 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
             ..Default::default()
         }),
     ));
-    body.push(input(app, "t.name", &app.pick_name, Msg::PickName));
+    if app.pick_mode != 4 {
+        body.push(input(app, "t.name", &app.pick_name, Msg::PickName));
+    }
     if !app.pick_err.is_empty() {
         body.push(txt_c(app.pick_err.clone(), 11.5, c(0xB3, 0x2D, 0x2D)));
     }
@@ -3689,7 +3735,13 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         c(0xE9, 0xF1, 0xFE),
         body,
         vec![
-            btn(app.tr(title), true, Msg::PickGo),
+            // The reference confirms a picker with OK; folder mode keeps that word rather
+            // than inventing one for a dialog that has no document to name.
+            btn(
+                app.tr(if app.pick_mode == 4 { "t.ok" } else { title }),
+                true,
+                Msg::PickGo,
+            ),
             btn(app.tr("t.cancel"), false, Msg::CloseDialog),
         ],
     )
@@ -7812,6 +7864,23 @@ const NAV_BG: Color = c(0xFA, 0xFB, 0xFE); // .set-nav, styles-screens.css:38
 
 /// The ten pages of the Options dialog, in the reference's order, with the
 /// sub line the reference shows for each.
+/// The page ids the dialog's own subtitle keys are built from (`t.set-sub-<id>`), in
+/// SET_PAGES order. The reference keeps two different lines per page: the dialog header
+/// names the screen (`#setSub`, index.html:2277), and the page body repeats the page's own
+/// subtitle. They are not the same string and must not be painted from the same key.
+const SET_PAGE_IDS: [&str; 10] = [
+    "general",
+    "connection",
+    "downloads",
+    "categories",
+    "queues",
+    "browser",
+    "language",
+    "appearance",
+    "security",
+    "rss",
+];
+
 const SET_PAGES: [(&str, &str); 10] = [
     ("t.general", "t.startup-tray-and-capture-behavior"),
     ("t.connection", "t.concurrency-protocol-behavior-and-proxy"),
@@ -9221,12 +9290,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                         300.0,
                                         false,
                                     ),
-                                    btn_off(app.tr("t.browse")),
+                                    btn(app.tr("t.browse"), false, Msg::PickOpen(4)),
                                 ],
                             ),
                             7.0,
                         ),
-                        Some("set.no-backing"),
+                        // Browse opens the picker in folder mode, so the row is a live field and a
+                        // live button: no sentence stands in for either.
+                        None,
                         true,
                     ),
                     // The staging line under the folder (index.html:2503): the path is the
@@ -10623,7 +10694,8 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
 }
 
 fn settings_dialog(app: &App) -> Element<'static, Msg> {
-    let (_, sub) = SET_PAGES[(app.set_page as usize).min(9)];
+    let page = (app.set_page as usize).min(9);
+    let sub = format!("t.set-sub-{}", SET_PAGE_IDS[page]);
     let gear = Element::from(
         Container::new(nav_icon(0, ACC))
             .width(Length::Fixed(46.0))
@@ -10645,7 +10717,7 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
                     col_of(
                         vec![
                             bold(app.tr("t.options"), 15.0, TXT),
-                            txt_c(app.tr(sub), 11.5, TXT3),
+                            txt_c(app.tr(&sub), 11.5, TXT3),
                         ],
                         2.0,
                     ),
