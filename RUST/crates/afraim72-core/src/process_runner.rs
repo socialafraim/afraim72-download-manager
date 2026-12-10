@@ -111,6 +111,43 @@ fn collect_reader(rx: Option<mpsc::Receiver<(Vec<u8>, bool)>>) -> (Vec<u8>, bool
     }
 }
 
+/// Spawns `command`, retrying only on the one transient OS refusal that a tool written a
+/// moment ago can answer: ETXTBSY, "Text file busy".
+///
+/// Linux refuses to exec a file that any process still holds open for writing. This program
+/// hits that window for real — an install writes a managed yt-dlp or ffmpeg and runs it
+/// straight away — and so does a test suite that writes a fake tool while other threads are
+/// forking. The retry is bounded (five attempts, 20/40/60/80 ms apart) and returns the real
+/// error unchanged when the window does not close.
+pub(crate) fn spawn_retrying_text_busy(
+    command: &mut std::process::Command,
+) -> std::io::Result<std::process::Child> {
+    let mut last: Option<std::io::Error> = None;
+    for attempt in 0..5u64 {
+        match command.spawn() {
+            Ok(child) => return Ok(child),
+            Err(e) if is_text_busy(&e) => {
+                last = Some(e);
+                std::thread::sleep(std::time::Duration::from_millis(20 * (attempt + 1)));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("spawn failed with no error recorded")))
+}
+
+fn is_text_busy(e: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        e.raw_os_error() == Some(26) // ETXTBSY
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = e;
+        false
+    }
+}
+
 pub fn run(
     cmd: &str,
     args: &[&str],
@@ -130,8 +167,7 @@ pub fn run(
     command.stdout(std::process::Stdio::piped());
     command.stderr(std::process::Stdio::piped());
     command.stdin(std::process::Stdio::null());
-    let mut child = command
-        .spawn()
+    let mut child = spawn_retrying_text_busy(&mut command)
         .map_err(|e| format!("failed to launch {cmd}: {e}"))?;
 
     // FIX: each pipe is drained to EOF (capped) on its own thread WHILE the parent
@@ -294,5 +330,42 @@ mod tests {
         assert!(!r.timed_out, "{r:?}");
         assert!(r.truncated, "17 MB > the 16 MB cap must be flagged");
         assert_eq!(r.stdout.len(), MAX_CAPTURED_BYTES);
+    }
+
+    /// A tool that is still open for writing cannot be exec'd: Linux answers ETXTBSY. The
+    /// product hits that window for real (an install writes a managed tool and runs it at
+    /// once) and so does this suite, which writes a fake yt-dlp while other threads fork.
+    /// The spawn path retries that one refusal instead of failing the whole call.
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_still_open_for_writing_is_retried_not_failed() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("a72-txtbusy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("fake-tool");
+        std::fs::write(&path, "#!/bin/sh\necho ok\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        // a second descriptor held open for writing: exactly the condition execve refuses
+        let held = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        let mut direct = std::process::Command::new(&path);
+        direct.stdout(std::process::Stdio::null());
+        assert!(
+            direct.spawn().is_err(),
+            "this test must reproduce the refusal it exists to survive"
+        );
+
+        // the writer lets go a moment later: the retry is what turns that into a run
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(held);
+        });
+        let mut retried = std::process::Command::new(&path);
+        retried.stdout(std::process::Stdio::null());
+        let mut child = super::spawn_retrying_text_busy(&mut retried)
+            .expect("the retry must run the tool once the writer lets go");
+        assert!(child.wait().unwrap().success(), "the tool really ran");
+        release.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

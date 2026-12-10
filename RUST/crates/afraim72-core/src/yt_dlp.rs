@@ -185,14 +185,18 @@ impl YtDlp {
     ) -> Result<PathBuf, String> {
         std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
         let args = download_args(url, options, out_dir);
-        let mut child = std::process::Command::new(&self.binary)
+        let mut command = std::process::Command::new(&self.binary);
+        command
             .args(&args)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             // R8 (owner defect #1): the yt-dlp console must never surface a
             // window — the CLI tool is a worker, not a surface.
-            .apply_no_window()
-            .spawn()
+            .apply_no_window();
+        // a binary that was written a moment ago can answer ETXTBSY on Linux; the shared
+        // spawn path retries that one refusal instead of failing the download (see
+        // process_runner::spawn_retrying_text_busy)
+        let mut child = crate::process_runner::spawn_retrying_text_busy(&mut command)
             .map_err(|e| format!("failed to launch yt-dlp: {e}"))?;
         let mut stdout = child.stdout.take().unwrap();
         // R4-TR13 (XR5) stderr-deadlock fix: `download` piped stderr but NEVER drained
