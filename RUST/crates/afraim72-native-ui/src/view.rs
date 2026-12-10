@@ -3911,12 +3911,14 @@ fn view(app: &App) -> Element<'_, Msg> {
     let bar = Element::from(
         Container::new(bottombar(app))
             .width(Length::Fill)
-            .height(Length::Fixed(46.0))
+            // 46 for the bar and 18 of air under it: the reference's .bottombar is
+            // bottom:18px inside the app, so it never touches the window's edge.
+            .height(Length::Fixed(64.0))
             .align_x(Alignment::Center)
             .padding(iced::Padding {
                 top: 0.0,
                 right: 0.0,
-                bottom: 0.0,
+                bottom: 18.0,
                 left: 0.0,
             }),
     );
@@ -9109,12 +9111,13 @@ fn content_height(app: &App) -> f32 {
             return h;
         }
     }
-    // The band a screen may paint in is the window it was actually given, less the page
-    // padding, the title bar and the command bar. It is the live height, not the reference's
-    // 900: a window that opens smaller than 900 must shrink the band, or the bar is pushed
-    // out of the window and the last card is cut. The narrow title bar takes an extra line.
+    // The band a screen may paint in is the window it was actually given, less the title bar
+    // and the command bar. It is the live height, not the reference's 900: a window that opens
+    // smaller than 900 must shrink the band, or the bar is pushed out of the window and the
+    // last card is cut. The narrow title bar takes an extra line. No page padding comes off
+    // here: the page fills the window, and its own 18px padding lives inside this band.
     let narrow = if app.win_w < NARROW_W { 40.0 } else { 0.0 };
-    (app.win_h - 24.0 * 2.0 - 54.0 - 46.0 - narrow).max(0.0)
+    (app.win_h - 54.0 - 46.0 - 18.0 - narrow).max(0.0)
 }
 
 /// The smallest window the layout stays readable in: the tab row still fits its pills, the
