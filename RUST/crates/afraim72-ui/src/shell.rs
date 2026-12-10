@@ -177,7 +177,7 @@ fn launched_hidden() -> bool {
 /// The browser bridge: the listener the Firefox extension calls on 127.0.0.1:7272.
 ///
 /// This is the block that used to live in `afraim72-webui/src/main.rs` (the token, the port,
-/// the hidden flag, `start_with_options`, the token file). It is here now because the shipped
+/// the hidden flag, `start_on_port`, the token file). It is here now because the shipped
 /// shortcut launches this binary, and an extension that reaches the app only when a second
 /// process happens to be running is a bridge that is down whenever a user looks at it.
 /// One implementation, two binaries: the call below is the same one webui makes.
@@ -215,7 +215,7 @@ fn start_bridge(
     // bridgeInfo answer `opts.hidden || flag` honestly.
     let hidden = launched_hidden();
     afraim72_core::browser_api::set_hidden_flag(hidden);
-    match afraim72_core::browser_api::start_with_options(
+    match afraim72_core::browser_api::start_on_port(
         port,
         &token,
         engine.clone(),
@@ -223,9 +223,13 @@ fn start_bridge(
         events,
         afraim72_core::browser_api::BridgeOptions { hidden },
     ) {
-        Ok(_) => eprintln!("bridge listening on 127.0.0.1:{port} (token written to the data dir)"),
-        // A failure is said out loud and the app keeps running: the window is the product,
-        // the bridge is one of its surfaces.
+        Ok(h) => eprintln!(
+            "bridge listening on 127.0.0.1:{} (token written to the data dir)",
+            h.port
+        ),
+        // Said out loud, and the app keeps running: the window is the product, the bridge is
+        // one of its surfaces. The port is asked for, never walked - a bridge that quietly
+        // lands on the next port answers a browser that is calling the one before it.
         Err(e) => eprintln!("bridge start failed: {e}"),
     }
     // User-only permissions on the token file.

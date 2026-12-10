@@ -243,6 +243,10 @@ pub struct BridgeCtx {
     pub sync: Arc<SyncTracker>,
     pub guard: Arc<AuthGuard>,
     pub opts: BridgeOptions,
+    /// The live token. Every connection reads it here, so `bridgeRegenerate` can write a
+    /// new one and have it enforced on the next request: no restart, and no rebind, which
+    /// matters because the extension is pinned to the port it already knows.
+    pub token: Arc<std::sync::RwLock<String>>,
 }
 
 /// ONE subscription to the engine bus; ONE consumer drains it and distributes to the
@@ -403,7 +407,7 @@ pub fn start(
     engine: Arc<Mutex<DownloadEngine>>,
     torrents: Arc<TorrentManager>,
     events: Arc<AppEvents>,
-) -> Result<std::thread::JoinHandle<()>, String> {
+) -> Result<BridgeHandle, String> {
     start_with_options(
         port,
         token,
@@ -414,8 +418,22 @@ pub fn start(
     )
 }
 
+/// A running bridge. `stop` ends the accept loop and frees the port; `token` is the live
+/// cell `bridgeRegenerate` writes, so a new token is enforced on the next request without
+/// rebinding the listener the extension is already talking to.
+pub struct BridgeHandle {
+    pub stop: Arc<std::sync::atomic::AtomicBool>,
+    pub token: Arc<std::sync::RwLock<String>>,
+    pub port: i32,
+}
+
 /// Item 45: the owner's serve --hidden path — webui (TR-E) passes BridgeOptions when
 /// the shell lands; this is the only new entry point, the old one delegates untouched.
+///
+/// The port is a starting point: the first free port in `port..port+20` is taken. The
+/// shipped app does not use this - it asks for its port and fails loudly instead (see
+/// `start_on_port`), because a bridge that silently moves is a bridge the extension
+/// cannot find.
 pub fn start_with_options(
     port: i32,
     token: &str,
@@ -423,7 +441,7 @@ pub fn start_with_options(
     torrents: Arc<TorrentManager>,
     events: Arc<AppEvents>,
     opts: BridgeOptions,
-) -> Result<std::thread::JoinHandle<()>, String> {
+) -> Result<BridgeHandle, String> {
     let mut listener = None;
     let mut last_err = String::new();
     for p in port..port + 20 {
@@ -440,10 +458,37 @@ pub fn start_with_options(
             "bridge could not bind any port from {port}..+: {last_err}"
         ));
     };
+    serve(listener, token, engine, torrents, events, opts)
+}
+
+/// Bind exactly `port`, or fail saying so. No walking: the extension is pinned to one
+/// port, and a listener that quietly lands on the next one answers nobody.
+pub fn start_on_port(
+    port: i32,
+    token: &str,
+    engine: Arc<Mutex<DownloadEngine>>,
+    torrents: Arc<TorrentManager>,
+    events: Arc<AppEvents>,
+    opts: BridgeOptions,
+) -> Result<BridgeHandle, String> {
+    let listener = TcpListener::bind(("127.0.0.1", port as u16))
+        .map_err(|e| format!("bridge could not bind 127.0.0.1:{port}: {e}"))?;
+    serve(listener, token, engine, torrents, events, opts)
+}
+
+/// The server itself: one listener, one live token cell, one stop flag.
+fn serve(
+    listener: TcpListener,
+    token: &str,
+    engine: Arc<Mutex<DownloadEngine>>,
+    torrents: Arc<TorrentManager>,
+    events: Arc<AppEvents>,
+    opts: BridgeOptions,
+) -> Result<BridgeHandle, String> {
     let actual = listener.local_addr().map_err(|e| e.to_string())?.port() as i32;
     events.publish(AppEvent::BridgeStarted { port: actual });
     app_log::info(&format!("bridge listening on 127.0.0.1:{actual}"));
-    let token = token.to_string();
+    let token = Arc::new(std::sync::RwLock::new(token.to_string()));
     let nonces = Arc::new(NonceCache::new());
     // items 28/29/32/45: one shared context per server
     let slog = Arc::new(structured_log::StructuredLog::new());
@@ -465,19 +510,35 @@ pub fn start_with_options(
         sync,
         guard,
         opts,
+        token: token.clone(),
     });
-    let handle = std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let token = token.clone();
-            let nonces = nonces.clone();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let _ = handle_conn(&mut stream, &token, &nonces, &ctx);
-            });
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_flag = stop.clone();
+    // Polled, not blocked on: `incoming()` never returns while it waits, so it could never
+    // be stopped and the port could never come back.
+    listener.set_nonblocking(true).ok();
+    std::thread::spawn(move || {
+        while !stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    // Accepted sockets inherit non-blocking mode on some platforms; the
+                    // per-connection reader expects a blocking stream with a timeout.
+                    stream.set_nonblocking(false).ok();
+                    let nonces = nonces.clone();
+                    let ctx = ctx.clone();
+                    std::thread::spawn(move || {
+                        let _ = handle_conn(&mut stream, &nonces, &ctx);
+                    });
+                }
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
         }
     });
-    Ok(handle)
+    Ok(BridgeHandle {
+        stop,
+        token,
+        port: actual,
+    })
 }
 
 /// The auth-gated routes (full token+nonce+stamp / HMAC gate, exactly like /rpc).
@@ -485,10 +546,13 @@ const AUTHED_ROUTES: [&str; 3] = ["/rpc", "/log", "/app/exit"];
 
 fn handle_conn(
     stream: &mut std::net::TcpStream,
-    token: &str,
     nonces: &NonceCache,
     ctx: &BridgeCtx,
 ) -> Result<(), String> {
+    // Read once per connection from the live cell: a regenerated token is enforced on the
+    // next request without stopping the listener.
+    let token_now = ctx.token.read().map(|g| g.clone()).unwrap_or_default();
+    let token = token_now.as_str();
     stream
         .set_read_timeout(Some(std::time::Duration::from_secs(10)))
         .ok();
@@ -1278,10 +1342,21 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         }
         // R2-03: the engine+settings surface, shared verbatim with the WebUI mirror
         // (settings_rpc below). Domain errors ride -32000 like the torrent methods.
+        // The token is live in this process: regenerate writes the file AND the cell the
+        // running listener reads, so the new token is enforced on the next request with no
+        // restart and no rebind. `settings_rpc` keeps its own arm for the WebUI page, where
+        // there is no such cell to write.
+        "bridgeRegenerate" => {
+            let r = bridge_regenerate(ctx).map_err(|e| (-32000, e));
+            if r.is_ok() {
+                mark_sync_dirty(ctx, method, &params);
+            }
+            r
+        }
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
-        | "videoDownload" | "bridgeRegenerate" | "feedbackSend" | "settingsExport"
-        | "settingsImport" | "ytDlpStatus" | "ytDlpInstall" | "thumbnailGet" => {
+        | "videoDownload" | "feedbackSend" | "settingsExport" | "settingsImport"
+        | "ytDlpStatus" | "ytDlpInstall" | "thumbnailGet" => {
             let r = settings_rpc(method, &params, engine).map_err(|e| (-32000, e));
             if r.is_ok() {
                 mark_sync_dirty(ctx, method, &params);
@@ -1416,6 +1491,34 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
 /// — dirty them by hand so /sync never misses them. settingsWrite is not an item
 /// change; it bumps the revision under the reserved key "settings" so pollers re-pull
 /// settings after a write (declared, not invented).
+/// `bridgeRegenerate` on a live listener: a fresh token is persisted to the file the host
+/// reads AND written into the cell every connection checks, so it is enforced on the next
+/// request. Nothing is restarted and the listener keeps its port, which is the point - the
+/// extension is pinned to that port and a rebind would move it out from under the browser.
+pub fn regenerate_token(
+    engine: &Arc<Mutex<DownloadEngine>>,
+    cell: &Arc<std::sync::RwLock<String>>,
+) -> Result<serde_json::Value, String> {
+    let data_dir = engine.lock().unwrap().data_dir.clone();
+    let token = generate_token();
+    let path = data_dir.join(BRIDGE_TOKEN_FILE);
+    write_token_file(&path, &token).map_err(|e| format!("cannot write the token file: {e}"))?;
+    let mut live = cell
+        .write()
+        .map_err(|_| "the bridge token cell is poisoned".to_string())?;
+    *live = token;
+    drop(live);
+    Ok(serde_json::json!({
+        "regenerated": true,
+        "tokenFile": path.to_string_lossy(),
+        "live": true,
+    }))
+}
+
+fn bridge_regenerate(ctx: &BridgeCtx) -> Result<serde_json::Value, String> {
+    regenerate_token(&ctx.engine, &ctx.token)
+}
+
 fn mark_sync_dirty(ctx: &BridgeCtx, method: &str, params: &serde_json::Value) {
     match method {
         "moveRename" | "queueMove" | "itemMeta" | "itemSetTags" | "itemSetCategory"
@@ -2539,6 +2642,10 @@ pub fn settings_rpc(
             let path = data_dir.join(BRIDGE_TOKEN_FILE);
             write_token_file(&path, &token)
                 .map_err(|e| format!("cannot write the token file: {e}"))?;
+            // Only reachable when this process has no bridge listener at all (the WebUI
+            // page with AFRAIM72_BRIDGE=0): there is no live cell to write, so the token
+            // file changes and the caveat is exactly true. With a listener, the page goes
+            // through `regenerate_token` and the new token is live.
             Ok(serde_json::json!({
                 "regenerated": true,
                 "tokenFile": path.to_string_lossy(),
@@ -3567,6 +3674,7 @@ mod tests {
             sync: Arc::new(SyncTracker::new()),
             guard: Arc::new(AuthGuard::new()),
             opts: BridgeOptions::default(),
+            token: Arc::new(std::sync::RwLock::new(String::new())),
         }
     }
 
@@ -4961,13 +5069,138 @@ mod tests {
             !reply.contains(&new_token),
             "token must not be echoed: {reply}"
         );
-        // the honest note about the running bridge is exact
+        // the reply says the token is live rather than carrying the old restart caveat:
+        // the dispatch path writes the cell the running listener reads
+        assert_eq!(v["result"]["live"], true, "{v}");
         assert!(
-            v["result"]["note"]
-                .as_str()
-                .unwrap_or("")
-                .contains("old token until restart"),
-            "{v}"
+            v["result"].get("note").is_none(),
+            "no restart caveat on the live path: {v}"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_regenerated_token_is_live_without_a_restart() {
+        let (d, engine, torrents, events) = rig("regen-live");
+        let port = free_port();
+        let token_a = generate_token();
+        let h = start_on_port(
+            port as i32,
+            &token_a,
+            engine.clone(),
+            torrents.clone(),
+            events.clone(),
+            BridgeOptions::default(),
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let (code, text) = authed_rpc(port, &token_a, "bridgeInfo", serde_json::json!({}));
+        assert_eq!(code, 200, "{text}");
+        // regenerate over the live listener, authenticating with the token it started with
+        let (code, text) = authed_rpc(port, &token_a, "bridgeRegenerate", serde_json::json!({}));
+        assert_eq!(code, 200, "{text}");
+        let new_token = std::fs::read_to_string(d.join(BRIDGE_TOKEN_FILE))
+            .unwrap()
+            .trim()
+            .to_string();
+        assert_ne!(new_token, token_a);
+        assert_eq!(new_token.len(), 64);
+        // the OLD token is refused on the very next request, and the NEW one works: no
+        // restart, no rebind, and the listener never left its port
+        let (code_old, text_old) = authed_rpc(port, &token_a, "bridgeInfo", serde_json::json!({}));
+        assert_eq!(code_old, 401, "the old token must be dead: {text_old}");
+        let (code_new, text_new) =
+            authed_rpc(port, &new_token, "bridgeInfo", serde_json::json!({}));
+        assert_eq!(code_new, 200, "the new token must work: {text_new}");
+        assert_eq!(h.port, port as i32, "the listener kept its port");
+        h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn the_page_path_makes_the_token_live_too() {
+        // What the WebUI page does now: it holds the cell the listener reads and regenerates
+        // through it, so pressing Regenerate on that page cannot lock the extension out.
+        let (d, engine, torrents, events) = rig("page-live");
+        let port = free_port();
+        let token_a = generate_token();
+        let h = start_on_port(
+            port as i32,
+            &token_a,
+            engine.clone(),
+            torrents.clone(),
+            events.clone(),
+            BridgeOptions::default(),
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let v = regenerate_token(&engine, &h.token).unwrap();
+        assert_eq!(v["live"], true, "{v}");
+        let new_token = std::fs::read_to_string(d.join(BRIDGE_TOKEN_FILE))
+            .unwrap()
+            .trim()
+            .to_string();
+        let (code_old, _) = authed_rpc(port, &token_a, "bridgeInfo", serde_json::json!({}));
+        assert_eq!(code_old, 401, "the old token is dead on the page path too");
+        let (code_new, text) = authed_rpc(port, &new_token, "bridgeInfo", serde_json::json!({}));
+        assert_eq!(code_new, 200, "{text}");
+        h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn stop_frees_the_port_the_bridge_was_serving() {
+        let (d, engine, torrents, events) = rig("stop-port");
+        let port = free_port();
+        let h = start_on_port(
+            port as i32,
+            &generate_token(),
+            engine,
+            torrents,
+            events,
+            BridgeOptions::default(),
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        // the accept loop polls, so give it a beat to notice and drop the listener
+        let mut bound = None;
+        for _ in 0..20 {
+            match TcpListener::bind(("127.0.0.1", port)) {
+                Ok(l) => {
+                    bound = Some(l);
+                    break;
+                }
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            }
+        }
+        assert!(
+            bound.is_some(),
+            "the port {port} must be bindable again after stop"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_busy_port_fails_loudly_instead_of_walking_to_the_next_one() {
+        let (d, engine, torrents, events) = rig("busy-port");
+        let port = free_port();
+        // something else owns the port, exactly like a webui that is already running
+        let _hold = TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let err = start_on_port(
+            port as i32,
+            &generate_token(),
+            engine,
+            torrents,
+            events,
+            BridgeOptions::default(),
+        )
+        .err()
+        .expect("a busy port must be an error, not a silent move to port+1");
+        assert!(err.contains("could not bind"), "{err}");
+        assert!(
+            err.contains(&port.to_string()),
+            "the error names the port it wanted: {err}"
         );
         std::fs::remove_dir_all(d).ok();
     }

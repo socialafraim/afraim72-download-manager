@@ -18,6 +18,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+/// The live bridge token cell, once this process has started a listener. One process, one
+/// bridge (the single-instance rule is the app's, not this server's), so one cell.
+static LIVE_TOKEN: std::sync::OnceLock<Arc<std::sync::RwLock<String>>> = std::sync::OnceLock::new();
+
 /// Cap on concurrently registered torrent jobs (completed/paused ones included —
 /// the manager refuses beyond this until a job is removed).
 const MAX_TORRENT_JOBS: usize = 16;
@@ -526,7 +530,16 @@ fn main() {
             events.clone(),
             afraim72_core::browser_api::BridgeOptions { hidden },
         ) {
-            Ok(_) => println!("bridge listening on 127.0.0.1:{port} (token written to data dir)"),
+            Ok(h) => {
+                // The page's Regenerate has to reach the same live cell the listener reads,
+                // or pressing it on this page would write a new token file and leave the
+                // running bridge answering the old one - which locks the extension out.
+                LIVE_TOKEN.set(h.token.clone()).ok();
+                println!(
+                    "bridge listening on 127.0.0.1:{} (token written to data dir)",
+                    h.port
+                );
+            }
             Err(e) => eprintln!("bridge start failed: {e}"),
         }
         // R8 (audit D-7): user-only permissions on the token file
@@ -1061,9 +1074,16 @@ fn dispatch_rpc(
         // R2-03: same engine+settings surface as the bridge, shared verbatim
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
-        | "videoDownload" | "bridgeRegenerate" | "feedbackSend" => {
+        | "videoDownload" | "feedbackSend" => {
             afraim72_core::browser_api::settings_rpc(method, &params, engine)
         }
+        // The token this process's listener is checking lives in one cell; regenerate through
+        // it so the new token takes effect without a restart. With no listener (bridge
+        // disabled) there is nothing live to write, and the shared surface says so.
+        "bridgeRegenerate" => match LIVE_TOKEN.get() {
+            Some(cell) => afraim72_core::browser_api::regenerate_token(engine, cell),
+            None => afraim72_core::browser_api::settings_rpc(method, &params, engine),
+        },
         // R3 transfer: the same R7–R10 reconciliation surface as the bridge, shared verbatim
         "statsGet"
         | "listSearch"
