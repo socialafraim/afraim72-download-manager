@@ -2471,19 +2471,7 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     body = body.push(hero);
 
     body = body.push(row_of(
-        order(
-            app.rtl(),
-            vec![
-                bold(app.tr("t.active-now"), 13.5, TXT),
-                filler(),
-                txt_c(
-                    app.tr("t.see-all")
-                        .replace("{0}", &app.items.len().to_string()),
-                    11.5,
-                    ACC,
-                ),
-            ],
-        ),
+        order(app.rtl(), vec![bold(app.tr("t.active-now"), 13.5, TXT)]),
         0.0,
     ));
 
