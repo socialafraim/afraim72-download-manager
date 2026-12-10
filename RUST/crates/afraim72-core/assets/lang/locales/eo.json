@@ -486,8 +486,8 @@
   "t.installed": "installed —",
   "t.installed-2": "installed {0}",
   "t.installed-7-1": "installed 9.1",
-  "t.installed-stable-2026-10-30": "installed stable@2026.10.30",
-  "t.installed-stable-2026-10-30-checked-live-against": "installed stable@2026.10.30 · checked live against GitHub",
+  "t.installed-stable-2026-10-30": "installed (latest)",
+  "t.installed-stable-2026-10-30-checked-live-against": "installed (latest) · checked live against GitHub",
   "t.instapay-afraim70-instapay-ipn-eg-s-afraim70": "InstaPay: <b>afraim70@instapay</b> · ipn.eg/S/afraim70",
   "t.interface-honesty-recorded-decision": "Interface honesty (recorded decision):",
   "t.interface-honesty-recorded-decision-the-torrent": "<b>Interface honesty (recorded decision):</b> the Torrent tab shows <b>static source data only</b> from <span class=\"mono ltr\">torrent_meta</span> — trackers of the ‎.torrent‎ and ‎tr=‎ of the magnet, literally; ‎[]‎ only if the source has no trackers. Live-state fields (announce/seeds/peers/recheck) are gated on the <b>live torrent manager</b> — the recorded open item (master plan §4.4) — and are never invented.",
@@ -1079,5 +1079,5 @@
   "t.youtube": "YouTube",
   "t.youtube-com-pill": "youtube.com — Pill",
   "t.yt-dlp": "yt-dlp",
-  "t.yt-dlp-2026-10-30": "yt-dlp 2026.10.30"
+  "t.yt-dlp-2026-10-30": "yt-dlp"
 }

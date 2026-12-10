@@ -6772,7 +6772,7 @@
     ]
   },
   "t.installed-stable-2026-10-30": {
-    "en": "installed stable@2026.10.30",
+    "en": "installed (latest)",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -6782,7 +6782,7 @@
     ]
   },
   "t.installed-stable-2026-10-30-checked-live-against": {
-    "en": "installed stable@2026.10.30 · checked live against GitHub",
+    "en": "installed (latest) · checked live against GitHub",
     "sites": [
       {
         "file": "RUST/web/index.html",
@@ -13854,7 +13854,7 @@
     ]
   },
   "t.yt-dlp-2026-10-30": {
-    "en": "yt-dlp 2026.10.30",
+    "en": "yt-dlp",
     "sites": [
       {
         "file": "RUST/web/index.html",
