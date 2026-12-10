@@ -3946,7 +3946,6 @@ fn view(app: &App) -> Element<'_, Msg> {
         Container::new(Element::from(iced::widget::stack(layers)))
             .width(Length::Fill)
             .height(Length::Fill)
-            .padding(24)
             .style(|_t: &Theme| container::Style {
                 background: Some(BG.into()),
                 ..Default::default()
