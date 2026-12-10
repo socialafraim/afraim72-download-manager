@@ -422,6 +422,9 @@ pub enum Msg {
     CtxRemoveGo,
     /// Open the item's own folder in the platform's file manager.
     CtxOpenFolder(String),
+    /// Open the downloaded file itself, through the engine's `openFile` (browser_api.rs:1160),
+    /// which opens the item's own full_path - nothing here builds a path of its own.
+    CtxOpenFile(String),
     /// Move to queue: the menu turns into the engine's own queue list.
     CtxQueue,
     /// Put the item in that queue (`queueMove`, browser_api.rs:2395).
@@ -3996,6 +3999,14 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::Cursor(x, y) => app.cursor = (x, y),
+        Msg::CtxOpenFile(id) => {
+            if let Err(e) = app.src.rpc("openFile", serde_json::json!({ "id": id })) {
+                app.notice = Some((true, e));
+            }
+            app.ctx = None;
+            app.ctx_confirm = false;
+            app.ctx_queue = false;
+        }
         Msg::CtxOpen(id) => {
             app.ctx = Some((id, app.cursor.0, app.cursor.1));
             app.ctx_confirm = false;
@@ -9459,16 +9470,20 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
         );
     }
     let mut items: Vec<Element<'static, Msg>> = vec![
+        // Open goes through the engine: `openFile` opens the item's full_path, so a folder
+        // the engine has not reported leaves the line grey.
         ctx_item(
             app,
             CtxLine {
                 label: app.tr("t.open"),
-                live: false,
+                live: item
+                    .map(|i| !i.folder.is_empty() && !i.name.is_empty())
+                    .unwrap_or(false),
                 hl: false,
                 danger: false,
                 shortcut: None,
                 chevron: false,
-                msg: None,
+                msg: Some(Msg::CtxOpenFile(id.clone())),
             },
         ),
         ctx_item(
@@ -14778,11 +14793,16 @@ mod settings_write_tests {
     /// A source that answers every call and keeps what it was asked, so a test reads the
     /// writes the dialog made instead of trusting that they happened.
     #[derive(Clone, Default)]
-    struct Recorder(std::sync::Arc<Mutex<Vec<(String, serde_json::Value)>>>);
+    pub(super) struct Recorder(std::sync::Arc<Mutex<Vec<(String, serde_json::Value)>>>);
 
     impl Recorder {
+        /// Every call the interface made, in the order it made them.
+        pub(super) fn calls(&self) -> Vec<(String, serde_json::Value)> {
+            self.0.lock().expect("the log is not poisoned").clone()
+        }
+
         /// The patch of every settingsWrite the dialog sent, in the order it sent them.
-        fn patches(&self) -> Vec<serde_json::Value> {
+        pub(super) fn patches(&self) -> Vec<serde_json::Value> {
             self.0
                 .lock()
                 .expect("the log is not poisoned")
@@ -14798,7 +14818,24 @@ mod settings_write_tests {
             "0.0.0".to_string()
         }
         fn items(&self) -> Vec<Item> {
-            Vec::new()
+            // One finished row, so the context menu has an item to act on.
+            vec![Item {
+                id: "1".to_string(),
+                name: "a.bin".to_string(),
+                host: "cdn.example.com".to_string(),
+                url: "https://cdn.example.com/a.bin".to_string(),
+                size: 1024,
+                state: "Completed".to_string(),
+                progress: 1.0,
+                speed_bps: 0,
+                parts: 1,
+                seg_frac: vec![1.0],
+                seg_bytes: vec![(1024, 1024)],
+                resumable: true,
+                queue: "Main".to_string(),
+                folder: "D:\\Downloads".to_string(),
+                limit_bps: 0,
+            }]
         }
         fn speed_bps(&self) -> u64 {
             0
@@ -14840,7 +14877,7 @@ mod settings_write_tests {
         }
     }
 
-    fn boot_with(src: Box<dyn Source>) -> App {
+    pub(super) fn boot_with(src: Box<dyn Source>) -> App {
         let _guard = BOOT_LOCK.lock().expect("the boot lock is not poisoned");
         let boot: Boot = (
             src,
@@ -14907,6 +14944,60 @@ mod settings_write_tests {
             rec.patches().is_empty(),
             "OK wrote settings nobody changed: {:?}",
             rec.patches()
+        );
+    }
+}
+
+#[cfg(test)]
+mod ctx_open_tests {
+    //! The row menu's Open line. The engine answers `openFile` with the item's own full_path,
+    //! so the line is live exactly when the engine has reported that the item has a folder and
+    //! a name - and pressing it asks the engine, rather than opening a path built here.
+
+    use super::settings_write_tests::{boot_with, Recorder};
+    use super::*;
+
+    /// Pressing Open asks the engine and closes the menu behind it.
+    #[test]
+    fn open_asks_the_engine_and_closes_the_menu() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        let _ = update(&mut app, Msg::CtxOpen("1".to_string()));
+        assert_eq!(
+            app.ctx,
+            Some(("1".to_string(), 0.0, 0.0)),
+            "the menu opens on the row"
+        );
+        let _ = update(&mut app, Msg::CtxOpenFile("1".to_string()));
+        let calls = rec.calls();
+        assert!(
+            calls.iter().any(|(m, p)| m == "openFile" && p["id"] == "1"),
+            "Open did not ask the engine: {calls:?}"
+        );
+        assert_eq!(app.ctx, None, "the menu closes once the engine is asked");
+    }
+
+    /// The line is wired to that message and its liveness comes from the item the engine
+    /// reported. Before this, Open was grey and sent nothing.
+    #[test]
+    fn the_menu_line_is_live_and_wired_to_the_engine() {
+        let src = include_str!("view.rs");
+        let body = src
+            .split("mod ctx_open_tests")
+            .next()
+            .expect("view.rs has a body before its tests");
+        let line = body
+            .split("fn ctx_layer(app: &App)")
+            .nth(1)
+            .and_then(|rest| rest.split("Msg::CtxQueue =>").next())
+            .expect("view.rs has a ctx_layer");
+        assert!(
+            line.contains("msg: Some(Msg::CtxOpenFile("),
+            "the Open line is not wired to the engine"
+        );
+        assert!(
+            line.contains("!i.folder.is_empty() && !i.name.is_empty()"),
+            "the Open line's liveness is not the engine's own answer"
         );
     }
 }
