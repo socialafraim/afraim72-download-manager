@@ -1055,6 +1055,7 @@
   "t.setup-exe": "setup.exe",
   "t.setup-exe-2": "Setup.exe",
   "t.share-ratio": "Deelverhouding",
+  "t.shell-engine-did-not-start": "De engine is niet gestart: {0}",
   "t.shell-toast-download-done": "Download voltooid: {0}",
   "t.shell-toast-failed": "{0} mislukt — {1}",
   "t.shell-ui-server-failed": "AFRAIM72 kon zijn lokale UI-server niet starten: {0}",

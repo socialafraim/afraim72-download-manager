@@ -1055,6 +1055,7 @@
   "t.setup-exe": "setup.exe",
   "t.setup-exe-2": "Setup.exe",
   "t.share-ratio": "Paylaşım oranı",
+  "t.shell-engine-did-not-start": "Motor başlatılamadı: {0}",
   "t.shell-toast-download-done": "İndirme tamamlandı: {0}",
   "t.shell-toast-failed": "{0} başarısız — {1}",
   "t.shell-ui-server-failed": "AFRAIM72 yerel arayüz sunucusunu başlatamadı: {0}",

@@ -1055,6 +1055,7 @@
   "t.setup-exe": "setup.exe",
   "t.setup-exe-2": "Setup.exe",
   "t.share-ratio": "Ratio de compartición",
+  "t.shell-engine-did-not-start": "El motor no se inició: {0}",
   "t.shell-toast-download-done": "Descarga completada: {0}",
   "t.shell-toast-failed": "{0} falló — {1}",
   "t.shell-ui-server-failed": "AFRAIM72 no pudo iniciar su servidor local de interfaz: {0}",

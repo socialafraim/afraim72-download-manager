@@ -1055,6 +1055,7 @@
   "t.setup-exe": "setup.exe",
   "t.setup-exe-2": "Setup.exe",
   "t.share-ratio": "Poměr sdílení",
+  "t.shell-engine-did-not-start": "Jádro se nespustilo: {0}",
   "t.shell-toast-download-done": "Stahování dokončeno: {0}",
   "t.shell-toast-failed": "{0} selhalo — {1}",
   "t.shell-ui-server-failed": "AFRAIM72 nedokázal spustit svůj místní server rozhraní: {0}",

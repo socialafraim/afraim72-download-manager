@@ -1055,6 +1055,7 @@
   "t.setup-exe": "setup.exe",
   "t.setup-exe-2": "Setup.exe",
   "t.share-ratio": "نسبة المشاركة",
+  "t.shell-engine-did-not-start": "المحرك لم يبدأ: {0}",
   "t.shell-toast-download-done": "اكتمل التنزيل: {0}",
   "t.shell-toast-failed": "فشل {0} — {1}",
   "t.shell-ui-server-failed": "تعذّر على AFRAIM72 تشغيل خادم الواجهة المحلي: {0}",

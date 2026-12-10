@@ -11430,6 +11430,12 @@
       }
     ]
   },
+  "t.shell-engine-did-not-start": {
+    "en": "The engine did not start: {0}",
+    "sites": [
+      "native-shell"
+    ]
+  },
   "t.shell-toast-download-done": {
     "en": "Download complete: {0}",
     "sites": [
