@@ -7087,15 +7087,9 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                     2.0,
                 ),
                 filler(),
-                chip(
-                    match item.state.as_str() {
-                        "Downloading" => app.tr("t.status-receiving-data"),
-                        "Paused" => app.tr("t.paused"),
-                        "Queued" => app.tr("t.queued-2"),
-                        other => state_label(|k| app.tr(k), other),
-                    },
-                    None,
-                ),
+                // The head's chip is the state's own word ("Downloading"), while the Status
+                // row below says "Receiving data...". Two strings for two jobs.
+                chip(state_label(|k| app.tr(k), &item.state), None),
                 Element::from(
                     button(txt_c("✕", 13.0, TXT3))
                         .padding([4, 7])
@@ -7320,14 +7314,28 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                             app.rtl(),
                             vec![
                                 txt_c(app.tr("t.status"), 11.0, TXT3),
-                                chip(
-                                    match item.state.as_str() {
-                                        "Downloading" => app.tr("t.status-receiving-data"),
-                                        "Paused" => app.tr("t.paused"),
-                                        "Queued" => app.tr("t.queued-2"),
-                                        other => state_label(|k| app.tr(k), other),
-                                    },
-                                    None,
+                                // The reference's row is a dot and plain text
+                                // (index.html:2018: `<b class="pdstatus">` holding the
+                                // pulsing dot plus "Receiving data..."), not a chip: the chip
+                                // belongs to the dialog head.
+                                row_of(
+                                    order(
+                                        app.rtl(),
+                                        vec![
+                                            Element::from(
+                                                Container::new(text(" "))
+                                                    .width(Length::Fixed(7.0))
+                                                    .height(Length::Fixed(7.0))
+                                                    .style(|_t: &Theme| container::Style {
+                                                        background: Some(ACC.into()),
+                                                        border: iced::border::rounded(99),
+                                                        ..Default::default()
+                                                    }),
+                                            ),
+                                            txt_c(app.tr("t.status-receiving-data"), 11.5, TXT),
+                                        ],
+                                    ),
+                                    6.0,
                                 ),
                             ],
                         ),
