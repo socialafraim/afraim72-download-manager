@@ -411,6 +411,10 @@ pub enum Msg {
     CtxOpen(String),
     /// Any press anywhere else closes it.
     CtxClose,
+    /// Remove, from the row's own menu. A running item asks first; anything else goes.
+    CtxRemove(String),
+    /// The confirm card's own button: the item is being removed from the list.
+    CtxRemoveGo,
     Screen(Screen),
     Lang(String),
     TogglePause(String, bool),
@@ -614,6 +618,8 @@ pub struct App {
     /// The row context menu: the item it belongs to and where it was opened, in window
     /// coordinates. None means no menu (index.html:559 #ctxmenu).
     ctx: Option<(String, f32, f32)>,
+    /// The menu's Remove on a running item asks before it removes; this is that ask.
+    ctx_confirm: bool,
     /// The pointer, kept from the last cursor event so CtxOpen knows where it happened.
     cursor: (f32, f32),
     pd_tab: u8,
@@ -3190,6 +3196,7 @@ impl App {
             pd_item: None,
             pd_more: true,
             ctx: None,
+            ctx_confirm: false,
             cursor: (0.0, 0.0),
             pd_tab: 0,
             pd_limit_mb: 10,
@@ -3272,9 +3279,17 @@ impl App {
                 // "x,y" in the frame's own pixels: the page places its menu from the app
                 // rect, which the crop does not start at, so the harness owns the numbers
                 // and the two halves sit in the same place.
-                let mut it = at.split(',').filter_map(|v| v.trim().parse::<f32>().ok());
-                let x = it.next().unwrap_or(0.0);
-                let y = it.next().unwrap_or(0.0);
+                let mut parts = at.split(',');
+                let x = parts
+                    .next()
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0.0);
+                let y = parts
+                    .next()
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0.0);
+                // A third field, "confirm", opens the Remove ask instead of the menu.
+                app.ctx_confirm = parts.next().map(|v| v.trim() == "confirm").unwrap_or(false);
                 app.ctx = Some((id, x, y));
             }
         }
@@ -3613,6 +3628,17 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.sel_fresh = true;
         }
         Msg::Key(iced::keyboard::Event::KeyPressed { key, .. }) => {
+            if matches!(
+                key,
+                iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
+            ) && app.dialog.is_none()
+                && app.ctx.is_some()
+            {
+                // Del over an open row menu is the shortcut that menu prints.
+                if let Some((id, _, _)) = app.ctx.clone() {
+                    return update(app, Msg::CtxRemove(id));
+                }
+            }
             if matches!(
                 key,
                 iced::keyboard::Key::Named(iced::keyboard::key::Named::Delete)
@@ -3993,8 +4019,32 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::Cursor(x, y) => app.cursor = (x, y),
-        Msg::CtxOpen(id) => app.ctx = Some((id, app.cursor.0, app.cursor.1)),
-        Msg::CtxClose => app.ctx = None,
+        Msg::CtxOpen(id) => {
+            app.ctx = Some((id, app.cursor.0, app.cursor.1));
+            app.ctx_confirm = false;
+        }
+        Msg::CtxClose => {
+            app.ctx = None;
+            app.ctx_confirm = false;
+        }
+        Msg::CtxRemove(id) => {
+            let running = app
+                .items
+                .iter()
+                .find(|i| i.id == id)
+                .map(|i| i.state == "Downloading")
+                .unwrap_or(false);
+            if running {
+                app.ctx_confirm = true;
+            } else {
+                remove_item(app, &id);
+            }
+        }
+        Msg::CtxRemoveGo => {
+            if let Some((id, _, _)) = app.ctx.clone() {
+                remove_item(app, &id);
+            }
+        }
         Msg::ShowItem(id) => {
             app.ctx = None;
             app.pd_item = Some(id);
@@ -9150,6 +9200,25 @@ fn menu_rule() -> Element<'static, Msg> {
     }))
 }
 
+/// Removes one download from the list, the same engine call the Delete dialog makes
+/// (`remove` with `withFiles: false`, which forgets the entry and leaves the file on disk -
+/// the scope the menu's own Remove states, since a menu line is not the place to choose
+/// between three scopes). The menu closes and the list is re-read.
+fn remove_item(app: &mut App, id: &str) {
+    if let Err(e) = app.src.rpc(
+        "remove",
+        serde_json::json!({ "id": id, "withFiles": false }),
+    ) {
+        app.notice = Some((true, e));
+    }
+    if app.dl_sel.as_deref() == Some(id) {
+        app.dl_sel = None;
+    }
+    app.ctx = None;
+    app.ctx_confirm = false;
+    app.refresh();
+}
+
 /// One line of the row context menu. `#ctxmenu .ci` (index.html:562): 8/12 padding, 8px
 /// radius, 12.5px, with the shortcut pushed to the far edge; `.dis` is #BCC4D4 and takes no
 /// clicks, `.hl` is the accent tint, `.danger` the bad ink.
@@ -9229,6 +9298,68 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
     let paused = item.map(|i| i.state == "Paused").unwrap_or(false);
     let rule = || Element::from(Container::new(hline()).padding([6, 4]));
 
+    if app.ctx_confirm {
+        // A menu line is not a place to choose between the Delete dialog's three scopes, so
+        // the menu's Remove states its one scope here and asks only when the download is
+        // still running - where removing it loses work in progress.
+        let name = item.map(|i| i.name.clone()).unwrap_or_default();
+        let card = Element::from(
+            Container::new(col_of(
+                vec![
+                    bold(app.tr("t.remove-download"), 12.5, TXT),
+                    txt_c(ltr_run(&name), 11.0, TXT3),
+                    txt_c(
+                        app.tr("t.afraim72-forgets-the-download-files-stay-on-disk"),
+                        10.5,
+                        TXT3,
+                    ),
+                    row_of(
+                        order(
+                            app.rtl(),
+                            vec![
+                                filler(),
+                                btn(app.tr("t.remove"), true, Msg::CtxRemoveGo),
+                                btn(app.tr("t.cancel"), false, Msg::CtxClose),
+                            ],
+                        ),
+                        8.0,
+                    ),
+                ],
+                8.0,
+            ))
+            .width(Length::Fixed(300.0))
+            .padding(12)
+            .style(|_t: &Theme| container::Style {
+                background: Some(CARD.into()),
+                border: iced::border::rounded(13).width(1.0).color(LINE),
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.20),
+                    offset: iced::Vector::new(0.0, 20.0),
+                    blur_radius: 50.0,
+                },
+                ..Default::default()
+            }),
+        );
+        let max_x = (app.win_w - 300.0 - 8.0).max(8.0);
+        let max_y = (app.win_h - 200.0).max(8.0);
+        return Element::from(
+            Container::new(
+                Container::new(card)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Alignment::Start)
+                    .align_y(Alignment::Start)
+                    .padding(iced::Padding {
+                        top: y.min(max_y).max(8.0),
+                        right: 0.0,
+                        bottom: 0.0,
+                        left: x.min(max_x).max(8.0),
+                    }),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill),
+        );
+    }
     let mut items: Vec<Element<'static, Msg>> = vec![
         ctx_item(
             app,
@@ -9306,12 +9437,12 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
         ctx_item(
             app,
             app.tr("t.remove"),
-            false,
+            true,
             false,
             true,
             Some(app.tr("t.del")),
             false,
-            None,
+            Some(Msg::CtxRemove(id.clone())),
         ),
         ctx_item(
             app,

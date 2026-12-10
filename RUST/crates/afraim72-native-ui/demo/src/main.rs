@@ -1,4 +1,27 @@
 //! The demo binary: the real view code and the real text layer, a fixture engine.
+//!
+//! # The harness's own variables, in one place
+//!
+//! Every AFRAIM72_* variable below exists for the side-by-side pair (see the harness that
+//! drives it) and none of them is read unless it is set, so the shipped binary ignores all
+//! of them.
+//!
+//! - `AFRAIM72_WINDOW` - `WxH`, the window size the pair is composed at (1200x923).
+//! - `AFRAIM72_UI_LANG` - the interface language for the run, `en` or `ar`.
+//! - `AFRAIM72_LANG_DIR` - the catalogue directory, so the demo reads the same packs.
+//! - `AFRAIM72_DATA_DIR` - where the fixture keeps its own files.
+//! - `AFRAIM72_SCENE=1` - the reference's sample values in the dialogs, so a pair is one
+//!   picture rather than two.
+//! - `AFRAIM72_DIALOG` - which dialog opens on the first frame: 1 URL, 2 torrent,
+//!   3 torrent content, 5 video info, 6 grabber, 7 no space, 8 changed, 9 progress,
+//!   10 settings, 11 scheduler.
+//! - `AFRAIM72_PD_TAB` / `AFRAIM72_SET_PAGE` - which tab of the progress dialog or which
+//!   settings page opens with it.
+//! - `AFRAIM72_MINI=1` - the mini monitor's own sample rate history.
+//! - `AFRAIM72_CTX` - `x,y[,confirm]`: opens the row context menu on the first item at that
+//!   point in the frame, or its Remove ask when the third field is `confirm`. The page places
+//!   its menu from the app rect, which the crop does not start at, so the position belongs to
+//!   the harness and not to the interface.
 
 #[path = "../../../afraim72-core/src/i18n/mod.rs"]
 pub mod i18n;
