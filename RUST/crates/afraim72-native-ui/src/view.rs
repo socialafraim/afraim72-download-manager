@@ -3147,13 +3147,15 @@ impl App {
     /// environment variable, and the default — nothing set — has to leave the window exactly as
     /// it was before the hook existed. Kept in one function so that default is provable by a
     /// test instead of being inferred from six inline `if`s.
+    #[cfg(debug_assertions)]
     fn proof_hook_enabled(value: Option<&str>) -> bool {
-        cfg!(debug_assertions) && value.is_some()
+        value.is_some()
     }
 
     /// The value of a proof-hook variable, or `None`. Every window hook reads its variable here,
     /// so a release build reads no environment at all and an unset one leaves the window on the
     /// path it took before the hook existed.
+    #[cfg(debug_assertions)]
     fn proof_hook_var(name: &str) -> Option<String> {
         std::env::var(name)
             .ok()
@@ -14149,7 +14151,7 @@ mod parity_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, debug_assertions))]
 mod proof_hook_tests {
     use super::App;
 
