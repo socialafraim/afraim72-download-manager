@@ -101,15 +101,59 @@ for (const k of used) if (!enSet.has(k)) errors.push(`key used in the UI but mis
 // cross-checked in both directions, so neither can drift away from the other. A tree without the
 // Rust i18n module (this tooling's own branch) cross-checks against the checked-in mirror, and the
 // mirror and the Rust list must agree whenever both are present.
-// FOLLOW-UP: a hand-written list can only ever agree with itself. Once the interface sources are on
-// the loader branch, replace the const (and this read) with a scan of the Rust sources that
-// reference catalog keys, so this check measures use instead of a declaration.
+// The native-ui half is still a declaration cross-check, on purpose: NATIVE_UI_KEYS is the
+// contract the interface is built against, and both sides must name the same keys. The
+// native-shell half below no longer trusts a declaration; it reads the sources.
 const catalogBuild = JSON.parse(fs.readFileSync(CATALOG, 'utf8'));
 const nativeSite = (site) => Object.entries(catalogBuild)
   .filter(([, v]) => v && typeof v === 'object' && (v.sites || []).includes(site))
   .map(([k]) => k);
 const catUi = nativeSite('native-ui');
 const catShell = nativeSite('native-shell');
+
+// ---- who actually names a key in Rust
+// A `sites` tag is a declaration: it says who is meant to paint a key, not who does. The
+// native-shell warning trusted it and kept reporting keys as unconsumed while the shell named
+// them, so the evidence now comes from the sources. Comments and #[cfg(test)] modules are
+// stripped first: a key a test asserts on is not a key a screen paints, and NATIVE_UI_KEYS is a
+// list of names rather than a use.
+function rustSources(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 'target') out.push(...rustSources(p)); continue; }
+    if (e.name.endsWith('.rs')) out.push(p);
+  }
+  return out;
+}
+function stripRust(src) {
+  let s = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
+  s = s.replace(/pub const NATIVE_UI_KEYS: &\[&str\] = &\[[\s\S]*?\];/g, ' ');
+  for (let i = s.indexOf('#[cfg(test)]'); i !== -1; i = s.indexOf('#[cfg(test)]')) {
+    const open = s.indexOf('{', i);
+    if (open === -1) { s = s.slice(0, i); break; }
+    let depth = 0;
+    let j = open;
+    for (; j < s.length; j++) {
+      if (s[j] === '{') depth++;
+      else if (s[j] === '}' && --depth === 0) { j++; break; }
+    }
+    s = s.slice(0, i) + ' ' + s.slice(j);
+  }
+  return s;
+}
+function rustKeyUses() {
+  const uses = new Map();
+  for (const file of rustSources(path.join(REPO, 'RUST', 'crates'))) {
+    const rel = path.relative(REPO, file);
+    for (const m of stripRust(fs.readFileSync(file, 'utf8')).matchAll(/"(t\.[a-z0-9-]+)"/g)) {
+      if (!uses.has(m[1])) uses.set(m[1], []);
+      if (!uses.get(m[1]).includes(rel)) uses.get(m[1]).push(rel);
+    }
+  }
+  return uses;
+}
 
 const rustNative = [];
 const crates = path.join(REPO, 'RUST', 'crates');
@@ -236,7 +280,15 @@ for (const k of pendingKeys) {
 }
 if (pendingKeys.size) warnings.push(`${pendingKeys.size} key(s) asked for by the interface are declared in pending-consumer.json because this tree's page does not paint them yet: ${[...pendingKeys].join(' ')}`);
 for (const k of bothKeys) warnings.push(`key painted by the page and also declared native: ${k}`);
-if (catShell.length) warnings.push(`${catShell.length} native-shell key(s) are declared by the catalog with no consumer in this tree yet (the tray and shell port belongs to the interface): ${catShell.join(' ')}`);
+const rustUses = rustKeyUses();
+const shellNamed = catShell.filter((k) => rustUses.has(k));
+const shellOrphan = catShell.filter((k) => !rustUses.has(k));
+if (catShell.length && rustUses.size === 0) {
+  warnings.push(`${catShell.length} native-shell key(s) cannot be checked for a consumer: this tree carries no Rust sources, so the catalog's sites tag is the only evidence: ${catShell.join(' ')}`);
+} else if (shellOrphan.length) {
+  warnings.push(`${shellOrphan.length} native-shell key(s) have no consumer: no Rust source names them and the page does not paint them: ${shellOrphan.join(' ')}`);
+}
+if (shellNamed.length) console.log(`${shellNamed.length} native-shell key(s) a Rust source names: ${shellNamed.map((k) => `${k} (${rustUses.get(k).join(', ')})`).join(' · ')}\n`);
 
 // ---- the allow-list audit: every excuse carries a narrow category, and a sentence is not one
 const allowDoc = JSON.parse(fs.readFileSync(path.join(META, 'allow-english.json'), 'utf8'));
