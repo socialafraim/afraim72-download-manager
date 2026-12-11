@@ -3,6 +3,7 @@
 
 pub mod app_events;
 pub mod app_log;
+pub mod aria2_rpc;
 pub mod assemble;
 pub mod autostart;
 pub mod bridge_signing;

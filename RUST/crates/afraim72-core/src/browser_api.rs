@@ -544,6 +544,122 @@ fn serve(
 /// The auth-gated routes (full token+nonce+stamp / HMAC gate, exactly like /rpc).
 const AUTHED_ROUTES: [&str; 3] = ["/rpc", "/log", "/app/exit"];
 
+/// The engine as aria2 sees it: a thin mapping, so every protocol decision stays in
+/// `aria2_rpc`. Nothing here invents a field — a value the engine does not hold is sent as
+/// the aria2 value for "nothing", exactly as the table in that module documents.
+struct Aria2Engine {
+    engine: Arc<Mutex<DownloadEngine>>,
+    session: String,
+}
+
+/// aria2's status words, from the engine's own states.
+fn aria2_status(state: crate::models::DownloadState) -> &'static str {
+    use crate::models::DownloadState as S;
+    match state {
+        S::Queued => "waiting",
+        // a probed or assembling item is being worked on; aria2 has no word for either, and
+        // "active" is the honest one (the download is in flight, not queued)
+        S::Probing | S::Downloading | S::Assembling => "active",
+        S::Paused => "paused",
+        S::Completed => "complete",
+        S::Failed | S::Missing => "error",
+    }
+}
+
+impl crate::aria2_rpc::Backend for Aria2Engine {
+    fn version(&self) -> String {
+        env!("CARGO_PKG_VERSION").to_string()
+    }
+
+    fn session_id(&self) -> String {
+        self.session.clone()
+    }
+
+    fn add_uri(
+        &mut self,
+        uris: &[String],
+        dir: Option<String>,
+        out: Option<String>,
+    ) -> Result<String, String> {
+        let mut first = uris.iter();
+        let Some(url) = first.next() else {
+            return Err("aria2.addUri was given no usable uri".into());
+        };
+        let nd = NewDownload {
+            url: url.clone(),
+            mirrors: first.cloned().collect(),
+            folder: dir.unwrap_or_default(),
+            file_name: out.unwrap_or_default(),
+            ..Default::default()
+        };
+        let mut engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        let id = engine.add(nd)?;
+        Ok(id.to_string())
+    }
+
+    fn items(&self) -> Vec<crate::aria2_rpc::ItemView> {
+        let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        engine
+            .list()
+            .into_iter()
+            .map(|item| crate::aria2_rpc::ItemView {
+                status: aria2_status(item.state),
+                total_length: item.total_size,
+                completed_length: item.seg.iter().map(|s| s.received).sum(),
+                dir: item.folder.clone(),
+                path: item.full_path().to_string_lossy().into_owned(),
+                name: item.file_name.clone(),
+                speed_bps: engine.item_speed_bps(&item.id.to_string()),
+                error: item.error.clone(),
+                segments_planned: item.segments_planned,
+                id: item.id.to_string(),
+            })
+            .collect()
+    }
+
+    fn pause(&mut self, id: &str) -> Result<(), String> {
+        let id = uuid::Uuid::parse_str(id).map_err(|e| e.to_string())?;
+        self.engine
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .pause(id)
+    }
+
+    fn unpause(&mut self, id: &str) -> Result<(), String> {
+        let id = uuid::Uuid::parse_str(id).map_err(|e| e.to_string())?;
+        self.engine
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .resume(id)
+    }
+
+    fn remove(&mut self, id: &str) -> Result<(), String> {
+        let id = uuid::Uuid::parse_str(id).map_err(|e| e.to_string())?;
+        self.engine
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(id, false)
+    }
+
+    fn global_stat(&self) -> (i64, i64, i64) {
+        let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        let items = engine.list();
+        let speed: i64 = items
+            .iter()
+            .map(|item| engine.item_speed_bps(&item.id.to_string()) as i64)
+            .sum();
+        let active = items
+            .iter()
+            .filter(|i| aria2_status(i.state) == "active")
+            .count() as i64;
+        let waiting = items
+            .iter()
+            .filter(|i| aria2_status(i.state) == "waiting")
+            .count() as i64;
+        (speed, active, waiting)
+    }
+}
+
 fn handle_conn(
     stream: &mut std::net::TcpStream,
     nonces: &NonceCache,
@@ -761,6 +877,30 @@ fn handle_conn(
     // the route WITHOUT its query string decides the gate (GET /log?since=… must hit
     // the /log route, and the guard must cover it — verifier §4-1)
     let route = path.split('?').next().unwrap_or(path);
+    // The aria2-compatible surface: its clients authenticate with aria2's own `token:`
+    // parameter, not with our header set, so it is its own route — and it is still on the
+    // loopback listener, and its token gate lives in `aria2_rpc::dispatch` (an empty
+    // secret refuses everything rather than opening the endpoint).
+    if route == "/jsonrpc" {
+        if method != "POST" {
+            respond(
+                stream,
+                405,
+                &cors(),
+                br#"{"error":"jsonrpc is a POST route"}"#,
+            )?;
+            return Ok(());
+        }
+        let secret = ctx.token.read().map(|g| g.clone()).unwrap_or_default();
+        let session: String = secret.chars().take(8).collect();
+        let mut backend = Aria2Engine {
+            engine: ctx.engine.clone(),
+            session,
+        };
+        let reply = crate::aria2_rpc::dispatch(&body, &secret, &mut backend);
+        respond(stream, 200, &cors(), reply.as_bytes())?;
+        return Ok(());
+    }
     if !AUTHED_ROUTES.contains(&route) {
         respond(stream, 404, &cors(), br#"{"error":"not found"}"#)?;
         return Ok(());
@@ -3896,6 +4036,148 @@ mod tests {
         assert!(!c.remember("n1", 1000, 2000)); // replay
         assert!(!c.remember("n2", -999_999, 0)); // stale
         assert!(c.remember("n3", 2000, 2000));
+    }
+
+    /// A loopback file server that answers the whole body with a real 200, so a test can
+    /// drive a real download without inventing bytes.
+    fn serve_once_file(body: Vec<u8>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write as _};
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim_end().is_empty() {
+                        break;
+                    }
+                }
+                let mut stream = stream;
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+                let _ = stream.write_all(&body);
+            }
+        });
+        format!("http://127.0.0.1:{port}/f.bin")
+    }
+
+    fn jsonrpc(port: u16, body: &str) -> String {
+        let req = format!(
+            "POST /jsonrpc HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let (code, text) = raw_request(port, &req);
+        assert_eq!(code, 200, "{text}");
+        text.split("\r\n\r\n")
+            .nth(1)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The whole point of the endpoint: an aria2 client adds a download, reads its status
+    /// while it runs and after it lands, and the gid it holds still resolves after the
+    /// engine is restarted — a gid that only lived in one process would show an empty list
+    /// in every client after a restart.
+    #[test]
+    fn the_aria2_endpoint_adds_reports_and_survives_a_restart() {
+        let payload = vec![0x7Au8; 40_000];
+        let url = serve_once_file(payload.clone());
+        let port = free_port();
+        let (d, engine, torrents, events) = rig("aria2");
+        let token = generate_token();
+        let _h = start(port as i32, &token, engine.clone(), torrents, events).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+
+        // a client with no token, and one with a wrong token, reach no method at all
+        let bare = jsonrpc(
+            port,
+            r#"{"jsonrpc":"2.0","id":1,"method":"aria2.getVersion","params":[]}"#,
+        );
+        assert!(bare.contains("\"error\""), "{bare}");
+        assert!(!bare.contains("\"result\""), "{bare}");
+        let wrong = jsonrpc(
+            port,
+            r#"{"jsonrpc":"2.0","id":2,"method":"aria2.getVersion","params":["token:nope"]}"#,
+        );
+        assert!(wrong.contains("\"error\""), "{wrong}");
+        assert!(!wrong.contains("\"result\""), "{wrong}");
+
+        let add = jsonrpc(
+            port,
+            &format!(
+                r#"{{"jsonrpc":"2.0","id":3,"method":"aria2.addUri","params":["token:{token}",["{url}"],{{"out":"f.bin"}}]}}"#
+            ),
+        );
+        let reply: serde_json::Value = serde_json::from_str(&add).unwrap();
+        let gid = reply["result"].as_str().expect("a gid").to_string();
+        assert_eq!(gid.len(), 16);
+
+        // drive the engine until the download lands
+        for _ in 0..400 {
+            engine.lock().unwrap().tick();
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            let status = jsonrpc(
+                port,
+                &format!(
+                    r#"{{"jsonrpc":"2.0","id":4,"method":"aria2.tellStatus","params":["token:{token}","{gid}"]}}"#
+                ),
+            );
+            let reply: serde_json::Value = serde_json::from_str(&status).unwrap();
+            if reply["result"]["status"] == serde_json::json!("complete") {
+                break;
+            }
+        }
+        let status = jsonrpc(
+            port,
+            &format!(
+                r#"{{"jsonrpc":"2.0","id":5,"method":"aria2.tellStatus","params":["token:{token}","{gid}"]}}"#
+            ),
+        );
+        let reply: serde_json::Value = serde_json::from_str(&status).unwrap();
+        assert_eq!(
+            reply["result"]["status"],
+            serde_json::json!("complete"),
+            "{reply}"
+        );
+        assert_eq!(
+            reply["result"]["completedLength"],
+            serde_json::json!(payload.len().to_string())
+        );
+
+        // restart: a NEW engine over the same data dir, a NEW bridge, the same gid
+        let events2 = Arc::new(AppEvents::default());
+        let engine2 = Arc::new(Mutex::new(
+            DownloadEngine::new(d.clone(), events2.clone()).unwrap(),
+        ));
+        let torrents2 = Arc::new(TorrentManager::new(8));
+        let port2 = free_port();
+        let _h2 = start(port2 as i32, &token, engine2, torrents2, events2).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let after = jsonrpc(
+            port2,
+            &format!(
+                r#"{{"jsonrpc":"2.0","id":6,"method":"aria2.tellStatus","params":["token:{token}","{gid}"]}}"#
+            ),
+        );
+        let reply: serde_json::Value = serde_json::from_str(&after).unwrap();
+        assert_eq!(
+            reply["result"]["gid"],
+            serde_json::json!(gid),
+            "the same gid must resolve after a restart: {reply}"
+        );
+        assert_eq!(reply["result"]["status"], serde_json::json!("complete"));
+        std::fs::remove_dir_all(d).ok();
     }
 
     #[test]
