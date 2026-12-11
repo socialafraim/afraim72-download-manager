@@ -140,6 +140,43 @@ impl view::Source for EngineSource {
         }
     }
 
+    /// A torrent lives in two records: the job the torrent manager owns and the download the
+    /// engine mirrors it as. `torrentRemove` clears both (browser_api.rs:2427) - it finds the
+    /// mirror by infohash - while the plain `remove` clears only the download, so a torrent
+    /// removed that way came back on the next refresh and the interface had already said the
+    /// removal worked. The engine's own item fields decide which call is used; nothing here
+    /// leaks `is_torrent` to the interface.
+    fn remove_download(&self, id: &str) -> Result<(), String> {
+        let infohash = match &self.engine {
+            Some(e) => {
+                let g = e.lock().unwrap();
+                g.list()
+                    .into_iter()
+                    .find(|i| i.id.to_string() == id)
+                    .filter(|i| i.is_torrent)
+                    .map(|i| i.infohash)
+            }
+            None => None,
+        };
+        if let Some(h) = infohash {
+            if let Some(job) = self
+                .torrents
+                .list()
+                .into_iter()
+                .find(|t| t.infohash == h)
+                .map(|t| t.id)
+            {
+                self.rpc_call("torrentRemove", serde_json::json!({ "id": job }))?;
+                return Ok(());
+            }
+        }
+        self.rpc_call(
+            "remove",
+            serde_json::json!({ "id": id, "withFiles": false }),
+        )?;
+        Ok(())
+    }
+
     fn torrents(&self) -> Vec<String> {
         self.torrents.list().into_iter().map(|t| t.id).collect()
     }

@@ -782,6 +782,16 @@ pub trait Source: Send {
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
     fn set_paused(&self, id: &str, paused: bool) -> Result<(), String>;
+    /// Remove one download. A torrent is two records in the engine - the torrent job and the
+    /// download that mirrors it - and only `torrentRemove` clears both, so the source decides
+    /// which call a removal takes. The interface never learns which items are torrents.
+    fn remove_download(&self, id: &str) -> Result<(), String> {
+        self.rpc(
+            "remove",
+            serde_json::json!({ "id": id, "withFiles": false }),
+        )
+        .map(|_| ())
+    }
 
     fn open_item(&self, _id: &str) -> Result<(), String> {
         Ok(())
@@ -10288,10 +10298,9 @@ fn menu_rule() -> Element<'static, Msg> {
 /// the scope the menu's own Remove states, since a menu line is not the place to choose
 /// between three scopes). The menu closes and the list is re-read.
 fn remove_item(app: &mut App, id: &str) {
-    if let Err(e) = app.src.rpc(
-        "remove",
-        serde_json::json!({ "id": id, "withFiles": false }),
-    ) {
+    // The source owns which engine call a removal takes, because only it can see that a
+    // torrent is two records (`Source::remove_download`).
+    if let Err(e) = app.src.remove_download(id) {
         app.notice = Some((true, e));
     }
     if app.dl_sel.as_deref() == Some(id) {
@@ -16258,6 +16267,33 @@ mod settings_write_tests {
         *BOOT.lock().expect("the boot cell is not poisoned") = Some(boot);
         let (app, _task) = App::boot();
         app
+    }
+
+    /// Removing a download asks the source and does not name the engine's method itself. A
+    /// torrent is two records in the engine, and only `torrentRemove` clears both; while the
+    /// interface called `remove` on its own the torrent came back on the next refresh after
+    /// the interface had already said the removal worked.
+    #[test]
+    fn removing_a_download_goes_through_the_source() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        remove_item(&mut app, "7");
+        // Boot and the refresh after the removal both read `settings`; the removal itself is
+        // the one call that names an item.
+        let removals: Vec<_> = rec
+            .calls()
+            .into_iter()
+            .filter(|(m, _)| m.starts_with("remove") || m.starts_with("torrent"))
+            .collect();
+        assert_eq!(removals.len(), 1, "one removal, one call: {removals:?}");
+        assert_eq!(
+            removals[0].0, "remove",
+            "the trait's default keeps the old call"
+        );
+        assert_eq!(
+            removals[0].1,
+            serde_json::json!({ "id": "7", "withFiles": false })
+        );
     }
 
     /// A switch flipped in the dialog is a settingsWrite, which is what the engine saves.
