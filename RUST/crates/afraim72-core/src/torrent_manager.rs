@@ -582,6 +582,17 @@ pub struct TorrentManager {
     dht_use: Arc<AtomicBool>,
 }
 
+/// One file of an existing torrent job, with the priority the engine holds for it right
+/// now. `priority` is the stored value the download path obeys: -1 skip, 0 low, 1 normal,
+/// 2 high.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TorrentFileEntry {
+    pub index: usize,
+    pub name: String,
+    pub size: i64,
+    pub priority: i32,
+}
+
 impl TorrentManager {
     /// Creates a manager that accepts at most `max_jobs` registered jobs (a limit on
     /// total jobs, including completed/paused ones — remove a job to free a slot).
@@ -1081,6 +1092,40 @@ impl TorrentManager {
     pub fn details(&self, id: &str) -> Option<TorrentJobState> {
         let job = lock_ok(&self.jobs).get(id).cloned()?;
         Some(snapshot(&job))
+    }
+
+    /// The file list of a job that already exists, with each file's current priority —
+    /// read from the job's own stored state, never recomputed from the metadata's default.
+    ///
+    /// `None` means no such job. A job whose metadata has not arrived yet answers
+    /// `Some(vec![])`: it genuinely has no files to show, and an empty list says that
+    /// instead of pretending the job does not exist.
+    pub fn files(&self, id: &str) -> Option<Vec<TorrentFileEntry>> {
+        let job = lock_ok(&self.jobs).get(id).cloned()?;
+        let g = lock_ok(&job);
+        let Some(meta) = g.meta.as_ref() else {
+            return Some(Vec::new());
+        };
+        let n = meta.files.len();
+        // the same fallback `set_files_priority` uses: a job that has never had a
+        // priority written carries all-Normal, not "no priority"
+        let priorities: Vec<i32> = if g.file_priorities.len() == n {
+            g.file_priorities.clone()
+        } else {
+            vec![2; n]
+        };
+        Some(
+            meta.files
+                .iter()
+                .enumerate()
+                .map(|(index, file)| TorrentFileEntry {
+                    index,
+                    name: file.name.clone(),
+                    size: file.size,
+                    priority: priorities.get(index).copied().unwrap_or(2),
+                })
+                .collect(),
+        )
     }
 
     /// Live state of every job (registration order is not guaranteed).
@@ -6595,6 +6640,35 @@ mod tests {
             mgr.files_priority(&fx.meta.infohash).expect("unchanged"),
             vec![2, 2]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_file_list_carries_the_priorities_the_engine_actually_holds() {
+        let fx = multi_fx();
+        let dir = temp_test_dir("files-list");
+        let mgr = TorrentManager::new(4);
+        let id = mgr
+            .add_from_meta(fx.meta.clone(), dir.to_str().expect("dir"))
+            .expect("accepted");
+        // never written: every file is Normal, and the list says so instead of "no priority"
+        let files = mgr.files(&id).expect("the job exists");
+        assert_eq!(files.len(), fx.meta.files.len());
+        assert!(files.iter().all(|f| f.priority == 2), "{files:?}");
+        assert_eq!(files[0].index, 0);
+        assert_eq!(files[0].name, fx.meta.files[0].name);
+        assert_eq!(files[0].size, fx.meta.files[0].size);
+        // a written priority is the one the list reports, clamped exactly like the setter
+        mgr.set_files_priority(&id, vec![(0, 9), (1, -5)])
+            .expect("clamped set");
+        let files = mgr.files(&id).expect("the job exists");
+        assert_eq!(
+            files.iter().map(|f| f.priority).collect::<Vec<_>>(),
+            vec![2, -1],
+            "the Files tab must show what the download path obeys"
+        );
+        // an unknown job is None, not an empty list
+        assert!(mgr.files("no-such-job").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
