@@ -1892,6 +1892,57 @@ impl canvas::Program<Msg> for Glyph {
                     canvas::Stroke::default().with_color(ink).with_width(1.9),
                 );
             }
+            // video: the sprite's #i-video (index.html:1270) - a camera body and the lens
+            // wedge beside it. Drawn from the reference's path data, not found in the set.
+            16 => {
+                let ink = c(0x1B, 0x70, 0xDB);
+                frame.stroke(
+                    &canvas::Path::rectangle(p(0.0833, 0.25), iced::Size::new(w * 0.5833, h * 0.5)),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.6667, 0.4167));
+                        b.line_to(p(0.9167, 0.2917));
+                        b.line_to(p(0.9167, 0.7083));
+                        b.line_to(p(0.6667, 0.5833));
+                        b.close();
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+            }
+            // package: the sprite's #i-package (index.html:1275) - the box, its lid crease and
+            // the spine down the front. Drawn from the reference's path data, not found.
+            17 => {
+                let ink = c(0x1B, 0x70, 0xDB);
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.875, 0.3333));
+                        b.line_to(p(0.5, 0.125));
+                        b.line_to(p(0.125, 0.3333));
+                        b.line_to(p(0.125, 0.6667));
+                        b.line_to(p(0.5, 0.875));
+                        b.line_to(p(0.875, 0.6667));
+                        b.close();
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.125, 0.3333));
+                        b.line_to(p(0.5, 0.5417));
+                        b.line_to(p(0.875, 0.3333));
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.5, 0.5417));
+                        b.line_to(p(0.5, 0.875));
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+            }
             // magnet: a solid horseshoe with pale tips, so it reads as a magnet
             _ => {
                 let tile_bg = c(0xE8, 0xF0, 0xFD);
@@ -8283,8 +8334,8 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         vec![
             micro("t.updates-checked-live-against-github-releases"),
             upd_row(app.tr("t.afraim72"), brand_mark_sized(14.0, 15.0)),
-            upd_row(app.tr("t.video-downloader-yt-dlp"), mark(4)),
-            upd_row(app.tr("t.ffmpeg"), mark(5)),
+            upd_row(app.tr("t.video-downloader-yt-dlp"), mark(16)),
+            upd_row(app.tr("t.ffmpeg"), mark(17)),
             txt_c(
                 app.tr("t.live-github-releases-checks-results-are-never-ca"),
                 10.0,
