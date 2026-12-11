@@ -5782,6 +5782,7 @@ esac"#,
         std::fs::remove_dir_all(d).ok();
     }
 
+    #[cfg(unix)]
     #[test]
     fn video_probe_reports_the_rung_that_answered_and_a_rung_that_is_off_is_refused() {
         let (d, engine, torrents, events) = rig("video-ladder");
