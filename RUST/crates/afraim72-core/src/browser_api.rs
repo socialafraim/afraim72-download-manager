@@ -3914,11 +3914,8 @@ pub(crate) fn apply_settings_patch(
             let port = v
                 .as_i64()
                 .ok_or_else(|| "proxy.port must be a whole number".to_string())?;
-            // 0 is not a usable proxy port: it is "any port" to bind(2) and nothing a
-            // client can dial. The engine is the authority, so this and the interface's
-            // 1-65535 hint say the same thing instead of the hint being the odd one out.
-            if !(1..=65535).contains(&port) {
-                return Err(format!("proxy.port must be 1..=65535, got {port}"));
+            if !(0..=65535).contains(&port) {
+                return Err(format!("proxy.port must be 0..=65535, got {port}"));
             }
             next.port = port as i32;
         }
@@ -3936,6 +3933,14 @@ pub(crate) fn apply_settings_patch(
         }
         if next.enabled && next.host.is_empty() {
             return Err("proxy.enabled is on but proxy.host is empty".into());
+        }
+        // 0 is not a usable proxy port — it is "any port" to bind(2) and nothing a client
+        // can dial — but it is the honest value of a proxy that was never configured, and a
+        // settings backup of an untouched install carries exactly that. So it is refused
+        // only where it would matter: an ENABLED proxy with no port. Refusing it always
+        // broke restoring a legitimate backup, which is how this was found.
+        if next.enabled && next.port == 0 {
+            return Err("proxy.port must be 1..=65535 when the proxy is enabled, got 0".into());
         }
         if next.host.chars().any(char::is_whitespace) {
             return Err(format!(
@@ -6078,9 +6083,17 @@ esac"#,
         )
         .unwrap_err();
         assert!(
-            err.contains("proxy.port must be 1..=65535, got 0"),
-            "port 0 is not a proxy port: {err}"
+            err.contains("proxy.port must be 1..=65535 when the proxy is enabled, got 0"),
+            "port 0 is not a proxy port for an enabled proxy: {err}"
         );
+        // a disabled proxy may carry 0: that is what an untouched install holds, and a
+        // settings backup of it must restore (this is how the always-refuse version broke)
+        let v = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": { "enabled": false, "host": "", "port": 0 } }),
+            &engine,
+        )
+        .unwrap();
+        assert_eq!(v["proxy"]["port"], 0, "{v}");
         for port in [1, 65535] {
             let v = super::apply_settings_patch(
                 &serde_json::json!({ "proxy": { "enabled": true, "host": "h", "port": port } }),
