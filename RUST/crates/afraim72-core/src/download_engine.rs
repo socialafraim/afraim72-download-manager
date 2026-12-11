@@ -8188,6 +8188,7 @@ mod tests {
                     // sequential starts from landing their segment GETs a full sleep
                     // apart, which made the uncapped-host high-water mark flaky (the
                     // two worker GETs could miss each other by milliseconds).
+                    let hold_started = std::time::Instant::now();
                     if is_pump_get && hold_until > 1 {
                         // Deterministic overlap: the first pump GET is not answered until
                         // `hold_until` of them are open together, so the high-water mark
@@ -8196,15 +8197,21 @@ mod tests {
                         // one GET ever arrives, the deadline passes, and the test fails
                         // honestly with a high-water mark of 1. A longer sleep is not a fix:
                         // it only moves the window the start latency has to beat.
-                        // The deadline bounds how long the FIXTURE waits for the second
-                        // worker to arrive; it is not part of the property under test. It
-                        // was 3 s, which held when this test ran alone (measured: 10 of 10
-                        // passes on a Windows runner) but expired under the full suite's
-                        // parallel load, where a worker can take seconds to reach its GET —
-                        // the run then reported high-water 1 and looked like a platform
-                        // serialisation that was not there. A longer wait changes nothing
-                        // about the verdict: if the gate really held, no second GET ever
-                        // arrives and the high-water mark stays 1 however long we wait.
+                        // The deadline bounds how long the FIXTURE waits for its peer; it
+                        // is not part of the property under test, so it can be generous
+                        // without weakening anything: if the gate really held, no second GET
+                        // ever arrives and the high-water mark stays 1 however long we wait.
+                        //
+                        // The number is measured, not guessed. Run alone on windows-latest
+                        // the test passed 10 of 10 (probe run 48861957995), so there is no
+                        // Windows serialisation to find; under the FULL suite the peer
+                        // arrived after 0 ms and 42-47 ms across three runs (probe run
+                        // 48863223656, six samples, worst 47 ms). 15 s is therefore roughly
+                        // 300x the worst observed wait, and the 3 s it used to be is only
+                        // 60x — close enough that one loaded runner expired it and reported
+                        // high-water 1, which reads exactly like a platform defect. If this
+                        // ever needs raising again, print the arrival time first (the
+                        // eprintln below does) and raise it from that number.
                         let deadline =
                             std::time::Instant::now() + std::time::Duration::from_millis(15_000);
                         while i3.load(Ordering::SeqCst) < hold_until
@@ -8212,6 +8219,16 @@ mod tests {
                         {
                             std::thread::sleep(std::time::Duration::from_millis(5));
                         }
+                    }
+                    // The measurement the patience constant is set from: how long the first
+                    // pump GET actually waited for its peer. Printed (with --nocapture) so a
+                    // slow runner reports its own number instead of someone raising the
+                    // constant blind.
+                    if is_pump_get && hold_until > 1 {
+                        let waited = hold_started.elapsed().as_millis();
+                        eprintln!(
+                            "fixture: peer arrived after {waited} ms (hold_until {hold_until})"
+                        );
                     }
                     if is_pump_get {
                         std::thread::sleep(Duration::from_millis(sleep_ms));
