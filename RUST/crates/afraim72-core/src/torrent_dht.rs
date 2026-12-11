@@ -1352,6 +1352,22 @@ impl DhtClient {
                     None
                 }
             });
+        // BEP 5: a node that queries us is a node we know. The table used to be fed only by
+        // the nodes a reply listed, so a serving node — which never sends a query of its own —
+        // answered every find_node with an empty list even while peers were talking to it.
+        if let Some(id_bytes) = value
+            .dict_get("a")
+            .and_then(|a| a.dict_get("id"))
+            .and_then(|v| v.as_bytes())
+        {
+            if id_bytes.len() == 20 {
+                let mut id = [0u8; 20];
+                id.copy_from_slice(id_bytes);
+                if id != self.node.id && self.table.insert(id, from) == InsertOutcome::BucketFull {
+                    self.table.replace_failed(id, from);
+                }
+            }
+        }
         let nodes = target
             .map(|target| compact_nodes(&self.table.closest(&target, self.table.k())))
             .unwrap_or_default();
