@@ -22,7 +22,7 @@ jobs:
   # cfg(not(windows)) tests: a compile verdict that only arrives after fmt and a red test
   # suite is a verdict nobody reads. check and clippy first, fmt last, no tests.
   linux-check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: RUST
@@ -38,6 +38,13 @@ jobs:
 
       - name: Build prerequisites
         run: |
+          # This is a Rust build: nothing here comes from packages.microsoft.com. The
+          # ubuntu image ships that apt source, and on 2026-12-11 it began 403ing for the
+          # suite the runner had moved to (resolute/26.04), which apt then reported as
+          # "no longer signed" and `apt-get update` exited 100 before installing anything.
+          # Removing the source is the fix, not tolerating its failure: the install below
+          # stays fatal, so a genuinely missing dependency still fails the job.
+          grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | sudo xargs -r rm -f
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
 
@@ -62,7 +69,7 @@ jobs:
         run: cargo fmt --all -- --check
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: RUST
@@ -71,6 +78,8 @@ jobs:
 
       - name: Build prerequisites
         run: |
+          # same leftover source as the check job above: nothing in this build uses it
+          grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | sudo xargs -r rm -f
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libssl-dev pkg-config ffmpeg
           ffmpeg -version | head -1
