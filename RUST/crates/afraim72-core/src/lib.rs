@@ -30,6 +30,7 @@ pub mod integrity;
 pub mod language_packs;
 pub mod launch_host;
 pub mod mcp_server;
+pub mod mirror_pool;
 pub mod models;
 pub mod native_launch_host;
 pub mod paths;
