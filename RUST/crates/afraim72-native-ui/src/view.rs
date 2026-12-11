@@ -1272,6 +1272,43 @@ fn hero_chip(child: Element<'static, Msg>) -> Element<'static, Msg> {
     }))
 }
 
+/// `.bigic.info` (index.html:469-472): a 46px tile, `--accSoft` fill, radius 13, carrying a
+/// 22px sprite mark in `--accText`. The reference's dialog heads lead with one.
+fn bigic(kind: u8) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind })
+                .width(Length::Fixed(22.0))
+                .height(Length::Fixed(22.0)),
+        ))
+        .width(Length::Fixed(46.0))
+        .height(Length::Fixed(46.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+            border: iced::border::rounded(13),
+            ..Default::default()
+        }),
+    )
+}
+
+/// The head's close tile, `.dlg-head .x` (index.html:460-462): a 30x30 tile carrying the
+/// sprite's mark in `--txt3`. The reference gives every dialog one, and two of this build's
+/// three help screens could only be left with the keyboard.
+fn dlg_x() -> Element<'static, Msg> {
+    Element::from(
+        button(txt_c("\u{2715}", 13.0, TXT3))
+            .padding([5, 9])
+            .on_press(Msg::CloseDialog)
+            .style(|_t: &Theme, _s| button::Style {
+                background: None,
+                text_color: TXT3,
+                ..Default::default()
+            }),
+    )
+}
+
 fn hline() -> Element<'static, Msg> {
     Element::from(
         Container::new(text(" "))
@@ -1838,6 +1875,21 @@ impl canvas::Program<Msg> for Glyph {
                 frame.fill(
                     &canvas::Path::rectangle(p(0.06, 0.34), iced::Size::new(w * 0.88, h * 0.52)),
                     TXT3,
+                );
+            }
+            // terminal: the sprite's #i-terminal (index.html:1280) - a chevron and a rule.
+            // The CLI reference's head tile is the only place the page uses it.
+            15 => {
+                let ink = c(0x1B, 0x70, 0xDB);
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.1667, 0.7083));
+                        b.line_to(p(0.4167, 0.5));
+                        b.line_to(p(0.1667, 0.2917));
+                        b.move_to(p(0.5, 0.7917));
+                        b.line_to(p(0.8333, 0.7917));
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.9),
                 );
             }
             // magnet: a solid horseshoe with pale tips, so it reads as a magnet
@@ -8145,6 +8197,9 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     let hero = col_dir(
         app,
         vec![
+            // `.about-hero .mark` is 72px (index.html:588). The logo is the same canvas the
+            // title bar draws at 26, so the two can never drift apart.
+            centered(brand_mark_sized(72.0, 15.0)),
             centered(bold("AFRAIM72", 19.0, TXT)),
             centered(txt_c(app.tr("t.download-manager"), 9.5, TXT3)),
             centered(txt_c(
@@ -8179,28 +8234,33 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         6.0,
     );
     // One update row per tool, with the reference's own button. Check for updates is wired to
-    // the engine's update check, so the button is live and not a placeholder.
-    let upd_row = |name: String, icon: u8| -> Element<'static, Msg> {
+    // the engine's update check, so the button is live and not a placeholder. The mark is an
+    // element rather than a kind because the app's own row carries the logo (index.html:2155),
+    // which is not in the glyph set.
+    let mark = |kind: u8| -> Element<'static, Msg> {
+        Element::from(
+            canvas::Canvas::new(Glyph { kind })
+                .width(Length::Fixed(14.0))
+                .height(Length::Fixed(14.0)),
+        )
+    };
+    let upd_row = |name: String, icon: Element<'static, Msg>| -> Element<'static, Msg> {
         row_of(
             order(
                 app.rtl(),
                 vec![
                     fixed(
                         Element::from(
-                            Container::new(Element::from(
-                                canvas::Canvas::new(Glyph { kind: icon })
-                                    .width(Length::Fixed(14.0))
-                                    .height(Length::Fixed(14.0)),
-                            ))
-                            .width(Length::Fixed(26.0))
-                            .height(Length::Fixed(26.0))
-                            .align_x(Alignment::Center)
-                            .align_y(Alignment::Center)
-                            .style(|_t: &Theme| container::Style {
-                                background: Some(c(0xE9, 0xF1, 0xFE).into()),
-                                border: iced::border::rounded(8),
-                                ..Default::default()
-                            }),
+                            Container::new(icon)
+                                .width(Length::Fixed(26.0))
+                                .height(Length::Fixed(26.0))
+                                .align_x(Alignment::Center)
+                                .align_y(Alignment::Center)
+                                .style(|_t: &Theme| container::Style {
+                                    background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                                    border: iced::border::rounded(8),
+                                    ..Default::default()
+                                }),
                         ),
                         26.0,
                     ),
@@ -8222,9 +8282,9 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         app,
         vec![
             micro("t.updates-checked-live-against-github-releases"),
-            upd_row(app.tr("t.afraim72"), 9),
-            upd_row(app.tr("t.video-downloader-yt-dlp"), 4),
-            upd_row(app.tr("t.ffmpeg"), 5),
+            upd_row(app.tr("t.afraim72"), brand_mark_sized(14.0, 15.0)),
+            upd_row(app.tr("t.video-downloader-yt-dlp"), mark(4)),
+            upd_row(app.tr("t.ffmpeg"), mark(5)),
             txt_c(
                 app.tr("t.live-github-releases-checks-results-are-never-ca"),
                 10.0,
@@ -8297,35 +8357,57 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         ],
         6.0,
     );
+    // `.dlg-head` (index.html:456-462): a centered title with the close X on the trailing
+    // edge, over a rule, above the body. The About card is the reference's widest help
+    // screen and it was the one with no head at all.
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![wide(centered(bold(app.tr("t.about"), 14.0, TXT))), dlg_x()],
+            ),
+            12.0,
+        ))
+        .width(Length::Fill)
+        .padding([15, 18]),
+    );
     Element::from(
-        Container::new(
-            Container::new(col_dir(
-                app,
-                vec![
-                    hero,
-                    txt_c(app.tr("about.engine_version"), 10.0, TXT3),
-                    chips,
-                    txt_c(app.tr("set.ffmpeg-gap"), 10.0, TXT3),
-                    hline(),
-                    updates,
-                    hline(),
-                    links,
-                    warn,
-                    hline(),
-                    support,
-                    hline(),
-                    feedback,
-                    centered(txt_c(
-                        app.tr("t.2026-afraim72-all-rights-reserved"),
-                        10.0,
-                        TXT3,
-                    )),
-                ],
-                12.0,
-            ))
-            .width(Length::Fill)
-            .padding(18),
-        )
+        Container::new(col_dir(
+            app,
+            vec![
+                head,
+                hline(),
+                Element::from(
+                    Container::new(col_dir(
+                        app,
+                        vec![
+                            hero,
+                            txt_c(app.tr("about.engine_version"), 10.0, TXT3),
+                            chips,
+                            txt_c(app.tr("set.ffmpeg-gap"), 10.0, TXT3),
+                            hline(),
+                            updates,
+                            hline(),
+                            links,
+                            warn,
+                            hline(),
+                            support,
+                            hline(),
+                            feedback,
+                            centered(txt_c(
+                                app.tr("t.2026-afraim72-all-rights-reserved"),
+                                10.0,
+                                TXT3,
+                            )),
+                        ],
+                        12.0,
+                    ))
+                    .width(Length::Fill)
+                    .padding(18),
+                ),
+            ],
+            0.0,
+        ))
         .width(Length::Fixed(440.0))
         .style(|_t: &Theme| container::Style {
             background: Some(CARD.into()),
@@ -8523,10 +8605,33 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
         foot.push(btn(app.tr("t.download-update"), true, Msg::OpenUrl(u)));
     }
     foot.push(btn(app.tr("t.ok"), false, Msg::CloseDialog));
+    // `.dialog.updresult`'s head (index.html:2204-2209): the refresh tile, the title with
+    // the program's name under it, and the close X. The two lines used to sit in the body,
+    // which left the card with no head and no X.
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    bigic(13),
+                    wide(col_dir(
+                        app,
+                        vec![
+                            bold(app.tr("t.update-check"), 15.0, TXT),
+                            txt_c(app.tr("t.afraim72"), 11.0, TXT3),
+                        ],
+                        3.0,
+                    )),
+                    dlg_x(),
+                ],
+            ),
+            12.0,
+        ))
+        .width(Length::Fill)
+        .padding([15, 18]),
+    );
     let body = col_of(
         vec![
-            bold(app.tr("t.update-check"), 15.5, TXT),
-            txt_c(app.tr("t.afraim72"), 11.0, TXT3),
             txt_c(msg.clone(), 12.0, if failed { BAD } else { TXT2 }),
             // The raw answer gets its own element only when it carries something the
             // sentence above does not - two versions, a status, a structured reply. When the
@@ -8557,15 +8662,22 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
         10.0,
     );
     Element::from(
-        Container::new(body)
-            .width(Length::Fixed(460.0))
-            .padding(20)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                shadow: card_shadow(),
-                ..Default::default()
-            }),
+        Container::new(col_dir(
+            app,
+            vec![
+                head,
+                hline(),
+                Element::from(Container::new(body).width(Length::Fill).padding(20)),
+            ],
+            0.0,
+        ))
+        .width(Length::Fixed(470.0))
+        .style(|_t: &Theme| container::Style {
+            background: Some(CARD.into()),
+            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            shadow: card_shadow(),
+            ..Default::default()
+        }),
     )
 }
 
@@ -8579,9 +8691,9 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
 /// a live log, and it is kept because it is true of this screen as well.
 ///
 /// The transcript is painted left to right in both languages: it is command output, and the
-/// reference does not mirror it either. Two pieces of the reference's chrome are not drawn —
-/// the head's 40px terminal glyph, which this build's glyph set does not have, and the close
-/// X, which none of this build's dialogs carry.
+/// reference does not mirror it either. The head carries what the reference's head carries —
+/// the terminal tile and the close X — because a dialog dismissed only by the keyboard is a
+/// dialog with a missing control.
 fn cli_dialog(app: &App) -> Element<'static, Msg> {
     let base = c(0xB9, 0xCF, 0xF0);
     let prm = c(0x7E, 0xE2, 0xA8);
@@ -8671,22 +8783,20 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
             app,
             vec![
                 Element::from(
-                    Container::new(head)
-                        .width(Length::Fill)
-                        .align_x(if app.rtl() {
-                            Alignment::End
-                        } else {
-                            Alignment::Start
-                        })
-                        .padding([14, 20])
-                        .style(|_t: &Theme| container::Style {
-                            border: iced::border::Border {
-                                color: c(0x12, 0x30, 0x5F),
-                                width: 0.0,
-                                radius: iced::border::Radius::default(),
-                            },
-                            ..Default::default()
-                        }),
+                    Container::new(row_of(
+                        order(app.rtl(), vec![bigic(15), wide(head), dlg_x()]),
+                        12.0,
+                    ))
+                    .width(Length::Fill)
+                    .padding([14, 20])
+                    .style(|_t: &Theme| container::Style {
+                        border: iced::border::Border {
+                            color: c(0x12, 0x30, 0x5F),
+                            width: 0.0,
+                            radius: iced::border::Radius::default(),
+                        },
+                        ..Default::default()
+                    }),
                 ),
                 Element::from(Container::new(term).width(Length::Fill).padding([16, 20])),
             ],

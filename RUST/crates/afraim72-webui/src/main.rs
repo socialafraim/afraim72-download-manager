@@ -1067,8 +1067,8 @@ fn dispatch_rpc(
             ))
         }
         // R2-01b: same torrent surface as the bridge, same shared Arc<TorrentManager>
-        "torrentAdd" | "torrentProbe" | "torrentList" | "torrentDetails" | "torrentPause" | "torrentResume"
-        | "torrentRecheck" | "torrentRemove" => {
+        "torrentAdd" | "torrentProbe" | "torrentList" | "torrentDetails" | "torrentPause"
+        | "torrentResume" | "torrentRecheck" | "torrentRemove" => {
             afraim72_core::browser_api::torrent_rpc(method, &params, engine, torrents)
         }
         // R2-03: same engine+settings surface as the bridge, shared verbatim

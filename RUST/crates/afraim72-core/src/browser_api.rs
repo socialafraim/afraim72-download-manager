@@ -1336,8 +1336,8 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         }
         // R2-01b: the live torrent manager, wired verbatim over the bridge. Same shared
         // implementation serves the WebUI's own RPC mirror (torrent_rpc below).
-        "torrentAdd" | "torrentProbe" | "torrentList" | "torrentDetails" | "torrentPause" | "torrentResume"
-        | "torrentRecheck" | "torrentRemove" => {
+        "torrentAdd" | "torrentProbe" | "torrentList" | "torrentDetails" | "torrentPause"
+        | "torrentResume" | "torrentRecheck" | "torrentRemove" => {
             torrent_rpc(method, &params, &ctx.engine, &ctx.torrents).map_err(|e| (-32000, e))
         }
         // R2-03: the engine+settings surface, shared verbatim with the WebUI mirror
