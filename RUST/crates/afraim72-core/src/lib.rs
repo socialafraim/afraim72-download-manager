@@ -32,6 +32,7 @@ pub mod i18n;
 pub mod integrity;
 pub mod language_packs;
 pub mod launch_host;
+pub mod link_refresh;
 pub mod mcp_server;
 pub mod mirror_pool;
 pub mod models;
