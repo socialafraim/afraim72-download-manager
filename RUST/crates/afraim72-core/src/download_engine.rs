@@ -394,6 +394,9 @@ pub fn scheduler_pause_active(
 #[derive(Default)]
 pub struct LiveCounters {
     pub in_flight: AtomicU64,
+    /// The sources that actually served bytes for an item, keyed by item id — written by
+    /// the worker on a successful pump, never derived from what was merely planned.
+    pub served_sources: Arc<Mutex<HashMap<String, std::collections::BTreeSet<String>>>>,
     pub speed_bps: AtomicU64,
     /// Per-item received bytes keyed by item id string — the honest progress source.
     pub received: Arc<Mutex<HashMap<String, i64>>>,
@@ -1616,15 +1619,16 @@ impl DownloadEngine {
             .unwrap_or_default();
         // R3 transfer (R7 line: mirrors failover): the worker tries the primary URL
         // first, then the item's mirrors in order; the first success wins.
-        let mut worker_urls: Vec<String> = vec![url.clone()];
-        if let Some(mirrors) = self.store.find(id).map(|i| i.mirrors.clone()) {
-            for m in mirrors {
-                let m = m.trim().to_string();
-                if !m.is_empty() {
-                    worker_urls.push(m);
-                }
-            }
-        }
+        // Simultaneous sources: the mirrors proven to be the same file as the original, so
+        // each segment can begin on a different one instead of every segment walking the
+        // same ladder. Empty when nothing could be proven — the download is then unchanged.
+        let verified_sources = self.verified_mirror_sources(id);
+        let mirror_urls = self
+            .store
+            .find(id)
+            .map(|i| i.mirrors.clone())
+            .unwrap_or_default();
+        let worker_urls = crate::mirror_pool::ladder(&url, &mirror_urls, &verified_sources);
         let worker_proxy = proxy_override.clone();
         let worker_auth = auth_header.clone();
         let live = self.live.clone();
@@ -1749,10 +1753,12 @@ impl DownloadEngine {
         // R5-TR-C (hash-failure paths): the worker can name ALL part paths so a
         // failure digest covers the bytes actually on disk for the whole item.
         let all_parts = parts.clone();
-        // Simultaneous sources: the mirrors proven to be the same file as the original, so
-        // each segment can begin on a different one instead of every segment walking the
-        // same ladder. Empty when nothing could be proven — the download is then unchanged.
-        let verified_sources = self.verified_mirror_sources(id);
+        // The item carries the difference instead of hiding it: mirrors that could not be
+        // proven to be the same file mean one unverified source, never a mixed one.
+        if let Some(item) = self.store.find_mut(id) {
+            item.unverified_single = !item.mirrors.is_empty() && verified_sources.is_empty();
+            item.sources_used.clear();
+        }
         for (idx, start, end, already) in seg_plan {
             let flags = flags.clone();
             let live = live.clone();
@@ -1892,6 +1898,14 @@ impl DownloadEngine {
                             match res {
                                 Ok(bytes) => {
                                     written_total += bytes;
+                                    // measured, not assumed: this source served part of
+                                    // this item, and the record says so later
+                                    live.served_sources
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                        .entry(id_s2.clone())
+                                        .or_default()
+                                        .insert(u.clone());
                                     url_done = true;
                                     break;
                                 }
@@ -3722,6 +3736,15 @@ impl DownloadEngine {
                         };
                         item.state = DownloadState::Completed;
                         item.finished_at = Some(chrono::Utc::now());
+                        // what served this file, measured by the workers themselves
+                        item.sources_used = self
+                            .live
+                            .served_sources
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .get(&id.to_string())
+                            .map(|served| served.iter().cloned().collect())
+                            .unwrap_or_default();
                         if !pending.is_empty() {
                             // R5-TR-C-F (D7): the record carries the COLLISION-RESOLVED
                             // final name — when the numbered fallback engaged at the
@@ -5554,6 +5577,7 @@ mod tests {
         let d = temp_dir("mirrors-simultaneous");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
         let mut nd = NewDownload::default();
+        let (mirror_a_url, mirror_b_url) = (mirror_a.clone(), mirror_b.clone());
         nd.url = primary;
         nd.mirrors = vec![mirror_a, mirror_b];
         nd.file_name = "same.bin".into();
@@ -5586,6 +5610,222 @@ mod tests {
             hits_a.load(std::sync::atomic::Ordering::SeqCst),
             hits_b.load(std::sync::atomic::Ordering::SeqCst),
             primary_hits.load(std::sync::atomic::Ordering::SeqCst)
+        );
+        // the record is the workers' own: both proven mirrors are named, and the item is
+        // not marked unverified because they were proven to be the same file
+        let mut used = item.sources_used.clone();
+        used.sort();
+        let mut want = vec![mirror_a_url, mirror_b_url];
+        want.sort();
+        assert_eq!(used, want, "exactly the two proven mirrors are named");
+        assert!(!item.unverified_single);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A fallback must never reach an unproven mirror. The good mirror starts failing, so
+    /// every segment has to fall back — and with the unproven one excluded from the ladder
+    /// the fallback lands on the original, whose bytes are the file. If the exclusion is
+    /// removed the fallback reaches the mirror that serves a different file and the
+    /// assembled bytes stop being the original: that is the mixing the rule forbids.
+    #[test]
+    fn a_fallback_never_reaches_a_mirror_that_was_not_proven() {
+        let body: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let mut other = body.clone();
+        other[100_000] ^= 0xFF;
+        let (primary, _primary_hits) = range_fixture(body.clone());
+        let good = failing_fixture(body.clone(), 1);
+        let (bad, bad_hits) = range_fixture(other);
+        let d = temp_dir("mirrors-fallback");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = primary;
+        nd.mirrors = vec![good, bad.clone()];
+        nd.file_name = "same.bin".into();
+        nd.segments_planned = 4;
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e.store.find(id).unwrap();
+        // whether it finished or failed honestly is the item's business; what must never
+        // happen is a segment coming from a file nobody proved
+        assert_eq!(
+            bad_hits.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "the unproven mirror served its three samples and never a segment (state {:?}, error {})",
+            item.state,
+            item.error
+        );
+        if item.state == DownloadState::Completed {
+            let landed = std::path::PathBuf::from(&item.folder).join(&item.file_name);
+            let written = std::fs::read(&landed).unwrap_or_else(|e| panic!("{landed:?}: {e}"));
+            assert_eq!(
+                written, body,
+                "a completed file is the original, byte for byte"
+            );
+        }
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A fixture that answers the first `ok_gets` GETs with a real 206 and every later one
+    /// with 503, so a worker has to fall back to the next source in its ladder.
+    fn failing_fixture(body: Vec<u8>, ok_gets: u64) -> String {
+        use std::io::{BufRead, BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut served: u64 = 0;
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let mut range: Option<String> = None;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim_end().is_empty() {
+                        break;
+                    }
+                    let lower = header.to_ascii_lowercase();
+                    if let Some(rest) = lower.strip_prefix("range:") {
+                        range = Some(rest.trim().to_string());
+                    }
+                }
+                let mut stream = stream;
+                if line.starts_with("HEAD") {
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    );
+                    continue;
+                }
+                if served >= ok_gets {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    continue;
+                }
+                served += 1;
+                let (start, end) = match range.as_deref().and_then(|r| r.split('=').nth(1)) {
+                    Some(spec) => {
+                        let (a, b) = spec.split_once('-').unwrap_or(("0", "0"));
+                        let start: usize = a.trim().parse().unwrap_or(0);
+                        let end: usize = b.trim().parse().unwrap_or(0);
+                        (start, end.min(body.len().saturating_sub(1)))
+                    }
+                    None => (0, body.len().saturating_sub(1)),
+                };
+                let slice = &body[start..=end];
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{end}/{}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                        slice.len(),
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+                let _ = stream.write_all(slice);
+            }
+        });
+        format!("http://127.0.0.1:{port}/f.bin")
+    }
+
+    /// The defect this whole feature exists for, end to end: a mirror that reports the same
+    /// size and serves different bytes must never serve a single segment of a real
+    /// download. It is refused before any of its bytes can reach a part file.
+    #[test]
+    fn a_same_size_mirror_with_different_bytes_serves_no_segment() {
+        let body: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let mut other = body.clone();
+        other[100_000] ^= 0xFF; // same length, one byte different
+        let (primary, _primary_hits) = range_fixture(body.clone());
+        let (good, _good_hits) = range_fixture(body.clone());
+        let (bad, bad_hits) = range_fixture(other);
+        let d = temp_dir("mirrors-different");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = primary;
+        nd.mirrors = vec![good.clone(), bad.clone()];
+        nd.file_name = "same.bin".into();
+        nd.segments_planned = 4;
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        let landed = std::path::PathBuf::from(&item.folder).join(&item.file_name);
+        let written = std::fs::read(&landed).unwrap_or_else(|e| panic!("{landed:?}: {e}"));
+        assert_eq!(written, body, "the file is the original, byte for byte");
+        // exactly the three sample windows the identity check asked it for, and nothing
+        // else: a single extra request would mean a segment came from a different file
+        assert_eq!(
+            bad_hits.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "the mirror with different bytes served its three samples and no segment"
+        );
+        assert!(
+            !item.sources_used.contains(&bad),
+            "and it is not named as a source: {:?}",
+            item.sources_used
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// With no original to compare against and no expected hash, a mirror is a plain
+    /// single source: the item completes from it, and it is MARKED unverified on the item
+    /// instead of looking like a proven mirror after the fact.
+    #[test]
+    fn an_unprovable_mirror_is_a_single_source_and_the_item_says_so() {
+        let body = vec![0x5Au8; 40_000];
+        let (mirror, _hits) = range_fixture(body.clone());
+        let d = temp_dir("mirrors-unverified");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = "http://127.0.0.1:1/dead.bin".into();
+        nd.mirrors = vec![mirror.clone()];
+        nd.file_name = "dead.bin".into();
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        assert!(
+            item.unverified_single,
+            "the item must say the source could not be proven"
+        );
+        assert_eq!(
+            item.sources_used,
+            vec![mirror],
+            "the one source that served"
         );
         std::fs::remove_dir_all(d).ok();
     }

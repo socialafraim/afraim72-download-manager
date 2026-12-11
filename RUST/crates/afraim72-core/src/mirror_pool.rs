@@ -178,6 +178,26 @@ fn is_document(content_type: Option<&str>) -> bool {
     kind == "text/html" || kind == "application/xhtml+xml"
 }
 
+/// The URL ladder one worker walks: the original first, then the mirrors in the item's
+/// order. Once anything has been proven to be the same file, a mirror that was NOT proven
+/// never joins the ladder — a fallback that reaches one is the same mixing of unproven
+/// sources by another route. With nothing proven the ladder is exactly what it always was,
+/// which is what keeps the plain sequential failover working.
+pub fn ladder(primary: &str, mirrors: &[String], verified: &[String]) -> Vec<String> {
+    let mut urls = vec![primary.to_string()];
+    for mirror in mirrors {
+        let mirror = mirror.trim().to_string();
+        if mirror.is_empty() {
+            continue;
+        }
+        if !verified.is_empty() && !verified.contains(&mirror) {
+            continue;
+        }
+        urls.push(mirror);
+    }
+    urls
+}
+
 /// One source in the pool.
 #[derive(Debug, Clone)]
 pub struct Source {
@@ -537,6 +557,31 @@ mod tests {
         pool.drop_now("https://a.test/f.bin");
         assert_eq!(pool.simultaneous().len(), 1);
         assert_eq!(pool.len(), 2);
+    }
+
+    #[test]
+    fn an_unproven_mirror_never_joins_a_ladder_that_has_proven_sources() {
+        let mirrors = vec![
+            "https://good.test/f.bin".to_string(),
+            "https://bad.test/f.bin".to_string(),
+        ];
+        let proven = vec!["https://good.test/f.bin".to_string()];
+        assert_eq!(
+            ladder("https://origin.test/f.bin", &mirrors, &proven),
+            vec![
+                "https://origin.test/f.bin".to_string(),
+                "https://good.test/f.bin".to_string()
+            ]
+        );
+        // nothing proven: the ladder is the one the engine always walked
+        assert_eq!(
+            ladder("https://origin.test/f.bin", &mirrors, &[]),
+            vec![
+                "https://origin.test/f.bin".to_string(),
+                "https://good.test/f.bin".to_string(),
+                "https://bad.test/f.bin".to_string()
+            ]
+        );
     }
 
     #[test]

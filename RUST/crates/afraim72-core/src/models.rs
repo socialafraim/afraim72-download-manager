@@ -261,6 +261,17 @@ pub struct DownloadItem {
     /// settings.proxy for this item only. Empty = use the global proxy.
     #[serde(default)]
     pub proxy: String,
+    /// The sources that actually served bytes for this item, in the order the engine
+    /// recorded them. Written from the worker's own success path — a source that was
+    /// merely planned and never served is not listed.
+    #[serde(default)]
+    pub sources_used: Vec<String>,
+    /// True when this item ran on mirrors that could not be proven to be the same file as
+    /// anything else (no original link to compare against and no expected hash), so it was
+    /// served by ONE unverified source rather than mixed with another. Visible on the item
+    /// instead of being silent.
+    #[serde(default)]
+    pub unverified_single: bool,
     /// R5-TR-C (item 23 — pending_name): a rename queued for an ACTIVE item. Written by
     /// move_rename while the item is downloading (name-only change, disk untouched) and
     /// applied to file_name ONLY after a verified assembly in tick(); old downloads.json
@@ -347,6 +358,8 @@ impl Default for DownloadItem {
             sync_interval_hours: default_sync(),
             referer: String::new(),
             cookies: String::new(),
+            sources_used: Vec::new(),
+            unverified_single: false,
             expected_hash: String::new(),
             created_at: Some(Utc::now()),
             finished_at: None,
