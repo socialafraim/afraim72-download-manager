@@ -2844,7 +2844,15 @@ pub fn settings_rpc(
             std::thread::spawn(move || {
                 let on_line = |_line: &str| {};
                 match ytdlp.download_with_ladder(
-                    &url, &options, &out_dir, &on_line, &cancel, &ladder, prefer,
+                    &ladder,
+                    &crate::yt_dlp::LadderRun {
+                        url: &url,
+                        options: &options,
+                        out_dir: &out_dir,
+                        on_line: &on_line,
+                        cancel: &cancel,
+                        prefer,
+                    },
                 ) {
                     Ok(done) => events.publish(AppEvent::Message {
                         text: format!(

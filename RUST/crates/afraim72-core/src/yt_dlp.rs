@@ -794,6 +794,19 @@ pub struct Attempt {
     pub reason: String,
 }
 
+/// Everything one ladder-run download needs, in one value: the call had grown to eight
+/// arguments, and a list of positional arguments that long is how two of them get swapped
+/// without the compiler saying anything.
+pub struct LadderRun<'a> {
+    pub url: &'a str,
+    pub options: &'a DownloadOptions,
+    pub out_dir: &'a std::path::Path,
+    pub on_line: &'a dyn Fn(&str),
+    pub cancel: &'a Arc<AtomicBool>,
+    /// The rung the probe found, when there is one: it goes first.
+    pub prefer: Option<ClientRung>,
+}
+
 /// A probe that found a rung that answers.
 #[derive(Debug, Clone)]
 pub struct Probed {
@@ -881,16 +894,11 @@ impl YtDlp {
     /// stops the ladder instead of climbing it.
     pub fn download_with_ladder(
         &self,
-        url: &str,
-        options: &DownloadOptions,
-        out_dir: &std::path::Path,
-        on_line: &dyn Fn(&str),
-        cancel: &Arc<AtomicBool>,
         ladder: &Ladder,
-        prefer: Option<ClientRung>,
+        run: &LadderRun<'_>,
     ) -> Result<Downloaded, String> {
         let mut order = ladder.rungs();
-        if let Some(wanted) = prefer {
+        if let Some(wanted) = run.prefer {
             if let Some(pos) = order.iter().position(|r| *r == wanted) {
                 order.remove(pos);
                 order.insert(0, wanted);
@@ -899,9 +907,9 @@ impl YtDlp {
         let mut attempts: Vec<Attempt> = Vec::new();
         let mut reasons: Vec<String> = Vec::new();
         for rung in order {
-            let mut attempt = options.clone();
+            let mut attempt = run.options.clone();
             attempt.client_args = ladder.rung_args(rung);
-            match self.download_with(url, &attempt, out_dir, on_line, cancel) {
+            match self.download_with(run.url, &attempt, run.out_dir, run.on_line, run.cancel) {
                 Ok(path) => {
                     attempts.push(Attempt {
                         rung: rung.name(),
@@ -915,7 +923,7 @@ impl YtDlp {
                     });
                 }
                 Err(err) => {
-                    if cancel.load(Ordering::SeqCst) || err == "cancelled by user" {
+                    if run.cancel.load(Ordering::SeqCst) || err == "cancelled by user" {
                         return Err(err);
                     }
                     let reason = failure_reason(rung, ladder, &err);
@@ -1080,13 +1088,15 @@ esac"#,
         let cancel = Arc::new(AtomicBool::new(false));
         let done = ytdlp
             .download_with_ladder(
-                "https://v.test/1",
-                &options,
-                &dir,
-                &|_line| {},
-                &cancel,
                 &Ladder::anonymous(),
-                None,
+                &LadderRun {
+                    url: "https://v.test/1",
+                    options: &options,
+                    out_dir: &dir,
+                    on_line: &|_line| {},
+                    cancel: &cancel,
+                    prefer: None,
+                },
             )
             .unwrap();
         assert_eq!(done.rung, ClientRung::AndroidVr);
@@ -1126,13 +1136,15 @@ esac"#,
         let cancel = Arc::new(AtomicBool::new(false));
         let done = ytdlp
             .download_with_ladder(
-                "https://v.test/1",
-                &options,
-                &dir,
-                &|_line| {},
-                &cancel,
                 &Ladder::anonymous(),
-                Some(ClientRung::AndroidVr),
+                &LadderRun {
+                    url: "https://v.test/1",
+                    options: &options,
+                    out_dir: &dir,
+                    on_line: &|_line| {},
+                    cancel: &cancel,
+                    prefer: Some(ClientRung::AndroidVr),
+                },
             )
             .unwrap();
         assert_eq!(done.rung, ClientRung::AndroidVr);
@@ -1193,13 +1205,15 @@ esac"#,
         let cancel = Arc::new(AtomicBool::new(false));
         let err = ytdlp
             .download_with_ladder(
-                "https://v.test/1",
-                &options,
-                &dir,
-                &|_line| {},
-                &cancel,
                 &ladder,
-                None,
+                &LadderRun {
+                    url: "https://v.test/1",
+                    options: &options,
+                    out_dir: &dir,
+                    on_line: &|_line| {},
+                    cancel: &cancel,
+                    prefer: None,
+                },
             )
             .unwrap_err();
         assert!(!err.contains("SUPERSECRETSESSIONVALUE"), "{err}");
