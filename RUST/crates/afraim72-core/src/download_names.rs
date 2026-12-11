@@ -300,9 +300,13 @@ pub fn ensure_folder_within_root(
     // outside the root (the landed order created the escaped folder and then refused it).
     let target = lexical_resolve(&root_c, folder);
     if !same_or_under(&target, &root_c) {
+        // Name where it actually lands, not only how it was spelled: a folder reached
+        // through a symlink is the case a person needs to see, and a message carrying the
+        // unresolved spelling hides the destination that made it an escape.
+        let shown = canonical_prefix(&target).unwrap_or_else(|| target.clone());
         return Err(format!(
             "path-escape: destination folder {} escapes the downloads root {}",
-            target.display(),
+            shown.display(),
             root_c.display()
         ));
     }
