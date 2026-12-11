@@ -364,17 +364,11 @@ pub enum Dialog {
     Content,
     VideoInfo,
     Grabber,
-    /// Kept on purpose: this build cannot raise it yet, and the dialog is the shape the
-    /// reference has for the state. It waits for a refusal code or event out of the disk guard
-    /// in `afraim72-core` (`min_free_mb`); nothing in core reports "not enough space" today, so
-    /// no path here can construct it and a release build sees it as dead. Removing it would
-    /// delete the only thing that knows what that state looks like.
-    #[allow(dead_code)]
+    /// Raised from the engine's own refusal: `disk_guard::check_room` in `afraim72-core` refuses
+    /// a start that would cross the free-space floor, and the add paths read its sentence.
     NoSpace,
-    /// Kept on purpose for the same reason: the reference raises it when the file on the server
-    /// changed under a resume, and `afraim72-core` reports no ETag or If-Range at all (grep for
-    /// etag|If-Range|if_range in core returns nothing), so nothing can raise it yet.
-    #[allow(dead_code)]
+    /// Raised when the engine refuses a resume because the range no longer fits: the file on
+    /// the server changed under the partial download.
     Changed,
     Cli,
     About,
@@ -1358,7 +1352,7 @@ fn fmt_speed(bps: u64) -> String {
     }
 }
 
-fn human_bytes(n: i64) -> String {
+pub(crate) fn human_bytes(n: i64) -> String {
     if n <= 0 {
         return "0 B".to_string();
     }
@@ -3489,8 +3483,8 @@ impl App {
                 sched_load(&mut app);
             }
             // The .torrent file picker, on a folder the harness names: the screen a person
-            // reaches from the torrent dialog's Choose .torrent file…
-            "12" => {
+            // reaches from the torrent dialog's Choose .torrent file… 12 is the minimon's.
+            "25" => {
                 app.pick_mode = 6;
                 app.pick_dir =
                     std::env::var("AFRAIM72_PICK_DIR").unwrap_or_else(|_| ".".to_string());
@@ -3763,7 +3757,15 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::Filter(f) => app.filter = f,
         Msg::TogglePause(id, paused) => {
             if let Err(e) = app.src.set_paused(&id, paused) {
-                app.notice = Some((true, e));
+                let size = app
+                    .items
+                    .iter()
+                    .find(|i| i.id == id)
+                    .map(|i| human_bytes(i.size))
+                    .unwrap_or_default();
+                if !changed_from_range(app, &e, &size) {
+                    app.notice = Some((true, e));
+                }
             }
             app.refresh();
         }
@@ -4885,45 +4887,6 @@ fn pick_go(app: &mut App) {
     }
 }
 
-/// The content picker's rows from the source's own probe answer: the document's name, its
-/// total size and its files. Every size is the byte count the engine reported, printed the
-/// way this interface prints every other size; nothing here invents a figure.
-pub fn content_from_probe(v: &serde_json::Value) -> TorrentContent {
-    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let total = v.get("totalSize").and_then(|x| x.as_i64()).unwrap_or(0);
-    let name = text("name");
-    let mut files: Vec<TorrentFile> = Vec::new();
-    let listed = v.get("files").and_then(|x| x.as_array());
-    // A multi-file document lists its own root first, the way the reference's tree does; a
-    // single-file document has no root row, because the file is the whole torrent.
-    let rooted = listed.map(|a| a.len()).unwrap_or(0) > 1;
-    if rooted {
-        files.push(TorrentFile {
-            depth: 0,
-            selected: true,
-            name: name.clone(),
-            size: human_bytes(total),
-        });
-    }
-    for f in listed.into_iter().flatten() {
-        files.push(TorrentFile {
-            depth: if rooted { 1 } else { 0 },
-            selected: true,
-            name: f
-                .get("name")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .to_string(),
-            size: human_bytes(f.get("size").and_then(|x| x.as_i64()).unwrap_or(0)),
-        });
-    }
-    TorrentContent {
-        name,
-        size: human_bytes(total),
-        files,
-    }
-}
-
 fn picker_dialog(app: &App) -> Element<'static, Msg> {
     let title = match app.pick_mode {
         0 | 1 => "t.import-list",
@@ -4933,7 +4896,7 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         _ => "t.export-list-a72list",
     };
     let confirm_key = match app.pick_mode {
-        4 | 5 | 6 => "t.ok",
+        4..=6 => "t.ok",
         0 | 1 => "t.import",
         _ => "t.export",
     };
@@ -8101,6 +8064,35 @@ fn alert_at(app: &App, i: usize) -> String {
     app.alert.get(i).cloned().unwrap_or_else(|| "—".to_string())
 }
 
+/// The engine's disk guard refused a start. `afraim72-core`'s `disk_guard::check_room` answers
+/// `disk guard: {need} needed (download {n} + floor {f}) but only {free} bytes free on {path}`,
+/// and every figure the chooser prints comes out of that sentence: nothing here guesses a size
+/// or a folder. A message that does not parse raises nothing, because a dialog with a made-up
+/// number is worse than the notice that says what happened.
+fn no_space_from_guard(app: &mut App, message: &str, name: &str) -> bool {
+    let Some(rest) = message.strip_prefix("disk guard: ") else {
+        return false;
+    };
+    let Some((head, tail)) = rest.split_once(" but only ") else {
+        return false;
+    };
+    let need = head.split_whitespace().next().unwrap_or("").to_string();
+    let Some((free, path)) = tail.split_once(" bytes free on ") else {
+        return false;
+    };
+    let (Ok(need), Ok(free)) = (need.parse::<u64>(), free.parse::<u64>()) else {
+        return false;
+    };
+    app.alert = vec![
+        name.to_string(),
+        human_bytes(need as i64),
+        human_bytes(free as i64),
+        path.to_string(),
+    ];
+    app.dialog = Some(Dialog::NoSpace);
+    true
+}
+
 fn no_space_dialog(app: &App) -> Element<'static, Msg> {
     let sentence = tf(
         app,
@@ -8127,8 +8119,12 @@ fn no_space_dialog(app: &App) -> Element<'static, Msg> {
             ),
         ],
         vec![
-            btn(app.tr("t.choose-folder"), true, Msg::CloseDialog),
-            btn(app.tr("t.disk-cleanup"), false, Msg::CloseDialog),
+            // The folder picker writes `downloads_dir`, which is where the refused start was
+            // pointed; the dialog closes with it.
+            btn(app.tr("t.choose-folder"), true, Msg::PickOpen(4)),
+            // No engine surface opens Windows Disk Cleanup - nothing in afraim72-core launches
+            // it and no RPC reports it - so the control is painted grey rather than pretending.
+            btn_off(app.tr("t.disk-cleanup")),
             btn(app.tr("t.cancel"), false, Msg::CloseDialog),
         ],
     )
@@ -8707,6 +8703,26 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
     )
 }
 
+/// The engine refused a resume: the transport answers 416 as "Range Not Satisfiable", which is
+/// what a server says when the bytes the partial download holds are no longer the bytes it has.
+/// No ETag and no date reaches this window - `afraim72-core` sends no conditional request and
+/// reports neither - so those rows carry the catalogue's dash and the dialog says only what is
+/// known: the partial, its size, and the choice between restarting and keeping it.
+fn changed_from_range(app: &mut App, message: &str, size: &str) -> bool {
+    if !message.contains("Range Not Satisfiable") {
+        return false;
+    }
+    app.alert = vec![
+        "\u{2014}".to_string(),
+        "\u{2014}".to_string(),
+        "\u{2014}".to_string(),
+        "\u{2014}".to_string(),
+        size.to_string(),
+    ];
+    app.dialog = Some(Dialog::Changed);
+    true
+}
+
 fn changed_dialog(app: &App) -> Element<'static, Msg> {
     let kv = |k: String, v: String, new: bool| {
         row_of(
@@ -8807,12 +8823,22 @@ fn add_from_dialog(app: &mut App, auto_start: bool) {
         ));
         return;
     }
-    match app.src.rpc("add", add_params(app, auto_start)) {
+    let body = add_params(app, auto_start);
+    let name = body
+        .get("fileName")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    match app.src.rpc("add", body) {
         Ok(_) => {
             app.dialog = None;
             app.refresh();
         }
-        Err(e) => app.notice = Some((true, e)),
+        Err(e) => {
+            if !no_space_from_guard(app, &e, &name) {
+                app.notice = Some((true, e));
+            }
+        }
     }
 }
 
@@ -8830,7 +8856,11 @@ fn torrent_add(app: &mut App) {
             app.dialog = None;
             app.refresh();
         }
-        Err(e) => app.notice = Some((true, e)),
+        Err(e) => {
+            if !no_space_from_guard(app, &e, &app.torrent_content.name.clone()) {
+                app.notice = Some((true, e));
+            }
+        }
     }
 }
 
@@ -14900,6 +14930,10 @@ mod dialog_reachability_tests {
         Message(&'static str, fn() -> Msg),
         /// A keystroke opens it. There is no control to press, and the handler is the route.
         Key,
+        /// The engine refuses a start and the window raises it, quoting what the refusal said.
+        /// The name is the prefix the refusal is recognised by; the numbers in the dialog are
+        /// the engine's own, read out of that sentence.
+        Refusal(&'static str),
         /// Nothing opens it, for the reason written here. The old interface is the authority
         /// on whether that is a gap: two of these are dialogs the old interface cannot open
         /// either, and the rest are parked work with their own todo.
@@ -14933,15 +14967,13 @@ mod dialog_reachability_tests {
             // grabber's button opens this dialog, and the dialog's Start download is what
             // reaches the engine.
             Dialog::VideoInfo => Route::Message("OpenVideoInfo", || Msg::OpenVideoInfo),
-            Dialog::NoSpace => Route::Missing(
-                "parked: the engine reports no disk space yet (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
-                0,
-            ),
-            Dialog::Changed => Route::Missing(
-                "parked: the engine reports no ETag or If-Range yet \
-                 (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
-                0,
-            ),
+            // The engine's disk guard refuses the start and says what it needed and what the
+            // volume had; the window raises this dialog with those numbers.
+            Dialog::NoSpace => Route::Refusal("disk guard: "),
+            // A resume whose range no longer fits comes back from the transport as
+            // "Range Not Satisfiable" (afraim72-core/src/http_transport.rs): the bytes the
+            // partial was built from are not the bytes on the server any more.
+            Dialog::Changed => Route::Refusal("Range Not Satisfiable"),
         }
     }
 
@@ -15053,6 +15085,78 @@ mod dialog_reachability_tests {
                 "{d:?}: nothing outside the harness sends {token}, so no user can open it"
             );
         }
+    }
+
+    #[test]
+    fn a_refusal_dialog_is_raised_where_the_engine_refuses() {
+        for d in every_dialog() {
+            let Route::Refusal(prefix) = route(d) else {
+                continue;
+            };
+            assert!(
+                !prefix.is_empty(),
+                "{d:?}: a refusal route needs the words it recognises"
+            );
+            let site = format!("app.dialog = Some(Dialog::{d:?})");
+            assert_eq!(
+                count(&source_without_the_harness(), &site),
+                1,
+                "{d:?}: a refusal route needs exactly one construction site outside the harness"
+            );
+        }
+    }
+
+    /// A 416 is the only thing this window is told when a resume no longer fits. The dialog
+    /// carries the catalogue's dash for the two ETags and the two dates - core reports none -
+    /// and the size of the item it is about.
+    #[test]
+    fn the_range_refusal_raises_the_changed_dialog_with_what_is_known() {
+        let mut app = fresh_app();
+        assert!(changed_from_range(
+            &mut app,
+            "Range Not Satisfiable (416)",
+            "1.23 GB"
+        ));
+        assert_eq!(app.dialog, Some(Dialog::Changed));
+        assert_eq!(app.alert[4], "1.23 GB");
+        assert!(
+            app.alert[..4].iter().all(|x| x == "\u{2014}"),
+            "a tag or a date was invented: {:?}",
+            app.alert
+        );
+        let mut app = fresh_app();
+        assert!(!changed_from_range(&mut app, "connection reset", "1.23 GB"));
+        assert!(
+            app.dialog.is_none(),
+            "an unrelated failure raised the dialog"
+        );
+    }
+
+    /// The chooser prints the engine's own figures: the sentence `disk_guard::check_room`
+    /// writes is the only place they come from, and a sentence this window cannot read raises
+    /// no dialog at all.
+    #[test]
+    fn the_disk_guard_sentence_gives_the_chooser_its_figures() {
+        let mut app = fresh_app();
+        let said = "disk guard: 5637144576 needed (download 3489660928 + floor 2147483648) \
+                    but only 1288490188 bytes free on D:\\Downloads";
+        assert!(no_space_from_guard(&mut app, said, "os-img-amd64.iso"));
+        assert_eq!(app.dialog, Some(Dialog::NoSpace));
+        assert_eq!(
+            app.alert,
+            vec![
+                "os-img-amd64.iso".to_string(),
+                human_bytes(5637144576),
+                human_bytes(1288490188),
+                "D:\\Downloads".to_string(),
+            ]
+        );
+        let mut app = fresh_app();
+        assert!(!no_space_from_guard(&mut app, "some other refusal", "x"));
+        assert!(
+            app.dialog.is_none(),
+            "an unreadable refusal raised a dialog"
+        );
     }
 
     #[test]

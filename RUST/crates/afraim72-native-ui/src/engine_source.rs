@@ -69,7 +69,7 @@ impl view::Source for EngineSource {
         use base64::Engine as _;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
         let v = self.rpc_call("torrentProbe", serde_json::json!({ "base64": b64 }))?;
-        Ok(view::content_from_probe(&v))
+        Ok(content_from_probe(&v))
     }
 
     /// The About links and the docs opener hand their address to the platform's own opener.
@@ -290,6 +290,45 @@ pub fn progress_of(item: &DownloadItem) -> f32 {
     // field here would be a guess dressed as a value.
     let done = item.seg.iter().map(|s| s.received.max(0)).sum::<i64>();
     (done as f32 / item.total_size as f32).clamp(0.0, 1.0)
+}
+
+/// The content picker's rows from the engine's own probe answer: the document's name, its
+/// total size and its files. Every size is the byte count the engine reported, printed the way
+/// the interface prints every other size; nothing here invents a figure.
+fn content_from_probe(v: &serde_json::Value) -> view::TorrentContent {
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let total = v.get("totalSize").and_then(|x| x.as_i64()).unwrap_or(0);
+    let name = text("name");
+    let mut files: Vec<view::TorrentFile> = Vec::new();
+    let listed = v.get("files").and_then(|x| x.as_array());
+    // A multi-file document lists its own root first, the way the reference's tree does; a
+    // single-file document has no root row, because the file is the whole torrent.
+    let rooted = listed.map(|a| a.len()).unwrap_or(0) > 1;
+    if rooted {
+        files.push(view::TorrentFile {
+            depth: 0,
+            selected: true,
+            name: name.clone(),
+            size: view::human_bytes(total),
+        });
+    }
+    for f in listed.into_iter().flatten() {
+        files.push(view::TorrentFile {
+            depth: if rooted { 1 } else { 0 },
+            selected: true,
+            name: f
+                .get("name")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            size: view::human_bytes(f.get("size").and_then(|x| x.as_i64()).unwrap_or(0)),
+        });
+    }
+    view::TorrentContent {
+        name,
+        size: view::human_bytes(total),
+        files,
+    }
 }
 
 #[cfg(test)]
