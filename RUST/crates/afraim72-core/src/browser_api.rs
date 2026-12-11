@@ -5760,6 +5760,68 @@ esac"#,
     }
 
     #[test]
+    fn a_partial_proxy_patch_changes_only_the_field_it_carries() {
+        // The rule "an absent key keeps the stored value" is only real if it holds for every
+        // field, not for the one that happened to be tested. So each of the five is sent
+        // alone, in turn, and the other four are checked against the state just before it.
+        let (d, engine, _t, _e) = rig("proxy-partial");
+        super::apply_settings_patch(
+            &serde_json::json!({ "proxy": {
+                "enabled": true, "host": "127.0.0.1", "port": 8080,
+                "user": "u", "password": "s3cret",
+            } }),
+            &engine,
+        )
+        .unwrap();
+        let cases: [(&str, serde_json::Value); 5] = [
+            (
+                "enabled",
+                serde_json::json!({ "proxy": { "enabled": false } }),
+            ),
+            (
+                "host",
+                serde_json::json!({ "proxy": { "host": "proxy2.test" } }),
+            ),
+            ("port", serde_json::json!({ "proxy": { "port": 3128 } })),
+            ("user", serde_json::json!({ "proxy": { "user": "u2" } })),
+            (
+                "password",
+                serde_json::json!({ "proxy": { "password": "other" } }),
+            ),
+        ];
+        for (field, patch) in cases {
+            let before = engine.lock().unwrap().settings.proxy.clone();
+            super::apply_settings_patch(&patch, &engine).unwrap();
+            let now = engine.lock().unwrap().settings.proxy.clone();
+            // the carried field moved...
+            match field {
+                "enabled" => assert!(!now.enabled, "enabled was carried and must change"),
+                "host" => assert_eq!(now.host, "proxy2.test"),
+                "port" => assert_eq!(now.port, 3128),
+                "user" => assert_eq!(now.user, "u2"),
+                "password" => assert_eq!(now.password, "other"),
+                other => panic!("unexpected case {other}"),
+            }
+            // ...and the four it did not carry are exactly as they were
+            let untouched = |name: &str, same: bool| {
+                assert!(same, "a patch carrying only {field} must not touch {name}");
+            };
+            untouched(
+                "enabled",
+                field == "enabled" || now.enabled == before.enabled,
+            );
+            untouched("host", field == "host" || now.host == before.host);
+            untouched("port", field == "port" || now.port == before.port);
+            untouched("user", field == "user" || now.user == before.user);
+            untouched(
+                "password",
+                field == "password" || now.password == before.password,
+            );
+        }
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
     fn the_proxy_is_writable_and_an_omitted_password_keeps_the_stored_one() {
         let (d, engine, _t, _e) = rig("proxy-settings");
         let v = super::apply_settings_patch(
