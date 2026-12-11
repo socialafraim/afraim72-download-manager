@@ -14934,10 +14934,6 @@ mod dialog_reachability_tests {
         /// The name is the prefix the refusal is recognised by; the numbers in the dialog are
         /// the engine's own, read out of that sentence.
         Refusal(&'static str),
-        /// Nothing opens it, for the reason written here. The old interface is the authority
-        /// on whether that is a gap: two of these are dialogs the old interface cannot open
-        /// either, and the rest are parked work with their own todo.
-        Missing(&'static str, usize),
     }
 
     fn route(d: Dialog) -> Route {
@@ -15157,27 +15153,6 @@ mod dialog_reachability_tests {
             app.dialog.is_none(),
             "an unreadable refusal raised a dialog"
         );
-    }
-
-    #[test]
-    fn a_dialog_with_no_route_has_one_construction_site_and_it_is_the_harness() {
-        for d in every_dialog() {
-            let Route::Missing(reason, sites) = route(d) else {
-                continue;
-            };
-            assert!(
-                !reason.is_empty(),
-                "{d:?}: a dialog with no route needs a reason"
-            );
-            let site = format!("app.dialog = Some(Dialog::{d:?})");
-            assert_eq!(
-                count(&source_without_the_harness(), &site),
-                sites,
-                "{d:?} has no route, so the harness must be its only construction site. \
-                 Either a route was added (classify it as Route::Message and test it) or the \
-                 harness stopped painting it."
-            );
-        }
     }
 
     #[test]
