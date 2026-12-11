@@ -10006,6 +10006,8 @@ mod tests {
             "window_active_now",
             "reject_get_fixture",
             "concurrency_fixture",
+            "range_fixture",
+            "failing_fixture",
         ];
         let src = include_str!("download_engine.rs");
         let body = &src[src.find("mod tests {").expect("tests module")..];
