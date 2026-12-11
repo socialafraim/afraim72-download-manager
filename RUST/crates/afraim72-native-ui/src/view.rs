@@ -378,6 +378,139 @@ const THEMES: [ThemeDef; 14] = [
     },
 ];
 
+/// One appearance mode, as `.lk-*` and the `#app.look-*` rules draw it (index.html:645-654,
+/// 655-665). A theme moves the accent and the surfaces; a look moves the surfaces' own
+/// colour, their corner radius and their shadow. `None` means the palette's own value.
+struct LookDef {
+    id: &'static str,
+    bg: Option<Color>,
+    card: Option<Color>,
+    line: Option<Color>,
+    /// The corner radius `.panelcard` takes in this mode.
+    radius: f32,
+    shadow: iced::Shadow,
+}
+
+const fn sh(r: u8, g: u8, b: u8, a: f32, dx: f32, dy: f32, blur: f32) -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a),
+        offset: iced::Vector::new(dx, dy),
+        blur_radius: blur,
+    }
+}
+
+const LOOKS: [LookDef; 10] = [
+    // flat is the page's own card: no rule of its own (index.html:655 has no look-flat block).
+    LookDef {
+        id: "flat",
+        bg: None,
+        card: None,
+        line: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+    },
+    LookDef {
+        id: "soft",
+        bg: None,
+        card: None,
+        line: None,
+        radius: 18.0,
+        shadow: sh(23, 35, 59, 0.07, 0.0, 6.0, 22.0),
+    },
+    LookDef {
+        id: "paper",
+        bg: Some(c(0xFA, 0xF6, 0xEE)),
+        card: Some(c(0xFF, 0xFD, 0xF6)),
+        line: Some(c(0xE7, 0xDF, 0xC9)),
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+    },
+    LookDef {
+        id: "ivory",
+        bg: Some(c(0xFA, 0xF6, 0xEE)),
+        card: Some(c(0xFF, 0xFD, 0xF6)),
+        line: Some(c(0xE7, 0xDF, 0xC9)),
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+    },
+    LookDef {
+        id: "slate",
+        bg: Some(c(0xEE, 0xF1, 0xF6)),
+        card: None,
+        line: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+    },
+    // rgba(255,255,255,.62) over rgba(255,255,255,.8). The reference also blurs what is behind
+    // the card (`backdrop-filter:blur(10px)`), which iced has no way to paint.
+    LookDef {
+        id: "glass",
+        bg: None,
+        card: Some(Color {
+            a: 0.62,
+            ..Color::WHITE
+        }),
+        line: Some(Color {
+            a: 0.8,
+            ..Color::WHITE
+        }),
+        radius: 12.0,
+        shadow: sh(23, 35, 59, 0.10, 0.0, 8.0, 26.0),
+    },
+    LookDef {
+        id: "d3",
+        bg: None,
+        card: None,
+        line: None,
+        radius: 10.0,
+        shadow: sh(10, 30, 65, 0.16, 0.0, 14.0, 30.0),
+    },
+    LookDef {
+        id: "clay",
+        bg: None,
+        card: Some(c(0xF6, 0xF8, 0xFB)),
+        line: None,
+        radius: 20.0,
+        shadow: sh(23, 35, 59, 0.10, 9.0, 9.0, 20.0),
+    },
+    LookDef {
+        id: "neon",
+        bg: None,
+        card: None,
+        line: None,
+        radius: 12.0,
+        shadow: sh(95, 185, 245, 0.22, 0.0, 0.0, 22.0),
+    },
+    LookDef {
+        id: "carbon",
+        bg: Some(c(0x1B, 0x22, 0x30)),
+        card: None,
+        line: Some(c(0x3A, 0x45, 0x57)),
+        radius: 12.0,
+        shadow: sh(0, 0, 0, 0.35, 0.0, 10.0, 24.0),
+    },
+];
+
+fn look_def() -> &'static LookDef {
+    let want = look_applied().unwrap_or_else(|| "flat".to_string());
+    LOOKS.iter().find(|l| l.id == want).unwrap_or(&LOOKS[0])
+}
+
+/// The surfaces a look owns, laid over the theme's palette: the theme picks the accent family
+/// and whether the surfaces are dark, the look picks the surfaces' own colour and edges.
+fn apply_look(p: &mut Palette) {
+    let l = look_def();
+    if let Some(bg) = l.bg {
+        p.bg = bg;
+    }
+    if let Some(card) = l.card {
+        p.card = card;
+    }
+    if let Some(line) = l.line {
+        p.line = line;
+    }
+}
+
 fn theme_def(id: &str) -> &'static ThemeDef {
     THEMES.iter().find(|t| t.id == id).unwrap_or(&THEMES[0])
 }
@@ -434,8 +567,7 @@ fn theme_applied() -> Option<String> {
     THEME_NOW.read().ok().and_then(|g| g.clone())
 }
 
-/// The look the engine has saved. The looks themselves are not painted yet - that is the next
-/// patch - but the tile's own ring has to show the saved one, as it does today.
+/// The look the engine has saved, and the one being painted.
 static LOOK_NOW: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
 
 fn look_applied() -> Option<String> {
@@ -449,17 +581,24 @@ fn sync_theme(app: &App) {
     if theme_applied().as_deref() == Some(want.as_str()) {
         return;
     }
-    set_palette(palette_for(&want));
+    let mut p = palette_for(&want);
+    apply_look(&mut p);
+    set_palette(p);
     if let Ok(mut w) = THEME_NOW.write() {
         *w = Some(want);
     }
-    let look = app
-        .settings_json
-        .as_ref()
-        .and_then(|j| j.get("look"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("flat")
-        .to_string();
+    // The same harness hook the theme has: a render has to be able to ask for a look the
+    // demo's settings never carry.
+    let look = match std::env::var("AFRAIM72_LOOK") {
+        Ok(v) if !v.is_empty() => v,
+        _ => app
+            .settings_json
+            .as_ref()
+            .and_then(|j| j.get("look"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("flat")
+            .to_string(),
+    };
     if let Ok(mut w) = LOOK_NOW.write() {
         *w = Some(look);
     }
@@ -473,7 +612,11 @@ fn pal() -> Palette {
 }
 
 const R_SM: f32 = 9.0;
-const R_MD: f32 = 12.0;
+/// `.panelcard`'s corner. It is the look's own number (`.look-soft` 18, `.look-d3` 10,
+/// `.look-clay` 20, the rest 12), so it reads the look rather than a constant.
+fn r_md() -> f32 {
+    look_def().radius
+}
 const R_LG: f32 = 16.0;
 const R_WIN: f32 = 18.0;
 
@@ -1259,11 +1402,7 @@ fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> 
 }
 
 fn card_shadow() -> iced::Shadow {
-    iced::Shadow {
-        color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.06),
-        offset: iced::Vector::new(0.0, 8.0),
-        blur_radius: 24.0,
-    }
+    look_def().shadow
 }
 
 /// `.acard` / `.panelcard`
@@ -1468,7 +1607,14 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
         .padding([8, 16])
         .on_press(msg)
         .style(move |_t: &Theme, _s| button::Style {
-            background: Some(if primary { pal().acc_btn } else { pal().chip_bg }.into()),
+            background: Some(
+                if primary {
+                    pal().acc_btn
+                } else {
+                    pal().chip_bg
+                }
+                .into(),
+            ),
             text_color: if primary { Color::WHITE } else { pal().txt2 },
             border: iced::border::rounded(R_SM),
             ..Default::default()
@@ -3099,14 +3245,14 @@ fn hero_add(app: &App) -> Element<'static, Msg> {
                 .height(Length::Fixed(96.0))
                 .style(|_t: &Theme| container::Style {
                     background: Some(pal().surface3.into()),
-                    border: iced::border::rounded(R_MD),
+                    border: iced::border::rounded(r_md()),
                     ..Default::default()
                 }),
         ),
         Element::from(
             canvas::Canvas::new(DashOutline {
                 color: c(0xC7, 0xD0, 0xE2),
-                radius: R_MD,
+                radius: r_md(),
                 width: 1.5,
             })
             .width(Length::Fill)
@@ -3258,7 +3404,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().acc.into()),
-                border: iced::border::rounded(R_MD),
+                border: iced::border::rounded(r_md()),
                 ..Default::default()
             }),
     );
@@ -3538,7 +3684,7 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().bad_soft.into()),
-                border: iced::border::rounded(R_MD)
+                border: iced::border::rounded(r_md())
                     .width(1.0)
                     .color(c(0xF3, 0xC9, 0xC9)),
                 ..Default::default()
@@ -5585,7 +5731,7 @@ fn select_row(app: &App, value: String) -> Element<'static, Msg> {
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5635,7 +5781,7 @@ fn fixed_row(app: &App, value: String) -> Element<'static, Msg> {
             })
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5651,7 +5797,7 @@ fn square_button(glyph: &str, msg: Msg) -> Element<'static, Msg> {
             .style(|_t: &Theme, _s| button::Style {
                 background: Some(pal().card.into()),
                 text_color: pal().txt2,
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5676,7 +5822,7 @@ fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5744,7 +5890,7 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().acc.into()),
-                border: iced::border::rounded(R_MD),
+                border: iced::border::rounded(r_md()),
                 ..Default::default()
             }),
     );
@@ -5762,7 +5908,7 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
         .align_x(Alignment::Center)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -5926,7 +6072,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
             .padding(18)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5942,7 +6088,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             Element::from(Container::new(inner).width(Length::Fill).padding(10).style(
                 |_t: &Theme| container::Style {
                     background: Some(pal().card.into()),
-                    border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                    border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                     ..Default::default()
                 },
             ))
@@ -6436,7 +6582,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         .padding(10)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     );
@@ -6634,7 +6780,7 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
             .padding(12)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD),
+                border: iced::border::rounded(r_md()),
                 shadow: iced::Shadow {
                     color: Color {
                         a: 0.28,
@@ -7179,7 +7325,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
         .padding(14)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD),
+            border: iced::border::rounded(r_md()),
             shadow: iced::Shadow {
                 color: Color {
                     a: 0.22,
@@ -7364,7 +7510,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         .padding(10)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().chip_bg.into()),
-            border: iced::border::rounded(R_MD),
+            border: iced::border::rounded(r_md()),
             ..Default::default()
         }),
     );
@@ -7567,7 +7713,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         .padding(10)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().chip_bg.into()),
-            border: iced::border::rounded(R_MD),
+            border: iced::border::rounded(r_md()),
             ..Default::default()
         }),
     );
@@ -7648,7 +7794,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         .padding(18)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -7717,7 +7863,7 @@ fn confirm_shell(
         .padding(20)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -8009,7 +8155,7 @@ fn pd_meta(app: &App, item: &Item) -> Element<'static, Msg> {
             .padding([11, 13])
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().surface3.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -8181,7 +8327,7 @@ fn panel_card(inner: Element<'static, Msg>) -> Element<'static, Msg> {
             .padding([10, 12])
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().surface3.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -8308,7 +8454,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
             .padding(4)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().pills_bg.into()),
-                border: iced::border::rounded(R_MD),
+                border: iced::border::rounded(r_md()),
                 ..Default::default()
             }),
         );
@@ -8863,7 +9009,7 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fixed(440.0))
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             shadow: card_shadow(),
             ..Default::default()
         }),
@@ -9039,7 +9185,7 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
             .padding(20)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 shadow: card_shadow(),
                 ..Default::default()
             }),
@@ -9142,7 +9288,7 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fixed(470.0))
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             shadow: card_shadow(),
             ..Default::default()
         }),
@@ -9273,7 +9419,7 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fixed(800.0))
         .style(|_t: &Theme| container::Style {
             background: Some(c(0x0A, 0x1E, 0x41).into()),
-            border: iced::border::rounded(R_MD)
+            border: iced::border::rounded(r_md())
                 .width(1.0)
                 .color(c(0x12, 0x30, 0x5F)),
             ..Default::default()
@@ -9555,7 +9701,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fill)
         .style(|_t: &Theme| container::Style {
             background: Some(pal().nav_bg.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     );
@@ -10747,7 +10893,7 @@ fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
         .padding([8, 10])
         .style(|_t: &Theme| container::Style {
             background: Some(pal().acc_soft.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -10796,7 +10942,7 @@ fn stat_card(app: &App, value: String, label_key: &str, chip_key: &str) -> Eleme
         .padding([10, 12])
         .style(|_t: &Theme| container::Style {
             background: Some(pal().card.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -10869,7 +11015,7 @@ fn stats_panel(
             .padding([8, 10])
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -11212,7 +11358,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             .padding([8, 10])
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     );
@@ -12670,7 +12816,7 @@ fn move_rename_dialog(app: &App) -> Element<'static, Msg> {
             .padding(20)
             .style(|_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(pal().line),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 shadow: card_shadow(),
                 ..Default::default()
             }),
