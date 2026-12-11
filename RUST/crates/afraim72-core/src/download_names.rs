@@ -160,6 +160,111 @@ pub fn lexical_resolve(base: &std::path::Path, p: &std::path::Path) -> std::path
     out
 }
 
+/// Whether `child` is `root` itself or sits under it, when the two may be spelled
+/// differently.
+///
+/// `Path::starts_with` compares COMPONENTS, so `C:\root2` is not under `C:\root`. That is
+/// the property this guard must keep, and it is the reason the fallback below splits into
+/// components instead of comparing strings: a normalised string comparison would let a
+/// sibling directory through and turn a path-escape guard into a guard that does nothing.
+///
+/// The fallback exists because one place has several spellings on Windows and the guard was
+/// comparing two of them literally: `canonicalize` answers `\\?\C:\Users\runneradmin\...`
+/// while the same folder can arrive as `C:\Users\RUNNER~1\...` (an 8.3 short name) or without
+/// the verbatim prefix at all. A legitimate folder was therefore refused as an escape, and
+/// a crash-leftover row could not resume.
+///
+/// It only ever recognises the same place written two ways. Deciding whether a symlink
+/// leaves the root stays with the canonicalize check that follows, which is the authority.
+fn same_or_under(child: &std::path::Path, root: &std::path::Path) -> bool {
+    if child.starts_with(root) {
+        return true;
+    }
+    // The same place can be spelled with an 8.3 short name, a different case or no verbatim
+    // prefix, and no amount of text handling can know that two spellings are one directory:
+    // only the filesystem can. So ask it about the deepest part of `child` that exists (the
+    // guard runs BEFORE the folder is created, so the tail often does not exist yet) and
+    // compare that. This only ever accepts a path that really resolves inside the root.
+    if let Some(resolved) = canonical_prefix(child) {
+        if resolved.starts_with(root) {
+            return true;
+        }
+        #[cfg(windows)]
+        if same_or_under_with(&resolved.to_string_lossy(), &root.to_string_lossy(), true) {
+            return true;
+        }
+    }
+    // Unix paths are case-sensitive and have no verbatim prefix, so a component-wise
+    // comparison is already exact there and nothing is added: two directories that differ
+    // only in case are two different directories.
+    #[cfg(windows)]
+    {
+        return same_or_under_with(&child.to_string_lossy(), &root.to_string_lossy(), true);
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// The deepest existing part of `path`, canonicalized, with the not-yet-existing tail put
+/// back on. `None` when no part of it exists.
+fn canonical_prefix(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut cur = path.to_path_buf();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        if let Ok(canonical) = std::fs::canonicalize(&cur) {
+            let mut out = canonical;
+            for name in tail.iter().rev() {
+                out.push(name);
+            }
+            return Some(out);
+        }
+        let name = cur.file_name()?.to_os_string();
+        tail.push(name);
+        match cur.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => cur = parent.to_path_buf(),
+            _ => return None,
+        }
+    }
+}
+
+/// The comparison itself, with no platform in it so it can be tested anywhere.
+///
+/// `fold_case` is the only platform-dependent input: Windows paths are case-insensitive,
+/// Unix paths are not. The prefix forms are stripped first — `\\?\C:\...` to `C:\...` and
+/// `\\?\UNC\server\share\...` to `\\server\share\...` — then both sides are split on
+/// either separator and compared component by component, so a sibling that merely shares a
+/// prefix (`C:\root2` against `C:\root`) is not under it.
+#[allow(dead_code)]
+fn same_or_under_with(child: &str, root: &str, fold_case: bool) -> bool {
+    fn parts(p: &str, fold_case: bool) -> Vec<String> {
+        let stripped = if let Some(rest) = p.strip_prefix(r"\\?\UNC\") {
+            format!(r"\\{rest}")
+        } else if let Some(rest) = p.strip_prefix(r"\\?\") {
+            rest.to_string()
+        } else {
+            p.to_string()
+        };
+        stripped
+            .split(['\\', '/'])
+            .filter(|c| !c.is_empty())
+            .map(|c| {
+                if fold_case {
+                    c.to_lowercase()
+                } else {
+                    c.to_string()
+                }
+            })
+            .collect()
+    }
+    let child_parts = parts(child, fold_case);
+    let root_parts = parts(root, fold_case);
+    !root_parts.is_empty()
+        && child_parts.len() >= root_parts.len()
+        && child_parts[..root_parts.len()] == root_parts[..]
+}
+
 pub fn ensure_folder_within_root(
     root: &std::path::Path,
     folder: &std::path::Path,
@@ -178,7 +283,7 @@ pub fn ensure_folder_within_root(
     // verdict depend on the root alone, and refuses an escape BEFORE creating anything
     // outside the root (the landed order created the escaped folder and then refused it).
     let target = lexical_resolve(&root_c, folder);
-    if !target.starts_with(&root_c) {
+    if !same_or_under(&target, &root_c) {
         return Err(format!(
             "path-escape: destination folder {} escapes the downloads root {}",
             target.display(),
@@ -189,7 +294,7 @@ pub fn ensure_folder_within_root(
         .map_err(|e| format!("cannot create folder {}: {e}", target.display()))?;
     let folder_c = std::fs::canonicalize(&target)
         .map_err(|e| format!("cannot canonicalize folder {}: {e}", target.display()))?;
-    if !folder_c.starts_with(&root_c) {
+    if !same_or_under(&folder_c, &root_c) {
         return Err(format!(
             "path-escape: destination folder {} escapes the downloads root {}",
             folder_c.display(),
@@ -352,6 +457,50 @@ mod tests {
     // ── R5-TR-C (item 2): canonicalize fail-closed guards ───────────────────
 
     #[test]
+    fn the_same_place_written_two_ways_is_recognised_and_a_sibling_is_not() {
+        // plain, identical
+        assert!(same_or_under_with(r"C:\root", r"C:\root", true));
+        assert!(same_or_under_with(r"C:\root\a\b", r"C:\root", true));
+        // the sibling that merely shares a prefix is NOT under: component-wise, never string
+        assert!(
+            !same_or_under_with(r"C:\root2", r"C:\root", true),
+            "C:\\root2 must not pass as under C:\\root"
+        );
+        assert!(!same_or_under_with(r"C:\root2\a", r"C:\root", true));
+        // the verbatim prefix from canonicalize
+        assert!(same_or_under_with(r"\\?\C:\root\a", r"C:\root", true));
+        assert!(same_or_under_with(r"C:\root\a", r"\\?\C:\root", true));
+        assert!(!same_or_under_with(r"\\?\C:\root2", r"C:\root", true));
+        // UNC, in both spellings
+        assert!(same_or_under_with(
+            r"\\?\UNC\server\share\a",
+            r"\\server\share",
+            true
+        ));
+        assert!(same_or_under_with(
+            r"\\server\share\a",
+            r"\\?\UNC\server\share",
+            true
+        ));
+        assert!(
+            !same_or_under_with(r"\\?\UNC\server\share2\a", r"\\server\share", true),
+            "a neighbouring share is not under this one"
+        );
+        // case folds on Windows and does not on a case-sensitive filesystem
+        assert!(same_or_under_with(r"C:\ROOT\A", r"c:\root", true));
+        assert!(
+            !same_or_under_with(r"C:\ROOT\A", r"c:\root", false),
+            "on a case-sensitive filesystem these are two different directories"
+        );
+        // both separators, and a trailing separator on the root
+        assert!(same_or_under_with(r"C:\root/a", r"C:\root\", true));
+        assert!(same_or_under_with("/a/b", "/a", false));
+        assert!(!same_or_under_with("/a2/b", "/a", false));
+        // an empty root cannot contain anything
+        assert!(!same_or_under_with(r"C:\root", "", true));
+    }
+
+    #[test]
     fn a_relative_folder_escaping_the_root_is_refused_with_both_paths_named() {
         let base = std::env::temp_dir().join(format!("a72-names-{}", uuid::Uuid::new_v4()));
         let root = base.join("root");
@@ -415,7 +564,15 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
         #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(&outside, root.join("link")).unwrap();
+        if let Err(e) = std::os::windows::fs::symlink_dir(&outside, root.join("link")) {
+            // Creating a directory symlink needs SeCreateSymbolicLinkPrivilege (an elevated
+            // process, or Developer Mode). A machine without it cannot run this test at all,
+            // and a test that always fails is a test everyone learns to ignore: say why and
+            // stop, instead of failing for a reason that is not the product's.
+            eprintln!("skipped: this machine cannot create a directory symlink ({e})");
+            std::fs::remove_dir_all(&base).ok();
+            return;
+        }
         let err = ensure_folder_within_root(&root, &root.join("link/sub")).unwrap_err();
         assert!(err.starts_with("path-escape:"), "{err}");
         assert!(err.contains("outside-target"), "{err}");
