@@ -2681,9 +2681,19 @@ pub fn settings_rpc(
             }
             let binary = resolve_ytdlp_binary(engine)?;
             let ytdlp = crate::yt_dlp::YtDlp { binary };
-            ytdlp
-                .probe(&url, 20_000)
-                .map(|info| serde_json::to_value(info).unwrap_or_default())
+            let ladder = video_ladder(engine);
+            let probed = ytdlp.probe_with_ladder(&url, 20_000, &ladder)?;
+            let mut reply = serde_json::to_value(&probed.info).unwrap_or_default();
+            if let Some(obj) = reply.as_object_mut() {
+                // which rung answered, and what every rung said: the chips the reference
+                // draws, taken from measured outcomes rather than assumed
+                obj.insert("client".into(), serde_json::json!(probed.rung.name()));
+                obj.insert(
+                    "attempts".into(),
+                    serde_json::to_value(&probed.attempts).unwrap_or_default(),
+                );
+            }
+            Ok(reply)
         }
         "videoDownload" => {
             let url = get("url");
@@ -2757,9 +2767,36 @@ pub fn settings_rpc(
                 container: get("container"),
             };
             let options = crate::yt_dlp::video_download_options(&fields)?;
+            let ladder = video_ladder(engine);
+            // A page that pins the rung that answered its probe gets exactly that rung. A
+            // name this build does not know, or the cookies rung while the switch is off,
+            // is refused by name instead of quietly climbing to another rung.
+            let prefer = match get("client").trim().to_ascii_lowercase().as_str() {
+                "" => None,
+                name => {
+                    let rung = crate::yt_dlp::ClientRung::from_name(name).ok_or_else(|| {
+                        format!(
+                            "unknown client {name:?}: pick one of anonymous, tv_embedded, android_vr, cookies"
+                        )
+                    })?;
+                    if !ladder.rungs().contains(&rung) {
+                        return Err(
+                            "the cookies rung is off: turn the session switch on in settings first"
+                                .into(),
+                        );
+                    }
+                    Some(rung)
+                }
+            };
+            let first_rung = prefer.unwrap_or(crate::yt_dlp::ClientRung::Anonymous);
+            let clients: Vec<&str> = ladder.rungs().iter().map(|r| r.name()).collect();
+            // The argv handed back is the one the first rung runs, so a reader can
+            // reproduce the command without a session's flags appearing in a reply.
+            let mut first = options.clone();
+            first.client_args = ladder.rung_args(first_rung);
             let argv = crate::yt_dlp::download_args_with_name(
                 &url,
-                &options,
+                &first,
                 &out_dir,
                 out_name.as_deref(),
             );
@@ -2768,9 +2805,15 @@ pub fn settings_rpc(
             // outcome is published (final path or the real error text)
             std::thread::spawn(move || {
                 let on_line = |_line: &str| {};
-                match ytdlp.download_with(&url, &options, &out_dir, &on_line, &cancel) {
-                    Ok(path) => events.publish(AppEvent::Message {
-                        text: format!("yt-dlp finished: {}", path.display()),
+                match ytdlp.download_with_ladder(
+                    &url, &options, &out_dir, &on_line, &cancel, &ladder, prefer,
+                ) {
+                    Ok(done) => events.publish(AppEvent::Message {
+                        text: format!(
+                            "yt-dlp finished ({}): {}",
+                            done.rung.name(),
+                            done.path.display()
+                        ),
                     }),
                     Err(e) => events.publish(AppEvent::Message {
                         text: format!("yt-dlp failed: {e}"),
@@ -2781,6 +2824,8 @@ pub fn settings_rpc(
                 "started": true,
                 "folder": folder_str,
                 "format": fields.format,
+                "client": first_rung.name(),
+                "clients": clients,
                 "argv": argv,
                 "note": "the yt-dlp process was launched; its real result is published on the event bus and is not claimed here",
             }))
@@ -3223,6 +3268,25 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
     Err("yt-dlp is not installed in this environment".into())
 }
 
+/// The attempt ladder this build runs, from the user's own switch. A session is used only
+/// when he turned it on, and the rung exists only then: an off switch is not a slower path,
+/// it is no path at all.
+fn video_ladder(engine: &Arc<Mutex<DownloadEngine>>) -> crate::yt_dlp::Ladder {
+    let (enabled, source) = {
+        let e = engine.lock().unwrap();
+        (
+            e.settings.video_cookies_enabled,
+            e.settings.video_cookies_source.clone(),
+        )
+    };
+    let cookies = if enabled {
+        crate::yt_dlp::CookieSource::from_setting(&source)
+    } else {
+        crate::yt_dlp::CookieSource::None
+    };
+    crate::yt_dlp::Ladder { cookies }
+}
+
 /// The settings-write whitelist (R2-03). Unknown keys are refused WITH their names —
 /// never silently ignored. Values are validated by type and range BEFORE anything is
 /// mutated; the patch is then applied to the live engine settings, saved to
@@ -3236,7 +3300,7 @@ fn resolve_ytdlp_binary(engine: &Arc<Mutex<DownloadEngine>>) -> Result<String, S
 /// R7-8: the whitelist lives at module level so the settings backup module can name
 /// the same list — an export that picked keys from anywhere else would be a second,
 /// drifting definition of "what a settings write may touch".
-pub(crate) const SETTINGS_WHITELIST: [&str; 25] = [
+pub(crate) const SETTINGS_WHITELIST: [&str; 27] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -3260,6 +3324,11 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 25] = [
     "auto_extract_archives",
     "ytdlp_enabled",
     "ytdlp_path",
+    // The video window's session switch and where that session comes from. The switch is
+    // off until he turns it on; without these two keys the interface could draw the row
+    // and the write would be refused as unknown, which is how a visible switch does nothing.
+    "video_cookies_enabled",
+    "video_cookies_source",
     "clipboard_monitor",
     // The clipboard watcher's own filter (the reference's "Auto-capture extensions" row).
     // Without this entry every write of it would be refused as an unknown key, which is how
@@ -3585,6 +3654,38 @@ pub(crate) fn apply_settings_patch(
             None => ytdlp_path = Some(None),
         }
     }
+    let mut video_cookies_enabled: Option<bool> = None;
+    if obj.contains_key("video_cookies_enabled") {
+        video_cookies_enabled = Some(
+            obj.get("video_cookies_enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or_else(|| "video_cookies_enabled must be a boolean".to_string())?,
+        );
+    }
+    // "" clears it; a browser name this engine cannot name is refused here rather than
+    // stored and then silently ignored by the ladder
+    let mut video_cookies_source: Option<String> = None;
+    if obj.contains_key("video_cookies_source") {
+        let t = obj
+            .get("video_cookies_source")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "video_cookies_source must be a string".to_string())?
+            .trim()
+            .to_string();
+        if let Some(name) = t.strip_prefix("browser:") {
+            const BROWSERS: [&str; 8] = [
+                "chrome", "chromium", "firefox", "edge", "brave", "opera", "vivaldi", "safari",
+            ];
+            let wanted = name.trim().to_ascii_lowercase();
+            if !BROWSERS.contains(&wanted.as_str()) {
+                return Err(format!(
+                    "video_cookies_source: unknown browser {name:?} (known: {})",
+                    BROWSERS.join(", ")
+                ));
+            }
+        }
+        video_cookies_source = Some(t);
+    }
     let mut max_downloads: Option<i32> = None;
     if obj.contains_key("max_downloads") {
         let v = obj
@@ -3723,6 +3824,12 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = ytdlp_path {
         e.settings.ytdlp_path = v;
+    }
+    if let Some(v) = video_cookies_enabled {
+        e.settings.video_cookies_enabled = v;
+    }
+    if let Some(v) = video_cookies_source {
+        e.settings.video_cookies_source = v;
     }
     if let Some(v) = clipboard_monitor {
         e.settings.clipboard_monitor = v;
@@ -5420,6 +5527,88 @@ mod tests {
                 .unwrap_or("")
                 .contains("yt-dlp is not installed"),
             "{v}"
+        );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn video_probe_reports_the_rung_that_answered_and_a_rung_that_is_off_is_refused() {
+        let (d, engine, torrents, events) = rig("video-ladder");
+        let bin = fake_tool(
+            "video-ladder",
+            r#"case "$*" in
+  *tv_embedded*) printf '%s' '{"title":"Gated","duration":60,"extractor_key":"F","webpage_url":"https://v.test/1","formats":[]}' ;;
+  *) echo "ERROR: Sign in to confirm you are not a bot" >&2; exit 1 ;;
+esac"#,
+        );
+        engine.lock().unwrap().settings.ytdlp_path = Some(bin.to_string_lossy().into_owned());
+        let v = call(
+            "videoProbe",
+            serde_json::json!({ "url": "https://v.test/1" }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["client"], "tv_embedded", "{v}");
+        assert_eq!(v["result"]["attempts"][0]["ok"], false, "{v}");
+        assert_eq!(v["result"]["attempts"][1]["ok"], true, "{v}");
+        // the cookies rung while the switch is off is refused by name, never silently skipped
+        let v = call(
+            "videoDownload",
+            serde_json::json!({ "url": "https://v.test/1", "client": "cookies" }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("the cookies rung is off"),
+            "{v}"
+        );
+        // an invented rung is refused, not mapped onto a real one
+        let v = call(
+            "videoDownload",
+            serde_json::json!({ "url": "https://v.test/1", "client": "quantum" }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("unknown client"),
+            "{v}"
+        );
+        std::fs::remove_file(bin).ok();
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn the_session_switch_is_writable_and_an_unknown_browser_is_refused() {
+        let (d, engine, _t, _e) = rig("video-cookies-settings");
+        let v = super::apply_settings_patch(
+            &serde_json::json!({
+                "video_cookies_enabled": true,
+                "video_cookies_source": "browser:chrome",
+            }),
+            &engine,
+        )
+        .unwrap();
+        assert_eq!(v["video_cookies_enabled"], true, "{v}");
+        assert_eq!(v["video_cookies_source"], "browser:chrome", "{v}");
+        let err = super::apply_settings_patch(
+            &serde_json::json!({ "video_cookies_source": "browser:netscape" }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(err.contains("unknown browser"), "{err}");
+        // a refused patch changes nothing
+        assert_eq!(
+            engine.lock().unwrap().settings.video_cookies_source,
+            "browser:chrome"
         );
         std::fs::remove_dir_all(d).ok();
     }

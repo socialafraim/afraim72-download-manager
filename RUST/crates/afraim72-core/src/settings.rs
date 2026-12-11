@@ -62,6 +62,17 @@ pub struct AppSettings {
     pub list_column_order: Vec<String>,
     pub ytdlp_enabled: bool,
     pub ytdlp_path: Option<String>,
+    /// The video window's attempt ladder may end in a signed-in session. OFF by default:
+    /// reading his logged-in sessions is his decision, and a default that did it would be
+    /// reading them without one.
+    #[serde(default)]
+    pub video_cookies_enabled: bool,
+    /// Where that session comes from when the switch is on: "" (nothing),
+    /// `browser:<name>` (that browser's own store), or a path to a cookies file. This key
+    /// holds the LOCATION and nothing else — the cookies themselves are never written to
+    /// this file, a log, an error or a reply.
+    #[serde(default)]
+    pub video_cookies_source: String,
     pub ffmpeg_enabled: bool,
     pub ffmpeg_path: Option<String>,
     pub bridge_port: i32,
@@ -147,6 +158,9 @@ impl Default for AppSettings {
             virus_cmd: None,
             list_column_order: Vec::new(),
             ytdlp_enabled: true,
+            // off until he turns it on: the ladder stops at android_vr
+            video_cookies_enabled: false,
+            video_cookies_source: String::new(),
             ytdlp_path: None,
             ffmpeg_enabled: true,
             ffmpeg_path: None,

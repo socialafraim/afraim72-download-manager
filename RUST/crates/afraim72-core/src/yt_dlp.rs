@@ -123,12 +123,22 @@ pub fn parse_probe_json(text: &str) -> Result<VideoInfo, String> {
 
 impl YtDlp {
     pub fn probe(&self, url: &str, timeout_ms: u64) -> Result<VideoInfo, String> {
-        let out = process_runner::run(
-            &self.binary,
-            &["-J", "--no-playlist", url],
-            timeout_ms,
-            None,
-        )?;
+        self.probe_rung(url, timeout_ms, &[])
+    }
+
+    /// One probe with one rung's flags. `probe` is exactly this with no flags at all, so
+    /// the plain call every other caller makes cannot drift from the ladder's first rung.
+    pub fn probe_rung(
+        &self,
+        url: &str,
+        timeout_ms: u64,
+        extra: &[String],
+    ) -> Result<VideoInfo, String> {
+        let mut owned: Vec<String> = vec!["-J".into(), "--no-playlist".into()];
+        owned.extend(extra.iter().cloned());
+        owned.push(url.to_string());
+        let args: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let out = process_runner::run(&self.binary, &args, timeout_ms, None)?;
         if out.code != 0 {
             return Err(format!(
                 "yt-dlp probe exited {}: {}",
@@ -385,6 +395,10 @@ pub struct DownloadOptions {
     pub clip: Option<Clip>,
     /// `--merge-output-format`: the container a separate video+audio pair is merged into.
     pub container: Option<String>,
+    /// The attempt ladder's flags for the rung this request runs under (an extractor
+    /// client, and the signed-in session when the user allowed one). Empty for every
+    /// request that names no rung, which is every caller that predates the ladder.
+    pub client_args: Vec<String>,
 }
 
 /// The argv for one download. Pure, so the exact flags a request produces can be read and
@@ -411,6 +425,9 @@ pub fn download_args_with_name(
     };
     let mut args: Vec<String> = Vec::new();
     options.selector.flags(&mut args);
+    // the rung's own flags: an extractor client, and the session that answers an age gate
+    // when the user turned one on. A request with no rung adds nothing at all.
+    args.extend(options.client_args.iter().cloned());
     args.push("--newline".into());
     args.push("--no-playlist".into());
     if let Some(clip) = &options.clip {
@@ -546,6 +563,8 @@ pub fn video_download_options(f: &VideoRequestFields) -> Result<DownloadOptions,
         subtitles,
         clip,
         container,
+        // the rung is chosen by the ladder at run time, never by the page's words here
+        client_args: Vec::new(),
     })
 }
 
@@ -629,9 +648,558 @@ pub fn quality_choices(info: &VideoInfo) -> Vec<QualityChoice> {
     rows
 }
 
+// ---------------------------------------------------------------------------
+// The attempt ladder: the client contexts the reference's video window tries in order
+// ---------------------------------------------------------------------------
+
+/// One rung of the ladder the reference draws as chips: `anonymous` → `tv_embedded` →
+/// `android_vr` → `cookies`. The first three are extractor client contexts; the last is a
+/// signed-in session, and it exists only when the user turned one on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub enum ClientRung {
+    Anonymous,
+    TvEmbedded,
+    AndroidVr,
+    Cookies,
+}
+
+impl ClientRung {
+    pub fn name(self) -> &'static str {
+        match self {
+            ClientRung::Anonymous => "anonymous",
+            ClientRung::TvEmbedded => "tv_embedded",
+            ClientRung::AndroidVr => "android_vr",
+            ClientRung::Cookies => "cookies",
+        }
+    }
+
+    /// The name a page sends back to pin the rung that won. An unknown name is `None`: a
+    /// client that invents a rung does not get a made-up one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "anonymous" => Some(ClientRung::Anonymous),
+            "tv_embedded" => Some(ClientRung::TvEmbedded),
+            "android_vr" => Some(ClientRung::AndroidVr),
+            "cookies" => Some(ClientRung::Cookies),
+            _ => None,
+        }
+    }
+
+    /// The extractor client this rung asks yt-dlp for. `anonymous` asks for nothing at all:
+    /// it is yt-dlp's own default, and naming it would change what the default means.
+    /// `cookies` is the default clients plus a session, not a client of its own.
+    pub fn player_client(self) -> Option<&'static str> {
+        match self {
+            ClientRung::Anonymous | ClientRung::Cookies => None,
+            ClientRung::TvEmbedded => Some("tv_embedded"),
+            ClientRung::AndroidVr => Some("android_vr"),
+        }
+    }
+}
+
+/// Where a signed-in session comes from, when the user allowed one. Off unless he turned it
+/// on: reading his logged-in sessions is his decision, never a default.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum CookieSource {
+    /// Nothing: the ladder stops at `android_vr`.
+    #[default]
+    None,
+    /// `--cookies-from-browser <name>`: yt-dlp reads that browser's own store.
+    Browser(String),
+    /// `--cookies <path>`: a cookies file he exported himself.
+    File(PathBuf),
+}
+
+impl CookieSource {
+    /// The settings string: "" (off), `browser:<name>`, or a path to a cookies file.
+    pub fn from_setting(raw: &str) -> Self {
+        let t = raw.trim();
+        if t.is_empty() {
+            return CookieSource::None;
+        }
+        match t.strip_prefix("browser:") {
+            Some(name) if !name.trim().is_empty() => {
+                CookieSource::Browser(name.trim().to_string())
+            }
+            Some(_) => CookieSource::None,
+            None => CookieSource::File(PathBuf::from(t)),
+        }
+    }
+
+    /// What goes on the command line. `None` adds nothing, so a rung that reaches here
+    /// without a session cannot invent one.
+    fn flags(&self) -> Vec<String> {
+        match self {
+            CookieSource::None => Vec::new(),
+            CookieSource::Browser(name) => vec!["--cookies-from-browser".into(), name.clone()],
+            CookieSource::File(path) => {
+                vec!["--cookies".into(), path.to_string_lossy().into_owned()]
+            }
+        }
+    }
+}
+
+/// The rungs to try, in order, and where a session comes from when there is one.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Ladder {
+    pub cookies: CookieSource,
+}
+
+impl Ladder {
+    pub fn anonymous() -> Self {
+        Self::default()
+    }
+
+    /// The rungs in the reference's order. `cookies` is absent unless the user turned a
+    /// session on, so the switch cannot be walked around by a retry.
+    pub fn rungs(&self) -> Vec<ClientRung> {
+        let mut rungs = vec![
+            ClientRung::Anonymous,
+            ClientRung::TvEmbedded,
+            ClientRung::AndroidVr,
+        ];
+        if self.cookies != CookieSource::None {
+            rungs.push(ClientRung::Cookies);
+        }
+        rungs
+    }
+
+    /// The flags one rung adds to a probe or a download.
+    pub fn rung_args(&self, rung: ClientRung) -> Vec<String> {
+        let mut args = Vec::new();
+        if let Some(client) = rung.player_client() {
+            args.push("--extractor-args".into());
+            args.push(format!("youtube:player_client={client}"));
+        }
+        if rung == ClientRung::Cookies {
+            args.extend(self.cookies.flags());
+        }
+        args
+    }
+}
+
+/// One rung's outcome, in the shape the window draws as a chip.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Attempt {
+    pub rung: &'static str,
+    pub ok: bool,
+    /// Why it failed, already safe to show: the cookies rung's own output never rides here.
+    pub reason: String,
+}
+
+/// A probe that found a rung that answers.
+#[derive(Debug, Clone)]
+pub struct Probed {
+    pub info: VideoInfo,
+    pub rung: ClientRung,
+    pub attempts: Vec<Attempt>,
+}
+
+/// A download a rung carried to the end.
+#[derive(Debug, Clone)]
+pub struct Downloaded {
+    pub path: PathBuf,
+    pub rung: ClientRung,
+    pub attempts: Vec<Attempt>,
+}
+
+/// What one rung's failure may say out loud.
+///
+/// The cookies rung's child output is dropped whole: the step failed, and that is all a
+/// message may carry. What a session holds never leaves this process — not into an error
+/// string, not into a log, not into a reply — so a failure after using cookies reports the
+/// step, never what was in them. For the other rungs the first line of the child's stderr
+/// is kept, with the cookies file's own path replaced by `<cookies>`: a path is not a
+/// secret, but it names the file that holds one.
+fn failure_reason(rung: ClientRung, ladder: &Ladder, err: &str) -> String {
+    if rung == ClientRung::Cookies {
+        return "the signed-in session was refused (its details are not shown)".into();
+    }
+    let mut text = first_line(err).replace(['\n', '\r'], " ");
+    if let CookieSource::File(path) = &ladder.cookies {
+        let shown = path.to_string_lossy();
+        if !shown.is_empty() {
+            text = text.replace(shown.as_ref(), "<cookies>");
+        }
+    }
+    text.chars().take(200).collect()
+}
+
+impl YtDlp {
+    /// Probes with the ladder: the first rung that answers wins, and every rung's outcome
+    /// comes back so the window can draw the chips the reference draws.
+    pub fn probe_with_ladder(
+        &self,
+        url: &str,
+        timeout_ms: u64,
+        ladder: &Ladder,
+    ) -> Result<Probed, String> {
+        let mut attempts: Vec<Attempt> = Vec::new();
+        let mut reasons: Vec<String> = Vec::new();
+        for rung in ladder.rungs() {
+            let args = ladder.rung_args(rung);
+            match self.probe_rung(url, timeout_ms, &args) {
+                Ok(info) => {
+                    attempts.push(Attempt {
+                        rung: rung.name(),
+                        ok: true,
+                        reason: String::new(),
+                    });
+                    return Ok(Probed {
+                        info,
+                        rung,
+                        attempts,
+                    });
+                }
+                Err(err) => {
+                    let reason = failure_reason(rung, ladder, &err);
+                    reasons.push(format!("{}: {reason}", rung.name()));
+                    attempts.push(Attempt {
+                        rung: rung.name(),
+                        ok: false,
+                        reason,
+                    });
+                }
+            }
+        }
+        Err(format!(
+            "every client in the ladder failed — {}",
+            reasons.join("; ")
+        ))
+    }
+
+    /// Downloads under the ladder. A rung that answered the probe goes first, so the
+    /// download keeps the context the analysis found; a preference the ladder does not
+    /// offer (the cookies rung with the switch off) is not honoured, and a cancelled run
+    /// stops the ladder instead of climbing it.
+    pub fn download_with_ladder(
+        &self,
+        url: &str,
+        options: &DownloadOptions,
+        out_dir: &std::path::Path,
+        on_line: &dyn Fn(&str),
+        cancel: &Arc<AtomicBool>,
+        ladder: &Ladder,
+        prefer: Option<ClientRung>,
+    ) -> Result<Downloaded, String> {
+        let mut order = ladder.rungs();
+        if let Some(wanted) = prefer {
+            if let Some(pos) = order.iter().position(|r| *r == wanted) {
+                order.remove(pos);
+                order.insert(0, wanted);
+            }
+        }
+        let mut attempts: Vec<Attempt> = Vec::new();
+        let mut reasons: Vec<String> = Vec::new();
+        for rung in order {
+            let mut attempt = options.clone();
+            attempt.client_args = ladder.rung_args(rung);
+            match self.download_with(url, &attempt, out_dir, on_line, cancel) {
+                Ok(path) => {
+                    attempts.push(Attempt {
+                        rung: rung.name(),
+                        ok: true,
+                        reason: String::new(),
+                    });
+                    return Ok(Downloaded {
+                        path,
+                        rung,
+                        attempts,
+                    });
+                }
+                Err(err) => {
+                    if cancel.load(Ordering::SeqCst) || err == "cancelled by user" {
+                        return Err(err);
+                    }
+                    let reason = failure_reason(rung, ladder, &err);
+                    reasons.push(format!("{}: {reason}", rung.name()));
+                    attempts.push(Attempt {
+                        rung: rung.name(),
+                        ok: false,
+                        reason,
+                    });
+                }
+            }
+        }
+        Err(format!(
+            "every client in the ladder failed — {}",
+            reasons.join("; ")
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── the attempt ladder ─────────────────────────────────────────────────
+
+    #[test]
+    fn the_ladder_is_the_reference_order_and_the_switch_owns_the_last_rung() {
+        let off = Ladder::anonymous();
+        assert_eq!(
+            off.rungs(),
+            vec![
+                ClientRung::Anonymous,
+                ClientRung::TvEmbedded,
+                ClientRung::AndroidVr
+            ],
+            "the three anonymous rungs, in the reference's order"
+        );
+        let on = Ladder {
+            cookies: CookieSource::Browser("chrome".into()),
+        };
+        assert_eq!(on.rungs().len(), 4);
+        assert_eq!(
+            on.rungs().last(),
+            Some(&ClientRung::Cookies),
+            "the session is the last rung, never the first"
+        );
+    }
+
+    #[test]
+    fn each_rung_adds_its_documented_flags_and_nothing_else() {
+        let off = Ladder::anonymous();
+        assert!(
+            off.rung_args(ClientRung::Anonymous).is_empty(),
+            "anonymous is yt-dlp's own default: naming a client would change what it means"
+        );
+        assert_eq!(
+            off.rung_args(ClientRung::TvEmbedded),
+            vec!["--extractor-args", "youtube:player_client=tv_embedded"]
+        );
+        assert_eq!(
+            off.rung_args(ClientRung::AndroidVr),
+            vec!["--extractor-args", "youtube:player_client=android_vr"]
+        );
+        assert!(
+            off.rung_args(ClientRung::Cookies).is_empty(),
+            "a cookies rung with no session adds nothing at all"
+        );
+        let browser = Ladder {
+            cookies: CookieSource::Browser("firefox".into()),
+        };
+        assert_eq!(
+            browser.rung_args(ClientRung::Cookies),
+            vec!["--cookies-from-browser", "firefox"]
+        );
+        let file = Ladder {
+            cookies: CookieSource::File(PathBuf::from("/tmp/a72-cookies.txt")),
+        };
+        assert_eq!(
+            file.rung_args(ClientRung::Cookies),
+            vec!["--cookies", "/tmp/a72-cookies.txt"]
+        );
+    }
+
+    #[test]
+    fn the_settings_string_is_a_location_and_never_a_secret() {
+        assert_eq!(CookieSource::from_setting(""), CookieSource::None);
+        assert_eq!(CookieSource::from_setting("   "), CookieSource::None);
+        assert_eq!(
+            CookieSource::from_setting("browser:chrome"),
+            CookieSource::Browser("chrome".into())
+        );
+        assert_eq!(
+            CookieSource::from_setting("browser:"),
+            CookieSource::None,
+            "an empty browser name is off, not a rung"
+        );
+        assert_eq!(
+            CookieSource::from_setting("/home/u/cookies.txt"),
+            CookieSource::File(PathBuf::from("/home/u/cookies.txt"))
+        );
+        assert_eq!(ClientRung::from_name(" tv_embedded "), Some(ClientRung::TvEmbedded));
+        assert_eq!(
+            ClientRung::from_name("quantum"),
+            None,
+            "an invented rung is not mapped onto a real one"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_probe_climbs_the_ladder_and_names_the_rung_that_answered() {
+        // the first two rungs are refused the way a bot check refuses them; the third answers
+        let bin = fake_ytdlp(
+            "ladder-probe",
+            r#"case "$*" in
+  *tv_embedded*) printf '%s' '{"title":"Gated Clip","duration":60,"extractor_key":"Fixture","webpage_url":"https://v.test/1","formats":[]}' ;;
+  *) echo "ERROR: Sign in to confirm you are not a bot" >&2; exit 1 ;;
+esac"#,
+        );
+        let ytdlp = YtDlp {
+            binary: bin.to_string_lossy().into_owned(),
+        };
+        let probed = ytdlp
+            .probe_with_ladder("https://v.test/1", 15_000, &Ladder::anonymous())
+            .unwrap();
+        assert_eq!(probed.info.title, "Gated Clip");
+        assert_eq!(probed.rung, ClientRung::TvEmbedded);
+        assert_eq!(probed.attempts.len(), 2);
+        assert_eq!(probed.attempts[0].rung, "anonymous");
+        assert!(!probed.attempts[0].ok);
+        assert!(
+            probed.attempts[0].reason.contains("not a bot"),
+            "a person can act on this reason: {:?}",
+            probed.attempts[0]
+        );
+        assert!(probed.attempts[1].ok);
+        std::fs::remove_file(bin).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_download_climbs_the_ladder_and_reports_the_rung_that_carried_it() {
+        let dir = std::env::temp_dir().join(format!("a72-ladder-dl-{}", nanos_stamp()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("clip.mp4");
+        let body = format!(
+            r#"case "$*" in
+  *android_vr*) printf '%s' 'bytes' > '{}'; echo "[download] Destination: {}" ;;
+  *) echo "ERROR: unsupported client" >&2; exit 1 ;;
+esac"#,
+            target.display(),
+            target.display()
+        );
+        let bin = fake_ytdlp("ladder-dl", &body);
+        let ytdlp = YtDlp {
+            binary: bin.to_string_lossy().into_owned(),
+        };
+        let options = DownloadOptions {
+            selector: Selector::Default,
+            ..Default::default()
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let done = ytdlp
+            .download_with_ladder(
+                "https://v.test/1",
+                &options,
+                &dir,
+                &|_line| {},
+                &cancel,
+                &Ladder::anonymous(),
+                None,
+            )
+            .unwrap();
+        assert_eq!(done.rung, ClientRung::AndroidVr);
+        assert_eq!(done.attempts.len(), 3, "two refusals, then the rung that worked");
+        assert!(done.path.ends_with("clip.mp4"), "{:?}", done.path);
+        std::fs::remove_file(bin).ok();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_rung_that_answered_the_probe_goes_first_in_the_download() {
+        // only android_vr answers, and the probe says so: the download must start there
+        // instead of spending two failing attempts to rediscover it
+        let dir = std::env::temp_dir().join(format!("a72-ladder-prefer-{}", nanos_stamp()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("order.log");
+        let target = dir.join("clip.mp4");
+        let body = format!(
+            r#"echo "$*" >> '{}'
+case "$*" in
+  *android_vr*) printf '%s' 'bytes' > '{}'; echo "[download] Destination: {}" ;;
+  *) echo "ERROR: unsupported client" >&2; exit 1 ;;
+esac"#,
+            log.display(),
+            target.display(),
+            target.display()
+        );
+        let bin = fake_ytdlp("ladder-prefer", &body);
+        let ytdlp = YtDlp {
+            binary: bin.to_string_lossy().into_owned(),
+        };
+        let options = DownloadOptions {
+            selector: Selector::Default,
+            ..Default::default()
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let done = ytdlp
+            .download_with_ladder(
+                "https://v.test/1",
+                &options,
+                &dir,
+                &|_line| {},
+                &cancel,
+                &Ladder::anonymous(),
+                Some(ClientRung::AndroidVr),
+            )
+            .unwrap();
+        assert_eq!(done.rung, ClientRung::AndroidVr);
+        let first = std::fs::read_to_string(&log).unwrap();
+        let first_line = first.lines().next().unwrap_or("");
+        assert!(
+            first_line.contains("android_vr"),
+            "the winning context travels with the download: {first_line:?}"
+        );
+        std::fs::remove_file(bin).ok();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failure_after_the_session_is_used_never_carries_the_session() {
+        let dir = std::env::temp_dir().join(format!("a72-cookie-leak-{}", nanos_stamp()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let jar = dir.join("cookies.txt");
+        std::fs::write(
+            &jar,
+            "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tSUPERSECRETSESSIONVALUE\n",
+        )
+        .unwrap();
+        // a binary that echoes the whole jar to stderr on every rung: exactly the shape of
+        // a tool that leaks what it was handed
+        let body = format!(
+            r#"cat '{}' >&2; echo "ERROR: login required" >&2; exit 1"#,
+            jar.display()
+        );
+        let bin = fake_ytdlp("cookie-leak", &body);
+        let ytdlp = YtDlp {
+            binary: bin.to_string_lossy().into_owned(),
+        };
+        let ladder = Ladder {
+            cookies: CookieSource::File(jar.clone()),
+        };
+        let err = ytdlp
+            .probe_with_ladder("https://v.test/1", 15_000, &ladder)
+            .unwrap_err();
+        assert!(
+            !err.contains("SUPERSECRETSESSIONVALUE"),
+            "a session value must never ride in an error: {err}"
+        );
+        assert!(
+            !err.contains(&jar.to_string_lossy().into_owned()),
+            "not even the jar's path is echoed: {err}"
+        );
+        assert!(
+            err.contains("the signed-in session was refused"),
+            "the step is named, the contents are not: {err}"
+        );
+        // the same rule on the download path
+        let options = DownloadOptions {
+            selector: Selector::Default,
+            ..Default::default()
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let err = ytdlp
+            .download_with_ladder(
+                "https://v.test/1",
+                &options,
+                &dir,
+                &|_line| {},
+                &cancel,
+                &ladder,
+                None,
+            )
+            .unwrap_err();
+        assert!(!err.contains("SUPERSECRETSESSIONVALUE"), "{err}");
+        std::fs::remove_file(bin).ok();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     // ── the quality list a person chooses from ──────────────────────────────
 
     fn format(
@@ -937,6 +1505,7 @@ mod tests {
                     to: "00:02:00".into(),
                 }),
                 container: Some("mp4".into()),
+                client_args: Vec::new(),
             },
             &out_dir(),
         );
@@ -1040,6 +1609,7 @@ mod tests {
                 to: "00:00:20".into(),
             }),
             container: Some("mkv".into()),
+            client_args: Vec::new(),
         };
         let ytdlp = YtDlp {
             binary: script.to_string_lossy().into_owned(),
