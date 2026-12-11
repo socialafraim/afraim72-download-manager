@@ -300,26 +300,46 @@ pub fn ensure_folder_within_root(
     // outside the root (the landed order created the escaped folder and then refused it).
     let target = lexical_resolve(&root_c, folder);
     if !same_or_under(&target, &root_c) {
-        // Name where it actually lands, not only how it was spelled: a folder reached
-        // through a symlink is the case a person needs to see, and a message carrying the
-        // unresolved spelling hides the destination that made it an escape.
-        let shown = canonical_prefix(&target).unwrap_or_else(|| target.clone());
-        return Err(format!(
-            "path-escape: destination folder {} escapes the downloads root {}",
-            shown.display(),
-            root_c.display()
-        ));
+        // A refusal has to answer three questions in the order the person met them: what
+        // did I pick, what did it turn out to be, and why am I being stopped. Naming only
+        // the spelling hides the destination that made it an escape (the symlink case);
+        // naming only the destination hides the folder the person actually chose.
+        return Err(match canonical_prefix(&target) {
+            Some(resolved) if resolved != target => format!(
+                "path-escape: the folder {} leads to {}, which escapes the downloads root {}",
+                target.display(),
+                resolved.display(),
+                root_c.display()
+            ),
+            _ => format!(
+                "path-escape: destination folder {} escapes the downloads root {}",
+                target.display(),
+                root_c.display()
+            ),
+        });
     }
     std::fs::create_dir_all(&target)
         .map_err(|e| format!("cannot create folder {}: {e}", target.display()))?;
     let folder_c = std::fs::canonicalize(&target)
         .map_err(|e| format!("cannot canonicalize folder {}: {e}", target.display()))?;
     if !same_or_under(&folder_c, &root_c) {
-        return Err(format!(
-            "path-escape: destination folder {} escapes the downloads root {}",
-            folder_c.display(),
-            root_c.display()
-        ));
+        // the same three answers as the check above: this is the check that sees THROUGH a
+        // symlink (it runs after the folder exists), so `target` is what was picked and
+        // `folder_c` is where it leads
+        return Err(if folder_c != target {
+            format!(
+                "path-escape: the folder {} leads to {}, which escapes the downloads root {}",
+                target.display(),
+                folder_c.display(),
+                root_c.display()
+            )
+        } else {
+            format!(
+                "path-escape: destination folder {} escapes the downloads root {}",
+                folder_c.display(),
+                root_c.display()
+            )
+        });
     }
     Ok(folder_c)
 }
@@ -611,7 +631,21 @@ mod tests {
         }
         let err = ensure_folder_within_root(&root, &root.join("link/sub")).unwrap_err();
         assert!(err.starts_with("path-escape:"), "{err}");
-        assert!(err.contains("outside-target"), "{err}");
+        // all three, or the sentence can regress through either half: what was picked,
+        // where it leads, and the rule it breaks
+        assert!(
+            err.contains(&root.join("link").join("sub").display().to_string())
+                || err.contains("link"),
+            "the folder the person picked is named: {err}"
+        );
+        assert!(
+            err.contains("outside-target"),
+            "where it leads is named: {err}"
+        );
+        assert!(
+            err.contains("escapes the downloads root"),
+            "the rule it breaks is named: {err}"
+        );
         // a symlink that stays inside the root passes
         let inner = root.join("real-inner");
         std::fs::create_dir_all(&inner).unwrap();
