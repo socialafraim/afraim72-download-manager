@@ -4118,7 +4118,17 @@ pub fn sanitized_settings(mut v: serde_json::Value) -> serde_json::Value {
         }
     }
     if let Some(proxy) = v.get_mut("proxy").and_then(|p| p.as_object_mut()) {
+        // The password itself never leaves, in any form — not masked, not measured, not
+        // hinted at with a length. What the interface legitimately needs is whether one is
+        // stored at all, so a panel can say "a password is saved" instead of showing an
+        // always-empty field the user cannot interpret. One boolean, nothing more.
+        let has_password = proxy
+            .get("password")
+            .and_then(|p| p.as_str())
+            .map(|p| !p.is_empty())
+            .unwrap_or(false);
         proxy.remove("password");
+        proxy.insert("password_set".into(), serde_json::Value::Bool(has_password));
     }
     v
 }
@@ -4397,6 +4407,41 @@ mod tests {
     /// `saved_sites` entries, but `saved_sites` is a Vec<String>, so the old pass
     /// was a NO-OOP and both real secrets serialized verbatim. Non-secret settings
     /// stay readable so the UI keeps working.
+    #[test]
+    fn the_settings_reply_says_whether_a_proxy_password_is_stored_and_never_the_password() {
+        // stored: the boolean is true and no form of the secret appears anywhere in the reply
+        let with = sanitized_settings(serde_json::json!({
+            "proxy": { "enabled": true, "host": "h.test", "port": 8080, "user": "u",
+                       "password": "S3CRET-VALUE-42" },
+        }));
+        assert_eq!(with["proxy"]["password_set"], true, "{with}");
+        assert_eq!(with["proxy"].get("password"), None, "{with}");
+        let raw = serde_json::to_string(&with).unwrap();
+        assert!(
+            !raw.contains("S3CRET-VALUE-42"),
+            "the value must not ride in any form: {raw}"
+        );
+        let keys: Vec<&String> = with["proxy"].as_object().unwrap().keys().collect();
+        assert!(
+            !keys.iter().any(|k| k.as_str() == "password"),
+            "no password key at all, under any spelling: {keys:?}"
+        );
+        assert_eq!(
+            keys.len(),
+            5,
+            "enabled, host, port, user, password_set — and nothing that narrows the value: {keys:?}"
+        );
+        // none stored: false, and still no password key
+        let without = sanitized_settings(serde_json::json!({
+            "proxy": { "enabled": false, "host": "", "port": 0, "user": "", "password": "" },
+        }));
+        assert_eq!(without["proxy"]["password_set"], false, "{without}");
+        assert_eq!(without["proxy"].get("password"), None, "{without}");
+        // a settings object with no proxy at all is untouched: no invented field
+        let absent = sanitized_settings(serde_json::json!({ "language": "en" }));
+        assert!(absent.get("proxy").is_none(), "{absent}");
+    }
+
     #[test]
     fn sanitized_settings_masks_site_login_passwords_and_proxy_password() {
         let v = serde_json::json!({
