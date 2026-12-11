@@ -536,7 +536,9 @@ pub fn playlist_rpc(
                     .parse()
                     .map_err(|_| format!("quality {quality:?} is not a height such as 720p"))?;
                 if !(16..=4320).contains(&n) {
-                    return Err(format!("quality {quality:?} is not a height this build can cap to"));
+                    return Err(format!(
+                        "quality {quality:?} is not a height this build can cap to"
+                    ));
                 }
                 if let Some(already) = max_height {
                     if already != n {

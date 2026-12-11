@@ -725,9 +725,7 @@ impl CookieSource {
             return CookieSource::None;
         }
         match t.strip_prefix("browser:") {
-            Some(name) if !name.trim().is_empty() => {
-                CookieSource::Browser(name.trim().to_string())
-            }
+            Some(name) if !name.trim().is_empty() => CookieSource::Browser(name.trim().to_string()),
             Some(_) => CookieSource::None,
             None => CookieSource::File(PathBuf::from(t)),
         }
@@ -1024,7 +1022,10 @@ mod tests {
             CookieSource::from_setting("/home/u/cookies.txt"),
             CookieSource::File(PathBuf::from("/home/u/cookies.txt"))
         );
-        assert_eq!(ClientRung::from_name(" tv_embedded "), Some(ClientRung::TvEmbedded));
+        assert_eq!(
+            ClientRung::from_name(" tv_embedded "),
+            Some(ClientRung::TvEmbedded)
+        );
         assert_eq!(
             ClientRung::from_name("quantum"),
             None,
@@ -1100,7 +1101,11 @@ esac"#,
             )
             .unwrap();
         assert_eq!(done.rung, ClientRung::AndroidVr);
-        assert_eq!(done.attempts.len(), 3, "two refusals, then the rung that worked");
+        assert_eq!(
+            done.attempts.len(),
+            3,
+            "two refusals, then the rung that worked"
+        );
         assert!(done.path.ends_with("clip.mp4"), "{:?}", done.path);
         std::fs::remove_file(bin).ok();
         std::fs::remove_dir_all(&dir).ok();
@@ -1587,7 +1592,10 @@ esac"#,
             },
             &out_dir(),
         );
-        let at = named.iter().position(|a| a == "--convert-subs").expect("--convert-subs");
+        let at = named
+            .iter()
+            .position(|a| a == "--convert-subs")
+            .expect("--convert-subs");
         assert_eq!(named[at + 1], "srt", "the reference hands a person SRT");
         assert_eq!(
             named[named.iter().position(|a| a == "--sub-langs").unwrap() + 1],
@@ -1607,12 +1615,10 @@ esac"#,
         assert!(every.contains(&"--convert-subs".to_string()));
         // a request with no subtitles converts nothing: the flag is a subtitle request's
         // own business, never a default
-        let none = download_args(
-            "https://v.test/1",
-            &DownloadOptions::default(),
-            &out_dir(),
-        );
-        assert!(!none.iter().any(|a| a == "--convert-subs" || a == "--write-subs"));
+        let none = download_args("https://v.test/1", &DownloadOptions::default(), &out_dir());
+        assert!(!none
+            .iter()
+            .any(|a| a == "--convert-subs" || a == "--write-subs"));
     }
 
     #[test]
