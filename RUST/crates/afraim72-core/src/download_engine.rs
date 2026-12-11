@@ -999,6 +999,71 @@ impl DownloadEngine {
         verified
     }
 
+    /// Re-resolves a dead address from the page the download started from, once per item.
+    ///
+    /// This is a re-resolve, not a substitution: the page is asked for a link to the same
+    /// file (`link_refresh::pick` accepts only the same address with a new key, or a link
+    /// whose filename is the one this item already has), and that link is used only when it
+    /// answers with the same size — when a size was ever learned. With no size known the
+    /// filename is the only identity there is, and any expected hash still gates the file at
+    /// assembly. `refresh_attempted` is set BEFORE the attempt, so a page that keeps failing
+    /// cannot loop the item through the probe.
+    fn refresh_dead_link(&mut self, id: Uuid, error: &str) -> Option<String> {
+        if !crate::link_refresh::looks_dead(error) {
+            return None;
+        }
+        let (page, current, file_name, known_size, attempted) = {
+            let item = self.store.find(id)?;
+            (
+                item.referer.trim().to_string(),
+                item.url.clone(),
+                item.file_name.clone(),
+                item.total_size,
+                item.refresh_attempted,
+            )
+        };
+        if attempted || page.is_empty() {
+            return None;
+        }
+        {
+            let item = self.store.find_mut(id)?;
+            item.refresh_attempted = true;
+        }
+        self.persist_store().ok();
+        let transport = crate::http_transport::HttpTransport::with_settings(&self.settings);
+        let client = transport.build().ok()?;
+        let html = client.get(page.as_str()).send().ok()?.text().ok()?;
+        let links = crate::link_refresh::links_in(&html, &page);
+        let candidate = crate::link_refresh::pick(&links, &current, &file_name)?;
+        let probe = engine_probe::probe_url(
+            &candidate,
+            Some(&self.settings.user_agent),
+            Some(&page),
+            15000,
+        )
+        .ok()?;
+        if known_size > 0 && probe.length != Some(known_size) {
+            app_log::warn(&format!(
+                "dead-link refresh refused {candidate}: the link answers {} bytes, the item knows {known_size}",
+                probe
+                    .length
+                    .map(|n| n.to_string())
+                    .unwrap_or_else(|| "no size".to_string())
+            ));
+            return None;
+        }
+        {
+            let item = self.store.find_mut(id)?;
+            item.url = candidate.clone();
+            item.needs_refresh = false;
+        }
+        self.persist_store().ok();
+        app_log::info(&format!(
+            "dead-link refresh: {id} continues from {candidate}"
+        ));
+        Some(candidate)
+    }
+
     pub fn start(&mut self, id: Uuid) -> Result<(), String> {
         let Some(item) = self.store.find_mut(id) else {
             return Err(format!("unknown item {id}"));
@@ -1204,10 +1269,18 @@ impl DownloadEngine {
         let probe = match probe_opt {
             Some(p) => p,
             None => {
+                // Dead-link refresh: the address expired, so ask the page the download
+                // started from for a link to the same file and continue from it. Once per
+                // item — refresh_attempted is set by the attempt itself.
+                if self.refresh_dead_link(id, &probe_last_err).is_some() {
+                    return self.start(id);
+                }
+                let dead = crate::link_refresh::looks_dead(&probe_last_err);
                 let Some(item) = self.store.find_mut(id) else {
                     unreachable!()
                 };
                 item.state = DownloadState::Failed;
+                item.needs_refresh = dead;
                 item.error = format!(
                     "all {} url(s) failed at probe: {probe_last_err}",
                     candidate_urls.len()
@@ -1221,6 +1294,33 @@ impl DownloadEngine {
                 return Ok(());
             }
         };
+        // A 404/410 is a dead address, not a file. Ask the page the download started from
+        // for a link to the same file and continue from it; when there is none, fail by
+        // name instead of completing with whatever body the error page returned.
+        if probe.status == 404 || probe.status == 410 {
+            if self
+                .refresh_dead_link(id, &format!("HTTP {} from {url}", probe.status))
+                .is_some()
+            {
+                return self.start(id);
+            }
+            let Some(item) = self.store.find_mut(id) else {
+                unreachable!()
+            };
+            item.state = DownloadState::Failed;
+            item.needs_refresh = true;
+            item.error = format!(
+                "the address is gone (HTTP {}) and the page it started from offers no link to the same file",
+                probe.status
+            );
+            let msg = item.error.clone();
+            self.persist_store()?;
+            self.events.publish(AppEvent::ItemFailed {
+                id: id.to_string(),
+                error: msg,
+            });
+            return Ok(());
+        }
         // R3 transfer (R7 line: Digest auth; R9 line: auth blocking): answer a real
         // Digest/Basic challenge with the item's credentials; without credentials the
         // item fails honestly instead of retrying blind.
@@ -5668,6 +5768,123 @@ mod tests {
                 "a completed file is the original, byte for byte"
             );
         }
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A page that lists a link to the file, and the file itself. The address the item was
+    /// added with is gone (404), so the only way this download can finish is the re-resolve:
+    /// the page is read, the link whose filename matches is picked, and the item continues
+    /// from it — once, not on every retry.
+    #[test]
+    fn an_expired_address_is_re_resolved_from_the_page_it_started_on() {
+        use std::io::{BufRead, BufReader, Write as _};
+        let body: Vec<u8> = (0..120_000u32).map(|i| (i % 251) as u8).collect();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let served = body.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let mut range: Option<String> = None;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim_end().is_empty() {
+                        break;
+                    }
+                    let lower = header.to_ascii_lowercase();
+                    if let Some(rest) = lower.strip_prefix("range:") {
+                        range = Some(rest.trim().to_string());
+                    }
+                }
+                let mut stream = stream;
+                let path = line.split_whitespace().nth(1).unwrap_or("/").to_string();
+                if path.starts_with("/page.html") {
+                    let page =
+                        "<html><body><a href=\"/real.bin\">download</a></body></html>".to_string();
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            page.len(),
+                            page
+                        )
+                        .as_bytes(),
+                    );
+                    continue;
+                }
+                if !path.starts_with("/real.bin") {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    continue;
+                }
+                if line.starts_with("HEAD") {
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                            served.len()
+                        )
+                        .as_bytes(),
+                    );
+                    continue;
+                }
+                let (start, end) = match range.as_deref().and_then(|r| r.split('=').nth(1)) {
+                    Some(spec) => {
+                        let (a, b) = spec.split_once('-').unwrap_or(("0", "0"));
+                        let start: usize = a.trim().parse().unwrap_or(0);
+                        let end: usize = b.trim().parse().unwrap_or(0);
+                        (start, end.min(served.len().saturating_sub(1)))
+                    }
+                    None => (0, served.len().saturating_sub(1)),
+                };
+                let slice = &served[start..=end];
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{end}/{}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                        slice.len(),
+                        served.len()
+                    )
+                    .as_bytes(),
+                );
+                let _ = stream.write_all(slice);
+            }
+        });
+        let origin = format!("http://127.0.0.1:{port}");
+        let d = temp_dir("dead-link-refresh");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = format!("{origin}/dead.bin?token=OLD");
+        nd.referer = format!("{origin}/page.html");
+        nd.file_name = "real.bin".into();
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        assert_eq!(
+            item.url,
+            format!("{origin}/real.bin"),
+            "the item continues from the link the page offered"
+        );
+        assert!(item.refresh_attempted, "the re-resolve is recorded");
+        assert!(!item.needs_refresh);
+        let landed = std::path::PathBuf::from(&item.folder).join(&item.file_name);
+        let written = std::fs::read(&landed).unwrap_or_else(|e| panic!("{landed:?}: {e}"));
+        assert_eq!(written, body, "the file is the one the page pointed at");
         std::fs::remove_dir_all(d).ok();
     }
 

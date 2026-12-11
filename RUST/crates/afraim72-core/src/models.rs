@@ -266,6 +266,14 @@ pub struct DownloadItem {
     /// merely planned and never served is not listed.
     #[serde(default)]
     pub sources_used: Vec<String>,
+    /// True once a dead-link re-resolve has been tried for this item, so one expiry is
+    /// handled once instead of on every retry.
+    #[serde(default)]
+    pub refresh_attempted: bool,
+    /// True when the address died and no re-resolve could find the same file: the item is
+    /// waiting for the browser to hand over a new address, and says so.
+    #[serde(default)]
+    pub needs_refresh: bool,
     /// True when this item ran on mirrors that could not be proven to be the same file as
     /// anything else (no original link to compare against and no expected hash), so it was
     /// served by ONE unverified source rather than mixed with another. Visible on the item
@@ -360,6 +368,8 @@ impl Default for DownloadItem {
             cookies: String::new(),
             sources_used: Vec::new(),
             unverified_single: false,
+            refresh_attempted: false,
+            needs_refresh: false,
             expected_hash: String::new(),
             created_at: Some(Utc::now()),
             finished_at: None,
