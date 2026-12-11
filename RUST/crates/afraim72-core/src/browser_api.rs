@@ -3417,7 +3417,10 @@ fn video_fields(params: &serde_json::Value) -> crate::yt_dlp::VideoRequestFields
     crate::yt_dlp::VideoRequestFields {
         format: get("format"),
         quality: get("quality"),
-        audio_only: params.get("audioOnly").and_then(|v| v.as_bool()).unwrap_or(false)
+        audio_only: params
+            .get("audioOnly")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
             || matches!(
                 get("audioOnly").trim().to_ascii_lowercase().as_str(),
                 "true" | "1" | "yes"
@@ -5676,6 +5679,7 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(unix)]
     #[test]
     fn a_kept_video_request_is_listed_and_started_through_the_download_path() {
         let (d, engine, torrents, events) = rig("video-queue");
@@ -5699,8 +5703,17 @@ esac"#,
         let id = v["result"]["id"].as_str().unwrap_or("").to_string();
         assert!(!id.is_empty(), "{v}");
         // it is listed, and the stored request did not keep the queue flag
-        let v = call("videoQueueList", serde_json::json!({}), &engine, &torrents, &events);
-        let entries = v["result"]["entries"].as_array().cloned().unwrap_or_default();
+        let v = call(
+            "videoQueueList",
+            serde_json::json!({}),
+            &engine,
+            &torrents,
+            &events,
+        );
+        let entries = v["result"]["entries"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         assert_eq!(entries.len(), 1, "{v}");
         assert_eq!(entries[0]["id"], id.as_str());
         assert!(entries[0]["request"].get("queue").is_none(), "{v}");
@@ -5714,7 +5727,13 @@ esac"#,
         );
         assert_eq!(v["result"]["started"], true, "{v}");
         assert_eq!(v["result"]["queueId"], id.as_str(), "{v}");
-        let v = call("videoQueueList", serde_json::json!({}), &engine, &torrents, &events);
+        let v = call(
+            "videoQueueList",
+            serde_json::json!({}),
+            &engine,
+            &torrents,
+            &events,
+        );
         assert_eq!(v["result"]["entries"].as_array().unwrap().len(), 0, "{v}");
         // and it cannot be started twice
         let v = call(
@@ -5735,6 +5754,7 @@ esac"#,
         std::fs::remove_dir_all(d).ok();
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_request_the_download_would_refuse_is_refused_at_the_queue_too() {
         let (d, engine, torrents, events) = rig("video-queue-bad");
@@ -5750,7 +5770,13 @@ esac"#,
         );
         assert!(v["result"].is_null(), "must not be kept: {v}");
         // and nothing was written
-        let v = call("videoQueueList", serde_json::json!({}), &engine, &torrents, &events);
+        let v = call(
+            "videoQueueList",
+            serde_json::json!({}),
+            &engine,
+            &torrents,
+            &events,
+        );
         assert_eq!(v["result"]["entries"].as_array().unwrap().len(), 0, "{v}");
         std::fs::remove_file(bin).ok();
         std::fs::remove_dir_all(d).ok();

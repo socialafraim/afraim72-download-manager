@@ -112,10 +112,7 @@ mod tests {
     use super::*;
 
     fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!(
-            "a72-vq-{tag}-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let d = std::env::temp_dir().join(format!("a72-vq-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -164,7 +161,10 @@ mod tests {
     fn a_missing_file_is_an_empty_queue_and_a_corrupt_one_is_an_error() {
         let d = dir("corrupt");
         let q = VideoQueue::in_dir(&d);
-        assert!(q.list().unwrap().is_empty(), "no file yet is nothing waiting");
+        assert!(
+            q.list().unwrap().is_empty(),
+            "no file yet is nothing waiting"
+        );
         std::fs::write(d.join("video-queue.json"), "{not json").unwrap();
         let err = q.list().unwrap_err();
         assert!(err.contains("unreadable"), "{err}");
