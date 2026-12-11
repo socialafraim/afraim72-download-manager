@@ -261,6 +261,9 @@ pub fn scheduler_pause_active(
 #[derive(Default)]
 pub struct LiveCounters {
     pub in_flight: AtomicU64,
+    /// The sources that actually served bytes for an item, keyed by item id — written by
+    /// the worker on a successful pump, never derived from what was merely planned.
+    pub served_sources: Arc<Mutex<HashMap<String, std::collections::BTreeSet<String>>>>,
     pub speed_bps: AtomicU64,
     /// Per-item received bytes keyed by item id string — the honest progress source.
     pub received: Arc<Mutex<HashMap<String, i64>>>,
@@ -1885,6 +1888,12 @@ impl DownloadEngine {
         // each segment can begin on a different one instead of every segment walking the
         // same ladder. Empty when nothing could be proven — the download is then unchanged.
         let verified_sources = self.verified_mirror_sources(id);
+        // The item carries the difference instead of hiding it: mirrors that could not be
+        // proven to be the same file mean one unverified source, never a mixed one.
+        if let Some(item) = self.store.find_mut(id) {
+            item.unverified_single = !item.mirrors.is_empty() && verified_sources.is_empty();
+            item.sources_used.clear();
+        }
         for (idx, start, end, already) in seg_plan {
             let flags = flags.clone();
             let live = live.clone();
@@ -1997,6 +2006,14 @@ impl DownloadEngine {
                             });
                         match res {
                             Ok(bytes) => {
+                                // measured, not assumed: this source served part of this
+                                // item, and the record says so later
+                                live.served_sources
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                    .entry(id_s2.clone())
+                                    .or_default()
+                                    .insert(u.clone());
                                 ok_bytes = Some(bytes);
                                 break;
                             }
@@ -3829,6 +3846,15 @@ impl DownloadEngine {
                         };
                         item.state = DownloadState::Completed;
                         item.finished_at = Some(chrono::Utc::now());
+                        // what served this file, measured by the workers themselves
+                        item.sources_used = self
+                            .live
+                            .served_sources
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .get(&id.to_string())
+                            .map(|served| served.iter().cloned().collect())
+                            .unwrap_or_default();
                         // R5-TR-C-F (D7): the record carries the COLLISION-RESOLVED
                         // final name — when the numbered fallback engaged at the
                         // assemble seam above, the record becomes "late (1).bin",
@@ -5509,6 +5535,7 @@ mod tests {
         let d = temp_dir("mirrors-simultaneous");
         let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
         let mut nd = NewDownload::default();
+        let (mirror_a_url, mirror_b_url) = (mirror_a.clone(), mirror_b.clone());
         nd.url = primary;
         nd.mirrors = vec![mirror_a, mirror_b];
         nd.file_name = "same.bin".into();
@@ -5541,6 +5568,54 @@ mod tests {
             hits_a.load(std::sync::atomic::Ordering::SeqCst),
             hits_b.load(std::sync::atomic::Ordering::SeqCst),
             primary_hits.load(std::sync::atomic::Ordering::SeqCst)
+        );
+        // the record is the workers' own: both proven mirrors are named, and the item is
+        // not marked unverified because they were proven to be the same file
+        let mut used = item.sources_used.clone();
+        used.sort();
+        let mut want = vec![mirror_a_url, mirror_b_url];
+        want.sort();
+        assert_eq!(used, want, "exactly the two proven mirrors are named");
+        assert!(!item.unverified_single);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// With no original to compare against and no expected hash, a mirror is a plain
+    /// single source: the item completes from it, and it is MARKED unverified on the item
+    /// instead of looking like a proven mirror after the fact.
+    #[test]
+    fn an_unprovable_mirror_is_a_single_source_and_the_item_says_so() {
+        let body = vec![0x5Au8; 40_000];
+        let (mirror, _hits) = range_fixture(body.clone());
+        let d = temp_dir("mirrors-unverified");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = "http://127.0.0.1:1/dead.bin".into();
+        nd.mirrors = vec![mirror.clone()];
+        nd.file_name = "dead.bin".into();
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        assert!(
+            item.unverified_single,
+            "the item must say the source could not be proven"
+        );
+        assert_eq!(
+            item.sources_used,
+            vec![mirror],
+            "the one source that served"
         );
         std::fs::remove_dir_all(d).ok();
     }
