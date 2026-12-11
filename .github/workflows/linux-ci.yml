@@ -46,7 +46,7 @@ jobs:
           # stays fatal, so a genuinely missing dependency still fails the job.
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | sudo xargs -r rm -f
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config liblzma-dev zlib1g-dev
 
       - name: Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -81,7 +81,7 @@ jobs:
           # same leftover source as the check job above: nothing in this build uses it
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | sudo xargs -r rm -f
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config ffmpeg
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config liblzma-dev zlib1g-dev ffmpeg
           ffmpeg -version | head -1
 
       - name: Rust toolchain (stable)
