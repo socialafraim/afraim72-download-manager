@@ -8202,16 +8202,24 @@ mod tests {
                         // without weakening anything: if the gate really held, no second GET
                         // ever arrives and the high-water mark stays 1 however long we wait.
                         //
-                        // The number is measured, not guessed. Run alone on windows-latest
-                        // the test passed 10 of 10 (probe run 48861957995), so there is no
-                        // Windows serialisation to find; under the FULL suite the peer
-                        // arrived after 0 ms and 42-47 ms across three runs (probe run
-                        // 48863223656, six samples, worst 47 ms). 15 s is therefore roughly
-                        // 300x the worst observed wait, and the 3 s it used to be is only
-                        // 60x — close enough that one loaded runner expired it and reported
-                        // high-water 1, which reads exactly like a platform defect. If this
-                        // ever needs raising again, print the arrival time first (the
-                        // eprintln below does) and raise it from that number.
+                        // What the numbers actually say, so nobody reads more into them:
+                        // run alone on windows-latest the test passed 10 of 10 (run
+                        // 48861957995), and under the FULL suite three runs measured the
+                        // peer arriving after 0-47 ms (run 48863223656, six samples). The
+                        // failure this comment replaces needed more than 3 s — the fixture
+                        // gave up at its deadline, so the old log proves "> 3000 ms" and
+                        // nothing finer — which means the tail that actually bit is NOT in
+                        // the sample above and has never been measured.
+                        //
+                        // So 15 s is not "measured headroom". It is a liveness bound set
+                        // well above both the measured spread and the one observed tail, and
+                        // it is deliberately loose because the cost of being loose is a slow
+                        // test while the cost of being tight is a red Windows job that reads
+                        // like a platform defect. Do not lower it on the strength of the
+                        // 0-47 ms sample.
+                        //
+                        // Every run prints its arrival time (the eprintln below), so the
+                        // first real tail gets measured instead of guessed at.
                         let deadline =
                             std::time::Instant::now() + std::time::Duration::from_millis(15_000);
                         while i3.load(Ordering::SeqCst) < hold_until
