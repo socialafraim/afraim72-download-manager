@@ -1074,7 +1074,8 @@ fn dispatch_rpc(
         // R2-03: same engine+settings surface as the bridge, shared verbatim
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
-        | "videoDownload" | "feedbackSend" => {
+        | "videoDownload" | "videoQueueAdd" | "videoQueueList" | "videoQueueStart"
+        | "videoQueueRemove" | "feedbackSend" => {
             afraim72_core::browser_api::settings_rpc(method, &params, engine)
         }
         // The token this process's listener is checking lives in one cell; regenerate through

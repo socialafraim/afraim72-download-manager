@@ -1355,7 +1355,8 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         }
         "moveRename" | "queueMove" | "itemMeta" | "settingsWrite" | "schedulerGet"
         | "schedulerSet" | "rssAdd" | "rssList" | "rssRemove" | "rssRefresh" | "videoProbe"
-        | "videoDownload" | "feedbackSend" | "settingsExport" | "settingsImport"
+        | "videoDownload" | "videoQueueAdd" | "videoQueueList" | "videoQueueStart"
+        | "videoQueueRemove" | "feedbackSend" | "settingsExport" | "settingsImport"
         | "ytDlpStatus" | "ytDlpInstall" | "thumbnailGet" => {
             let r = settings_rpc(method, &params, engine).map_err(|e| (-32000, e));
             if r.is_ok() {
@@ -2712,6 +2713,77 @@ pub fn settings_rpc(
         // against its own published sidecar before anything lands. No url parameters — a
         // pinned build is not something a caller gets to point somewhere else.
         "ffmpegInstall" => crate::tools_install::install_ffmpeg(engine),
+        "videoQueueAdd" => {
+            // "Download later": the request is KEPT, not started. It is validated with the
+            // same helpers `videoDownload` uses, so a kept request cannot be one that would
+            // fail the moment it starts.
+            let url = get("url");
+            if url.trim().is_empty() {
+                return Err("videoQueueAdd needs a url".into());
+            }
+            resolve_ytdlp_binary(engine)?;
+            let options = crate::yt_dlp::video_download_options(&video_fields(params))?;
+            let _ = options;
+            let want_category = get("category");
+            if !want_category.trim().is_empty()
+                && engine
+                    .lock()
+                    .unwrap()
+                    .settings
+                    .category_by_ref(&want_category)
+                    .is_none()
+            {
+                return Err(format!(
+                    "unknown category {:?}: pick one from the category list",
+                    want_category.trim()
+                ));
+            }
+            let want_path = get("path");
+            if !want_path.trim().is_empty() {
+                crate::video_target::output_target(&want_path)?;
+            }
+            let data_dir = engine.lock().unwrap().data_dir.clone();
+            let entry = crate::video_queue::VideoQueue::in_dir(&data_dir).add(&url, params)?;
+            Ok(serde_json::json!({
+                "queued": true,
+                "id": entry.id,
+                "url": entry.url,
+                "addedAt": entry.added_at,
+            }))
+        }
+        "videoQueueList" => {
+            let data_dir = engine.lock().unwrap().data_dir.clone();
+            let entries = crate::video_queue::VideoQueue::in_dir(&data_dir).list()?;
+            Ok(serde_json::json!({ "entries": entries }))
+        }
+        "videoQueueStart" => {
+            let id = get("id");
+            if id.trim().is_empty() {
+                return Err("videoQueueStart needs an id".into());
+            }
+            let data_dir = engine.lock().unwrap().data_dir.clone();
+            // taken before it runs: two callers racing on one id cannot start it twice
+            let entry = crate::video_queue::VideoQueue::in_dir(&data_dir).take(&id)?;
+            // started through `videoDownload` itself, so a queued download is launched by
+            // the one code path that knows how and cannot drift into a weaker copy
+            let mut started = settings_rpc("videoDownload", &entry.request, engine)?;
+            if let Some(obj) = started.as_object_mut() {
+                obj.insert("queueId".into(), serde_json::json!(entry.id));
+            }
+            Ok(started)
+        }
+        "videoQueueRemove" => {
+            let id = get("id");
+            if id.trim().is_empty() {
+                return Err("videoQueueRemove needs an id".into());
+            }
+            let data_dir = engine.lock().unwrap().data_dir.clone();
+            let removed = crate::video_queue::VideoQueue::in_dir(&data_dir).remove(&id)?;
+            if !removed {
+                return Err(format!("no queued video {id}"));
+            }
+            Ok(serde_json::json!({ "removed": true, "id": id }))
+        }
         "videoProbe" => {
             let url = get("url");
             if url.trim().is_empty() {
@@ -2786,24 +2858,11 @@ pub fn settings_rpc(
             let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
             // the request is built from the page's words once, and the exact argv is handed
             // back with the reply so what was asked for can be read without running anything
-            let fields = crate::yt_dlp::VideoRequestFields {
-                format: get("format"),
-                quality: get("quality"),
-                audio_only: params
-                    .get("audioOnly")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false)
-                    || matches!(
-                        get("audioOnly").trim().to_ascii_lowercase().as_str(),
-                        "true" | "1" | "yes"
-                    ),
-                audio_format: get("audioFormat"),
-                subtitles: get("subtitles"),
-                clip: get("clip"),
-                clip_from,
-                clip_to,
-                container: get("container"),
-            };
+            let mut fields = video_fields(params);
+            // the trim block above already resolved {from,to} through trim_bounds, which is
+            // the validation the queue's own parse cannot do without the probed length
+            fields.clip_from = clip_from;
+            fields.clip_to = clip_to;
             let options = crate::yt_dlp::video_download_options(&fields)?;
             let ladder = video_ladder(engine);
             // A page that pins the rung that answered its probe gets exactly that rung. A
@@ -3331,6 +3390,49 @@ fn video_ladder(engine: &Arc<Mutex<DownloadEngine>>) -> crate::yt_dlp::Ladder {
         crate::yt_dlp::CookieSource::None
     };
     crate::yt_dlp::Ladder { cookies }
+}
+
+/// The words a video request carries, parsed once so the queue and the download cannot
+/// read the same page two different ways.
+fn video_fields(params: &serde_json::Value) -> crate::yt_dlp::VideoRequestFields {
+    let get = |k: &str| {
+        params
+            .get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let mut clip_from = get("clipFrom");
+    let mut clip_to = get("clipTo");
+    if let Some(t) = params.get("trim").filter(|v| !v.is_null()) {
+        // the same two fields the download path reads; an unreadable trim is caught by
+        // `video_download_options` below, which refuses a half-specified clip by name
+        clip_from = t
+            .get("from")
+            .and_then(|v| v.as_f64())
+            .map(|v| v.to_string())
+            .unwrap_or(clip_from);
+        clip_to = t
+            .get("to")
+            .and_then(|v| v.as_f64())
+            .map(|v| v.to_string())
+            .unwrap_or(clip_to);
+    }
+    crate::yt_dlp::VideoRequestFields {
+        format: get("format"),
+        quality: get("quality"),
+        audio_only: params.get("audioOnly").and_then(|v| v.as_bool()).unwrap_or(false)
+            || matches!(
+                get("audioOnly").trim().to_ascii_lowercase().as_str(),
+                "true" | "1" | "yes"
+            ),
+        audio_format: get("audioFormat"),
+        subtitles: get("subtitles"),
+        clip: get("clip"),
+        clip_from,
+        clip_to,
+        container: get("container"),
+    }
 }
 
 /// The settings-write whitelist (R2-03). Unknown keys are refused WITH their names —
@@ -5574,6 +5676,86 @@ mod tests {
                 .contains("yt-dlp is not installed"),
             "{v}"
         );
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_kept_video_request_is_listed_and_started_through_the_download_path() {
+        let (d, engine, torrents, events) = rig("video-queue");
+        // a fake yt-dlp that answers a probe and "downloads" a file, so start is real
+        let bin = fake_tool(
+            "video-queue",
+            r#"case "$*" in
+  *-J*) printf '%s' '{"title":"Kept","duration":60,"extractor_key":"F","webpage_url":"https://v.test/1","formats":[]}' ;;
+  *) dest=$(printf '%s' "$*" | sed -n 's/.*Destination: //p'); echo "[download] Destination: /tmp/a72-kept-$$.mp4" ;;
+esac"#,
+        );
+        engine.lock().unwrap().settings.ytdlp_path = Some(bin.to_string_lossy().into_owned());
+        let v = call(
+            "videoQueueAdd",
+            serde_json::json!({ "url": "https://v.test/1", "quality": "720p", "queue": true }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["queued"], true, "{v}");
+        let id = v["result"]["id"].as_str().unwrap_or("").to_string();
+        assert!(!id.is_empty(), "{v}");
+        // it is listed, and the stored request did not keep the queue flag
+        let v = call("videoQueueList", serde_json::json!({}), &engine, &torrents, &events);
+        let entries = v["result"]["entries"].as_array().cloned().unwrap_or_default();
+        assert_eq!(entries.len(), 1, "{v}");
+        assert_eq!(entries[0]["id"], id.as_str());
+        assert!(entries[0]["request"].get("queue").is_none(), "{v}");
+        // starting it goes through videoDownload: a real reply, and the queue empties
+        let v = call(
+            "videoQueueStart",
+            serde_json::json!({ "id": id }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert_eq!(v["result"]["started"], true, "{v}");
+        assert_eq!(v["result"]["queueId"], id.as_str(), "{v}");
+        let v = call("videoQueueList", serde_json::json!({}), &engine, &torrents, &events);
+        assert_eq!(v["result"]["entries"].as_array().unwrap().len(), 0, "{v}");
+        // and it cannot be started twice
+        let v = call(
+            "videoQueueStart",
+            serde_json::json!({ "id": id }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("no queued video"),
+            "{v}"
+        );
+        std::fs::remove_file(bin).ok();
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_request_the_download_would_refuse_is_refused_at_the_queue_too() {
+        let (d, engine, torrents, events) = rig("video-queue-bad");
+        let bin = fake_tool("video-queue-bad", "exit 0");
+        engine.lock().unwrap().settings.ytdlp_path = Some(bin.to_string_lossy().into_owned());
+        // a half-specified clip is refused by video_download_options, so it cannot be kept
+        let v = call(
+            "videoQueueAdd",
+            serde_json::json!({ "url": "https://v.test/1", "clipFrom": "00:00:10" }),
+            &engine,
+            &torrents,
+            &events,
+        );
+        assert!(v["result"].is_null(), "must not be kept: {v}");
+        // and nothing was written
+        let v = call("videoQueueList", serde_json::json!({}), &engine, &torrents, &events);
+        assert_eq!(v["result"]["entries"].as_array().unwrap().len(), 0, "{v}");
+        std::fs::remove_file(bin).ok();
         std::fs::remove_dir_all(d).ok();
     }
 

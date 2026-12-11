@@ -80,6 +80,7 @@ pub mod trash;
 pub mod ui_fit;
 pub mod update_check;
 pub mod url_list;
+pub mod video_queue;
 pub mod video_target;
 pub mod watched;
 pub mod yt_dlp;
