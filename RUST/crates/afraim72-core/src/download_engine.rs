@@ -908,6 +908,94 @@ impl DownloadEngine {
     }
 
     /// Starts (or resumes) an item: probe -> plan -> spawn segment workers.
+    /// The mirrors proven to be the same file as the original link, measured once per start.
+    ///
+    /// The original is sampled the way the download itself reads it; a mirror is sampled
+    /// through a transport that carries none of the item's own headers — no cookies, no
+    /// referer, no credentials — because a mirror is not the site the download started
+    /// from. Everything goes through the same proxy. A mirror is admitted only through
+    /// `mirror_pool::admit`, so an unproven one is never mixed with another source. An
+    /// empty answer is the honest one when nothing could be proven: the item then runs
+    /// exactly as it did before, sequential failover included.
+    fn verified_mirror_sources(&self, id: Uuid) -> Vec<String> {
+        let Some(item) = self.store.find(id) else {
+            return Vec::new();
+        };
+        let wanted: Vec<String> = item
+            .mirrors
+            .iter()
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .take(crate::mirror_pool::MAX_SOURCES)
+            .collect();
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        let proxy_url = item.proxy.trim().to_string();
+        let mut original_transport =
+            crate::http_transport::HttpTransport::with_settings(&self.settings);
+        if !item.referer.trim().is_empty() {
+            original_transport.referer = Some(item.referer.clone());
+        }
+        if !item.cookies.trim().is_empty() {
+            original_transport.cookies = Some(item.cookies.clone());
+        }
+        // the mirror transport carries none of that on purpose (see the doc comment)
+        let mut mirror_transport =
+            crate::http_transport::HttpTransport::with_settings(&self.settings);
+        mirror_transport.referer = None;
+        mirror_transport.cookies = None;
+        if !proxy_url.is_empty() {
+            match reqwest::Proxy::all(proxy_url.as_str()) {
+                Ok(proxy) => {
+                    original_transport.proxy = Some(proxy.clone());
+                    mirror_transport.proxy = Some(proxy);
+                }
+                Err(e) => app_log::warn(&format!(
+                    "the item's mirror proxy {proxy_url} is not usable and is ignored: {e}"
+                )),
+            }
+        }
+        let (Ok(original_client), Ok(mirror_client)) =
+            (original_transport.build(), mirror_transport.build())
+        else {
+            return Vec::new();
+        };
+        let proxy_override = if proxy_url.is_empty() {
+            None
+        } else {
+            Some(proxy_url.as_str())
+        };
+        let ua = self.settings.user_agent.clone();
+        let Ok(original_probe) = engine_probe::probe_url_auth(
+            &item.url,
+            Some(&ua),
+            Some(&item.referer),
+            15000,
+            None,
+            proxy_override,
+        ) else {
+            return Vec::new();
+        };
+        let original = crate::mirror_pool::measure(&original_client, &item.url, &original_probe);
+        let has_hash = !item.expected_hash.trim().is_empty();
+        let mut verified = Vec::new();
+        for mirror in wanted {
+            let Ok(probe) =
+                engine_probe::probe_url_auth(&mirror, Some(&ua), None, 15000, None, proxy_override)
+            else {
+                continue;
+            };
+            let identity = crate::mirror_pool::measure(&mirror_client, &mirror, &probe);
+            if crate::mirror_pool::admit(Some(&original), &identity, has_hash)
+                == crate::mirror_pool::Admission::Simultaneous
+            {
+                verified.push(mirror);
+            }
+        }
+        verified
+    }
+
     pub fn start(&mut self, id: Uuid) -> Result<(), String> {
         let Some(item) = self.store.find_mut(id) else {
             return Err(format!("unknown item {id}"));
@@ -1661,6 +1749,10 @@ impl DownloadEngine {
         // R5-TR-C (hash-failure paths): the worker can name ALL part paths so a
         // failure digest covers the bytes actually on disk for the whole item.
         let all_parts = parts.clone();
+        // Simultaneous sources: the mirrors proven to be the same file as the original, so
+        // each segment can begin on a different one instead of every segment walking the
+        // same ladder. Empty when nothing could be proven — the download is then unchanged.
+        let verified_sources = self.verified_mirror_sources(id);
         for (idx, start, end, already) in seg_plan {
             let flags = flags.clone();
             let live = live.clone();
@@ -1668,7 +1760,23 @@ impl DownloadEngine {
             let part = parts.get(idx).cloned();
             let referer = referer.clone();
             let ua = ua.clone();
+            // the source this segment starts on; the whole ladder stays behind it
+            let preferred_source = if verified_sources.is_empty() {
+                None
+            } else {
+                verified_sources.get(idx % verified_sources.len()).cloned()
+            };
             let worker_urls = worker_urls.clone();
+            // this segment starts on the source proven for it, so two segments can be served
+            // by two mirrors at the same time; the rest of the ladder stays behind it as the
+            // fallback, which is exactly the sequential failover the engine always had
+            let mut worker_urls = worker_urls;
+            if let Some(preferred) = preferred_source.as_deref() {
+                if let Some(position) = worker_urls.iter().position(|u| u == preferred) {
+                    let source = worker_urls.remove(position);
+                    worker_urls.insert(0, source);
+                }
+            }
             let worker_proxy = worker_proxy.clone();
             let worker_auth = worker_auth.clone();
             let gate = gate.clone();
@@ -5365,6 +5473,120 @@ mod tests {
         );
         assert_eq!(item.total_size, 8192);
         assert!(mirror.hit_count() >= 1, "the mirror actually served");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// A loopback HTTP/1.1 server that answers HEAD with the file's shape and GET with a
+    /// real 206 for the requested range. It counts every GET, so a test can prove which
+    /// sources actually served bytes instead of assuming it.
+    fn range_fixture(body: Vec<u8>) -> (String, std::sync::Arc<std::sync::atomic::AtomicU64>) {
+        use std::io::{BufRead, BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let gets = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let counter = gets.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let mut range: Option<String> = None;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim_end().is_empty() {
+                        break;
+                    }
+                    let lower = header.to_ascii_lowercase();
+                    if let Some(rest) = lower.strip_prefix("range:") {
+                        range = Some(rest.trim().to_string());
+                    }
+                }
+                let mut stream = stream;
+                let head_only = line.starts_with("HEAD");
+                let (start, end) = match range.as_deref().and_then(|r| r.split('=').nth(1)) {
+                    Some(spec) => {
+                        let (a, b) = spec.split_once('-').unwrap_or(("0", "0"));
+                        let start: usize = a.trim().parse().unwrap_or(0);
+                        let end: usize = b.trim().parse().unwrap_or(0);
+                        (start, end.min(body.len().saturating_sub(1)))
+                    }
+                    None => (0, body.len().saturating_sub(1)),
+                };
+                let slice = &body[start..=end];
+                if head_only {
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    );
+                } else {
+                    counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{end}/{}\r\nAccept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                            slice.len(),
+                            body.len()
+                        )
+                        .as_bytes(),
+                    );
+                    let _ = stream.write_all(slice);
+                }
+            }
+        });
+        (format!("http://127.0.0.1:{port}/f.bin"), gets)
+    }
+
+    /// Two mirrors proven to be the same file are used at the same time: segments are dealt
+    /// out across them instead of every segment walking one ladder. The primary stays live
+    /// as the reference the mirrors are measured against, and nothing here is asserted from
+    /// assumption — the fixture counts the GETs that actually arrived.
+    #[test]
+    fn two_proven_mirrors_serve_one_file_at_the_same_time() {
+        let body: Vec<u8> = (0..400_000u32).map(|i| (i % 251) as u8).collect();
+        let (primary, primary_hits) = range_fixture(body.clone());
+        let (mirror_a, hits_a) = range_fixture(body.clone());
+        let (mirror_b, hits_b) = range_fixture(body.clone());
+        let d = temp_dir("mirrors-simultaneous");
+        let mut e = DownloadEngine::new(d.clone(), Arc::new(AppEvents::default())).unwrap();
+        let mut nd = NewDownload::default();
+        nd.url = primary;
+        nd.mirrors = vec![mirror_a, mirror_b];
+        nd.file_name = "same.bin".into();
+        nd.segments_planned = 4;
+        let id = e.add(nd).unwrap();
+        assert!(wait_until(|| {
+            e.tick();
+            e.store
+                .find(id)
+                .map(|i| i.state == DownloadState::Completed || i.state == DownloadState::Failed)
+                .unwrap_or(false)
+        }));
+        let item = e.store.find(id).unwrap();
+        assert_eq!(
+            item.state,
+            DownloadState::Completed,
+            "error: {}",
+            item.error
+        );
+        let landed = std::path::PathBuf::from(&item.folder).join(&item.file_name);
+        let written = std::fs::read(&landed).unwrap_or_else(|e| panic!("{landed:?}: {e}"));
+        assert_eq!(
+            written, body,
+            "the assembled file is the file all sources served"
+        );
+        assert!(
+            hits_a.load(std::sync::atomic::Ordering::SeqCst) >= 1
+                && hits_b.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "both mirrors served part of it: a={} b={} primary={}",
+            hits_a.load(std::sync::atomic::Ordering::SeqCst),
+            hits_b.load(std::sync::atomic::Ordering::SeqCst),
+            primary_hits.load(std::sync::atomic::Ordering::SeqCst)
+        );
         std::fs::remove_dir_all(d).ok();
     }
 
