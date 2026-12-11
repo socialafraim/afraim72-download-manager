@@ -1336,7 +1336,7 @@ fn dispatch_rpc(body: &str, ctx: &BridgeCtx) -> String {
         }
         // R2-01b: the live torrent manager, wired verbatim over the bridge. Same shared
         // implementation serves the WebUI's own RPC mirror (torrent_rpc below).
-        "torrentAdd" | "torrentList" | "torrentDetails" | "torrentPause" | "torrentResume"
+        "torrentAdd" | "torrentProbe" | "torrentList" | "torrentDetails" | "torrentPause" | "torrentResume"
         | "torrentRecheck" | "torrentRemove" => {
             torrent_rpc(method, &params, &ctx.engine, &ctx.torrents).map_err(|e| (-32000, e))
         }
@@ -2374,6 +2374,31 @@ pub fn torrent_rpc(
                 ));
             }
             Ok(serde_json::json!({ "id": d.id, "infohash": d.infohash, "name": d.name }))
+        }
+        // The content picker's preview, and the C# app's `probeTorrent` (important do.txt 2.1):
+        // the document is parsed and answered, and nothing is registered. A picker is a look at
+        // a torrent the person has not added yet, so adding one here would leave a job behind
+        // for every document that was opened and closed.
+        "torrentProbe" => {
+            let b64 = get("base64");
+            if b64.trim().is_empty() {
+                return Err("torrentProbe needs the raw .torrent bytes in 'base64'".into());
+            }
+            use base64::Engine as _;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| format!("bad base64 .torrent bytes: {e}"))?;
+            let meta = crate::torrent_meta::from_bytes(&bytes)?;
+            Ok(serde_json::json!({
+                "name": meta.name,
+                "totalSize": meta.total_size,
+                "infohash": meta.infohash,
+                "files": meta
+                    .files
+                    .iter()
+                    .map(|f| serde_json::json!({ "name": f.name, "size": f.size }))
+                    .collect::<Vec<_>>(),
+            }))
         }
         "torrentList" => Ok(serde_json::to_value(torrents.list()).unwrap_or_default()),
         "torrentDetails" => {

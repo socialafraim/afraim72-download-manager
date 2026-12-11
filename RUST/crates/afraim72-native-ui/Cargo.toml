@@ -41,4 +41,7 @@ afraim72-fonts = { path = "../afraim72-fonts" }
 # hid it, and the failure read as a missing iced API rather than a missing flag.
 iced = { version = "0.14", features = ["advanced-shaping", "tokio", "canvas"] }
 serde_json.workspace = true
+# The .torrent probe hands the engine the document the person chose: the file is read here
+# and carried to `torrentProbe` in the engine's own base64 envelope.
+base64.workspace = true
 uuid.workspace = true

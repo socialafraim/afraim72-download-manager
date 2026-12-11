@@ -61,6 +61,17 @@ impl EngineSource {
 }
 
 impl view::Source for EngineSource {
+    /// Read a .torrent document and answer the content picker it describes. The bytes and the
+    /// base64 envelope are this adapter's business; the engine parses the document in
+    /// `torrentProbe` and nothing is registered until the picker is confirmed.
+    fn probe_torrent_file(&self, path: &str) -> Result<view::TorrentContent, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let v = self.rpc_call("torrentProbe", serde_json::json!({ "base64": b64 }))?;
+        Ok(view::content_from_probe(&v))
+    }
+
     /// The About links and the docs opener hand their address to the platform's own opener.
     /// The address is a URL string, so `open_file`'s per-platform path handling carries it:
     /// ShellExecuteW on Windows, `open` on macOS, `xdg-open` elsewhere.

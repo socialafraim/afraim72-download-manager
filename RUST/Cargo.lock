@@ -100,6 +100,7 @@ version = "0.1.0"
 dependencies = [
  "afraim72-core",
  "afraim72-fonts",
+ "base64 0.22.1",
  "iced",
  "serde_json",
  "uuid",

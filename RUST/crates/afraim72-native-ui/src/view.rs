@@ -235,10 +235,10 @@ pub trait Source: Send {
     fn items(&self) -> Vec<Item>;
     fn speed_bps(&self) -> u64;
     fn torrents(&self) -> Vec<String>;
-    /// The open torrent's content picker, as the engine reports it.
-    fn torrent_content(&self) -> TorrentContent {
-        TorrentContent::default()
-    }
+    /// Read a .torrent document and answer the content picker it describes, without adding
+    /// anything to the engine. The adapter owns the file and the wire format; the interface
+    /// hands over the path the person chose. `Err` carries the engine's own words.
+    fn probe_torrent_file(&self, _path: &str) -> Result<TorrentContent, String>;
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
     fn set_paused(&self, id: &str, paused: bool) -> Result<(), String>;
@@ -435,6 +435,9 @@ pub enum Msg {
     TorrentGo,
     /// The torrent dialog's "Choose files…": the content picker for the same torrent.
     OpenContent,
+    /// The torrent dialog's "Choose .torrent file…": a real file picker, so the document on
+    /// disk is what the content picker describes.
+    TorrentPick,
     /// The add-url and video dialogs' Save As browse box: the reference's own answer.
     SaveAsBrowse,
     CloseDialog,
@@ -687,6 +690,9 @@ pub struct App {
     layout_cards: bool,
     /// The file picker behind the menu's list export and import: 0 import .a72list,
     /// 1 import .ef2, 2 export .a72list, 3 export .ef2.
+    /// The document the content picker is showing, as the source described it. Filled by the
+    /// picker's probe before the dialog opens; empty until something was read.
+    torrent_content: TorrentContent,
     pick_mode: u8,
     pick_dir: String,
     pick_entries: Vec<(String, bool)>,
@@ -3387,6 +3393,7 @@ impl App {
             menu: false,
             langsub: false,
             layout_cards: true,
+            torrent_content: TorrentContent::default(),
             pick_mode: 0,
             pick_dir: String::new(),
             pick_entries: Vec::new(),
@@ -3467,12 +3474,29 @@ impl App {
         {
             "1" => app.dialog = Some(Dialog::Url),
             "2" => app.dialog = Some(Dialog::Torrent),
-            "3" => app.dialog = Some(Dialog::Content),
+            "3" => {
+                // The picker's rows come from the source's probe. The harness has no file to
+                // choose, so it asks the same call the picker makes.
+                if let Ok(c) = app.src.probe_torrent_file("") {
+                    app.torrent_content = c;
+                }
+                app.dialog = Some(Dialog::Content);
+            }
             "5" => app.dialog = Some(Dialog::VideoInfo),
             "6" => app.dialog = Some(Dialog::Grabber),
             "11" => {
                 app.dialog = Some(Dialog::Scheduler);
                 sched_load(&mut app);
+            }
+            // The .torrent file picker, on a folder the harness names: the screen a person
+            // reaches from the torrent dialog's Choose .torrent file…
+            "12" => {
+                app.pick_mode = 6;
+                app.pick_dir =
+                    std::env::var("AFRAIM72_PICK_DIR").unwrap_or_else(|_| ".".to_string());
+                app.pick_name.clear();
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
             }
             "9" => {
                 app.pd_item = app.items.first().map(|i| i.id.clone());
@@ -4423,7 +4447,25 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.menu = false;
             app.dialog = Some(Dialog::Torrent);
         }
-        Msg::OpenContent => app.dialog = Some(Dialog::Content),
+        Msg::OpenContent => {
+            // Where a harness asks for the picker directly, it is the same probe the file
+            // picker makes: the dialog shows what the source says, never a sample.
+            if let Ok(c) = app.src.probe_torrent_file("") {
+                app.torrent_content = c;
+            }
+            app.dialog = Some(Dialog::Content);
+        }
+        Msg::TorrentPick => {
+            app.menu = false;
+            app.pick_mode = 6;
+            app.pick_err.clear();
+            app.pick_dir = std::env::var("USERPROFILE")
+                .or_else(|_| std::env::var("HOME"))
+                .unwrap_or_else(|_| ".".to_string());
+            app.pick_name.clear();
+            pick_read(app);
+            app.dialog = Some(Dialog::Picker);
+        }
         Msg::SaveAsBrowse => {
             app.notice = Some((false, app.tr("t.save-as-file-dialog-prototype")));
         }
@@ -4690,10 +4732,10 @@ fn pick_read(app: &mut App) {
     app.pick_entries.clear();
     match std::fs::read_dir(&app.pick_dir) {
         Ok(rd) => {
-            let want = if app.pick_mode == 1 || app.pick_mode == 3 {
-                ".ef2"
-            } else {
-                ".a72list"
+            let want = match app.pick_mode {
+                1 | 3 => ".ef2",
+                6 => ".torrent",
+                _ => ".a72list",
             };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
@@ -4765,6 +4807,19 @@ fn pick_go(app: &mut App) {
         app.dialog = Some(Dialog::Content);
         return;
     }
+    // The torrent dialog's "Choose .torrent file…": the document is read through the source
+    // and the picker shows what the engine says is inside it. Nothing is added here.
+    if app.pick_mode == 6 {
+        let path = path.display().to_string();
+        match app.src.probe_torrent_file(&path) {
+            Ok(content) => {
+                app.torrent_content = content;
+                app.dialog = Some(Dialog::Content);
+            }
+            Err(e) => app.pick_err = e,
+        }
+        return;
+    }
     if app.pick_mode >= 2 {
         let (method, ext) = if app.pick_mode == 3 {
             ("ef2Export", ".ef2")
@@ -4830,15 +4885,55 @@ fn pick_go(app: &mut App) {
     }
 }
 
+/// The content picker's rows from the source's own probe answer: the document's name, its
+/// total size and its files. Every size is the byte count the engine reported, printed the
+/// way this interface prints every other size; nothing here invents a figure.
+pub fn content_from_probe(v: &serde_json::Value) -> TorrentContent {
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let total = v.get("totalSize").and_then(|x| x.as_i64()).unwrap_or(0);
+    let name = text("name");
+    let mut files: Vec<TorrentFile> = Vec::new();
+    let listed = v.get("files").and_then(|x| x.as_array());
+    // A multi-file document lists its own root first, the way the reference's tree does; a
+    // single-file document has no root row, because the file is the whole torrent.
+    let rooted = listed.map(|a| a.len()).unwrap_or(0) > 1;
+    if rooted {
+        files.push(TorrentFile {
+            depth: 0,
+            selected: true,
+            name: name.clone(),
+            size: human_bytes(total),
+        });
+    }
+    for f in listed.into_iter().flatten() {
+        files.push(TorrentFile {
+            depth: if rooted { 1 } else { 0 },
+            selected: true,
+            name: f
+                .get("name")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            size: human_bytes(f.get("size").and_then(|x| x.as_i64()).unwrap_or(0)),
+        });
+    }
+    TorrentContent {
+        name,
+        size: human_bytes(total),
+        files,
+    }
+}
+
 fn picker_dialog(app: &App) -> Element<'static, Msg> {
     let title = match app.pick_mode {
         0 | 1 => "t.import-list",
         3 => "t.export-ef2",
         4 | 5 => "t.choose-folder",
+        6 => "t.choose-torrent-file",
         _ => "t.export-list-a72list",
     };
     let confirm_key = match app.pick_mode {
-        4 | 5 => "t.ok",
+        4 | 5 | 6 => "t.ok",
         0 | 1 => "t.import",
         _ => "t.export",
     };
@@ -4848,11 +4943,19 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
             order(
                 app.rtl(),
                 vec![
+                    // The up button sits at the reading edge and the folder fills towards it:
+                    // in an Arabic window the path belongs on the right, with the button at the
+                    // same edge the list starts from.
+                    btn("\u{2191}", false, Msg::PickUp),
                     Element::from(
                         Container::new(txt_c(ltr_run(&app.pick_dir), 11.0, TXT2))
-                            .width(Length::Fill),
+                            .width(Length::Fill)
+                            .align_x(if app.rtl() {
+                                Alignment::End
+                            } else {
+                                Alignment::Start
+                            }),
                     ),
-                    btn("\u{2191}", false, Msg::PickUp),
                 ],
             ),
             8.0,
@@ -5011,6 +5114,14 @@ fn input_enter(
         field
             .padding(12)
             .size(12)
+            // iced lays a field's text out from the left whatever the language, so an Arabic
+            // placeholder - and the Arabic a person types into it - sat against the wrong edge.
+            // The value and the placeholder follow the reading edge together.
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            })
             .width(Length::Fill)
             .style(|_t: &Theme, status| {
                 let focused = matches!(status, text_input::Status::Focused { .. });
@@ -5314,7 +5425,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     let choose = Element::from(
         button(txt_c(app.tr("t.choose-torrent-file"), 11.5, TXT2))
             .padding([7, 12])
-            .on_press(Msg::OpenContent)
+            .on_press(Msg::TorrentPick)
             .style(|_t: &Theme, _s| button::Style {
                 background: Some(CHIP_BG.into()),
                 text_color: TXT2,
@@ -5359,10 +5470,19 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
         )
     };
 
+    // The old page's footer carries "Choose files…" beside Add, and it opens the content
+    // picker for the document this dialog holds. Until a .torrent file has been read there is
+    // nothing to show, so the control is grey rather than live and opening an empty dialog.
+    let choose_files = if app.torrent_content.files.is_empty() {
+        btn_off(app.tr("torrent.add.choose_files"))
+    } else {
+        btn(app.tr("torrent.add.choose_files"), false, Msg::OpenContent)
+    };
     let footer = row_of(
         order(
             app.rtl(),
             vec![
+                choose_files,
                 filler(),
                 btn("+  ".to_string() + &app.tr("t.add"), true, Msg::TorrentGo),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
@@ -5586,7 +5706,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
 
     // The open torrent, as the engine reports it: the information panel's size and the
     // content picker's rows and counters all read from this one answer.
-    let content_src = app.src.torrent_content();
+    let content_src = app.torrent_content.clone();
 
     // --- torrent information
     let info = panel(col_of(
@@ -14766,6 +14886,11 @@ mod dialog_reachability_tests {
         fn set_paused(&self, _id: &str, _p: bool) -> Result<(), String> {
             Ok(())
         }
+        /// No engine behind this double: a document cannot be read, and the interface shows
+        /// the source's words - of which there are none here.
+        fn probe_torrent_file(&self, _path: &str) -> Result<TorrentContent, String> {
+            Err(String::new())
+        }
     }
 
     /// Where a dialog is opened from in the shipped window.
@@ -15104,6 +15229,9 @@ mod settings_write_tests {
                 .expect("the log is not poisoned")
                 .push((m.to_string(), p));
             Ok(serde_json::Value::Null)
+        }
+        fn probe_torrent_file(&self, _path: &str) -> Result<TorrentContent, String> {
+            Err(String::new())
         }
         fn set_paused(&self, _id: &str, _p: bool) -> Result<(), String> {
             Ok(())
