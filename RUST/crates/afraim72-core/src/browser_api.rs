@@ -3767,7 +3767,11 @@ pub(crate) fn apply_settings_patch(
     // `password` is the one field a patch may omit: the settings reply never carries it
     // (sanitized_settings drops it), so a form that reads and writes back would otherwise
     // blank the stored password. Absent means "unchanged"; present means "set".
-    let mut proxy: Option<(crate::models::ProxySettings, bool)> = None;
+    // A patch carries only what changed: every field is optional and an absent one keeps
+    // the stored value, exactly as `password` does. Starting from the stored object (rather
+    // than from a default) is what stops a form that posts three fields from silently
+    // resetting the other two.
+    let mut proxy: Option<crate::models::ProxySettings> = None;
     if obj.contains_key("proxy") {
         let p = obj
             .get("proxy")
@@ -3788,44 +3792,53 @@ pub(crate) fn apply_settings_patch(
                 KNOWN.join(", ")
             ));
         }
-        let enabled = po.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
-        let host = po
-            .get("host")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let port = po.get("port").and_then(|v| v.as_i64()).unwrap_or(0);
-        if !(0..=65535).contains(&port) {
-            return Err(format!("proxy.port must be 0..=65535, got {port}"));
+        let mut next = engine.lock().unwrap().settings.proxy.clone();
+        if let Some(v) = po.get("enabled") {
+            next.enabled = v
+                .as_bool()
+                .ok_or_else(|| "proxy.enabled must be a boolean".to_string())?;
         }
-        let user = po
-            .get("user")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let password_given = po.get("password").is_some();
-        let password = po
-            .get("password")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        if enabled && host.is_empty() {
+        if let Some(v) = po.get("host") {
+            next.host = v
+                .as_str()
+                .ok_or_else(|| "proxy.host must be a string".to_string())?
+                .trim()
+                .to_string();
+        }
+        if let Some(v) = po.get("port") {
+            let port = v
+                .as_i64()
+                .ok_or_else(|| "proxy.port must be a whole number".to_string())?;
+            // 0 is not a usable proxy port: it is "any port" to bind(2) and nothing a
+            // client can dial. The engine is the authority, so this and the interface's
+            // 1-65535 hint say the same thing instead of the hint being the odd one out.
+            if !(1..=65535).contains(&port) {
+                return Err(format!("proxy.port must be 1..=65535, got {port}"));
+            }
+            next.port = port as i32;
+        }
+        if let Some(v) = po.get("user") {
+            next.user = v
+                .as_str()
+                .ok_or_else(|| "proxy.user must be a string".to_string())?
+                .to_string();
+        }
+        if let Some(v) = po.get("password") {
+            next.password = v
+                .as_str()
+                .ok_or_else(|| "proxy.password must be a string".to_string())?
+                .to_string();
+        }
+        if next.enabled && next.host.is_empty() {
             return Err("proxy.enabled is on but proxy.host is empty".into());
         }
-        if host.chars().any(char::is_whitespace) {
-            return Err(format!("proxy.host must not contain spaces, got {host:?}"));
+        if next.host.chars().any(char::is_whitespace) {
+            return Err(format!(
+                "proxy.host must not contain spaces, got {:?}",
+                next.host
+            ));
         }
-        proxy = Some((
-            crate::models::ProxySettings {
-                enabled,
-                host,
-                port: port as i32,
-                user,
-                password,
-            },
-            password_given,
-        ));
+        proxy = Some(next);
     }
     let mut look: Option<String> = None;
     if obj.contains_key("look") {
@@ -3958,12 +3971,9 @@ pub(crate) fn apply_settings_patch(
     if let Some(v) = look {
         e.settings.look = v;
     }
-    if let Some((mut v, password_given)) = proxy {
-        // an omitted password keeps the stored one: the reply never carries it, so a form
-        // that writes back what it read must not blank the secret
-        if !password_given {
-            v.password = e.settings.proxy.password.clone();
-        }
+    if let Some(v) = proxy {
+        // the object already started from the stored one, so an omitted password kept the
+        // stored secret and an omitted port kept the stored port
         e.settings.proxy = v;
     }
     e.settings.start_with_windows = start_with_windows.unwrap_or(e.settings.start_with_windows);
@@ -5790,6 +5800,25 @@ esac"#,
         )
         .unwrap_err();
         assert!(err.contains("proxy.port"), "{err}");
+        // 0 is refused by name, and both ends of the usable range are accepted
+        let err = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": { "enabled": true, "host": "h", "port": 0 } }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("proxy.port must be 1..=65535, got 0"),
+            "port 0 is not a proxy port: {err}"
+        );
+        for port in [1, 65535] {
+            let v = super::apply_settings_patch(
+                &serde_json::json!({ "proxy": { "enabled": true, "host": "h", "port": port } }),
+                &engine,
+            )
+            .unwrap();
+            assert_eq!(v["proxy"]["port"], port, "{v}");
+        }
+        let before_refusals = engine.lock().unwrap().settings.proxy.clone();
         let err = super::apply_settings_patch(
             &serde_json::json!({ "proxy": { "enabled": true, "host": "" } }),
             &engine,
@@ -5802,9 +5831,14 @@ esac"#,
         )
         .unwrap_err();
         assert!(err.contains("unknown proxy fields"), "{err}");
+        let after = engine.lock().unwrap().settings.proxy.clone();
         assert_eq!(
-            engine.lock().unwrap().settings.proxy.port,
-            9090,
+            (after.port, after.host.as_str(), after.enabled),
+            (
+                before_refusals.port,
+                before_refusals.host.as_str(),
+                before_refusals.enabled
+            ),
             "a refused patch leaves the proxy as it was"
         );
         std::fs::remove_dir_all(d).ok();
