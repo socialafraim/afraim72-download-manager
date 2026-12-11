@@ -127,6 +127,9 @@ struct Palette {
     bg: Color,
     card: Color,
     navy: Color,
+    /// The title bar's surface: the window card's own colour, which carbon moves to #151B26
+    /// (index.html:666).
+    title_bg: Color,
     bar_ink: Color,
     line: Color,
     txt: Color,
@@ -163,6 +166,7 @@ impl Palette {
         bg: c(0xED, 0xEF, 0xF7),
         card: Color::WHITE,
         navy: c(0x0A, 0x1E, 0x41),
+        title_bg: Color::WHITE,
         bar_ink: c(0xC9, 0xD9, 0xF2),
         line: c(0xE5, 0xE9, 0xF2),
         txt: c(0x17, 0x23, 0x3B),
@@ -199,6 +203,7 @@ impl Palette {
         bg: c(0x10, 0x14, 0x1D),
         card: c(0x18, 0x1E, 0x2A),
         navy: c(0x15, 0x1B, 0x26),
+        title_bg: c(0x15, 0x1B, 0x26),
         bar_ink: c(0xC9, 0xD9, 0xF2),
         line: c(0x26, 0x2E, 0x3F),
         txt: c(0xE8, 0xED, 0xF6),
@@ -386,6 +391,8 @@ struct LookDef {
     bg: Option<Color>,
     card: Option<Color>,
     line: Option<Color>,
+    /// The title bar's own surface. Carbon is the one mode that moves it.
+    navy: Option<Color>,
     /// The corner radius `.panelcard` takes in this mode.
     radius: f32,
     shadow: iced::Shadow,
@@ -406,6 +413,7 @@ const LOOKS: [LookDef; 10] = [
         bg: None,
         card: None,
         line: None,
+        navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
     },
@@ -414,6 +422,7 @@ const LOOKS: [LookDef; 10] = [
         bg: None,
         card: None,
         line: None,
+        navy: None,
         radius: 18.0,
         shadow: sh(23, 35, 59, 0.07, 0.0, 6.0, 22.0),
     },
@@ -422,6 +431,7 @@ const LOOKS: [LookDef; 10] = [
         bg: Some(c(0xFA, 0xF6, 0xEE)),
         card: Some(c(0xFF, 0xFD, 0xF6)),
         line: Some(c(0xE7, 0xDF, 0xC9)),
+        navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
     },
@@ -430,6 +440,7 @@ const LOOKS: [LookDef; 10] = [
         bg: Some(c(0xFA, 0xF6, 0xEE)),
         card: Some(c(0xFF, 0xFD, 0xF6)),
         line: Some(c(0xE7, 0xDF, 0xC9)),
+        navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
     },
@@ -438,6 +449,7 @@ const LOOKS: [LookDef; 10] = [
         bg: Some(c(0xEE, 0xF1, 0xF6)),
         card: None,
         line: None,
+        navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
     },
@@ -454,6 +466,7 @@ const LOOKS: [LookDef; 10] = [
             a: 0.8,
             ..Color::WHITE
         }),
+        navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 59, 0.10, 0.0, 8.0, 26.0),
     },
@@ -462,6 +475,7 @@ const LOOKS: [LookDef; 10] = [
         bg: None,
         card: None,
         line: None,
+        navy: None,
         radius: 10.0,
         shadow: sh(10, 30, 65, 0.16, 0.0, 14.0, 30.0),
     },
@@ -470,6 +484,7 @@ const LOOKS: [LookDef; 10] = [
         bg: None,
         card: Some(c(0xF6, 0xF8, 0xFB)),
         line: None,
+        navy: None,
         radius: 20.0,
         shadow: sh(23, 35, 59, 0.10, 9.0, 9.0, 20.0),
     },
@@ -478,6 +493,7 @@ const LOOKS: [LookDef; 10] = [
         bg: None,
         card: None,
         line: None,
+        navy: None,
         radius: 12.0,
         shadow: sh(95, 185, 245, 0.22, 0.0, 0.0, 22.0),
     },
@@ -486,6 +502,7 @@ const LOOKS: [LookDef; 10] = [
         bg: Some(c(0x1B, 0x22, 0x30)),
         card: None,
         line: Some(c(0x3A, 0x45, 0x57)),
+        navy: Some(c(0x15, 0x1B, 0x26)),
         radius: 12.0,
         shadow: sh(0, 0, 0, 0.35, 0.0, 10.0, 24.0),
     },
@@ -508,6 +525,10 @@ fn apply_look(p: &mut Palette) {
     }
     if let Some(line) = l.line {
         p.line = line;
+    }
+    if let Some(navy) = l.navy {
+        p.navy = navy;
+        p.title_bg = navy;
     }
 }
 
@@ -578,15 +599,6 @@ fn look_applied() -> Option<String> {
 /// both the restore at start and the apply on click, in one place, so the two can never drift.
 fn sync_theme(app: &App) {
     let want = saved_theme(app);
-    if theme_applied().as_deref() == Some(want.as_str()) {
-        return;
-    }
-    let mut p = palette_for(&want);
-    apply_look(&mut p);
-    set_palette(p);
-    if let Ok(mut w) = THEME_NOW.write() {
-        *w = Some(want);
-    }
     // The same harness hook the theme has: a render has to be able to ask for a look the
     // demo's settings never carry.
     let look = match std::env::var("AFRAIM72_LOOK") {
@@ -599,8 +611,22 @@ fn sync_theme(app: &App) {
             .unwrap_or("flat")
             .to_string(),
     };
+    // Both have to be checked, not just the theme: a look that changed while the theme stood
+    // still would otherwise be skipped for the rest of the session.
+    if theme_applied().as_deref() == Some(want.as_str())
+        && look_applied().as_deref() == Some(look.as_str())
+    {
+        return;
+    }
+    // The look is stored before the palette is built, because the palette reads it.
     if let Ok(mut w) = LOOK_NOW.write() {
         *w = Some(look);
+    }
+    let mut p = palette_for(&want);
+    apply_look(&mut p);
+    set_palette(p);
+    if let Ok(mut w) = THEME_NOW.write() {
+        *w = Some(want);
     }
 }
 
@@ -2774,7 +2800,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             .padding([0, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(pal().card.into()),
+                background: Some(pal().title_bg.into()),
                 ..Default::default()
             }),
     )
@@ -5281,7 +5307,7 @@ fn view(app: &App) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(pal().card.into()),
+                background: Some(pal().title_bg.into()),
                 border: iced::border::rounded(R_WIN).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.16),
