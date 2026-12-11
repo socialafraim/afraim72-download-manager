@@ -2832,12 +2832,8 @@ pub fn settings_rpc(
             // reproduce the command without a session's flags appearing in a reply.
             let mut first = options.clone();
             first.client_args = ladder.rung_args(first_rung);
-            let argv = crate::yt_dlp::download_args_with_name(
-                &url,
-                &first,
-                &out_dir,
-                out_name.as_deref(),
-            );
+            let argv =
+                crate::yt_dlp::download_args_with_name(&url, &first, &out_dir, out_name.as_deref());
             let folder_str = out_dir.to_string_lossy().into_owned();
             // honest worker: the real yt-dlp runs to completion off-thread; only its real
             // outcome is published (final path or the real error text)
@@ -5577,6 +5573,7 @@ mod tests {
         std::fs::remove_dir_all(d).ok();
     }
 
+    #[cfg(unix)]
     #[test]
     fn video_probe_reports_the_rung_that_answered_and_a_rung_that_is_off_is_refused() {
         let (d, engine, torrents, events) = rig("video-ladder");
