@@ -130,6 +130,10 @@ struct Palette {
     /// The title bar's surface: the window card's own colour, which carbon moves to #151B26
     /// (index.html:666).
     title_bg: Color,
+    /// The title bar's ink. A deliberate deviation from the reference: it paints AFRAIM72 at
+    /// `--txt` over a bar the look has darkened, so on carbon the product's own name is dark
+    /// on dark. We keep it readable instead (main's call, 2026-12-11).
+    title_ink: Color,
     bar_ink: Color,
     line: Color,
     txt: Color,
@@ -167,6 +171,7 @@ impl Palette {
         card: Color::WHITE,
         navy: c(0x0A, 0x1E, 0x41),
         title_bg: Color::WHITE,
+        title_ink: c(0x17, 0x23, 0x3B),
         bar_ink: c(0xC9, 0xD9, 0xF2),
         line: c(0xE5, 0xE9, 0xF2),
         txt: c(0x17, 0x23, 0x3B),
@@ -204,6 +209,7 @@ impl Palette {
         card: c(0x18, 0x1E, 0x2A),
         navy: c(0x15, 0x1B, 0x26),
         title_bg: c(0x15, 0x1B, 0x26),
+        title_ink: c(0xE8, 0xED, 0xF6),
         bar_ink: c(0xC9, 0xD9, 0xF2),
         line: c(0x26, 0x2E, 0x3F),
         txt: c(0xE8, 0xED, 0xF6),
@@ -390,6 +396,12 @@ struct LookDef {
     id: &'static str,
     bg: Option<Color>,
     card: Option<Color>,
+    /// `.look-clay`'s card is `linear-gradient(145deg,#FFFFFF,#F0F3F9)`, not a fill.
+    card_grad: Option<(Color, Color)>,
+    /// The second shadow: `.look-d3`'s hard `0 3px 0 #D7DDEA` edge and `.look-clay`'s white
+    /// counter-shadow. iced gives a container one shadow, so the card is drawn inside a
+    /// second container that carries this one.
+    shadow2: Option<iced::Shadow>,
     line: Option<Color>,
     /// The title bar's own surface. Carbon is the one mode that moves it.
     navy: Option<Color>,
@@ -410,53 +422,64 @@ const LOOKS: [LookDef; 10] = [
     // flat is the page's own card: no rule of its own (index.html:655 has no look-flat block).
     LookDef {
         id: "flat",
+        card_grad: None,
         bg: None,
         card: None,
         line: None,
         navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
     },
     LookDef {
         id: "soft",
+        card_grad: None,
         bg: None,
         card: None,
         line: None,
         navy: None,
         radius: 18.0,
         shadow: sh(23, 35, 59, 0.07, 0.0, 6.0, 22.0),
+        shadow2: None,
     },
     LookDef {
         id: "paper",
+        card_grad: None,
         bg: Some(c(0xFA, 0xF6, 0xEE)),
         card: Some(c(0xFF, 0xFD, 0xF6)),
         line: Some(c(0xE7, 0xDF, 0xC9)),
         navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
     },
     LookDef {
         id: "ivory",
+        card_grad: None,
         bg: Some(c(0xFA, 0xF6, 0xEE)),
         card: Some(c(0xFF, 0xFD, 0xF6)),
         line: Some(c(0xE7, 0xDF, 0xC9)),
         navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
     },
     LookDef {
         id: "slate",
+        card_grad: None,
         bg: Some(c(0xEE, 0xF1, 0xF6)),
         card: None,
         line: None,
         navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
     },
     // rgba(255,255,255,.62) over rgba(255,255,255,.8). The reference also blurs what is behind
     // the card (`backdrop-filter:blur(10px)`), which iced has no way to paint.
     LookDef {
         id: "glass",
+        card_grad: None,
         bg: None,
         card: Some(Color {
             a: 0.62,
@@ -469,42 +492,54 @@ const LOOKS: [LookDef; 10] = [
         navy: None,
         radius: 12.0,
         shadow: sh(23, 35, 59, 0.10, 0.0, 8.0, 26.0),
+        shadow2: None,
     },
     LookDef {
         id: "d3",
+        card_grad: None,
         bg: None,
         card: None,
         line: None,
         navy: None,
         radius: 10.0,
         shadow: sh(10, 30, 65, 0.16, 0.0, 14.0, 30.0),
+        shadow2: Some(sh(0xD7, 0xDD, 0xEA, 1.0, 0.0, 3.0, 0.0)),
     },
     LookDef {
         id: "clay",
+        card_grad: Some((c(0xFF, 0xFF, 0xFF), c(0xF0, 0xF3, 0xF9))),
         bg: None,
         card: Some(c(0xF6, 0xF8, 0xFB)),
         line: None,
         navy: None,
         radius: 20.0,
         shadow: sh(23, 35, 59, 0.10, 9.0, 9.0, 20.0),
+        shadow2: Some(sh(0xFF, 0xFF, 0xFF, 0.95, -7.0, -7.0, 16.0)),
     },
+    // `.look-neon .panelcard` is `box-shadow:0 0 0 1px rgba(95,185,245,.35), 0 0 22px
+    // rgba(95,185,245,.22)`. The 22px glow is here; the 1px spread ring is not, because a
+    // spread is a shadow parameter iced does not have. Known difference, recorded once.
     LookDef {
         id: "neon",
+        card_grad: None,
         bg: None,
         card: None,
         line: None,
         navy: None,
         radius: 12.0,
         shadow: sh(95, 185, 245, 0.22, 0.0, 0.0, 22.0),
+        shadow2: None,
     },
     LookDef {
         id: "carbon",
+        card_grad: None,
         bg: Some(c(0x1B, 0x22, 0x30)),
         card: None,
         line: Some(c(0x3A, 0x45, 0x57)),
         navy: Some(c(0x15, 0x1B, 0x26)),
         radius: 12.0,
         shadow: sh(0, 0, 0, 0.35, 0.0, 10.0, 24.0),
+        shadow2: None,
     },
 ];
 
@@ -529,6 +564,8 @@ fn apply_look(p: &mut Palette) {
     if let Some(navy) = l.navy {
         p.navy = navy;
         p.title_bg = navy;
+        // The deviation: a bar the look darkened takes the dark theme's ink, not `--txt`.
+        p.title_ink = c(0xE8, 0xED, 0xF6);
     }
 }
 
@@ -970,6 +1007,9 @@ pub enum Msg {
     /// A theme tile was pressed. `applyTheme` (index.html:3665) applies it live and saves it;
     /// this carries the theme's id.
     SetTheme(String),
+    /// A look tile was pressed. `applyLook` (index.html:3685) applies it live and saves it;
+    /// this carries the look's id.
+    SetLook(String),
     /// The Settings pill in the header opens the Options dialog (index.html:1371 opens
     /// #dlg-settings); it is a dialog, not a screen, so this is not a screen switch.
     OpenSettings,
@@ -1433,17 +1473,39 @@ fn card_shadow() -> iced::Shadow {
 
 /// `.acard` / `.panelcard`
 fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
-    Element::from(
-        Container::new(child)
-            .padding(14)
-            .width(Length::Fill)
-            .style(|_t: &Theme| container::Style {
+    let inner = Element::from(Container::new(child).padding(14).width(Length::Fill).style(
+        |_t: &Theme| container::Style {
+            background: Some(card_fill()),
+            border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
+            shadow: card_shadow(),
+            ..Default::default()
+        },
+    ));
+    match look_def().shadow2 {
+        // The look's second shadow is painted by a container behind the card, so both land.
+        Some(sh2) => Element::from(Container::new(inner).width(Length::Fill).style(
+            move |_t: &Theme| container::Style {
                 background: Some(pal().card.into()),
-                border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
-                shadow: card_shadow(),
+                border: iced::border::rounded(R_LG),
+                shadow: sh2,
                 ..Default::default()
-            }),
-    )
+            },
+        )),
+        None => inner,
+    }
+}
+
+/// The card's fill: a colour, or the gradient `.look-clay` gives it.
+fn card_fill() -> iced::Background {
+    match look_def().card_grad {
+        Some((from, to)) => iced::Background::Gradient(
+            iced::gradient::Linear::new(145.0_f32.to_radians())
+                .add_stop(0.0, from)
+                .add_stop(1.0, to)
+                .into(),
+        ),
+        None => pal().card.into(),
+    }
 }
 
 /// `.chip`
@@ -2759,7 +2821,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         gap(10.0),
         brand_mark(),
         gap(9.0),
-        bold(BRAND, 14.5, pal().txt),
+        bold(BRAND, 14.5, pal().title_ink),
         gap(10.0),
     ];
     if !narrow {
@@ -4686,6 +4748,37 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
                     app.refresh();
                     let label = app.tr(theme_def(&id).label);
                     app.notice = Some((false, tf(app, "t.theme-applied-live", &[("{0}", &label)])));
+                }
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
+        Msg::SetLook(id) => {
+            // `applyLook` saves the look on press (`persist("look", name)`), so this writes
+            // straight through settingsWrite for the same reason the theme does.
+            match app.src.rpc(
+                "settingsWrite",
+                serde_json::json!({ "patch": { "look": id } }),
+            ) {
+                Ok(_) => {
+                    app.refresh();
+                    // `toast(... [name.charAt(0).toUpperCase(), name.slice(1),
+                    // (name==="d3"?" (3D)":"")])` — the sentence splits the name across
+                    // {0}{1} and d3 carries the reference's own "(3D)" after it.
+                    let mut cs = id.chars();
+                    let first = cs
+                        .next()
+                        .map(|c| c.to_uppercase().collect::<String>())
+                        .unwrap_or_default();
+                    let rest: String = cs.collect();
+                    let suffix = if id == "d3" { " (3D)" } else { "" };
+                    app.notice = Some((
+                        false,
+                        tf(
+                            app,
+                            "t.look-applied-live-preference-saved",
+                            &[("{0}", &first), ("{1}", &rest), ("{2}", suffix)],
+                        ),
+                    ));
                 }
                 Err(e) => app.notice = Some((true, e)),
             }
@@ -7189,7 +7282,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center),
                 ),
-                bold("AFRAIM72", 13.0, pal().txt),
+                bold("AFRAIM72", 13.0, pal().title_ink),
                 filler(),
                 Element::from(
                     Container::new(txt_c("", 1.0, pal().txt3))
@@ -14211,11 +14304,12 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         ..Default::default()
                     }),
                 );
-                // `.thchip` is a button in the reference and the theme chip is what applies a
-                // theme. A look tile has nothing behind it until the looks patch, so it is
-                // drawn and not pressable rather than pressable and inert.
+                // `.thchip` is a button in the reference and every chip on this page applies
+                // what it draws: a theme chip calls `applyTheme`, a look chip `applyLook`.
                 match id.strip_prefix("look:") {
-                    Some(_) => tile_box,
+                    Some(l) => {
+                        Element::from(mouse_area(tile_box).on_press(Msg::SetLook(l.to_string())))
+                    }
                     None => {
                         Element::from(mouse_area(tile_box).on_press(Msg::SetTheme(id.to_string())))
                     }
@@ -14477,7 +14571,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         vec![
                             bold(app.tr("t.looks-10-appearance-modes"), 12.5, pal().txt),
                             filler(),
-                            txt_c(app.tr("set.looks-gap"), 10.5, pal().txt3),
+                            txt_c(
+                                app.tr("t.preview-here-apply-live-saved-with-your-profile"),
+                                10.5,
+                                pal().txt3,
+                            ),
                         ],
                     ),
                     8.0,
@@ -15257,8 +15355,8 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
         .padding([16, 20])
         .width(Length::Fill),
     );
-    // Only the General page is built so far; the rest of the rail is inert and
-    // says so by its colour rather than pretending to open an empty page.
+    // Every page in the rail is built and pressable; `live` stays in the signature because
+    // the colour of an inert entry is still what a page that loses its body would need.
     let mut nav_items: Vec<Element<'static, Msg>> = Vec::new();
     for (i, (label, _)) in SET_PAGES.iter().enumerate() {
         nav_items.push(set_nav(app, i as u8, label, true));
