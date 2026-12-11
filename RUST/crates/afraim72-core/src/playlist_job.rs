@@ -60,6 +60,15 @@ pub struct PlaylistJob {
     pub selected: Vec<bool>,
     pub out_dir: PathBuf,
     pub audio_only: bool,
+    /// A height ceiling for every entry, in pixels. `None` is "best", which is what every
+    /// caller got before the ceiling existed.
+    ///
+    /// Why a ceiling at all: the reference lets a playlist come down to 144p/240p, and the
+    /// reason is disk, not taste — a full playlist at best quality is gigabytes, so a
+    /// person who wanted a series' worth of audio or a preview had no way to ask for it
+    /// and the whole run either filled the disk or was abandoned. The ceiling is a cap,
+    /// never a promise that a height exists; the probe's own list says what does.
+    pub max_height: Option<u32>,
 }
 
 /// AR-15 (pure function): classify raw yt-dlp JSON output. yt-dlp marks a playlist
@@ -225,6 +234,25 @@ impl PlaylistJob {
             selected,
             out_dir,
             audio_only,
+            max_height: None,
+        }
+    }
+
+    /// The same job with a height ceiling (or without one, for `None`).
+    pub fn with_max_height(mut self, max_height: Option<u32>) -> Self {
+        self.max_height = max_height;
+        self
+    }
+
+    /// The yt-dlp selector one entry downloads with. Sound-only wins over a ceiling: a
+    /// person who asked for audio asked for no picture at all.
+    pub fn entry_spec(&self) -> String {
+        if self.audio_only {
+            return "bestaudio".to_string();
+        }
+        match self.max_height {
+            Some(height) => format!("bv*[height<={height}]+ba/b[height<={height}]"),
+            None => "best".to_string(),
         }
     }
 
@@ -246,7 +274,7 @@ impl PlaylistJob {
                 continue;
             }
             on_item(entry.index, &entry.title);
-            let spec = if self.audio_only { "bestaudio" } else { "best" };
+            let spec = self.entry_spec();
             let out_tmpl = self.out_dir.join("%(title).180s-%(id)s.%(ext)s");
             let args = [
                 "-f".to_string(),
@@ -484,7 +512,43 @@ pub fn playlist_rpc(
                 }
             };
             let category = get("category");
-            let mut job = PlaylistJob::new(&url, entries, PathBuf::from(&folder), false);
+            // The height ceiling a person picked for the whole list: `maxHeight` as a
+            // number, or the `quality` row the single-video surface uses ("720p60"). A
+            // value this build cannot read is refused by name rather than ignored, and
+            // 0 or anything past 8K is not a ceiling a real video has.
+            let mut max_height: Option<u32> = None;
+            if let Some(raw) = params.get("maxHeight").filter(|v| !v.is_null()) {
+                let n = raw
+                    .as_u64()
+                    .ok_or_else(|| "maxHeight must be a whole number of pixels".to_string())?;
+                if !(16..=4320).contains(&n) {
+                    return Err(format!("maxHeight must be 16..=4320, got {n}"));
+                }
+                max_height = Some(n as u32);
+            }
+            let quality = get("quality");
+            if !quality.trim().is_empty() {
+                let head = quality
+                    .trim()
+                    .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+                    .to_string();
+                let n: u32 = head
+                    .parse()
+                    .map_err(|_| format!("quality {quality:?} is not a height such as 720p"))?;
+                if !(16..=4320).contains(&n) {
+                    return Err(format!("quality {quality:?} is not a height this build can cap to"));
+                }
+                if let Some(already) = max_height {
+                    if already != n {
+                        return Err(format!(
+                            "maxHeight {already} and quality {quality:?} disagree; send one"
+                        ));
+                    }
+                }
+                max_height = Some(n);
+            }
+            let mut job = PlaylistJob::new(&url, entries, PathBuf::from(&folder), false)
+                .with_max_height(max_height);
 
             // ── selection: an explicit `indexes` subset, or everything ──
             // FIX (TR4-C 1.10): a present-but-non-array `indexes` was silently
@@ -701,6 +765,29 @@ pub fn playlist_rpc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_playlist_ceiling_caps_every_entry_and_sound_only_wins_over_it() {
+        let job = PlaylistJob::new("u", Vec::new(), PathBuf::from("/tmp"), false);
+        assert_eq!(
+            job.entry_spec(),
+            "best",
+            "no ceiling is what every caller had before it existed"
+        );
+        let capped = job.with_max_height(Some(240));
+        assert_eq!(
+            capped.entry_spec(),
+            "bv*[height<=240]+ba/b[height<=240]",
+            "the same shape the single-video surface uses for a height row"
+        );
+        let audio = PlaylistJob::new("u", Vec::new(), PathBuf::from("/tmp"), true)
+            .with_max_height(Some(240));
+        assert_eq!(
+            audio.entry_spec(),
+            "bestaudio",
+            "a person who asked for sound asked for no picture at all"
+        );
+    }
     // R7 fix: Write is used ONLY by the tests (writeln! into the fake yt-dlp script) —
     // moved here from module scope where the lib target flagged it unused.
     #[cfg(unix)]
