@@ -2378,10 +2378,23 @@ pub fn torrent_rpc(
         "torrentList" => Ok(serde_json::to_value(torrents.list()).unwrap_or_default()),
         "torrentDetails" => {
             let id = get("id");
-            torrents
+            let mut reply = torrents
                 .details(&id)
                 .map(|d| serde_json::to_value(d).unwrap_or_default())
-                .ok_or_else(|| format!("unknown torrent job {id}"))
+                .ok_or_else(|| format!("unknown torrent job {id}"))?;
+            // The Files tab needs the file list of a job that ALREADY exists, not of a
+            // .torrent at add time. Each entry carries the priority the engine holds for
+            // it right now — the same stored value the download path obeys — so the tab
+            // cannot show a priority the engine would not act on.
+            if let Some(files) = torrents.files(&id) {
+                if let Some(obj) = reply.as_object_mut() {
+                    obj.insert(
+                        "files".into(),
+                        serde_json::to_value(&files).unwrap_or_default(),
+                    );
+                }
+            }
+            Ok(reply)
         }
         "torrentPause" => {
             let id = get("id");
