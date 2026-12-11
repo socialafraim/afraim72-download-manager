@@ -189,22 +189,19 @@ fn same_or_under(child: &std::path::Path, root: &std::path::Path) -> bool {
         if resolved.starts_with(root) {
             return true;
         }
-        #[cfg(windows)]
-        if same_or_under_with(&resolved.to_string_lossy(), &root.to_string_lossy(), true) {
+        // `cfg!` rather than `#[cfg]`: the comparison then compiles on both platforms, so
+        // a lint or a mistake in it is caught by the Linux job too instead of waiting for a
+        // Windows run to report it.
+        if cfg!(windows)
+            && same_or_under_with(&resolved.to_string_lossy(), &root.to_string_lossy(), true)
+        {
             return true;
         }
     }
     // Unix paths are case-sensitive and have no verbatim prefix, so a component-wise
     // comparison is already exact there and nothing is added: two directories that differ
     // only in case are two different directories.
-    #[cfg(windows)]
-    {
-        return same_or_under_with(&child.to_string_lossy(), &root.to_string_lossy(), true);
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    cfg!(windows) && same_or_under_with(&child.to_string_lossy(), &root.to_string_lossy(), true)
 }
 
 /// The deepest existing part of `path`, canonicalized, with the not-yet-existing tail put
@@ -249,7 +246,6 @@ fn canonical_prefix(path: &std::path::Path) -> Option<std::path::PathBuf> {
 /// `\\?\UNC\server\share\...` to `\\server\share\...` — then both sides are split on
 /// either separator and compared component by component, so a sibling that merely shares a
 /// prefix (`C:\root2` against `C:\root`) is not under it.
-#[allow(dead_code)]
 fn same_or_under_with(child: &str, root: &str, fold_case: bool) -> bool {
     fn parts(p: &str, fold_case: bool) -> Vec<String> {
         let stripped = if let Some(rest) = p.strip_prefix(r"\\?\UNC\") {
