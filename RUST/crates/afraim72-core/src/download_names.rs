@@ -215,7 +215,20 @@ fn canonical_prefix(path: &std::path::Path) -> Option<std::path::PathBuf> {
     loop {
         if let Ok(canonical) = std::fs::canonicalize(&cur) {
             let mut out = canonical;
+            // The tail never went through the filesystem, so `..` in it is still text: it
+            // must pop, and a `..` that pops above the canonical part is an escape rather
+            // than something to clamp. Appending it as written would let
+            // `root\..\Windows` compare as under `root`.
             for name in tail.iter().rev() {
+                if name == "." {
+                    continue;
+                }
+                if name == ".." {
+                    if !out.pop() {
+                        return None;
+                    }
+                    continue;
+                }
                 out.push(name);
             }
             return Some(out);
@@ -246,17 +259,24 @@ fn same_or_under_with(child: &str, root: &str, fold_case: bool) -> bool {
         } else {
             p.to_string()
         };
-        stripped
-            .split(['\\', '/'])
-            .filter(|c| !c.is_empty())
-            .map(|c| {
-                if fold_case {
-                    c.to_lowercase()
-                } else {
-                    c.to_string()
+        let mut out: Vec<String> = Vec::new();
+        for part in stripped.split(['\\', '/']).filter(|c| !c.is_empty()) {
+            match part {
+                "." => continue,
+                // a `..` pops the component before it; one that pops past the start leaves
+                // a shorter path, which then cannot match a longer root
+                ".." => {
+                    out.pop();
+                    continue;
                 }
-            })
-            .collect()
+                _ => out.push(if fold_case {
+                    part.to_lowercase()
+                } else {
+                    part.to_string()
+                }),
+            }
+        }
+        out
     }
     let child_parts = parts(child, fold_case);
     let root_parts = parts(root, fold_case);
@@ -498,6 +518,22 @@ mod tests {
         assert!(!same_or_under_with("/a2/b", "/a", false));
         // an empty root cannot contain anything
         assert!(!same_or_under_with(r"C:\root", "", true));
+    }
+
+    #[test]
+    fn a_dotdot_in_the_tail_is_resolved_before_anything_is_compared() {
+        // leaves the root: refused, not clamped
+        assert!(
+            !same_or_under_with(r"C:\root\..\Windows", r"C:\root", true),
+            "root\\..\\Windows leaves the root and must not pass as under it"
+        );
+        // stays inside: `a\..` drops out, so this is root\b
+        assert!(same_or_under_with(r"C:\root\a\..\b", r"C:\root", true));
+        assert!(!same_or_under_with(r"C:\root\a\..\..\b", r"C:\root", true));
+        // leaves and comes back: the same place, accepted
+        assert!(same_or_under_with(r"C:\root\..\root\a", r"C:\root", true));
+        // a bare `..` above the root cannot climb into a match
+        assert!(!same_or_under_with(r"C:\..\root", r"C:\root", true));
     }
 
     #[test]
