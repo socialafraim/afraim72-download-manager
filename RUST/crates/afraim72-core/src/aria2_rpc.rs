@@ -67,6 +67,16 @@ pub trait Backend {
     fn remove(&mut self, id: &str) -> Result<(), String>;
     /// Global counters for `getGlobalStat`.
     fn global_stat(&self) -> (i64, i64, i64); // (downloadSpeed, numActive, numWaiting)
+    /// The options this engine really honours, as aria2's name/value pairs. AriaNg reads
+    /// these on startup; anything not listed is an option we do not implement, and it is
+    /// absent rather than reported with a value we would not honour.
+    fn global_options(&self) -> Vec<(String, String)>;
+    /// One item's own options.
+    fn item_options(&self, id: &str) -> Option<Vec<(String, String)>>;
+    /// The uris of one item, and which one is in use.
+    fn uris(&self, id: &str) -> Option<Vec<(String, String)>>;
+    fn pause_all(&mut self) -> Result<(), String>;
+    fn unpause_all(&mut self) -> Result<(), String>;
 }
 
 /// The gid aria2 clients hold: 16 lowercase hex characters derived from the engine's own
@@ -280,7 +290,8 @@ pub fn dispatch(body: &str, secret: &str, backend: &mut dyn Backend) -> String {
                 .collect();
             ok(&id, json!(items))
         }
-        "aria2.pause" | "aria2.unpause" | "aria2.remove" | "aria2.forceRemove" => {
+        "aria2.pause" | "aria2.forcePause" | "aria2.unpause" | "aria2.remove"
+        | "aria2.forceRemove" => {
             let Some(gid) = rest.first().and_then(|v| v.as_str()) else {
                 return error(&id, ERR_PARAMS, "a gid is required");
             };
@@ -290,7 +301,7 @@ pub fn dispatch(body: &str, secret: &str, backend: &mut dyn Backend) -> String {
             };
             let id_owned = item.id.clone();
             let result = match method.as_str() {
-                "aria2.pause" => backend.pause(&id_owned),
+                "aria2.pause" | "aria2.forcePause" => backend.pause(&id_owned),
                 "aria2.unpause" => backend.unpause(&id_owned),
                 _ => backend.remove(&id_owned),
             };
@@ -333,6 +344,75 @@ pub fn dispatch(body: &str, secret: &str, backend: &mut dyn Backend) -> String {
             }
             ok(&id, json!(results))
         }
+        "aria2.getGlobalOption" => {
+            let options: serde_json::Map<String, Value> = backend
+                .global_options()
+                .into_iter()
+                .map(|(k, v)| (k, Value::String(v)))
+                .collect();
+            ok(&id, Value::Object(options))
+        }
+        "aria2.getOption" => {
+            let Some(gid) = rest.first().and_then(|v| v.as_str()) else {
+                return error(&id, ERR_PARAMS, "aria2.getOption needs a gid");
+            };
+            let items = backend.items();
+            let Some(item) = item_with_gid(&items, gid) else {
+                return error(&id, ERR_GID, "GID not found");
+            };
+            let id_owned = item.id.clone();
+            match backend.item_options(&id_owned) {
+                Some(options) => {
+                    let map: serde_json::Map<String, Value> = options
+                        .into_iter()
+                        .map(|(k, v)| (k, Value::String(v)))
+                        .collect();
+                    ok(&id, Value::Object(map))
+                }
+                None => error(&id, ERR_GID, "GID not found"),
+            }
+        }
+        "aria2.getUris" => {
+            let Some(gid) = rest.first().and_then(|v| v.as_str()) else {
+                return error(&id, ERR_PARAMS, "aria2.getUris needs a gid");
+            };
+            let items = backend.items();
+            let Some(item) = item_with_gid(&items, gid) else {
+                return error(&id, ERR_GID, "GID not found");
+            };
+            let id_owned = item.id.clone();
+            let uris: Vec<Value> = backend
+                .uris(&id_owned)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(uri, status)| json!({"uri": uri, "status": status}))
+                .collect();
+            ok(&id, json!(uris))
+        }
+        "aria2.getFiles" => {
+            let Some(gid) = rest.first().and_then(|v| v.as_str()) else {
+                return error(&id, ERR_PARAMS, "aria2.getFiles needs a gid");
+            };
+            let items = backend.items();
+            let Some(item) = item_with_gid(&items, gid) else {
+                return error(&id, ERR_GID, "GID not found");
+            };
+            let full = item_json(item, None);
+            ok(&id, full["files"].clone())
+        }
+        "aria2.getPeers" => {
+            // an HTTP(S) download has no peers; an empty list is the honest answer and is
+            // what aria2 reports for a task with none
+            ok(&id, json!([]))
+        }
+        "aria2.pauseAll" | "aria2.forcePauseAll" => match backend.pause_all() {
+            Ok(()) => ok(&id, json!("OK")),
+            Err(e) => error(&id, ERR_PARAMS, &e),
+        },
+        "aria2.unpauseAll" => match backend.unpause_all() {
+            Ok(()) => ok(&id, json!("OK")),
+            Err(e) => error(&id, ERR_PARAMS, &e),
+        },
         other => error(&id, ERR_METHOD, &format!("unknown method: {other}")),
     }
 }
@@ -403,6 +483,40 @@ mod tests {
         }
         fn global_stat(&self) -> (i64, i64, i64) {
             (4096, 1, 0)
+        }
+        fn global_options(&self) -> Vec<(String, String)> {
+            vec![
+                ("dir".into(), "/tmp".into()),
+                ("max-concurrent-downloads".into(), "3".into()),
+                ("split".into(), "8".into()),
+            ]
+        }
+        fn item_options(&self, id: &str) -> Option<Vec<(String, String)>> {
+            self.items.iter().find(|i| i.id == id).map(|item| {
+                vec![
+                    ("dir".into(), item.dir.clone()),
+                    ("out".into(), item.name.clone()),
+                    ("split".into(), item.segments_planned.to_string()),
+                ]
+            })
+        }
+        fn uris(&self, id: &str) -> Option<Vec<(String, String)>> {
+            self.items
+                .iter()
+                .find(|i| i.id == id)
+                .map(|_| vec![("http://127.0.0.1/f.bin".to_string(), "used".to_string())])
+        }
+        fn pause_all(&mut self) -> Result<(), String> {
+            for item in self.items.iter_mut() {
+                item.status = "paused";
+            }
+            Ok(())
+        }
+        fn unpause_all(&mut self) -> Result<(), String> {
+            for item in self.items.iter_mut() {
+                item.status = "active";
+            }
+            Ok(())
         }
     }
 
@@ -531,6 +645,63 @@ mod tests {
             call(&mut fake, &status.to_string())["result"]["status"],
             json!("active")
         );
+    }
+
+    #[test]
+    fn the_options_an_aria2_client_reads_on_startup_are_the_ones_we_honour() {
+        let mut fake = Fake::default();
+        let body = json!({"jsonrpc":"2.0","id":1,"method":"aria2.getGlobalOption","params":["token:s3cret"]});
+        let reply = call(&mut fake, &body.to_string());
+        assert_eq!(reply["result"]["dir"], json!("/tmp"));
+        assert_eq!(reply["result"]["max-concurrent-downloads"], json!("3"));
+        // an option we do not implement is absent, not reported with an invented value
+        assert!(reply["result"].get("max-overall-upload-limit").is_none());
+    }
+
+    #[test]
+    fn a_task_offers_its_options_its_uris_and_its_files() {
+        let mut fake = Fake::default();
+        let add = json!({"jsonrpc":"2.0","id":1,"method":"aria2.addUri","params":["token:s3cret",["http://x/f.bin"]]});
+        let gid = call(&mut fake, &add.to_string())["result"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let option = json!({"jsonrpc":"2.0","id":2,"method":"aria2.getOption","params":["token:s3cret", gid]});
+        let reply = call(&mut fake, &option.to_string());
+        assert_eq!(reply["result"]["out"], json!("file.bin"));
+        assert_eq!(reply["result"]["split"], json!("4"));
+
+        let uris =
+            json!({"jsonrpc":"2.0","id":3,"method":"aria2.getUris","params":["token:s3cret", gid]});
+        let reply = call(&mut fake, &uris.to_string());
+        assert_eq!(reply["result"][0]["status"], json!("used"));
+
+        let files = json!({"jsonrpc":"2.0","id":4,"method":"aria2.getFiles","params":["token:s3cret", gid]});
+        let reply = call(&mut fake, &files.to_string());
+        assert_eq!(reply["result"][0]["length"], json!("1000"));
+
+        // an HTTP download has no peers, and the honest answer is an empty list
+        let peers = json!({"jsonrpc":"2.0","id":5,"method":"aria2.getPeers","params":["token:s3cret", gid]});
+        let reply = call(&mut fake, &peers.to_string());
+        assert_eq!(reply["result"], json!([]));
+    }
+
+    #[test]
+    fn pause_all_and_unpause_all_reach_every_task() {
+        let mut fake = Fake::default();
+        for _ in 0..2 {
+            let add = json!({"jsonrpc":"2.0","id":1,"method":"aria2.addUri","params":["token:s3cret",["http://x/f.bin"]]});
+            call(&mut fake, &add.to_string());
+        }
+        let pause =
+            json!({"jsonrpc":"2.0","id":2,"method":"aria2.pauseAll","params":["token:s3cret"]});
+        assert_eq!(call(&mut fake, &pause.to_string())["result"], json!("OK"));
+        assert!(fake.items.iter().all(|i| i.status == "paused"));
+        let unpause =
+            json!({"jsonrpc":"2.0","id":3,"method":"aria2.unpauseAll","params":["token:s3cret"]});
+        call(&mut fake, &unpause.to_string());
+        assert!(fake.items.iter().all(|i| i.status == "active"));
     }
 
     #[test]

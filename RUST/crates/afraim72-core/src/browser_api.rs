@@ -641,6 +641,103 @@ impl crate::aria2_rpc::Backend for Aria2Engine {
             .remove(id, false)
     }
 
+    /// Only the options this engine really honours. AriaNg reads these on startup; an
+    /// option we do not implement is absent rather than reported with a value we would
+    /// then ignore. Limits are converted to aria2's bytes/second, not echoed as kbps.
+    fn global_options(&self) -> Vec<(String, String)> {
+        let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        let settings = &engine.settings;
+        let mut options: Vec<(String, String)> = vec![
+            ("dir".into(), settings.downloads_dir.clone()),
+            (
+                "max-concurrent-downloads".into(),
+                settings.max_downloads.max(1).to_string(),
+            ),
+            ("split".into(), settings.max_segments.max(1).to_string()),
+            (
+                "max-connection-per-server".into(),
+                settings.max_concurrent_per_host.max(1).to_string(),
+            ),
+            ("user-agent".into(), settings.user_agent.clone()),
+            // we resume from the part files and the journal, so this is true
+            ("continue".into(), "true".into()),
+        ];
+        if settings.speed_limit_enabled && settings.speed_limit_kbps > 0 {
+            options.push((
+                "max-overall-download-limit".into(),
+                (settings.speed_limit_kbps as i64 * 1024).to_string(),
+            ));
+        }
+        options
+    }
+
+    fn item_options(&self, id: &str) -> Option<Vec<(String, String)>> {
+        let id = uuid::Uuid::parse_str(id).ok()?;
+        let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        let item = engine.store.find(id)?;
+        let mut options: Vec<(String, String)> = vec![
+            ("dir".into(), item.folder.clone()),
+            ("out".into(), item.file_name.clone()),
+            ("split".into(), item.segments_planned.max(1).to_string()),
+            ("continue".into(), "true".into()),
+        ];
+        if item.limit_bps > 0 {
+            options.push(("max-download-limit".into(), item.limit_bps.to_string()));
+        }
+        if !item.referer.trim().is_empty() {
+            options.push(("referer".into(), item.referer.clone()));
+        }
+        Some(options)
+    }
+
+    fn uris(&self, id: &str) -> Option<Vec<(String, String)>> {
+        let id = uuid::Uuid::parse_str(id).ok()?;
+        let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        let item = engine.store.find(id)?;
+        let mut uris: Vec<(String, String)> = vec![(item.url.clone(), "used".to_string())];
+        for mirror in &item.mirrors {
+            let mirror = mirror.trim();
+            if !mirror.is_empty() {
+                uris.push((mirror.to_string(), "waiting".to_string()));
+            }
+        }
+        Some(uris)
+    }
+
+    fn pause_all(&mut self) -> Result<(), String> {
+        let ids: Vec<uuid::Uuid> = {
+            let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+            engine
+                .list()
+                .into_iter()
+                .filter(|i| aria2_status(i.state) == "active" || aria2_status(i.state) == "waiting")
+                .map(|i| i.id)
+                .collect()
+        };
+        let mut engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        for id in ids {
+            engine.pause(id)?;
+        }
+        Ok(())
+    }
+
+    fn unpause_all(&mut self) -> Result<(), String> {
+        let ids: Vec<uuid::Uuid> = {
+            let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+            engine
+                .list()
+                .into_iter()
+                .filter(|i| aria2_status(i.state) == "paused")
+                .map(|i| i.id)
+                .collect()
+        };
+        let mut engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+        for id in ids {
+            engine.resume(id)?;
+        }
+        Ok(())
+    }
+
     fn global_stat(&self) -> (i64, i64, i64) {
         let engine = self.engine.lock().unwrap_or_else(|p| p.into_inner());
         let items = engine.list();
