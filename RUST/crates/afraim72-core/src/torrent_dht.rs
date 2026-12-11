@@ -3215,4 +3215,66 @@ mod tests {
             "the announced peer should be listed: {peers:?}"
         );
     }
+
+    /// BEP 5: the node that queries us is a node we know. A serving node bootstraps nothing
+    /// and never sends a query of its own, so a table fed only by the nodes a reply listed
+    /// stayed empty for its whole life: it answered every find_node with an empty node list
+    /// while peers were talking to it, which is the one gap that made "serves others" false.
+    #[test]
+    fn a_serving_node_answers_a_foreign_find_node_with_the_neighbour_it_learned() {
+        let node = serving_node("127.0.0.1:0").expect("a serving node binds without a router");
+        let mut client = DhtClient::new(node);
+        let local = client.node.local_addr().unwrap();
+        let neighbour_id = [0x5Au8; 20];
+        let neighbour = UdpSocket::bind("127.0.0.1:0").unwrap();
+        neighbour
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let foreign = UdpSocket::bind("127.0.0.1:0").unwrap();
+        foreign
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut buffer = [0u8; 2048];
+
+        // before anyone has queried this node it knows no neighbour to offer
+        foreign
+            .send_to(&find_node(51, &[0x77u8; 20], &neighbour_id), local)
+            .unwrap();
+        let served = client.serve_once(3000).expect("the query is read");
+        assert!(served.answered, "{served:?}");
+        let (size, _) = foreign.recv_from(&mut buffer).unwrap();
+        let (before, _) = parse_nodes_with_ids(&buffer[..size]).expect("the reply parses");
+        assert!(
+            before.iter().all(|(id, _)| *id != neighbour_id),
+            "nothing has taught this node the neighbour yet: {before:?}"
+        );
+
+        // the neighbour introduces itself with a query of its own, and is answered
+        neighbour
+            .send_to(&find_node(52, &neighbour_id, &[0x11u8; 20]), local)
+            .unwrap();
+        let served = client
+            .serve_once(3000)
+            .expect("the neighbour's query is read");
+        assert_eq!(served.method, "find_node");
+        assert!(served.answered, "{served:?}");
+        let _ = neighbour.recv_from(&mut buffer).unwrap();
+
+        // and now a node that has never spoken to us gets it back in r.nodes
+        foreign
+            .send_to(&find_node(53, &[0x77u8; 20], &neighbour_id), local)
+            .unwrap();
+        let served = client.serve_once(3000).expect("the second query is read");
+        assert!(served.answered, "{served:?}");
+        let (size, _) = foreign.recv_from(&mut buffer).unwrap();
+        let (after, skipped) = parse_nodes_with_ids(&buffer[..size]).expect("the reply parses");
+        assert_eq!(skipped, 0, "the node list arrives whole");
+        let neighbour_addr = neighbour.local_addr().unwrap();
+        assert!(
+            after
+                .iter()
+                .any(|(id, addr)| *id == neighbour_id && *addr == neighbour_addr),
+            "the neighbour learned from the inbound query is in r.nodes: {after:?}"
+        );
+    }
 }
