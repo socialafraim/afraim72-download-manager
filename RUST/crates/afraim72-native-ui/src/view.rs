@@ -1033,21 +1033,20 @@ fn seg_fill(frac: f32) -> SegFill {
 /// transferring part as diagonal stripes (`i.on.act`, index.html:447); a static render has no
 /// animation, so the stripes are drawn as fixed alternating blocks in the same two blues.
 fn parts_bar(seg_frac: &[f32], parts: u32, progress: f32) -> Element<'static, Msg> {
-    if seg_frac.len() <= 1 && parts <= 1 {
-        return Element::from(
-            progress_bar(0.0..=1.0, progress.clamp(0.0, 1.0))
-                .girth(8.0)
-                .style(|_t: &Theme| progress_bar::Style {
-                    background: TRACK.into(),
-                    bar: ACC.into(),
-                    border: iced::border::rounded(99),
-                }),
-        );
-    }
+    // A single-part download is one cell like any other, not a proportional bar. The
+    // reference never paints a width from the figure: `.seg8 i` is `flex:1` whatever its
+    // fraction, and the fraction only picks the cell's colour (index.html:444-447). So a
+    // one-part item at 10% is one full-width cell in the striped "transferring" tone, and a
+    // measured 1128px cell carrying a striped 1128px is what the old page draws.
     let fracs: Vec<f32> = if seg_frac.is_empty() {
-        // No per-part figures from the source: the bars stay empty rather than spreading one
-        // figure across them, which is what the row did before it could read them.
-        vec![0.0; parts.max(1) as usize]
+        // No per-part figures from the source: one cell for a single part, painted from the
+        // item's own progress, and empty cells for a multi-part item rather than spreading
+        // one figure across them.
+        if parts <= 1 {
+            vec![progress.clamp(0.0, 1.0)]
+        } else {
+            vec![0.0; parts as usize]
+        }
     } else {
         seg_frac.to_vec()
     };
