@@ -3342,7 +3342,7 @@ fn video_ladder(engine: &Arc<Mutex<DownloadEngine>>) -> crate::yt_dlp::Ladder {
 /// R7-8: the whitelist lives at module level so the settings backup module can name
 /// the same list — an export that picked keys from anywhere else would be a second,
 /// drifting definition of "what a settings write may touch".
-pub(crate) const SETTINGS_WHITELIST: [&str; 27] = [
+pub(crate) const SETTINGS_WHITELIST: [&str; 28] = [
     "downloads_dir",
     "user_agent",
     "speed_limit_enabled",
@@ -3383,6 +3383,10 @@ pub(crate) const SETTINGS_WHITELIST: [&str; 27] = [
     "min_free_mb",
     "theme",
     "look",
+    // The proxy form. The engine could already read and protect the value (settings.rs
+    // protects proxy.password at rest, and the reply omits it), but a write of it was
+    // refused as an unknown key, so a form could draw the fields and save nothing.
+    "proxy",
 ];
 
 /// A replace of `categories` or `queues` rewrites every entry as a whole object, so an
@@ -3760,6 +3764,69 @@ pub(crate) fn apply_settings_patch(
         }
         theme = Some(v);
     }
+    // `password` is the one field a patch may omit: the settings reply never carries it
+    // (sanitized_settings drops it), so a form that reads and writes back would otherwise
+    // blank the stored password. Absent means "unchanged"; present means "set".
+    let mut proxy: Option<(crate::models::ProxySettings, bool)> = None;
+    if obj.contains_key("proxy") {
+        let p = obj
+            .get("proxy")
+            .ok_or_else(|| "proxy must be an object".to_string())?;
+        let po = p.as_object().ok_or_else(|| {
+            "proxy must be an object with enabled, host, port, user and password".to_string()
+        })?;
+        const KNOWN: [&str; 5] = ["enabled", "host", "port", "user", "password"];
+        let extra: Vec<&str> = po
+            .keys()
+            .map(String::as_str)
+            .filter(|k| !KNOWN.contains(k))
+            .collect();
+        if !extra.is_empty() {
+            return Err(format!(
+                "unknown proxy fields: {} (known: {})",
+                extra.join(", "),
+                KNOWN.join(", ")
+            ));
+        }
+        let enabled = po.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
+        let host = po
+            .get("host")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let port = po.get("port").and_then(|v| v.as_i64()).unwrap_or(0);
+        if !(0..=65535).contains(&port) {
+            return Err(format!("proxy.port must be 0..=65535, got {port}"));
+        }
+        let user = po
+            .get("user")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let password_given = po.get("password").is_some();
+        let password = po
+            .get("password")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if enabled && host.is_empty() {
+            return Err("proxy.enabled is on but proxy.host is empty".into());
+        }
+        if host.chars().any(char::is_whitespace) {
+            return Err(format!("proxy.host must not contain spaces, got {host:?}"));
+        }
+        proxy = Some((
+            crate::models::ProxySettings {
+                enabled,
+                host,
+                port: port as i32,
+                user,
+                password,
+            },
+            password_given,
+        ));
+    }
     let mut look: Option<String> = None;
     if obj.contains_key("look") {
         let v = require_str("look")?;
@@ -3890,6 +3957,14 @@ pub(crate) fn apply_settings_patch(
     }
     if let Some(v) = look {
         e.settings.look = v;
+    }
+    if let Some((mut v, password_given)) = proxy {
+        // an omitted password keeps the stored one: the reply never carries it, so a form
+        // that writes back what it read must not blank the secret
+        if !password_given {
+            v.password = e.settings.proxy.password.clone();
+        }
+        e.settings.proxy = v;
     }
     e.settings.start_with_windows = start_with_windows.unwrap_or(e.settings.start_with_windows);
     // R8 cross-check fix (minor #5): the settings PERSIST FIRST — applying the
@@ -5626,6 +5701,67 @@ esac"#,
             "{v}"
         );
         std::fs::remove_file(bin).ok();
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn the_proxy_is_writable_and_an_omitted_password_keeps_the_stored_one() {
+        let (d, engine, _t, _e) = rig("proxy-settings");
+        let v = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": {
+                "enabled": true, "host": "127.0.0.1", "port": 8080,
+                "user": "u", "password": "s3cret",
+            } }),
+            &engine,
+        )
+        .unwrap();
+        assert_eq!(v["proxy"]["host"], "127.0.0.1", "{v}");
+        assert_eq!(v["proxy"]["enabled"], true, "{v}");
+        assert!(
+            v["proxy"].get("password").is_none(),
+            "the reply never carries the secret: {v}"
+        );
+        {
+            let e = engine.lock().unwrap();
+            assert_eq!(e.settings.proxy.password, "s3cret");
+            assert_eq!(e.settings.proxy.port, 8080);
+        }
+        // a form that read the settings and wrote them back cannot blank the password
+        let v = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": { "enabled": true, "host": "127.0.0.1", "port": 9090 } }),
+            &engine,
+        )
+        .unwrap();
+        assert_eq!(v["proxy"]["port"], 9090, "{v}");
+        assert_eq!(
+            engine.lock().unwrap().settings.proxy.password,
+            "s3cret",
+            "an omitted password must keep the stored one"
+        );
+        // bad values are refused by name, and a refused patch changes nothing
+        let err = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": { "enabled": true, "host": "h", "port": 70000 } }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(err.contains("proxy.port"), "{err}");
+        let err = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": { "enabled": true, "host": "" } }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(err.contains("proxy.host is empty"), "{err}");
+        let err = super::apply_settings_patch(
+            &serde_json::json!({ "proxy": { "enabled": true, "host": "h", "bogus": 1 } }),
+            &engine,
+        )
+        .unwrap_err();
+        assert!(err.contains("unknown proxy fields"), "{err}");
+        assert_eq!(
+            engine.lock().unwrap().settings.proxy.port,
+            9090,
+            "a refused patch leaves the proxy as it was"
+        );
         std::fs::remove_dir_all(d).ok();
     }
 
