@@ -112,34 +112,574 @@ const fn c(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
 }
 
-const BG: Color = c(0xED, 0xEF, 0xF7);
-const CARD: Color = Color::WHITE;
-const NAVY: Color = c(0x0A, 0x1E, 0x41);
-/// `.bottombar .b` colour: the label and icon on the dark bar, not a chip.
-const BAR_INK: Color = c(0xC9, 0xD9, 0xF2);
-const LINE: Color = c(0xE5, 0xE9, 0xF2);
-const TXT: Color = c(0x17, 0x23, 0x3B);
-const TXT2: Color = c(0x4A, 0x57, 0x70);
-const TXT3: Color = c(0x77, 0x84, 0x9B);
-const ACC: Color = c(0x1B, 0x70, 0xDB);
-const ACC_SOFT: Color = c(0xE8, 0xF0, 0xFD);
-const GOOD: Color = c(0x18, 0x9A, 0x54);
-const GOOD_INK: Color = c(0x12, 0x70, 0x3D); // --goodInk, index.html :root
-const GOOD_SOFT: Color = c(0xE3, 0xF5, 0xEB);
-const BAD: Color = c(0xD6, 0x45, 0x45);
-const BAD_SOFT: Color = c(0xFC, 0xEB, 0xEB);
-const BAD_INK: Color = c(0xA8, 0x2A, 0x2A); // --badInk, index.html :root
-const WARN: Color = c(0xD9, 0x82, 0x0B); // --warn, index.html :root
-const WARN_SOFT: Color = c(0xFB, 0xF0, 0xDE); // --warnSoft
-const WARN_INK: Color = c(0x8A, 0x52, 0x06); // --warnInk
-const ACC_INK: Color = c(0x0B, 0x3E, 0x8F); // --accInk, index.html :root
-const TRACK: Color = c(0xE8, 0xEB, 0xF4);
-const CHIP_BG: Color = c(0xF1, 0xF4, 0xFA);
-const SURFACE3: Color = c(0xFB, 0xFC, 0xFE); // --surface3, index.html :root
-const PILLS_BG: Color = c(0xEE, 0xF1, 0xF7);
+/// The live colour set. Every colour the interface paints is read from here rather than from
+/// a compile-time constant, because in the reference the theme chip repaints the window:
+/// `applyTheme` (index.html:3665-3684) swaps the accent family as a set - brand, button fill,
+/// the label on it, the accent as text, the soft fill and its ink - and a dark theme also
+/// flips every surface token (`#app.dark`, index.html:667-680).
+///
+/// The names below keep the old constants' spelling in lower case, so a call site that still
+/// says `pal().acc` instead of `acc()` does not compile. A theme that only repaints the sites someone
+/// remembered is the failure this shape is meant to make impossible: the tree either builds
+/// with every site reading the palette, or it does not build at all.
+#[derive(Debug, Clone, Copy)]
+struct Palette {
+    bg: Color,
+    card: Color,
+    navy: Color,
+    /// The title bar's surface: the window card's own colour, which carbon moves to #151B26
+    /// (index.html:666).
+    title_bg: Color,
+    /// The title bar's ink. A deliberate deviation from the reference: it paints AFRAIM72 at
+    /// `--txt` over a bar the look has darkened, so on carbon the product's own name is dark
+    /// on dark. We keep it readable instead (main's call, 2026-12-11).
+    title_ink: Color,
+    bar_ink: Color,
+    line: Color,
+    txt: Color,
+    txt2: Color,
+    txt3: Color,
+    acc: Color,
+    /// `--accBtn`: the fill of a primary button. Amber's is darker than its accent.
+    acc_btn: Color,
+    acc_soft: Color,
+    on_acc: Color,
+    good: Color,
+    good_ink: Color,
+    good_soft: Color,
+    bad: Color,
+    bad_soft: Color,
+    bad_ink: Color,
+    warn: Color,
+    warn_soft: Color,
+    warn_ink: Color,
+    acc_ink: Color,
+    track: Color,
+    chip_bg: Color,
+    surface3: Color,
+    pills_bg: Color,
+    set_bg: Color,
+    nav_bg: Color,
+    seg_a: Color,
+    seg_b: Color,
+}
+
+impl Palette {
+    /// The `:root` values (index.html:27-49), token for token.
+    const LIGHT: Palette = Palette {
+        bg: c(0xED, 0xEF, 0xF7),
+        card: Color::WHITE,
+        navy: c(0x0A, 0x1E, 0x41),
+        title_bg: Color::WHITE,
+        title_ink: c(0x17, 0x23, 0x3B),
+        bar_ink: c(0xC9, 0xD9, 0xF2),
+        line: c(0xE5, 0xE9, 0xF2),
+        txt: c(0x17, 0x23, 0x3B),
+        txt2: c(0x4A, 0x57, 0x70),
+        txt3: c(0x77, 0x84, 0x9B),
+        acc: c(0x1B, 0x70, 0xDB),
+        acc_btn: c(0x1B, 0x70, 0xDB),
+        acc_soft: c(0xE8, 0xF0, 0xFD),
+        on_acc: Color::WHITE,
+        good: c(0x18, 0x9A, 0x54),
+        good_ink: c(0x12, 0x70, 0x3D),
+        good_soft: c(0xE3, 0xF5, 0xEB),
+        bad: c(0xD6, 0x45, 0x45),
+        bad_soft: c(0xFC, 0xEB, 0xEB),
+        bad_ink: c(0xA8, 0x2A, 0x2A),
+        warn: c(0xD9, 0x82, 0x0B),
+        warn_soft: c(0xFB, 0xF0, 0xDE),
+        warn_ink: c(0x8A, 0x52, 0x06),
+        acc_ink: c(0x0B, 0x3E, 0x8F),
+        track: c(0xE8, 0xEB, 0xF4),
+        chip_bg: c(0xF1, 0xF4, 0xFA),
+        surface3: c(0xFB, 0xFC, 0xFE),
+        pills_bg: c(0xEE, 0xF1, 0xF7),
+        set_bg: c(0xFB, 0xFC, 0xFE),
+        nav_bg: c(0xFA, 0xFB, 0xFE),
+        seg_a: c(0x4E, 0x96, 0xEE),
+        seg_b: c(0xA9, 0xCB, 0xF4),
+    };
+
+    /// `#app.dark` (index.html:667-680): the surface tokens, the soft fills that have to go
+    /// dark on a dark card, and the inks that have to go light on it. The accent family is
+    /// set per theme after this base, exactly as `applyTheme` does.
+    const DARK: Palette = Palette {
+        bg: c(0x10, 0x14, 0x1D),
+        card: c(0x18, 0x1E, 0x2A),
+        navy: c(0x15, 0x1B, 0x26),
+        title_bg: c(0x15, 0x1B, 0x26),
+        title_ink: c(0xE8, 0xED, 0xF6),
+        bar_ink: c(0xC9, 0xD9, 0xF2),
+        line: c(0x26, 0x2E, 0x3F),
+        txt: c(0xE8, 0xED, 0xF6),
+        txt2: c(0xA8, 0xB4, 0xC8),
+        txt3: c(0x8A, 0x97, 0xAF),
+        acc: c(0x4E, 0x96, 0xEE),
+        acc_btn: c(0x4E, 0x96, 0xEE),
+        acc_soft: c(0x14, 0x26, 0x3F),
+        on_acc: c(0x0B, 0x12, 0x20),
+        good: c(0x6B, 0xD7, 0x9B),
+        good_ink: c(0x6B, 0xD7, 0x9B),
+        good_soft: c(0x12, 0x30, 0x1F),
+        bad: c(0xF1, 0x95, 0x95),
+        bad_soft: c(0x3A, 0x1A, 0x1A),
+        bad_ink: c(0xF1, 0x95, 0x95),
+        warn: c(0xF2, 0xBC, 0x6E),
+        warn_soft: c(0x3A, 0x2A, 0x12),
+        warn_ink: c(0xF2, 0xBC, 0x6E),
+        acc_ink: c(0xA9, 0xCB, 0xF4),
+        track: c(0x23, 0x2B, 0x3B),
+        chip_bg: c(0x1F, 0x26, 0x33),
+        surface3: c(0x15, 0x1B, 0x26),
+        pills_bg: c(0x1F, 0x26, 0x33),
+        set_bg: c(0x15, 0x1B, 0x26),
+        nav_bg: c(0x15, 0x1B, 0x26),
+        seg_a: c(0x6F, 0xB4, 0xF5),
+        seg_b: c(0xA9, 0xCB, 0xF4),
+    };
+}
+
+/// The theme the window is painting with. One process, one window: the palette is read while
+/// the view is built and written when the theme chip is pressed.
+static PALETTE: std::sync::RwLock<Option<Palette>> = std::sync::RwLock::new(None);
+
+fn palette() -> Palette {
+    match PALETTE.read() {
+        Ok(g) => g.unwrap_or(Palette::LIGHT),
+        Err(_) => Palette::LIGHT,
+    }
+}
+
+fn set_palette(p: Palette) {
+    if let Ok(mut w) = PALETTE.write() {
+        *w = Some(p);
+    }
+}
+
+/// The theme currently painted. Kept beside the palette so a frame can tell whether the
+/// engine's setting has moved since the last one.
+static THEME_NOW: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// One theme, as `THEMES` in the reference holds it (index.html:3626-3641): the accent family
+/// `applyTheme` writes, and whether the surfaces flip dark.
+struct ThemeDef {
+    id: &'static str,
+    /// The catalogue key for the tile's own name.
+    label: &'static str,
+    acc: Color,
+    /// `--accBtn`: the primary button's fill. Amber's is darker than its accent.
+    btn: Color,
+    on: Color,
+    dark: bool,
+}
+
+const THEMES: [ThemeDef; 14] = [
+    ThemeDef {
+        id: "ocean",
+        label: "t.ocean",
+        acc: c(0x1B, 0x70, 0xDB),
+        btn: c(0x1B, 0x70, 0xDB),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "emerald",
+        label: "t.emerald",
+        acc: c(0x18, 0x9A, 0x54),
+        btn: c(0x14, 0x85, 0x49),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "teal",
+        label: "t.teal",
+        acc: c(0x14, 0x91, 0x9B),
+        btn: c(0x11, 0x81, 0x89),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "violet",
+        label: "t.violet",
+        acc: c(0x7C, 0x3A, 0xED),
+        btn: c(0x7C, 0x3A, 0xED),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "amber",
+        label: "t.amber",
+        acc: c(0xD9, 0x82, 0x0B),
+        btn: c(0xA9, 0x65, 0x08),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "indigo",
+        label: "t.indigo",
+        acc: c(0x4F, 0x46, 0xE5),
+        btn: c(0x4F, 0x46, 0xE5),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "graphite",
+        label: "t.graphite",
+        acc: c(0x64, 0x74, 0x8B),
+        btn: c(0x64, 0x74, 0x8B),
+        on: c(0xFF, 0xFF, 0xFF),
+        dark: false,
+    },
+    ThemeDef {
+        id: "l-sky",
+        label: "t.navy-dark",
+        acc: c(0x4E, 0x96, 0xEE),
+        btn: c(0x4E, 0x96, 0xEE),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+    ThemeDef {
+        id: "l-teal",
+        label: "t.teal-dark",
+        acc: c(0x2D, 0xD4, 0xBF),
+        btn: c(0x2D, 0xD4, 0xBF),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+    ThemeDef {
+        id: "l-violet",
+        label: "t.violet-dark",
+        acc: c(0xA7, 0x8B, 0xFA),
+        btn: c(0xA7, 0x8B, 0xFA),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+    ThemeDef {
+        id: "l-cyan",
+        label: "t.cyan-dark",
+        acc: c(0x22, 0xD3, 0xEE),
+        btn: c(0x22, 0xD3, 0xEE),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+    ThemeDef {
+        id: "l-amber",
+        label: "t.amber-dark",
+        acc: c(0xF5, 0x9E, 0x0B),
+        btn: c(0xF5, 0x9E, 0x0B),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+    ThemeDef {
+        id: "l-indigo",
+        label: "t.indigo-dark",
+        acc: c(0x81, 0x8C, 0xF8),
+        btn: c(0x81, 0x8C, 0xF8),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+    ThemeDef {
+        id: "l-slate",
+        label: "t.slate-dark",
+        acc: c(0x94, 0xA3, 0xB8),
+        btn: c(0x94, 0xA3, 0xB8),
+        on: c(0x0B, 0x12, 0x20),
+        dark: true,
+    },
+];
+
+/// One appearance mode, as `.lk-*` and the `#app.look-*` rules draw it (index.html:645-654,
+/// 655-665). A theme moves the accent and the surfaces; a look moves the surfaces' own
+/// colour, their corner radius and their shadow. `None` means the palette's own value.
+struct LookDef {
+    id: &'static str,
+    bg: Option<Color>,
+    card: Option<Color>,
+    /// `.look-clay`'s card is `linear-gradient(145deg,#FFFFFF,#F0F3F9)`, not a fill.
+    card_grad: Option<(Color, Color)>,
+    /// The second shadow: `.look-d3`'s hard `0 3px 0 #D7DDEA` edge and `.look-clay`'s white
+    /// counter-shadow. iced gives a container one shadow, so the card is drawn inside a
+    /// second container that carries this one.
+    shadow2: Option<iced::Shadow>,
+    line: Option<Color>,
+    /// The title bar's own surface. Carbon is the one mode that moves it.
+    navy: Option<Color>,
+    /// The corner radius `.panelcard` takes in this mode.
+    radius: f32,
+    shadow: iced::Shadow,
+}
+
+const fn sh(r: u8, g: u8, b: u8, a: f32, dx: f32, dy: f32, blur: f32) -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a),
+        offset: iced::Vector::new(dx, dy),
+        blur_radius: blur,
+    }
+}
+
+const LOOKS: [LookDef; 10] = [
+    // flat is the page's own card: no rule of its own (index.html:655 has no look-flat block).
+    LookDef {
+        id: "flat",
+        card_grad: None,
+        bg: None,
+        card: None,
+        line: None,
+        navy: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
+    },
+    LookDef {
+        id: "soft",
+        card_grad: None,
+        bg: None,
+        card: None,
+        line: None,
+        navy: None,
+        radius: 18.0,
+        shadow: sh(23, 35, 59, 0.07, 0.0, 6.0, 22.0),
+        shadow2: None,
+    },
+    LookDef {
+        id: "paper",
+        card_grad: None,
+        bg: Some(c(0xFA, 0xF6, 0xEE)),
+        card: Some(c(0xFF, 0xFD, 0xF6)),
+        line: Some(c(0xE7, 0xDF, 0xC9)),
+        navy: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
+    },
+    LookDef {
+        id: "ivory",
+        card_grad: None,
+        bg: Some(c(0xFA, 0xF6, 0xEE)),
+        card: Some(c(0xFF, 0xFD, 0xF6)),
+        line: Some(c(0xE7, 0xDF, 0xC9)),
+        navy: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
+    },
+    LookDef {
+        id: "slate",
+        card_grad: None,
+        bg: Some(c(0xEE, 0xF1, 0xF6)),
+        card: None,
+        line: None,
+        navy: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 64, 0.06, 0.0, 8.0, 24.0),
+        shadow2: None,
+    },
+    // rgba(255,255,255,.62) over rgba(255,255,255,.8). The reference also blurs what is behind
+    // the card (`backdrop-filter:blur(10px)`), which iced has no way to paint.
+    LookDef {
+        id: "glass",
+        card_grad: None,
+        bg: None,
+        card: Some(Color {
+            a: 0.62,
+            ..Color::WHITE
+        }),
+        line: Some(Color {
+            a: 0.8,
+            ..Color::WHITE
+        }),
+        navy: None,
+        radius: 12.0,
+        shadow: sh(23, 35, 59, 0.10, 0.0, 8.0, 26.0),
+        shadow2: None,
+    },
+    LookDef {
+        id: "d3",
+        card_grad: None,
+        bg: None,
+        card: None,
+        line: None,
+        navy: None,
+        radius: 10.0,
+        shadow: sh(10, 30, 65, 0.16, 0.0, 14.0, 30.0),
+        shadow2: Some(sh(0xD7, 0xDD, 0xEA, 1.0, 0.0, 3.0, 0.0)),
+    },
+    LookDef {
+        id: "clay",
+        card_grad: Some((c(0xFF, 0xFF, 0xFF), c(0xF0, 0xF3, 0xF9))),
+        bg: None,
+        card: Some(c(0xF6, 0xF8, 0xFB)),
+        line: None,
+        navy: None,
+        radius: 20.0,
+        shadow: sh(23, 35, 59, 0.10, 9.0, 9.0, 20.0),
+        shadow2: Some(sh(0xFF, 0xFF, 0xFF, 0.95, -7.0, -7.0, 16.0)),
+    },
+    // `.look-neon .panelcard` is `box-shadow:0 0 0 1px rgba(95,185,245,.35), 0 0 22px
+    // rgba(95,185,245,.22)`. The 22px glow is here; the 1px spread ring is not, because a
+    // spread is a shadow parameter iced does not have. Known difference, recorded once.
+    LookDef {
+        id: "neon",
+        card_grad: None,
+        bg: None,
+        card: None,
+        line: None,
+        navy: None,
+        radius: 12.0,
+        shadow: sh(95, 185, 245, 0.22, 0.0, 0.0, 22.0),
+        shadow2: None,
+    },
+    LookDef {
+        id: "carbon",
+        card_grad: None,
+        bg: Some(c(0x1B, 0x22, 0x30)),
+        card: None,
+        line: Some(c(0x3A, 0x45, 0x57)),
+        navy: Some(c(0x15, 0x1B, 0x26)),
+        radius: 12.0,
+        shadow: sh(0, 0, 0, 0.35, 0.0, 10.0, 24.0),
+        shadow2: None,
+    },
+];
+
+fn look_def() -> &'static LookDef {
+    let want = look_applied().unwrap_or_else(|| "flat".to_string());
+    LOOKS.iter().find(|l| l.id == want).unwrap_or(&LOOKS[0])
+}
+
+/// The surfaces a look owns, laid over the theme's palette: the theme picks the accent family
+/// and whether the surfaces are dark, the look picks the surfaces' own colour and edges.
+fn apply_look(p: &mut Palette) {
+    let l = look_def();
+    if let Some(bg) = l.bg {
+        p.bg = bg;
+    }
+    if let Some(card) = l.card {
+        p.card = card;
+    }
+    if let Some(line) = l.line {
+        p.line = line;
+    }
+    if let Some(navy) = l.navy {
+        p.navy = navy;
+        p.title_bg = navy;
+        // The deviation: a bar the look darkened takes the dark theme's ink, not `--txt`.
+        p.title_ink = c(0xE8, 0xED, 0xF6);
+    }
+}
+
+fn theme_def(id: &str) -> &'static ThemeDef {
+    THEMES.iter().find(|t| t.id == id).unwrap_or(&THEMES[0])
+}
+
+/// `applyTheme` (index.html:3665-3684): the accent family moves as a set over the light or
+/// dark base, and a dark theme also swaps `--accSoft`, `--accInk` and `--acc2`.
+fn palette_for(id: &str) -> Palette {
+    let def = theme_def(id);
+    let mut p = if def.dark {
+        Palette::DARK
+    } else {
+        Palette::LIGHT
+    };
+    p.acc = def.acc;
+    p.acc_btn = def.btn;
+    p.on_acc = def.on;
+    p.acc_soft = if def.dark {
+        c(0x14, 0x26, 0x3F)
+    } else {
+        c(0xE9, 0xF1, 0xFE)
+    };
+    p.acc_ink = if def.dark {
+        c(0xA9, 0xCB, 0xF4)
+    } else {
+        c(0x0B, 0x3E, 0x8F)
+    };
+    p.seg_a = if def.dark {
+        c(0x6F, 0xB4, 0xF5)
+    } else {
+        c(0x4E, 0x96, 0xEE)
+    };
+    p
+}
+
+/// The theme the engine has saved. `restorePrefs` (index.html:3693-3697) reads the stored
+/// theme on load; here the store is the engine's own settings, which `settingsWrite` persists.
+fn saved_theme(app: &App) -> String {
+    // The harness hook, like the dialog and layout hooks: a render has to be able to ask for
+    // a theme the demo's own settings never carry. Nothing but a proof run sets it.
+    if let Ok(v) = std::env::var("AFRAIM72_THEME") {
+        if !v.is_empty() {
+            return v;
+        }
+    }
+    app.settings_json
+        .as_ref()
+        .and_then(|j| j.get("theme"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| "ocean".to_string())
+}
+
+fn theme_applied() -> Option<String> {
+    THEME_NOW.read().ok().and_then(|g| g.clone())
+}
+
+/// The look the engine has saved, and the one being painted.
+static LOOK_NOW: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+fn look_applied() -> Option<String> {
+    LOOK_NOW.read().ok().and_then(|g| g.clone())
+}
+
+/// Called once per frame: if the saved theme is not the one on screen, paint with it. That is
+/// both the restore at start and the apply on click, in one place, so the two can never drift.
+fn sync_theme(app: &App) {
+    let want = saved_theme(app);
+    // The same harness hook the theme has: a render has to be able to ask for a look the
+    // demo's settings never carry.
+    let look = match std::env::var("AFRAIM72_LOOK") {
+        Ok(v) if !v.is_empty() => v,
+        _ => app
+            .settings_json
+            .as_ref()
+            .and_then(|j| j.get("look"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("flat")
+            .to_string(),
+    };
+    // Both have to be checked, not just the theme: a look that changed while the theme stood
+    // still would otherwise be skipped for the rest of the session.
+    if theme_applied().as_deref() == Some(want.as_str())
+        && look_applied().as_deref() == Some(look.as_str())
+    {
+        return;
+    }
+    // The look is stored before the palette is built, because the palette reads it.
+    if let Ok(mut w) = LOOK_NOW.write() {
+        *w = Some(look);
+    }
+    let mut p = palette_for(&want);
+    apply_look(&mut p);
+    set_palette(p);
+    if let Ok(mut w) = THEME_NOW.write() {
+        *w = Some(want);
+    }
+}
+
+/// One read for every call site: `pal().acc` and so on. The call sites keep the old
+/// constants' words, so a site left on a literal is visible in a diff and a site left on a
+/// removed constant does not compile.
+fn pal() -> Palette {
+    palette()
+}
 
 const R_SM: f32 = 9.0;
-const R_MD: f32 = 12.0;
+/// `.panelcard`'s corner. It is the look's own number (`.look-soft` 18, `.look-d3` 10,
+/// `.look-clay` 20, the rest 12), so it reads the look rather than a constant.
+fn r_md() -> f32 {
+    look_def().radius
+}
 const R_LG: f32 = 16.0;
 const R_WIN: f32 = 18.0;
 
@@ -235,13 +775,23 @@ pub trait Source: Send {
     fn items(&self) -> Vec<Item>;
     fn speed_bps(&self) -> u64;
     fn torrents(&self) -> Vec<String>;
-    /// The open torrent's content picker, as the engine reports it.
-    fn torrent_content(&self) -> TorrentContent {
-        TorrentContent::default()
-    }
+    /// Read a .torrent document and answer the content picker it describes, without adding
+    /// anything to the engine. The adapter owns the file and the wire format; the interface
+    /// hands over the path the person chose. `Err` carries the engine's own words.
+    fn probe_torrent_file(&self, _path: &str) -> Result<TorrentContent, String>;
     fn settings(&self) -> SettingsView;
     fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String>;
     fn set_paused(&self, id: &str, paused: bool) -> Result<(), String>;
+    /// Remove one download. A torrent is two records in the engine - the torrent job and the
+    /// download that mirrors it - and only `torrentRemove` clears both, so the source decides
+    /// which call a removal takes. The interface never learns which items are torrents.
+    fn remove_download(&self, id: &str) -> Result<(), String> {
+        self.rpc(
+            "remove",
+            serde_json::json!({ "id": id, "withFiles": false }),
+        )
+        .map(|_| ())
+    }
 
     fn open_item(&self, _id: &str) -> Result<(), String> {
         Ok(())
@@ -364,17 +914,11 @@ pub enum Dialog {
     Content,
     VideoInfo,
     Grabber,
-    /// Kept on purpose: this build cannot raise it yet, and the dialog is the shape the
-    /// reference has for the state. It waits for a refusal code or event out of the disk guard
-    /// in `afraim72-core` (`min_free_mb`); nothing in core reports "not enough space" today, so
-    /// no path here can construct it and a release build sees it as dead. Removing it would
-    /// delete the only thing that knows what that state looks like.
-    #[allow(dead_code)]
+    /// Raised from the engine's own refusal: `disk_guard::check_room` in `afraim72-core` refuses
+    /// a start that would cross the free-space floor, and the add paths read its sentence.
     NoSpace,
-    /// Kept on purpose for the same reason: the reference raises it when the file on the server
-    /// changed under a resume, and `afraim72-core` reports no ETag or If-Range at all (grep for
-    /// etag|If-Range|if_range in core returns nothing), so nothing can raise it yet.
-    #[allow(dead_code)]
+    /// Raised when the engine refuses a resume because the range no longer fits: the file on
+    /// the server changed under the partial download.
     Changed,
     Cli,
     About,
@@ -435,6 +979,9 @@ pub enum Msg {
     TorrentGo,
     /// The torrent dialog's "Choose files…": the content picker for the same torrent.
     OpenContent,
+    /// The torrent dialog's "Choose .torrent file…": a real file picker, so the document on
+    /// disk is what the content picker describes.
+    TorrentPick,
     /// The add-url and video dialogs' Save As browse box: the reference's own answer.
     SaveAsBrowse,
     CloseDialog,
@@ -467,6 +1014,12 @@ pub enum Msg {
     MagnetChanged(String),
     Filter(QueueFilter),
     SetPage(u8),
+    /// A theme tile was pressed. `applyTheme` (index.html:3665) applies it live and saves it;
+    /// this carries the theme's id.
+    SetTheme(String),
+    /// A look tile was pressed. `applyLook` (index.html:3685) applies it live and saves it;
+    /// this carries the look's id.
+    SetLook(String),
     /// The Settings pill in the header opens the Options dialog (index.html:1371 opens
     /// #dlg-settings); it is a dialog, not a screen, so this is not a screen switch.
     OpenSettings,
@@ -687,6 +1240,9 @@ pub struct App {
     layout_cards: bool,
     /// The file picker behind the menu's list export and import: 0 import .a72list,
     /// 1 import .ef2, 2 export .a72list, 3 export .ef2.
+    /// The document the content picker is showing, as the source described it. Filled by the
+    /// picker's probe before the dialog opens; empty until something was read.
+    torrent_content: TorrentContent,
     pick_mode: u8,
     pick_dir: String,
     pick_entries: Vec<(String, bool)>,
@@ -879,7 +1435,7 @@ fn isolated_runs(s: &str) -> String {
 }
 
 fn micro(s: impl Into<String>) -> Element<'static, Msg> {
-    micro_c(s, TXT3)
+    micro_c(s, pal().txt3)
 }
 
 /// The same micro label in a colour the surface asks for. `.hero-speed .micro` sets
@@ -922,37 +1478,55 @@ fn bold(s: impl Into<String>, size: f32, color: Color) -> Element<'static, Msg> 
 }
 
 fn card_shadow() -> iced::Shadow {
-    iced::Shadow {
-        color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.06),
-        offset: iced::Vector::new(0.0, 8.0),
-        blur_radius: 24.0,
-    }
+    look_def().shadow
 }
 
 /// `.acard` / `.panelcard`
 fn card(child: Element<'static, Msg>) -> Element<'static, Msg> {
-    Element::from(
-        Container::new(child)
-            .padding(14)
-            .width(Length::Fill)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
-                shadow: card_shadow(),
+    let inner = Element::from(Container::new(child).padding(14).width(Length::Fill).style(
+        |_t: &Theme| container::Style {
+            background: Some(card_fill()),
+            border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
+            shadow: card_shadow(),
+            ..Default::default()
+        },
+    ));
+    match look_def().shadow2 {
+        // The look's second shadow is painted by a container behind the card, so both land.
+        Some(sh2) => Element::from(Container::new(inner).width(Length::Fill).style(
+            move |_t: &Theme| container::Style {
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(R_LG),
+                shadow: sh2,
                 ..Default::default()
-            }),
-    )
+            },
+        )),
+        None => inner,
+    }
+}
+
+/// The card's fill: a colour, or the gradient `.look-clay` gives it.
+fn card_fill() -> iced::Background {
+    match look_def().card_grad {
+        Some((from, to)) => iced::Background::Gradient(
+            iced::gradient::Linear::new(145.0_f32.to_radians())
+                .add_stop(0.0, from)
+                .add_stop(1.0, to)
+                .into(),
+        ),
+        None => pal().card.into(),
+    }
 }
 
 /// `.chip`
 fn chip(label: impl Into<String>, tone: Option<Color>) -> Element<'static, Msg> {
     let label = label.into();
     let (bg, fg) = match tone {
-        Some(x) if x == GOOD => (GOOD_SOFT, GOOD),
-        Some(x) if x == BAD => (BAD_SOFT, BAD),
-        Some(x) if x == ACC => (ACC_SOFT, ACC),
-        Some(x) if x == WARN => (WARN_SOFT, WARN_INK),
-        _ => (CHIP_BG, TXT2),
+        Some(x) if x == pal().good => (pal().good_soft, pal().good),
+        Some(x) if x == pal().bad => (pal().bad_soft, pal().bad),
+        Some(x) if x == pal().acc => (pal().acc_soft, pal().acc),
+        Some(x) if x == pal().warn => (pal().warn_soft, pal().warn_ink),
+        _ => (pal().chip_bg, pal().txt2),
     };
     Element::from(
         Container::new(txt_c(label, 11.5, fg))
@@ -988,8 +1562,8 @@ fn check_row(
         None => Element::from(checkbox(on).size(14)),
     };
     let words = match make {
-        Some(f) => Element::from(mouse_area(txt_c(label, 11.5, TXT)).on_press(f(!on))),
-        None => txt_c(label, 11.5, TXT),
+        Some(f) => Element::from(mouse_area(txt_c(label, 11.5, pal().txt)).on_press(f(!on))),
+        None => txt_c(label, 11.5, pal().txt),
     };
     Element::from(
         Container::new(row_of(order(app.rtl(), vec![mark, words]), 8.0))
@@ -997,15 +1571,6 @@ fn check_row(
             .align_x(al),
     )
 }
-
-/// `.pbar`
-/// `.seg8`: one track per part, 8px tall, 4px apart, each part filled to its own share. The
-/// reference has a fraction per part; the source seam gives a count and one progress figure,
-/// so the figure is spread across the tracks in order - the same total in the same shape.
-/// The two tones of `.seg8 i.on.act` (index.html:447), the reference's stripe for a part that
-/// is transferring.
-const SEG_STRIPE_A: Color = c(0x4E, 0x96, 0xEE);
-const SEG_STRIPE_B: Color = c(0xA9, 0xCB, 0xF4);
 
 /// How one part's bar is painted, from the reference's own three states (index.html:3073).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1033,21 +1598,20 @@ fn seg_fill(frac: f32) -> SegFill {
 /// transferring part as diagonal stripes (`i.on.act`, index.html:447); a static render has no
 /// animation, so the stripes are drawn as fixed alternating blocks in the same two blues.
 fn parts_bar(seg_frac: &[f32], parts: u32, progress: f32) -> Element<'static, Msg> {
-    if seg_frac.len() <= 1 && parts <= 1 {
-        return Element::from(
-            progress_bar(0.0..=1.0, progress.clamp(0.0, 1.0))
-                .girth(8.0)
-                .style(|_t: &Theme| progress_bar::Style {
-                    background: TRACK.into(),
-                    bar: ACC.into(),
-                    border: iced::border::rounded(99),
-                }),
-        );
-    }
+    // A single-part download is one cell like any other, not a proportional bar. The
+    // reference never paints a width from the figure: `.seg8 i` is `flex:1` whatever its
+    // fraction, and the fraction only picks the cell's colour (index.html:444-447). So a
+    // one-part item at 10% is one full-width cell in the striped "transferring" tone, and a
+    // measured 1128px cell carrying a striped 1128px is what the old page draws.
     let fracs: Vec<f32> = if seg_frac.is_empty() {
-        // No per-part figures from the source: the bars stay empty rather than spreading one
-        // figure across them, which is what the row did before it could read them.
-        vec![0.0; parts.max(1) as usize]
+        // No per-part figures from the source: one cell for a single part, painted from the
+        // item's own progress, and empty cells for a multi-part item rather than spreading
+        // one figure across them.
+        if parts <= 1 {
+            vec![progress.clamp(0.0, 1.0)]
+        } else {
+            vec![0.0; parts as usize]
+        }
     } else {
         seg_frac.to_vec()
     };
@@ -1060,7 +1624,7 @@ fn parts_bar(seg_frac: &[f32], parts: u32, progress: f32) -> Element<'static, Ms
                         .width(Length::Fill)
                         .height(Length::Fixed(8.0))
                         .style(|_t: &Theme| container::Style {
-                            background: Some(TRACK.into()),
+                            background: Some(pal().track.into()),
                             border: iced::border::rounded(99),
                             ..Default::default()
                         }),
@@ -1073,7 +1637,7 @@ fn parts_bar(seg_frac: &[f32], parts: u32, progress: f32) -> Element<'static, Ms
                         .width(Length::Fill)
                         .height(Length::Fixed(8.0))
                         .style(|_t: &Theme| container::Style {
-                            background: Some(ACC.into()),
+                            background: Some(pal().acc.into()),
                             border: iced::border::rounded(99),
                             ..Default::default()
                         }),
@@ -1084,11 +1648,7 @@ fn parts_bar(seg_frac: &[f32], parts: u32, progress: f32) -> Element<'static, Ms
                 // Six alternating blocks: the reference's 45-degree stripes, held still.
                 let mut blocks: Vec<Element<'static, Msg>> = Vec::new();
                 for i in 0..6 {
-                    let c = if i % 2 == 0 {
-                        SEG_STRIPE_A
-                    } else {
-                        SEG_STRIPE_B
-                    };
+                    let c = if i % 2 == 0 { pal().seg_a } else { pal().seg_b };
                     blocks.push(Element::from(
                         Container::new(text(" "))
                             .width(Length::FillPortion(1))
@@ -1123,8 +1683,8 @@ fn pbar(value: f32) -> Element<'static, Msg> {
         progress_bar(0.0..=1.0, value.clamp(0.0, 1.0))
             .girth(10.0)
             .style(|_t: &Theme| progress_bar::Style {
-                background: TRACK.into(),
-                bar: ACC.into(),
+                background: pal().track.into(),
+                bar: pal().acc.into(),
                 border: iced::border::rounded(99),
             }),
     )
@@ -1138,15 +1698,22 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
             text(label.clone())
                 .size(12.5)
                 .font(font_for(&label))
-                .color(if primary { Color::WHITE } else { TXT2 })
+                .color(if primary { Color::WHITE } else { pal().txt2 })
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),
         ))
         .padding([8, 16])
         .on_press(msg)
         .style(move |_t: &Theme, _s| button::Style {
-            background: Some(if primary { ACC } else { CHIP_BG }.into()),
-            text_color: if primary { Color::WHITE } else { TXT2 },
+            background: Some(
+                if primary {
+                    pal().acc_btn
+                } else {
+                    pal().chip_bg
+                }
+                .into(),
+            ),
+            text_color: if primary { Color::WHITE } else { pal().txt2 },
             border: iced::border::rounded(R_SM),
             ..Default::default()
         }),
@@ -1178,7 +1745,7 @@ fn btn_pri_icon(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Elem
         .padding([8, 16])
         .on_press(msg)
         .style(|_t: &Theme, _s| button::Style {
-            background: Some(ACC.into()),
+            background: Some(pal().acc.into()),
             text_color: Color::WHITE,
             border: iced::border::rounded(R_SM),
             ..Default::default()
@@ -1195,13 +1762,13 @@ fn btn_off(label: impl Into<String>) -> Element<'static, Msg> {
             text(label.clone())
                 .size(12.5)
                 .font(font_for(&label))
-                .color(TXT3)
+                .color(pal().txt3)
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),
         )
         .padding([8, 16])
         .style(|_t: &Theme| container::Style {
-            background: Some(CHIP_BG.into()),
+            background: Some(pal().chip_bg.into()),
             border: iced::border::rounded(R_SM),
             ..Default::default()
         }),
@@ -1220,13 +1787,13 @@ fn btn_off_dim(label: impl Into<String>) -> Element<'static, Msg> {
             text(label.clone())
                 .size(12.5)
                 .font(font_for(&label))
-                .color(dim(TXT3))
+                .color(dim(pal().txt3))
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),
         )
         .padding([8, 16])
         .style(move |_t: &Theme| container::Style {
-            background: Some(dim(CHIP_BG).into()),
+            background: Some(dim(pal().chip_bg).into()),
             border: iced::border::rounded(R_SM),
             ..Default::default()
         }),
@@ -1272,13 +1839,50 @@ fn hero_chip(child: Element<'static, Msg>) -> Element<'static, Msg> {
     }))
 }
 
+/// `.bigic.info` (index.html:469-472): a 46px tile, `--accSoft` fill, radius 13, carrying a
+/// 22px sprite mark in `--accText`. The reference's dialog heads lead with one.
+fn bigic(kind: u8) -> Element<'static, Msg> {
+    Element::from(
+        Container::new(Element::from(
+            canvas::Canvas::new(Glyph { kind })
+                .width(Length::Fixed(22.0))
+                .height(Length::Fixed(22.0)),
+        ))
+        .width(Length::Fixed(46.0))
+        .height(Length::Fixed(46.0))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_t: &Theme| container::Style {
+            background: Some(c(0xE9, 0xF1, 0xFE).into()),
+            border: iced::border::rounded(13),
+            ..Default::default()
+        }),
+    )
+}
+
+/// The head's close tile, `.dlg-head .x` (index.html:460-462): a 30x30 tile carrying the
+/// sprite's mark in `--txt3`. The reference gives every dialog one, and two of this build's
+/// three help screens could only be left with the keyboard.
+fn dlg_x() -> Element<'static, Msg> {
+    Element::from(
+        button(txt_c("\u{2715}", 13.0, pal().txt3))
+            .padding([5, 9])
+            .on_press(Msg::CloseDialog)
+            .style(|_t: &Theme, _s| button::Style {
+                background: None,
+                text_color: pal().txt3,
+                ..Default::default()
+            }),
+    )
+}
+
 fn hline() -> Element<'static, Msg> {
     Element::from(
         Container::new(text(" "))
             .width(Length::Fill)
             .height(Length::Fixed(1.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(LINE.into()),
+                background: Some(pal().line.into()),
                 ..Default::default()
             }),
     )
@@ -1352,7 +1956,7 @@ fn fmt_speed(bps: u64) -> String {
     }
 }
 
-fn human_bytes(n: i64) -> String {
+pub(crate) fn human_bytes(n: i64) -> String {
     if n <= 0 {
         return "0 B".to_string();
     }
@@ -1415,7 +2019,7 @@ fn act_icon(action: Option<Act>) -> Element<'static, Msg> {
                 .width(Length::Fixed(3.0))
                 .height(Length::Fixed(11.0))
                 .style(|_t: &Theme| container::Style {
-                    background: Some(TXT3.into()),
+                    background: Some(pal().txt3.into()),
                     border: iced::border::rounded(1),
                     ..Default::default()
                 }),
@@ -1423,14 +2027,14 @@ fn act_icon(action: Option<Act>) -> Element<'static, Msg> {
     };
     match action {
         Some(Act::Pause) => row_of(vec![bar(), bar()], 3.0),
-        Some(Act::Resume) => txt_c("\u{25B6}", 10.0, TXT3),
-        Some(Act::Open) => txt_c("\u{2197}", 12.0, TXT3),
+        Some(Act::Resume) => txt_c("\u{25B6}", 10.0, pal().txt3),
+        Some(Act::Open) => txt_c("\u{2197}", 12.0, pal().txt3),
         None => Element::from(
             Container::new(text(" "))
                 .width(Length::Fixed(9.0))
                 .height(Length::Fixed(2.0))
                 .style(|_t: &Theme| container::Style {
-                    background: Some(TXT3.into()),
+                    background: Some(pal().txt3.into()),
                     border: iced::border::rounded(1),
                     ..Default::default()
                 }),
@@ -1578,20 +2182,20 @@ impl canvas::Program<Msg> for LimitSlider {
                 iced::Size::new((b - a).max(0.0), 6.0),
             )
         };
-        frame.fill(&track(x0, x1), TRACK);
+        frame.fill(&track(x0, x1), pal().track);
         if self.live {
             if self.rtl {
-                frame.fill(&track(tx, x1), ACC);
+                frame.fill(&track(tx, x1), pal().acc);
             } else {
-                frame.fill(&track(x0, tx), ACC);
+                frame.fill(&track(x0, tx), pal().acc);
             }
         }
         let thumb = canvas::Path::circle(iced::Point::new(tx, y), 8.5);
-        frame.fill(&thumb, CARD);
+        frame.fill(&thumb, pal().card);
         frame.stroke(
             &thumb,
             canvas::Stroke::default()
-                .with_color(if self.live { ACC } else { TXT3 })
+                .with_color(if self.live { pal().acc } else { pal().txt3 })
                 .with_width(if self.live { 2.0 } else { 1.5 }),
         );
         vec![frame.into_geometry()]
@@ -1645,7 +2249,7 @@ impl canvas::Program<Msg> for Glyph {
                         }
                         b.close();
                     }),
-                    TXT3,
+                    pal().txt3,
                 );
             }
             // pen
@@ -1665,13 +2269,13 @@ impl canvas::Program<Msg> for Glyph {
                         }
                         b.close();
                     }),
-                    TXT3,
+                    pal().txt3,
                 );
             }
             // moon: a disc with the card's own colour laid over it
             2 => {
-                frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), TXT3);
-                frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), CARD);
+                frame.fill(&canvas::Path::circle(p(0.46, 0.52), w * 0.36), pal().txt3);
+                frame.fill(&canvas::Path::circle(p(0.64, 0.40), w * 0.34), pal().card);
             }
             // film: a frame with sprocket holes and a play mark, for the video screens
             5 => {
@@ -1682,7 +2286,7 @@ impl canvas::Program<Msg> for Glyph {
                     )
                 };
                 let tint = c(0xE9, 0xF1, 0xFE);
-                frame.fill(&rect(0.06, 0.16, 0.94, 0.84), ACC);
+                frame.fill(&rect(0.06, 0.16, 0.94, 0.84), pal().acc);
                 frame.fill(&rect(0.16, 0.26, 0.84, 0.74), tint);
                 for i in 0..3 {
                     let y = 0.22 + i as f32 * 0.20;
@@ -1697,7 +2301,7 @@ impl canvas::Program<Msg> for Glyph {
                         b.line_to(tri[2]);
                         b.close();
                     }),
-                    ACC,
+                    pal().acc,
                 );
             }
             // zap, accent: the same bolt on the soft-blue card
@@ -1718,12 +2322,12 @@ impl canvas::Program<Msg> for Glyph {
                         }
                         b.close();
                     }),
-                    ACC,
+                    pal().acc,
                 );
             }
             // check: a tick, in the accent
             8 => {
-                frame.fill(&canvas::Path::circle(p(0.5, 0.5), w * 0.5), ACC);
+                frame.fill(&canvas::Path::circle(p(0.5, 0.5), w * 0.5), pal().acc);
                 frame.stroke(
                     &canvas::Path::new(|b| {
                         b.move_to(p(0.27, 0.52));
@@ -1739,7 +2343,9 @@ impl canvas::Program<Msg> for Glyph {
             9 => {
                 frame.stroke(
                     &canvas::Path::circle(p(0.5, 0.5), w * 0.45),
-                    canvas::Stroke::default().with_color(LINE).with_width(1.2),
+                    canvas::Stroke::default()
+                        .with_color(pal().line)
+                        .with_width(1.2),
                 );
             }
             // shield outline for the address bar
@@ -1754,7 +2360,9 @@ impl canvas::Program<Msg> for Glyph {
                         b.line_to(p(0.1, 0.2));
                         b.close();
                     }),
-                    canvas::Stroke::default().with_color(GOOD).with_width(1.3),
+                    canvas::Stroke::default()
+                        .with_color(pal().good)
+                        .with_width(1.3),
                 );
             }
             // play triangle
@@ -1817,7 +2425,9 @@ impl canvas::Program<Msg> for Glyph {
                             }
                         }
                     }),
-                    canvas::Stroke::default().with_color(ACC).with_width(2.0),
+                    canvas::Stroke::default()
+                        .with_color(pal().acc)
+                        .with_width(2.0),
                 );
                 frame.fill(
                     &canvas::Path::new(|b| {
@@ -1826,18 +2436,84 @@ impl canvas::Program<Msg> for Glyph {
                         b.line_to(p(0.52, 0.34));
                         b.close();
                     }),
-                    ACC,
+                    pal().acc,
                 );
             }
             // folder: a tab and a body
             4 => {
                 frame.fill(
                     &canvas::Path::rectangle(p(0.06, 0.24), iced::Size::new(w * 0.34, h * 0.16)),
-                    TXT3,
+                    pal().txt3,
                 );
                 frame.fill(
                     &canvas::Path::rectangle(p(0.06, 0.34), iced::Size::new(w * 0.88, h * 0.52)),
-                    TXT3,
+                    pal().txt3,
+                );
+            }
+            // terminal: the sprite's #i-terminal (index.html:1280) - a chevron and a rule.
+            // The CLI reference's head tile is the only place the page uses it.
+            15 => {
+                let ink = c(0x1B, 0x70, 0xDB);
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.1667, 0.7083));
+                        b.line_to(p(0.4167, 0.5));
+                        b.line_to(p(0.1667, 0.2917));
+                        b.move_to(p(0.5, 0.7917));
+                        b.line_to(p(0.8333, 0.7917));
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.9),
+                );
+            }
+            // video: the sprite's #i-video (index.html:1270) - a camera body and the lens
+            // wedge beside it. Drawn from the reference's path data, not found in the set.
+            16 => {
+                let ink = c(0x1B, 0x70, 0xDB);
+                frame.stroke(
+                    &canvas::Path::rectangle(p(0.0833, 0.25), iced::Size::new(w * 0.5833, h * 0.5)),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.6667, 0.4167));
+                        b.line_to(p(0.9167, 0.2917));
+                        b.line_to(p(0.9167, 0.7083));
+                        b.line_to(p(0.6667, 0.5833));
+                        b.close();
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+            }
+            // package: the sprite's #i-package (index.html:1275) - the box, its lid crease and
+            // the spine down the front. Drawn from the reference's path data, not found.
+            17 => {
+                let ink = c(0x1B, 0x70, 0xDB);
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.875, 0.3333));
+                        b.line_to(p(0.5, 0.125));
+                        b.line_to(p(0.125, 0.3333));
+                        b.line_to(p(0.125, 0.6667));
+                        b.line_to(p(0.5, 0.875));
+                        b.line_to(p(0.875, 0.6667));
+                        b.close();
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.125, 0.3333));
+                        b.line_to(p(0.5, 0.5417));
+                        b.line_to(p(0.875, 0.3333));
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
+                );
+                frame.stroke(
+                    &canvas::Path::new(|b| {
+                        b.move_to(p(0.5, 0.5417));
+                        b.line_to(p(0.5, 0.875));
+                    }),
+                    canvas::Stroke::default().with_color(ink).with_width(1.7),
                 );
             }
             // magnet: a solid horseshoe with pale tips, so it reads as a magnet
@@ -1845,15 +2521,15 @@ impl canvas::Program<Msg> for Glyph {
                 let tile_bg = c(0xE8, 0xF0, 0xFD);
                 frame.fill(
                     &canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.66)),
-                    ACC,
+                    pal().acc,
                 );
                 frame.fill(
                     &canvas::Path::rectangle(p(0.64, 0.10), iced::Size::new(w * 0.22, h * 0.66)),
-                    ACC,
+                    pal().acc,
                 );
                 frame.fill(
                     &canvas::Path::rectangle(p(0.14, 0.48), iced::Size::new(w * 0.72, h * 0.28)),
-                    ACC,
+                    pal().acc,
                 );
                 frame.fill(
                     &canvas::Path::rectangle(p(0.14, 0.10), iced::Size::new(w * 0.22, h * 0.18)),
@@ -1897,13 +2573,15 @@ impl canvas::Program<Msg> for Ring {
         let r = bounds.width.min(bounds.height) / 2.0 - 3.0;
         frame.stroke(
             &canvas::Path::circle(ctr, r),
-            canvas::Stroke::default().with_width(4.0).with_color(TRACK),
+            canvas::Stroke::default()
+                .with_width(4.0)
+                .with_color(pal().track),
         );
         let steps = (self.value.clamp(0.0, 1.0) * 120.0).round() as i32;
         for i in 0..steps {
             let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 120.0) * std::f32::consts::TAU;
             let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
-            frame.fill(&canvas::Path::circle(p, 2.2), ACC);
+            frame.fill(&canvas::Path::circle(p, 2.2), pal().acc);
         }
         vec![frame.into_geometry()]
     }
@@ -1923,7 +2601,7 @@ fn ring_or(value: f32, label: String) -> Element<'static, Msg> {
             .height(Length::Fixed(44.0)),
     );
     let label = Element::from(
-        Container::new(txt_c(pct, 12.5, TXT))
+        Container::new(txt_c(pct, 12.5, pal().txt))
             .width(Length::Fixed(44.0))
             .height(Length::Fixed(44.0))
             .align_x(Alignment::Center)
@@ -1948,7 +2626,7 @@ fn brand_mark_sized(size: f32, _glyph: f32) -> Element<'static, Msg> {
     Element::from(
         canvas::Canvas::new(NavIcon {
             kind: 14,
-            color: ACC,
+            color: pal().acc,
         })
         .width(Length::Fixed(size))
         .height(Length::Fixed(size)),
@@ -1965,7 +2643,7 @@ fn menu_block() -> Element<'static, Msg> {
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(NAVY.into()),
+                background: Some(pal().navy.into()),
                 border: iced::border::rounded(8),
                 ..Default::default()
             }),
@@ -1974,17 +2652,21 @@ fn menu_block() -> Element<'static, Msg> {
 
 fn tab_pill(label: impl Into<String>, on: bool, pad_x: f32) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
-            .padding([7u16, pad_x as u16])
-            .style(move |_t: &Theme| container::Style {
-                background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
-                border: if on {
-                    iced::border::rounded(999).width(1.0).color(LINE)
-                } else {
-                    iced::border::rounded(999)
-                },
-                ..Default::default()
-            }),
+        Container::new(txt_c(
+            label.into(),
+            12.5,
+            if on { pal().txt } else { pal().txt2 },
+        ))
+        .padding([7u16, pad_x as u16])
+        .style(move |_t: &Theme| container::Style {
+            background: Some(if on { pal().card } else { Color::TRANSPARENT }.into()),
+            border: if on {
+                iced::border::rounded(999).width(1.0).color(pal().line)
+            } else {
+                iced::border::rounded(999)
+            },
+            ..Default::default()
+        }),
     )
 }
 
@@ -1999,28 +2681,32 @@ fn tab_pill_link(
     // `.navpills button.on` is a white pill with a hairline and a small shadow inside the
     // track; an inactive pill is transparent, so the track's own colour shows through.
     Element::from(
-        button(txt_c(label.into(), 12.5, if on { TXT } else { TXT2 }))
-            .padding([7u16, pad_x as u16])
-            .on_press(msg)
-            .style(move |_t: &Theme, _s| button::Style {
-                background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
-                text_color: if on { TXT } else { TXT2 },
-                border: if on {
-                    iced::border::rounded(999).width(1.0).color(LINE)
-                } else {
-                    iced::border::rounded(999)
-                },
-                shadow: if on {
-                    iced::Shadow {
-                        color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.10),
-                        offset: iced::Vector::new(0.0, 1.0),
-                        blur_radius: 2.0,
-                    }
-                } else {
-                    iced::Shadow::default()
-                },
-                ..Default::default()
-            }),
+        button(txt_c(
+            label.into(),
+            12.5,
+            if on { pal().txt } else { pal().txt2 },
+        ))
+        .padding([7u16, pad_x as u16])
+        .on_press(msg)
+        .style(move |_t: &Theme, _s| button::Style {
+            background: Some(if on { pal().card } else { Color::TRANSPARENT }.into()),
+            text_color: if on { pal().txt } else { pal().txt2 },
+            border: if on {
+                iced::border::rounded(999).width(1.0).color(pal().line)
+            } else {
+                iced::border::rounded(999)
+            },
+            shadow: if on {
+                iced::Shadow {
+                    color: Color::from_rgba(23.0 / 255.0, 35.0 / 255.0, 64.0 / 255.0, 0.10),
+                    offset: iced::Vector::new(0.0, 1.0),
+                    blur_radius: 2.0,
+                }
+            } else {
+                iced::Shadow::default()
+            },
+            ..Default::default()
+        }),
     )
 }
 
@@ -2029,13 +2715,13 @@ fn tab_pill_link(
 fn search_box(app: &App) -> Element<'static, Msg> {
     let query = app.edits.get("shell.search").cloned().unwrap_or_default();
     let btn = Element::from(
-        button(nav_icon(12, TXT3))
+        button(nav_icon(12, pal().txt3))
             .padding([7, 10])
             .on_press(Msg::SearchToggle)
             .style(|_t: &Theme, _s| button::Style {
                 background: Some(Color::TRANSPARENT.into()),
                 border: iced::border::rounded(8),
-                text_color: TXT3,
+                text_color: pal().txt3,
                 ..Default::default()
             }),
     );
@@ -2064,7 +2750,7 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(7.0))
             .height(Length::Fixed(7.0))
             .style(move |_t: &Theme| container::Style {
-                background: Some(if online { GOOD } else { ACC }.into()),
+                background: Some(if online { pal().good } else { pal().acc }.into()),
                 border: iced::border::rounded(99),
                 ..Default::default()
             }),
@@ -2078,10 +2764,10 @@ fn engine_pill(app: &App) -> Element<'static, Msg> {
         app.tr("t.engine-offline-retrying")
     };
     Element::from(
-        Container::new(row_of(vec![dot, txt_c(label, 11.5, ACC)], 6.0))
+        Container::new(row_of(vec![dot, txt_c(label, 11.5, pal().acc)], 6.0))
             .padding([6, 12])
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC_SOFT.into()),
+                background: Some(pal().acc_soft.into()),
                 border: iced::border::rounded(999),
                 ..Default::default()
             }),
@@ -2097,11 +2783,11 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             // The magnifier is not here: search_box paints the one search affordance,
             // and a second glyph beside the window controls told the window there were
             // two places to type.
-            txt_c("–", 14.0, TXT3),
+            txt_c("–", 14.0, pal().txt3),
             gap(10.0),
-            txt_c("▢", 13.0, TXT3),
+            txt_c("▢", 13.0, pal().txt3),
             gap(10.0),
-            txt_c("✕", 13.0, TXT3),
+            txt_c("✕", 13.0, pal().txt3),
         ],
         4.0,
     );
@@ -2129,7 +2815,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             ))
             .padding(4)
             .style(|_t: &Theme| container::Style {
-                background: Some(PILLS_BG.into()),
+                background: Some(pal().pills_bg.into()),
                 border: iced::border::rounded(999),
                 ..Default::default()
             }),
@@ -2145,7 +2831,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
         gap(10.0),
         brand_mark(),
         gap(9.0),
-        bold(BRAND, 14.5, TXT),
+        bold(BRAND, 14.5, pal().title_ink),
         gap(10.0),
     ];
     if !narrow {
@@ -2186,7 +2872,7 @@ fn titlebar(app: &App) -> Element<'static, Msg> {
             .padding([0, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
+                background: Some(pal().title_bg.into()),
                 ..Default::default()
             }),
     )
@@ -2298,12 +2984,12 @@ fn bar_item(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Element<
             order(
                 rtl,
                 vec![
-                    bar_glyph(icon, BAR_INK),
+                    bar_glyph(icon, pal().bar_ink),
                     Element::from(
                         text(label.clone())
                             .size(12.5)
                             .font(font_for(&label))
-                            .color(BAR_INK)
+                            .color(pal().bar_ink)
                             .shaping(Shaping::Advanced)
                             .wrapping(text::Wrapping::None),
                     ),
@@ -2326,7 +3012,7 @@ fn bar_item(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Element<
             text_color: if matches!(status, button::Status::Hovered | button::Status::Pressed) {
                 Color::WHITE
             } else {
-                BAR_INK
+                pal().bar_ink
             },
             border: iced::border::rounded(9),
             ..Default::default()
@@ -2361,7 +3047,7 @@ fn bar_item_pri(rtl: bool, icon: u8, label: impl Into<String>, msg: Msg) -> Elem
             background: Some(
                 match status {
                     button::Status::Hovered | button::Status::Pressed => c(0x3B, 0x84, 0xE8),
-                    _ => ACC,
+                    _ => pal().acc,
                 }
                 .into(),
             ),
@@ -2407,7 +3093,7 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
                 ))
                 .padding([8, 14])
                 .style(|_t: &Theme| container::Style {
-                    background: Some(NAVY.into()),
+                    background: Some(pal().navy.into()),
                     border: iced::border::rounded(14),
                     ..Default::default()
                 }),
@@ -2438,7 +3124,7 @@ fn bottombar(app: &App) -> Element<'static, Msg> {
         Container::new(row_of(items, 4.0))
             .padding(8)
             .style(|_t: &Theme| container::Style {
-                background: Some(NAVY.into()),
+                background: Some(pal().navy.into()),
                 border: iced::border::rounded(14),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(10.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.28),
@@ -2548,7 +3234,7 @@ fn hero_speed(app: &App) -> Element<'static, Msg> {
             .padding(14)
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(NAVY.into()),
+                background: Some(pal().navy.into()),
                 border: iced::border::rounded(R_LG),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(10.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.28),
@@ -2656,15 +3342,15 @@ fn hero_add(app: &App) -> Element<'static, Msg> {
                 .width(Length::Fill)
                 .height(Length::Fixed(96.0))
                 .style(|_t: &Theme| container::Style {
-                    background: Some(c(0xFB, 0xFC, 0xFE).into()),
-                    border: iced::border::rounded(R_MD),
+                    background: Some(pal().surface3.into()),
+                    border: iced::border::rounded(r_md()),
                     ..Default::default()
                 }),
         ),
         Element::from(
             canvas::Canvas::new(DashOutline {
                 color: c(0xC7, 0xD0, 0xE2),
-                radius: R_MD,
+                radius: r_md(),
                 width: 1.5,
             })
             .width(Length::Fill)
@@ -2673,8 +3359,8 @@ fn hero_add(app: &App) -> Element<'static, Msg> {
         Element::from(
             Container::new(col_of(
                 vec![
-                    bold(app.tr("t.drop-a-link-magnet-or-torrent"), 12.5, TXT),
-                    txt_c(app.tr("t.or-paste-with-ctrl-v"), 11.0, TXT3),
+                    bold(app.tr("t.drop-a-link-magnet-or-torrent"), 12.5, pal().txt),
+                    txt_c(app.tr("t.or-paste-with-ctrl-v"), 11.0, pal().txt3),
                 ],
                 3.0,
             ))
@@ -2707,7 +3393,7 @@ fn toggle(on: bool) -> Element<'static, Msg> {
             .width(Length::Fixed(18.0))
             .height(Length::Fixed(18.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
+                background: Some(pal().card.into()),
                 border: iced::border::rounded(99),
                 ..Default::default()
             }),
@@ -2719,7 +3405,7 @@ fn toggle(on: bool) -> Element<'static, Msg> {
             .padding(2)
             .align_x(if on { Alignment::End } else { Alignment::Start })
             .style(move |_t: &Theme| container::Style {
-                background: Some(if on { ACC } else { TRACK }.into()),
+                background: Some(if on { pal().acc } else { pal().track }.into()),
                 border: iced::border::rounded(99),
                 ..Default::default()
             }),
@@ -2764,9 +3450,9 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
                         ring_or(0.0, "—".to_string()),
                         col_of(
                             vec![
-                                bold(free, 15.0, TXT),
+                                bold(free, 15.0, pal().txt),
                                 // with no reading the reference prints a dash, not the caption
-                                txt_c(caption, 10.5, TXT3),
+                                txt_c(caption, 10.5, pal().txt3),
                             ],
                             2.0,
                         ),
@@ -2778,7 +3464,7 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        txt_c(app.tr("t.speed-limit"), 12.0, TXT2),
+                        txt_c(app.tr("t.speed-limit"), 12.0, pal().txt2),
                         filler(),
                         toggle(false),
                     ],
@@ -2790,7 +3476,7 @@ fn hero_disk(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        txt_c(app.tr("t.clipboard-monitor"), 12.0, TXT2),
+                        txt_c(app.tr("t.clipboard-monitor"), 12.0, pal().txt2),
                         filler(),
                         toggle(false),
                     ],
@@ -2815,8 +3501,8 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC.into()),
-                border: iced::border::rounded(R_MD),
+                background: Some(pal().acc.into()),
+                border: iced::border::rounded(r_md()),
                 ..Default::default()
             }),
     );
@@ -2824,8 +3510,8 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
     let mut control = button(act_icon(action))
         .padding(0)
         .style(|_t: &Theme, _s| button::Style {
-            background: Some(CHIP_BG.into()),
-            text_color: TXT3,
+            background: Some(pal().chip_bg.into()),
+            text_color: pal().txt3,
             border: iced::border::rounded(99),
             ..Default::default()
         });
@@ -2841,7 +3527,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
         // The card's chip is the lower-case word the reference's card template writes
         // (`<span class="achip acc">resumable</span>`), which is `t.resumable-2`; `t.resumable`
         // is the capitalised label other rows in the reference use.
-        chips.push(chip(app.tr("t.resumable-2"), Some(ACC)));
+        chips.push(chip(app.tr("t.resumable-2"), Some(pal().acc)));
     }
     chips.push(chip(app.tr_n("unit.parts", item.parts as u64), None));
 
@@ -2855,12 +3541,12 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                         bold(
                             ltr_run(&ellipsis(&item.name, card_chars(app, 7.0, 120.0))),
                             13.0,
-                            TXT,
+                            pal().txt,
                         ),
                         txt_c(
                             ellipsis(&item.host, card_chars(app, 5.6, 120.0)),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     1.0,
@@ -2878,7 +3564,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                 ring(item.progress),
                 col_of(
                     vec![
-                        bold(fmt_speed(item.speed_bps), 15.0, TXT),
+                        bold(fmt_speed(item.speed_bps), 15.0, pal().txt),
                         txt_c(
                             tf(
                                 app,
@@ -2889,7 +3575,7 @@ fn active_card(app: &App, item: &Item) -> Element<'static, Msg> {
                                 ],
                             ),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     1.0,
@@ -2929,7 +3615,7 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC.into()),
+                background: Some(pal().acc.into()),
                 border: iced::border::rounded(9),
                 ..Default::default()
             }),
@@ -2938,8 +3624,8 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
     let mut control = button(act_icon(action))
         .padding(0)
         .style(|_t: &Theme, _s| button::Style {
-            background: Some(CHIP_BG.into()),
-            text_color: TXT3,
+            background: Some(pal().chip_bg.into()),
+            text_color: pal().txt3,
             border: iced::border::rounded(99),
             ..Default::default()
         });
@@ -2965,21 +3651,21 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
                 badge,
                 col_of(
                     vec![
-                        bold(ltr_run(&item.name), 12.0, TXT),
+                        bold(ltr_run(&item.name), 12.0, pal().txt),
                         // The card's own facts, on the line under the name so the row stays one
                         // line wide: host, how far along, and the size the bar is measuring.
-                        txt_c(sub, 10.5, TXT3),
+                        txt_c(sub, 10.5, pal().txt3),
                     ],
                     0.0,
                 ),
                 filler(),
                 if item.resumable {
-                    chip(app.tr("t.resumable"), Some(ACC))
+                    chip(app.tr("t.resumable"), Some(pal().acc))
                 } else {
                     Element::from(text(" "))
                 },
                 chip(app.tr_n("unit.parts", item.parts as u64), None),
-                txt_c(fmt_speed(item.speed_bps), 11.5, TXT2),
+                txt_c(fmt_speed(item.speed_bps), 11.5, pal().txt2),
                 Element::from(control),
             ],
         ),
@@ -2993,8 +3679,8 @@ fn active_row(app: &App, item: &Item) -> Element<'static, Msg> {
         .padding(10)
         .width(Length::Fill)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
             shadow: card_shadow(),
             ..Default::default()
         }),
@@ -3031,13 +3717,13 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
             button(txt_c(
                 text_label,
                 11.5,
-                if on { Color::WHITE } else { TXT2 },
+                if on { Color::WHITE } else { pal().txt2 },
             ))
             .padding([6, 12])
             .on_press(Msg::Filter(f))
             .style(move |_t: &Theme, _s| button::Style {
-                background: Some(if on { NAVY } else { CHIP_BG }.into()),
-                text_color: if on { Color::WHITE } else { TXT2 },
+                background: Some(if on { pal().navy } else { pal().chip_bg }.into()),
+                text_color: if on { Color::WHITE } else { pal().txt2 },
                 border: iced::border::rounded(999),
                 ..Default::default()
             }),
@@ -3050,7 +3736,7 @@ fn queue_panel(app: &App) -> Element<'static, Msg> {
             // mirrors the row, so English reads Queued at the left and Arabic at the right.
             // English is the unmirrored case; do not "fix" the English row.
             row_of(order(app.rtl(), chips), 6.0),
-            txt_c(app.tr("empty.filter"), 12.0, TXT3),
+            txt_c(app.tr("empty.filter"), 12.0, pal().txt3),
         ],
         10.0,
     ))
@@ -3061,17 +3747,17 @@ fn category_panel(app: &App) -> Element<'static, Msg> {
     let total: u64 = cats.iter().map(|(_, n)| *n).sum::<u64>().max(1);
     let mut rows: Vec<Element<'static, Msg>> = Vec::new();
     if cats.is_empty() {
-        rows.push(txt_c(app.tr("t.empty-cats"), 12.0, TXT3));
+        rows.push(txt_c(app.tr("t.empty-cats"), 12.0, pal().txt3));
     }
     for (name, n) in cats {
         rows.push(row_of(
             vec![
                 fixed(
-                    txt_c(name_for(app, NameSpace::Category, &name), 11.5, TXT2),
+                    txt_c(name_for(app, NameSpace::Category, &name), 11.5, pal().txt2),
                     90.0,
                 ),
                 wide(pbar(n as f32 / total as f32)),
-                txt_c(n.to_string(), 11.5, TXT3),
+                txt_c(n.to_string(), 11.5, pal().txt3),
             ],
             6.0,
         ));
@@ -3090,13 +3776,13 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
             Container::new(txt_c(
                 format!("⚠  {}", app.tr("t.eng-err-offline")),
                 12.0,
-                BAD,
+                pal().bad,
             ))
             .padding([9, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(BAD_SOFT.into()),
-                border: iced::border::rounded(R_MD)
+                background: Some(pal().bad_soft.into()),
+                border: iced::border::rounded(r_md())
                     .width(1.0)
                     .color(c(0xF3, 0xC9, 0xC9)),
                 ..Default::default()
@@ -3139,7 +3825,10 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
     body = body.push(hero);
 
     body = body.push(row_of(
-        order(app.rtl(), vec![bold(app.tr("t.active-now"), 13.5, TXT)]),
+        order(
+            app.rtl(),
+            vec![bold(app.tr("t.active-now"), 13.5, pal().txt)],
+        ),
         0.0,
     ));
 
@@ -3159,7 +3848,7 @@ fn dashboard(app: &App) -> Element<'static, Msg> {
         .collect();
 
     if shown.is_empty() {
-        body = body.push(card(txt_c(app.tr("empty.downloads"), 12.0, TXT3)));
+        body = body.push(card(txt_c(app.tr("empty.downloads"), 12.0, pal().txt3)));
     } else if !app.layout_cards {
         // body.compact-layout: one column, and each card's middle row laid flat, so the rows
         // are tighter without dropping anything the card shows.
@@ -3387,6 +4076,7 @@ impl App {
             menu: false,
             langsub: false,
             layout_cards: true,
+            torrent_content: TorrentContent::default(),
             pick_mode: 0,
             pick_dir: String::new(),
             pick_entries: Vec::new(),
@@ -3467,12 +4157,29 @@ impl App {
         {
             "1" => app.dialog = Some(Dialog::Url),
             "2" => app.dialog = Some(Dialog::Torrent),
-            "3" => app.dialog = Some(Dialog::Content),
+            "3" => {
+                // The picker's rows come from the source's probe. The harness has no file to
+                // choose, so it asks the same call the picker makes.
+                if let Ok(c) = app.src.probe_torrent_file("") {
+                    app.torrent_content = c;
+                }
+                app.dialog = Some(Dialog::Content);
+            }
             "5" => app.dialog = Some(Dialog::VideoInfo),
             "6" => app.dialog = Some(Dialog::Grabber),
             "11" => {
                 app.dialog = Some(Dialog::Scheduler);
                 sched_load(&mut app);
+            }
+            // The .torrent file picker, on a folder the harness names: the screen a person
+            // reaches from the torrent dialog's Choose .torrent file… 12 is the minimon's.
+            "25" => {
+                app.pick_mode = 6;
+                app.pick_dir =
+                    std::env::var("AFRAIM72_PICK_DIR").unwrap_or_else(|_| ".".to_string());
+                app.pick_name.clear();
+                pick_read(&mut app);
+                app.dialog = Some(Dialog::Picker);
             }
             "9" => {
                 app.pd_item = app.items.first().map(|i| i.id.clone());
@@ -3739,7 +4446,15 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
         Msg::Filter(f) => app.filter = f,
         Msg::TogglePause(id, paused) => {
             if let Err(e) = app.src.set_paused(&id, paused) {
-                app.notice = Some((true, e));
+                let size = app
+                    .items
+                    .iter()
+                    .find(|i| i.id == id)
+                    .map(|i| human_bytes(i.size))
+                    .unwrap_or_default();
+                if !changed_from_range(app, &e, &size) {
+                    app.notice = Some((true, e));
+                }
             }
             app.refresh();
         }
@@ -4031,6 +4746,53 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             }
         }
         Msg::OpenSettings => open_settings(app),
+        Msg::SetTheme(id) => {
+            // Written straight through settingsWrite rather than through `write_patch`: the
+            // reference saves a theme the moment it is pressed (`persist("theme", name)`), so
+            // Cancel must not take it back the way it takes a dialog field back.
+            match app.src.rpc(
+                "settingsWrite",
+                serde_json::json!({ "patch": { "theme": id } }),
+            ) {
+                Ok(_) => {
+                    app.refresh();
+                    let label = app.tr(theme_def(&id).label);
+                    app.notice = Some((false, tf(app, "t.theme-applied-live", &[("{0}", &label)])));
+                }
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
+        Msg::SetLook(id) => {
+            // `applyLook` saves the look on press (`persist("look", name)`), so this writes
+            // straight through settingsWrite for the same reason the theme does.
+            match app.src.rpc(
+                "settingsWrite",
+                serde_json::json!({ "patch": { "look": id } }),
+            ) {
+                Ok(_) => {
+                    app.refresh();
+                    // `toast(... [name.charAt(0).toUpperCase(), name.slice(1),
+                    // (name==="d3"?" (3D)":"")])` — the sentence splits the name across
+                    // {0}{1} and d3 carries the reference's own "(3D)" after it.
+                    let mut cs = id.chars();
+                    let first = cs
+                        .next()
+                        .map(|c| c.to_uppercase().collect::<String>())
+                        .unwrap_or_default();
+                    let rest: String = cs.collect();
+                    let suffix = if id == "d3" { " (3D)" } else { "" };
+                    app.notice = Some((
+                        false,
+                        tf(
+                            app,
+                            "t.look-applied-live-preference-saved",
+                            &[("{0}", &first), ("{1}", &rest), ("{2}", suffix)],
+                        ),
+                    ));
+                }
+                Err(e) => app.notice = Some((true, e)),
+            }
+        }
         Msg::SetPage(p) => {
             app.set_page = p;
             app.set_text = String::new();
@@ -4423,7 +5185,25 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
             app.menu = false;
             app.dialog = Some(Dialog::Torrent);
         }
-        Msg::OpenContent => app.dialog = Some(Dialog::Content),
+        Msg::OpenContent => {
+            // Where a harness asks for the picker directly, it is the same probe the file
+            // picker makes: the dialog shows what the source says, never a sample.
+            if let Ok(c) = app.src.probe_torrent_file("") {
+                app.torrent_content = c;
+            }
+            app.dialog = Some(Dialog::Content);
+        }
+        Msg::TorrentPick => {
+            app.menu = false;
+            app.pick_mode = 6;
+            app.pick_err.clear();
+            app.pick_dir = std::env::var("USERPROFILE")
+                .or_else(|_| std::env::var("HOME"))
+                .unwrap_or_else(|_| ".".to_string());
+            app.pick_name.clear();
+            pick_read(app);
+            app.dialog = Some(Dialog::Picker);
+        }
         Msg::SaveAsBrowse => {
             app.notice = Some((false, app.tr("t.save-as-file-dialog-prototype")));
         }
@@ -4558,6 +5338,7 @@ fn update(app: &mut App, message: Msg) -> Task<Msg> {
 }
 
 fn view(app: &App) -> Element<'_, Msg> {
+    sync_theme(app);
     let body: Element<'static, Msg> = match app.screen {
         Screen::Downloads => dashboard(app),
     };
@@ -4604,7 +5385,7 @@ fn view(app: &App) -> Element<'_, Msg> {
         // `.appbody`'s colour, on the whole column: the page and the bar's own row are one
         // surface in the reference, and the window card behind them is white.
         .style(|_t: &Theme| container::Style {
-            background: Some(BG.into()),
+            background: Some(pal().bg.into()),
             ..Default::default()
         }),
     );
@@ -4629,8 +5410,8 @@ fn view(app: &App) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_WIN).width(1.0).color(LINE),
+                background: Some(pal().title_bg.into()),
+                border: iced::border::rounded(R_WIN).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.16),
                     offset: iced::Vector::new(0.0, 14.0),
@@ -4661,7 +5442,7 @@ fn view(app: &App) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(BG.into()),
+                background: Some(pal().bg.into()),
                 ..Default::default()
             }),
     )
@@ -4690,10 +5471,10 @@ fn pick_read(app: &mut App) {
     app.pick_entries.clear();
     match std::fs::read_dir(&app.pick_dir) {
         Ok(rd) => {
-            let want = if app.pick_mode == 1 || app.pick_mode == 3 {
-                ".ef2"
-            } else {
-                ".a72list"
+            let want = match app.pick_mode {
+                1 | 3 => ".ef2",
+                6 => ".torrent",
+                _ => ".a72list",
             };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
@@ -4763,6 +5544,19 @@ fn pick_go(app: &mut App) {
         }
         app.path = dir;
         app.dialog = Some(Dialog::Content);
+        return;
+    }
+    // The torrent dialog's "Choose .torrent file…": the document is read through the source
+    // and the picker shows what the engine says is inside it. Nothing is added here.
+    if app.pick_mode == 6 {
+        let path = path.display().to_string();
+        match app.src.probe_torrent_file(&path) {
+            Ok(content) => {
+                app.torrent_content = content;
+                app.dialog = Some(Dialog::Content);
+            }
+            Err(e) => app.pick_err = e,
+        }
         return;
     }
     if app.pick_mode >= 2 {
@@ -4835,24 +5629,33 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         0 | 1 => "t.import-list",
         3 => "t.export-ef2",
         4 | 5 => "t.choose-folder",
+        6 => "t.choose-torrent-file",
         _ => "t.export-list-a72list",
     };
     let confirm_key = match app.pick_mode {
-        4 | 5 => "t.ok",
+        4..=6 => "t.ok",
         0 | 1 => "t.import",
         _ => "t.export",
     };
     let mut body: Vec<Element<'static, Msg>> = vec![
-        bold(app.tr(title), 15.5, TXT),
+        bold(app.tr(title), 15.5, pal().txt),
         row_of(
             order(
                 app.rtl(),
                 vec![
-                    Element::from(
-                        Container::new(txt_c(ltr_run(&app.pick_dir), 11.0, TXT2))
-                            .width(Length::Fill),
-                    ),
+                    // The up button sits at the reading edge and the folder fills towards it:
+                    // in an Arabic window the path belongs on the right, with the button at the
+                    // same edge the list starts from.
                     btn("\u{2191}", false, Msg::PickUp),
+                    Element::from(
+                        Container::new(txt_c(ltr_run(&app.pick_dir), 11.0, pal().txt2))
+                            .width(Length::Fill)
+                            .align_x(if app.rtl() {
+                                Alignment::End
+                            } else {
+                                Alignment::Start
+                            }),
+                    ),
                 ],
             ),
             8.0,
@@ -4873,14 +5676,14 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        txt_c("\u{25b8}", 11.0, TXT3),
-                        txt_c(name.clone(), 12.0, TXT),
+                        txt_c("\u{25b8}", 11.0, pal().txt3),
+                        txt_c(name.clone(), 12.0, pal().txt),
                     ],
                 ),
                 8.0,
             )
         } else {
-            Element::from(txt_c(name.clone(), 12.0, TXT2))
+            Element::from(txt_c(name.clone(), 12.0, pal().txt2))
         };
         let msg = if *is_dir {
             Msg::PickInto(name.clone())
@@ -4902,8 +5705,8 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fill)
             .on_press(msg)
             .style(|_t: &Theme, _s| button::Style {
-                background: Some(CARD.into()),
-                text_color: TXT,
+                background: Some(pal().card.into()),
+                text_color: pal().txt,
                 border: iced::border::rounded(8),
                 ..Default::default()
             }),
@@ -4917,7 +5720,7 @@ fn picker_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fill)
         .padding(6)
         .style(|_t: &Theme| container::Style {
-            border: iced::border::rounded(10).width(1.0).color(LINE),
+            border: iced::border::rounded(10).width(1.0).color(pal().line),
             ..Default::default()
         }),
     ));
@@ -4975,7 +5778,7 @@ fn dialog_layer(app: &App) -> Element<'static, Msg> {
 
 fn field(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
-        Container::new(bold(app.tr(key), 11.0, TXT2))
+        Container::new(bold(app.tr(key), 11.0, pal().txt2))
             .width(Length::Fill)
             .align_x(if app.rtl() {
                 Alignment::End
@@ -5011,19 +5814,27 @@ fn input_enter(
         field
             .padding(12)
             .size(12)
+            // iced lays a field's text out from the left whatever the language, so an Arabic
+            // placeholder - and the Arabic a person types into it - sat against the wrong edge.
+            // The value and the placeholder follow the reading edge together.
+            .align_x(if app.rtl() {
+                Alignment::End
+            } else {
+                Alignment::Start
+            })
             .width(Length::Fill)
             .style(|_t: &Theme, status| {
                 let focused = matches!(status, text_input::Status::Focused { .. });
                 text_input::Style {
-                    background: CARD.into(),
+                    background: pal().card.into(),
                     border: iced::border::rounded(R_SM).width(1.0).color(if focused {
-                        ACC
+                        pal().acc
                     } else {
-                        LINE
+                        pal().line
                     }),
-                    icon: TXT3,
-                    placeholder: TXT3,
-                    value: TXT,
+                    icon: pal().txt3,
+                    placeholder: pal().txt3,
+                    value: pal().txt,
                     selection: c(0xBF, 0xD4, 0xF7),
                 }
             }),
@@ -5035,7 +5846,11 @@ fn select_row(app: &App, value: String) -> Element<'static, Msg> {
     let inner = row_of(
         order(
             app.rtl(),
-            vec![txt_c(value, 12.0, TXT), filler(), txt_c("⌄", 12.0, TXT3)],
+            vec![
+                txt_c(value, 12.0, pal().txt),
+                filler(),
+                txt_c("⌄", 12.0, pal().txt3),
+            ],
         ),
         6.0,
     );
@@ -5044,8 +5859,8 @@ fn select_row(app: &App, value: String) -> Element<'static, Msg> {
             .padding([8, 10])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5062,9 +5877,9 @@ fn prio_chip(app: &App, value: String) -> Element<'static, Msg> {
             order(
                 app.rtl(),
                 vec![
-                    bold(value, 11.0, TXT2),
+                    bold(value, 11.0, pal().txt2),
                     filler(),
-                    txt_c("\u{2304}", 9.0, TXT3),
+                    txt_c("\u{2304}", 9.0, pal().txt3),
                 ],
             ),
             6.0,
@@ -5073,7 +5888,7 @@ fn prio_chip(app: &App, value: String) -> Element<'static, Msg> {
         .width(Length::Fill)
         .padding([2, 8])
         .style(|_t: &Theme| container::Style {
-            background: Some(CHIP_BG.into()),
+            background: Some(pal().chip_bg.into()),
             border: iced::border::rounded(R_SM),
             ..Default::default()
         }),
@@ -5085,7 +5900,7 @@ fn prio_chip(app: &App, value: String) -> Element<'static, Msg> {
 /// window cannot offer.
 fn fixed_row(app: &App, value: String) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(value, 12.0, TXT))
+        Container::new(txt_c(value, 12.0, pal().txt))
             .padding([8, 10])
             .width(Length::Fill)
             .align_x(if app.rtl() {
@@ -5094,8 +5909,8 @@ fn fixed_row(app: &App, value: String) -> Element<'static, Msg> {
                 Alignment::Start
             })
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5105,13 +5920,13 @@ fn fixed_row(app: &App, value: String) -> Element<'static, Msg> {
 /// answers nothing is worse than one that says what it is.
 fn square_button(glyph: &str, msg: Msg) -> Element<'static, Msg> {
     Element::from(
-        button(txt_c(glyph.to_string(), 13.0, TXT2))
+        button(txt_c(glyph.to_string(), 13.0, pal().txt2))
             .padding([6, 12])
             .on_press(msg)
             .style(|_t: &Theme, _s| button::Style {
-                background: Some(CARD.into()),
-                text_color: TXT2,
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                text_color: pal().txt2,
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5123,9 +5938,9 @@ fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 glyph(mark),
-                txt_c(app.tr(key), 12.5, TXT),
+                txt_c(app.tr(key), 12.5, pal().txt),
                 filler(),
-                txt_c("⌄", 12.0, TXT3),
+                txt_c("⌄", 12.0, pal().txt3),
             ],
         ),
         7.0,
@@ -5135,8 +5950,8 @@ fn collapse_row(app: &App, mark: u8, key: &str) -> Element<'static, Msg> {
             .padding([12, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5153,22 +5968,22 @@ fn chain_icon() -> Element<'static, Msg> {
     // is what makes it read as a chain rather than as two circles.
     let ring = || {
         Element::from(
-            Container::new(txt_c("", 1.0, ACC))
+            Container::new(txt_c("", 1.0, pal().acc))
                 .width(Length::Fixed(13.0))
                 .height(Length::Fixed(17.0))
                 .style(|_t: &Theme| container::Style {
                     background: None,
-                    border: iced::border::rounded(6.5).width(2.0).color(ACC),
+                    border: iced::border::rounded(6.5).width(2.0).color(pal().acc),
                     ..Default::default()
                 }),
         )
     };
     let bar = Element::from(
-        Container::new(txt_c("", 1.0, ACC))
+        Container::new(txt_c("", 1.0, pal().acc))
             .width(Length::Fixed(5.0))
             .height(Length::Fixed(2.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC.into()),
+                background: Some(pal().acc.into()),
                 ..Default::default()
             }),
     );
@@ -5203,8 +6018,8 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC.into()),
-                border: iced::border::rounded(R_MD),
+                background: Some(pal().acc.into()),
+                border: iced::border::rounded(r_md()),
                 ..Default::default()
             }),
     );
@@ -5212,8 +6027,8 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
         Container::new(col_of(
             vec![
                 tile,
-                txt_c("—", 13.0, TXT3),
-                txt_c(app.tr("t.not-probed-yet"), 10.5, TXT3),
+                txt_c("—", 13.0, pal().txt3),
+                txt_c(app.tr("t.not-probed-yet"), 10.5, pal().txt3),
             ],
             10.0,
         ))
@@ -5221,8 +6036,8 @@ fn probe_panel(app: &App) -> Element<'static, Msg> {
         .padding(14)
         .align_x(Alignment::Center)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -5257,23 +6072,23 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                 tile,
                 col_of(
                     vec![
-                        bold(app.tr("t.add-torrent-magnet-2"), 14.0, TXT),
+                        bold(app.tr("t.add-torrent-magnet-2"), 14.0, pal().txt),
                         txt_c(
                             app.tr("t.bittorrent-engine-a-magnet-link-or-a-torrent-fil"),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     2.0,
                 ),
                 filler(),
                 Element::from(
-                    button(txt_c("\u{2715}", 13.0, TXT3))
+                    button(txt_c("\u{2715}", 13.0, pal().txt3))
                         .padding([4, 7])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
@@ -5294,15 +6109,15 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                 .style(|_t: &Theme, status| {
                     let focused = matches!(status, text_input::Status::Focused { .. });
                     text_input::Style {
-                        background: CARD.into(),
+                        background: pal().card.into(),
                         border: iced::border::rounded(R_SM).width(1.0).color(if focused {
-                            ACC
+                            pal().acc
                         } else {
-                            LINE
+                            pal().line
                         }),
-                        icon: TXT3,
-                        placeholder: TXT3,
-                        value: TXT,
+                        icon: pal().txt3,
+                        placeholder: pal().txt3,
+                        value: pal().txt,
                         selection: c(0xBF, 0xD4, 0xF7),
                     }
                 }),
@@ -5312,19 +6127,19 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
     );
 
     let choose = Element::from(
-        button(txt_c(app.tr("t.choose-torrent-file"), 11.5, TXT2))
+        button(txt_c(app.tr("t.choose-torrent-file"), 11.5, pal().txt2))
             .padding([7, 12])
-            .on_press(Msg::OpenContent)
+            .on_press(Msg::TorrentPick)
             .style(|_t: &Theme, _s| button::Style {
-                background: Some(CHIP_BG.into()),
-                text_color: TXT2,
+                background: Some(pal().chip_bg.into()),
+                text_color: pal().txt2,
                 border: iced::border::rounded(R_SM),
                 ..Default::default()
             }),
     );
     let body = col_of(
         vec![
-            bold(app.tr("t.magnet-link-or-torrent-file"), 11.0, TXT2),
+            bold(app.tr("t.magnet-link-or-torrent-file"), 11.0, pal().txt2),
             area,
             row_of(
                 order(
@@ -5337,7 +6152,7 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                             app.tr("t.the-engine-reads-the-file-a-magnet-is-passed-as")
                                 .to_uppercase(),
                             9.5,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                 ),
@@ -5353,16 +6168,25 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
                 .width(Length::Fill)
                 .height(Length::Fixed(1.0))
                 .style(|_t: &Theme| container::Style {
-                    background: Some(LINE.into()),
+                    background: Some(pal().line.into()),
                     ..Default::default()
                 }),
         )
     };
 
+    // The old page's footer carries "Choose files…" beside Add, and it opens the content
+    // picker for the document this dialog holds. Until a .torrent file has been read there is
+    // nothing to show, so the control is grey rather than live and opening an empty dialog.
+    let choose_files = if app.torrent_content.files.is_empty() {
+        btn_off(app.tr("torrent.add.choose_files"))
+    } else {
+        btn(app.tr("torrent.add.choose_files"), false, Msg::OpenContent)
+    };
     let footer = row_of(
         order(
             app.rtl(),
             vec![
+                choose_files,
                 filler(),
                 btn("+  ".to_string() + &app.tr("t.add"), true, Msg::TorrentGo),
                 btn(app.tr("t.cancel"), false, Msg::CloseDialog),
@@ -5376,8 +6200,8 @@ fn add_torrent_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(660.0))
             .padding(18)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -5392,8 +6216,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         |inner: Element<'static, Msg>| {
             Element::from(Container::new(inner).width(Length::Fill).padding(10).style(
                 |_t: &Theme| container::Style {
-                    background: Some(CARD.into()),
-                    border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                    background: Some(pal().card.into()),
+                    border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                     ..Default::default()
                 },
             ))
@@ -5402,7 +6226,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         row_of(
             order(
                 app.rtl(),
-                vec![bold(title, 12.5, TXT), filler(), txt_c(cap, 10.5, TXT3)],
+                vec![
+                    bold(title, 12.5, pal().txt),
+                    filler(),
+                    txt_c(cap, 10.5, pal().txt3),
+                ],
             ),
             8.0,
         )
@@ -5412,7 +6240,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
     };
     let kv = |k: String, v: Element<'static, Msg>| {
         row_of(
-            order(app.rtl(), vec![txt_c(k, 11.0, TXT3), boxed(v, 210.0)]),
+            order(app.rtl(), vec![txt_c(k, 11.0, pal().txt3), boxed(v, 210.0)]),
             8.0,
         )
     };
@@ -5427,14 +6255,14 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        txt_c(app.tr("t.torrent-management-mode"), 11.0, TXT2),
+                        txt_c(app.tr("t.torrent-management-mode"), 11.0, pal().txt2),
                         filler(),
                         boxed(select_row(app, app.tr("t.manual")), 130.0),
                     ],
                 ),
                 8.0,
             ),
-            txt_c(app.tr("t.save-at"), 11.0, TXT2),
+            txt_c(app.tr("t.save-at"), 11.0, pal().txt2),
             row_of(
                 order(
                     app.rtl(),
@@ -5473,7 +6301,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         Element::from(
                             Container::new(col_of(
                                 vec![
-                                    txt_c(app.tr("t.category"), 11.0, TXT2),
+                                    txt_c(app.tr("t.category"), 11.0, pal().txt2),
                                     // The reference picks t.games as its selected option.
                                     select_row(app, app.tr("t.games")),
                                 ],
@@ -5483,7 +6311,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         ),
                         col_of(
                             vec![
-                                txt_c(app.tr("t.tags"), 11.0, TXT2),
+                                txt_c(app.tr("t.tags"), 11.0, pal().txt2),
                                 row_of(
                                     order(
                                         app.rtl(),
@@ -5523,7 +6351,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                 order(
                                     app.rtl(),
                                     vec![
-                                        txt_c(app.tr("t.stop-condition"), 11.0, TXT2),
+                                        txt_c(app.tr("t.stop-condition"), 11.0, pal().txt2),
                                         boxed(select_row(app, app.tr("t.none")), 110.0),
                                     ],
                                 ),
@@ -5573,7 +6401,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        txt_c(app.tr("t.content-layout"), 11.0, TXT2),
+                        txt_c(app.tr("t.content-layout"), 11.0, pal().txt2),
                         boxed(select_row(app, app.tr("t.original")), 150.0),
                         filler(),
                     ],
@@ -5586,7 +6414,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
 
     // The open torrent, as the engine reports it: the information panel's size and the
     // content picker's rows and counters all read from this one answer.
-    let content_src = app.src.torrent_content();
+    let content_src = app.torrent_content.clone();
 
     // --- torrent information
     let info = panel(col_of(
@@ -5601,7 +6429,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 // neither the number nor the drive letter can split.
                 let note = free_disk_note(app);
                 if note.is_empty() {
-                    txt_c(content_src.size.clone(), 11.0, TXT)
+                    txt_c(content_src.size.clone(), 11.0, pal().txt)
                 } else {
                     // The key is a label, a colon and a value: "Free on disk: {size}". iced
                     // shapes a Text as one left-to-right paragraph, so the colon - a neutral
@@ -5614,12 +6442,15 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         None => (String::new(), note.clone()),
                     };
                     let line = if label.is_empty() {
-                        txt_c(note, 10.5, TXT3)
+                        txt_c(note, 10.5, pal().txt3)
                     } else {
                         row_of(
                             order(
                                 app.rtl(),
-                                vec![txt_c(label, 10.5, TXT3), txt_c(value, 10.5, TXT3)],
+                                vec![
+                                    txt_c(label, 10.5, pal().txt3),
+                                    txt_c(value, 10.5, pal().txt3),
+                                ],
                             ),
                             4.0,
                         )
@@ -5627,7 +6458,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     Element::from(
                         Container::new(col_dir(
                             app,
-                            vec![txt_c(content_src.size.clone(), 11.0, TXT), line],
+                            vec![txt_c(content_src.size.clone(), 11.0, pal().txt), line],
                             2.0,
                         ))
                         .width(Length::Fill)
@@ -5641,7 +6472,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             }),
             kv(
                 app.tr("t.date"),
-                txt_c(app.tr("t.not-available"), 11.0, TXT),
+                txt_c(app.tr("t.not-available"), 11.0, pal().txt),
             ),
             kv(app.tr("t.info-hash-v1"), {
                 // Forty hex characters are wider than this value column at 10.5px and carry no
@@ -5654,8 +6485,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     Container::new(col_dir(
                         app,
                         vec![
-                            txt_c(head.to_string(), 10.5, TXT),
-                            txt_c(tail.to_string(), 10.5, TXT),
+                            txt_c(head.to_string(), 10.5, pal().txt),
+                            txt_c(tail.to_string(), 10.5, pal().txt),
                         ],
                         1.0,
                     ))
@@ -5667,8 +6498,11 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     }),
                 )
             }),
-            kv(app.tr("t.info-hash-v2"), txt_c(app.tr("t.n-a"), 11.0, TXT)),
-            kv(app.tr("t.comment"), txt_c("—", 11.0, TXT)),
+            kv(
+                app.tr("t.info-hash-v2"),
+                txt_c(app.tr("t.n-a"), 11.0, pal().txt),
+            ),
+            kv(app.tr("t.comment"), txt_c("—", 11.0, pal().txt)),
         ],
         3.0,
     ));
@@ -5694,15 +6528,15 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         let name = f.name.clone();
         let size = f.size.clone();
         let lead = if depth == 0 {
-            vec![txt_c("⌄", 11.0, TXT3), glyph(4)]
+            vec![txt_c("⌄", 11.0, pal().txt3), glyph(4)]
         } else {
-            vec![txt_c(" ", 11.0, TXT3), txt_c(" ", 11.0, TXT3)]
+            vec![txt_c(" ", 11.0, pal().txt3), txt_c(" ", 11.0, pal().txt3)]
         };
         let mut cells = vec![Element::from(checkbox(on).size(14))];
         cells.extend(lead);
         // The name keeps its natural width and the row's spare space goes to a filler
         // after it: a Fill text inside a shrinking row collapses to an ellipsis.
-        cells.push(txt_c(name.to_string(), 11.5, TXT));
+        cells.push(txt_c(name.to_string(), 11.5, pal().txt));
         cells.push(filler());
         let inner = row_of(order(app.rtl(), cells), 7.0);
         let label = if depth == 0 {
@@ -5729,7 +6563,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     vec![
                         label,
                         Element::from(
-                            Container::new(txt_c(size.to_string(), 10.5, TXT2))
+                            Container::new(txt_c(size.to_string(), 10.5, pal().txt2))
                                 .width(Length::Fixed(84.0))
                                 .align_x(Alignment::End),
                         ),
@@ -5755,7 +6589,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                     .width(Length::FillPortion(1))
                     .height(Length::Fixed(7.0))
                     .style(|_t: &Theme| container::Style {
-                        background: Some(ACC.into()),
+                        background: Some(pal().acc.into()),
                         border: iced::border::rounded(2),
                         ..Default::default()
                     }),
@@ -5803,19 +6637,24 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                         app.rtl(),
                         vec![
                             Element::from(
-                                Container::new(txt_c(" ", 10.0, TXT3)).width(Length::Fixed(28.0)),
+                                Container::new(txt_c(" ", 10.0, pal().txt3))
+                                    .width(Length::Fixed(28.0)),
                             ),
-                            txt_c(app.tr("t.name"), 10.0, TXT3),
+                            txt_c(app.tr("t.name"), 10.0, pal().txt3),
                             filler(),
                             Element::from(
-                                Container::new(txt_c(app.tr("t.total-size"), 10.0, TXT3))
+                                Container::new(txt_c(app.tr("t.total-size"), 10.0, pal().txt3))
                                     .width(Length::Fixed(84.0))
                                     .align_x(Alignment::End),
                             ),
                             Element::from(
-                                Container::new(txt_c(app.tr("t.download-priority"), 10.0, TXT3))
-                                    .width(Length::Fixed(104.0))
-                                    .align_x(Alignment::End),
+                                Container::new(txt_c(
+                                    app.tr("t.download-priority"),
+                                    10.0,
+                                    pal().txt3,
+                                ))
+                                .width(Length::Fixed(104.0))
+                                .align_x(Alignment::End),
                             ),
                         ],
                     ),
@@ -5843,7 +6682,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                             ],
                                         ),
                                         10.5,
-                                        TXT2,
+                                        pal().txt2,
                                     ),
                                     txt_c(
                                         filled(
@@ -5855,7 +6694,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                                             ],
                                         ),
                                         10.0,
-                                        TXT3,
+                                        pal().txt3,
                                     ),
                                 ],
                                 2.0,
@@ -5871,8 +6710,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
         .height(Length::Fill)
         .padding(10)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     );
@@ -5914,7 +6753,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 // reference reads "From Space [FitGirl Repack]" over the metadata line.
                 col_of(
                     vec![
-                        bold(content_src.name.clone(), 14.0, TXT),
+                        bold(content_src.name.clone(), 14.0, pal().txt),
                         // torrent.add.subtitle carries the size as {0} and the interface
                         // fills it with our own formatter, so the unit and the decimals stay
                         // ours. Depends on the i18n patch that adds the key; the old baked
@@ -5923,28 +6762,28 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                             app.tr("torrent.add.subtitle")
                                 .replace("{0}", &content_src.size),
                             10.5,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     2.0,
                 ),
                 filler(),
                 Element::from(
-                    Container::new(txt_c(app.tr("torrent.add.dht"), 10.5, TXT2))
+                    Container::new(txt_c(app.tr("torrent.add.dht"), 10.5, pal().txt2))
                         .padding([4, 9])
                         .style(|_t: &Theme| container::Style {
-                            background: Some(CHIP_BG.into()),
-                            border: iced::border::rounded(99).width(1.0).color(LINE),
+                            background: Some(pal().chip_bg.into()),
+                            border: iced::border::rounded(99).width(1.0).color(pal().line),
                             ..Default::default()
                         }),
                 ),
                 Element::from(
-                    button(txt_c("\u{2715}", 13.0, TXT3))
+                    button(txt_c("\u{2715}", 13.0, pal().txt3))
                         .padding([4, 7])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
@@ -5959,7 +6798,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
                 .width(Length::Fill)
                 .height(Length::Fixed(1.0))
                 .style(|_t: &Theme| container::Style {
-                    background: Some(LINE.into()),
+                    background: Some(pal().line.into()),
                     ..Default::default()
                 }),
         )
@@ -5980,7 +6819,7 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             // worse than none, so it stays out until the key and the skip-the-dialog path
             // land together.
             vec![
-                txt_c(app.tr("t.metadata-retrieval-complete"), 10.5, TXT3),
+                txt_c(app.tr("t.metadata-retrieval-complete"), 10.5, pal().txt3),
                 btn(app.tr("t.save-as-torrent-file"), false, Msg::CloseDialog),
                 filler(),
                 btn(app.tr("t.ok"), true, Msg::CloseDialog),
@@ -5997,8 +6836,8 @@ fn add_torrent_content_dialog(app: &App) -> Element<'static, Msg> {
             .height(Length::Fixed(820.0))
             .padding(14)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -6020,7 +6859,7 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
         4.0,
     );
     let grid: Vec<Element<'static, Msg>> = if app.video_formats.is_empty() {
-        vec![txt_c(app.tr("vg.analyze_first"), 11.0, TXT3)]
+        vec![txt_c(app.tr("vg.analyze_first"), 11.0, pal().txt3)]
     } else {
         app.video_formats
             .iter()
@@ -6029,19 +6868,22 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
                 let on = i == app.video_picked;
                 Element::from(
                     button(col_of(
-                        vec![bold(f.0.clone(), 12.0, TXT), txt_c(f.1.clone(), 10.5, TXT3)],
+                        vec![
+                            bold(f.0.clone(), 12.0, pal().txt),
+                            txt_c(f.1.clone(), 10.5, pal().txt3),
+                        ],
                         1.0,
                     ))
                     .padding([7, 9])
                     .on_press(Msg::PickFormat(i))
                     .style(move |_t: &Theme, _s| button::Style {
-                        background: Some(if on { ACC_SOFT } else { CARD }.into()),
+                        background: Some(if on { pal().acc_soft } else { pal().card }.into()),
                         border: iced::border::rounded(R_SM).width(1.0).color(if on {
-                            ACC
+                            pal().acc
                         } else {
-                            LINE
+                            pal().line
                         }),
-                        text_color: TXT,
+                        text_color: pal().txt,
                         ..Default::default()
                     }),
                 )
@@ -6053,7 +6895,8 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 Element::from(
-                    Container::new(txt_c(app.video_status.clone(), 10.5, TXT3)).width(Length::Fill),
+                    Container::new(txt_c(app.video_status.clone(), 10.5, pal().txt3))
+                        .width(Length::Fill),
                 ),
                 btn(app.tr("t.add-to-queue"), false, Msg::CloseDialog),
             ],
@@ -6065,8 +6908,8 @@ fn stream_card(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(338.0))
             .padding(12)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()),
                 shadow: iced::Shadow {
                     color: Color {
                         a: 0.28,
@@ -6089,7 +6932,10 @@ fn fmt_card(app: &App, i: usize) -> Element<'static, Msg> {
             order(
                 app.rtl(),
                 vec![
-                    col_of(vec![bold(label, 12.5, TXT), txt_c(sub, 11.0, TXT3)], 2.0),
+                    col_of(
+                        vec![bold(label, 12.5, pal().txt), txt_c(sub, 11.0, pal().txt3)],
+                        2.0,
+                    ),
                     filler(),
                     Element::from(
                         Container::new(Element::from(
@@ -6112,11 +6958,13 @@ fn fmt_card(app: &App, i: usize) -> Element<'static, Msg> {
         .width(Length::Fill)
         .on_press(Msg::PickFormat(i))
         .style(move |_t: &Theme, _s| button::Style {
-            background: Some(if on { ACC_SOFT } else { CARD }.into()),
-            border: iced::border::rounded(R_SM)
-                .width(1.0)
-                .color(if on { ACC } else { LINE }),
-            text_color: TXT,
+            background: Some(if on { pal().acc_soft } else { pal().card }.into()),
+            border: iced::border::rounded(R_SM).width(1.0).color(if on {
+                pal().acc
+            } else {
+                pal().line
+            }),
+            text_color: pal().txt,
             ..Default::default()
         }),
     )
@@ -6130,11 +6978,11 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
         (0..3)
             .map(|_| {
                 Element::from(
-                    Container::new(txt_c("", 1.0, TXT3))
+                    Container::new(txt_c("", 1.0, pal().txt3))
                         .width(Length::Fixed(9.0))
                         .height(Length::Fixed(9.0))
                         .style(|_t: &Theme| container::Style {
-                            background: Some(CHIP_BG.into()),
+                            background: Some(pal().chip_bg.into()),
                             border: iced::border::rounded(999),
                             ..Default::default()
                         }),
@@ -6191,13 +7039,13 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                                     text_input::Status::Focused { .. }
                                                 );
                                                 text_input::Style {
-                                                    background: CHIP_BG.into(),
+                                                    background: pal().chip_bg.into(),
                                                     border: iced::border::rounded(999)
                                                         .width(if focused { 1.0 } else { 0.0 }),
-                                                    icon: TXT3,
-                                                    placeholder: TXT3,
-                                                    value: TXT2,
-                                                    selection: ACC,
+                                                    icon: pal().txt3,
+                                                    placeholder: pal().txt3,
+                                                    value: pal().txt2,
+                                                    selection: pal().acc,
                                                 }
                                             },
                                         ),
@@ -6209,7 +7057,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                         .width(Length::Fill)
                         .padding([7, 10])
                         .style(|_t: &Theme| container::Style {
-                            background: Some(CHIP_BG.into()),
+                            background: Some(pal().chip_bg.into()),
                             border: iced::border::rounded(999),
                             ..Default::default()
                         }),
@@ -6236,11 +7084,11 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
     // The chrome sits inside the card, so its edge is a rule and not a panel: a grey band
     // with rounded top corners is the second card this shell is supposed to have.
     let chrome_rule = Element::from(
-        Container::new(txt_c("", 1.0, TXT3))
+        Container::new(txt_c("", 1.0, pal().txt3))
             .width(Length::Fill)
             .height(Length::Fixed(1.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(LINE.into()),
+                background: Some(pal().line.into()),
                 ..Default::default()
             }),
     );
@@ -6285,7 +7133,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                         app.rtl(),
                                         vec![
                                             Element::from(
-                                                Container::new(txt_c("", 1.0, TXT3))
+                                                Container::new(txt_c("", 1.0, pal().txt3))
                                                     .width(Length::FillPortion(58))
                                                     .height(Length::Fixed(3.0))
                                                     .style(|_t: &Theme| container::Style {
@@ -6298,7 +7146,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                                     }),
                                             ),
                                             Element::from(
-                                                Container::new(txt_c("", 1.0, TXT3))
+                                                Container::new(txt_c("", 1.0, pal().txt3))
                                                     .width(Length::Fixed(10.0))
                                                     .height(Length::Fixed(10.0))
                                                     .style(|_t: &Theme| container::Style {
@@ -6311,7 +7159,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                                                     }),
                                             ),
                                             Element::from(
-                                                Container::new(txt_c("", 1.0, TXT3))
+                                                Container::new(txt_c("", 1.0, pal().txt3))
                                                     .width(Length::FillPortion(42))
                                                     .height(Length::Fixed(3.0))
                                                     .style(|_t: &Theme| container::Style {
@@ -6374,7 +7222,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                         app.video_title.clone()
                     },
                     12.5,
-                    TXT,
+                    pal().txt,
                 ),
                 txt_c(
                     if app.video_formats.is_empty() && !app.scene {
@@ -6383,7 +7231,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                         app.tr("t.the-stream-card-appears-on-the-video-open-it-for")
                     },
                     11.0,
-                    TXT3,
+                    pal().txt3,
                 ),
             ],
             3.0,
@@ -6391,7 +7239,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fill)
         .padding([12, 16])
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
+            background: Some(pal().card.into()),
             ..Default::default()
         }),
     );
@@ -6402,7 +7250,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                 vec![
                     Element::from(Container::new(chrome).width(Length::Fill).style(
                         |_t: &Theme| container::Style {
-                            background: Some(CARD.into()),
+                            background: Some(pal().card.into()),
                             ..Default::default()
                         },
                     )),
@@ -6415,7 +7263,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(670.0))
             .height(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
+                background: Some(pal().card.into()),
                 border: iced::border::rounded(16),
                 shadow: iced::Shadow {
                     color: Color {
@@ -6444,25 +7292,25 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center),
                 ),
-                bold("AFRAIM72", 13.0, TXT),
+                bold("AFRAIM72", 13.0, pal().title_ink),
                 filler(),
                 Element::from(
-                    Container::new(txt_c("", 1.0, TXT3))
+                    Container::new(txt_c("", 1.0, pal().txt3))
                         .width(Length::Fixed(34.0))
                         .height(Length::Fixed(18.0))
                         .style(|_t: &Theme| container::Style {
-                            background: Some(ACC.into()),
+                            background: Some(pal().acc.into()),
                             border: iced::border::rounded(999),
                             ..Default::default()
                         }),
                 ),
                 Element::from(
-                    button(txt_c("✕", 12.0, TXT3))
+                    button(txt_c("✕", 12.0, pal().txt3))
                         .padding([3, 6])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
@@ -6502,13 +7350,13 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
         1 => col_of(
             vec![
                 input(app, "t.filter-links", "", Msg::UrlChanged),
-                txt_c(app.tr("vg.links_empty"), 11.0, TXT3),
+                txt_c(app.tr("vg.links_empty"), 11.0, pal().txt3),
             ],
             8.0,
         ),
         2 => col_of(
             vec![
-                txt_c(app.tr("vg.downloads_empty"), 11.0, TXT3),
+                txt_c(app.tr("vg.downloads_empty"), 11.0, pal().txt3),
                 row_of(
                     order(
                         app.rtl(),
@@ -6533,7 +7381,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                         app.video_title.clone()
                     },
                     13.5,
-                    TXT,
+                    pal().txt,
                 ),
                 txt_c(
                     if !app.video_status.is_empty() {
@@ -6544,18 +7392,18 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                         app.tr("vg.formats_from_engine")
                     },
                     11.0,
-                    TXT3,
+                    pal().txt3,
                 ),
             ];
             for i in 0..app.video_formats.len() {
                 rows.push(fmt_card(app, i));
             }
-            rows.push(txt_c(app.tr("vg.subtitles_none"), 11.0, TXT3));
+            rows.push(txt_c(app.tr("vg.subtitles_none"), 11.0, pal().txt3));
             rows.push(row_of(
                 order(
                     app.rtl(),
                     vec![
-                        bold(app.tr("t.trim-clip"), 12.5, TXT),
+                        bold(app.tr("t.trim-clip"), 12.5, pal().txt),
                         filler(),
                         Element::from(
                             Container::new(input(
@@ -6566,7 +7414,7 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
                             ))
                             .width(Length::Fixed(84.0)),
                         ),
-                        txt_c(if app.rtl() { "←" } else { "→" }, 12.0, TXT3),
+                        txt_c(if app.rtl() { "←" } else { "→" }, 12.0, pal().txt3),
                         Element::from(
                             Container::new(input(
                                 app,
@@ -6605,8 +7453,8 @@ fn video_grabber_dialog(app: &App) -> Element<'static, Msg> {
         .height(Length::Fill)
         .padding(14)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()),
             shadow: iced::Shadow {
                 color: Color {
                     a: 0.22,
@@ -6709,24 +7557,24 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                 app.tr("vi.title")
                             },
                             14.0,
-                            TXT,
+                            pal().txt,
                         ),
                         txt_c(
                             app.tr("t.save-as-quality-destination-and-engine-details"),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     2.0,
                 ),
                 filler(),
                 Element::from(
-                    button(txt_c("✕", 13.0, TXT3))
+                    button(txt_c("✕", 13.0, pal().txt3))
                         .padding([4, 7])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
@@ -6778,8 +7626,8 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                             // bridge hides the whole card because no analysis ran
                             // (bridge-real.js:135). A "Video found" sentence here would be
                             // copy this product never says, in whichever language.
-                            bold(app.tr("vi.status_empty"), 12.5, TXT),
-                            txt_c(app.tr("vi.status_note"), 11.0, TXT3),
+                            bold(app.tr("vi.status_empty"), 12.5, pal().txt),
+                            txt_c(app.tr("vi.status_note"), 11.0, pal().txt3),
                         ],
                         2.0,
                     ),
@@ -6790,8 +7638,8 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fill)
         .padding(10)
         .style(|_t: &Theme| container::Style {
-            background: Some(CHIP_BG.into()),
-            border: iced::border::rounded(R_MD),
+            background: Some(pal().chip_bg.into()),
+            border: iced::border::rounded(r_md()),
             ..Default::default()
         }),
     );
@@ -6801,7 +7649,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
     // t.cookies-age-gate), so Arabic reads its own word for the anonymous client instead of
     // carrying the engine's id across.
     let client = |key: &str, ok: bool| -> Element<'static, Msg> {
-        chip(app.tr(key), if ok { Some(GOOD) } else { None })
+        chip(app.tr(key), if ok { Some(pal().good) } else { None })
     };
     let ladder = col_of(
         vec![
@@ -6814,7 +7662,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                             client("t.anonymous", true),
                             client("t.tv-embedded", true),
                             client("t.android-vr", false),
-                            chip(app.tr("t.cookies-age-gate"), Some(ACC)),
+                            chip(app.tr("t.cookies-age-gate"), Some(pal().acc)),
                         ]
                     } else {
                         vec![chip(app.tr("vi.ladder_none"), None)]
@@ -6829,7 +7677,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                     app.tr("vi.ladder_note")
                 },
                 10.5,
-                TXT3,
+                pal().txt3,
             )),
         ],
         7.0,
@@ -6841,18 +7689,18 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        bold(app.tr("t.url"), 11.0, TXT2),
-                        txt_c(app.tr("t.fixed-from-page"), 10.0, TXT3),
+                        bold(app.tr("t.url"), 11.0, pal().txt2),
+                        txt_c(app.tr("t.fixed-from-page"), 10.0, pal().txt3),
                     ],
                 ),
                 5.0,
             )),
             Element::from(
-                Container::new(txt_c(ltr_run(&app.url), 11.5, TXT2))
+                Container::new(txt_c(ltr_run(&app.url), 11.5, pal().txt2))
                     .width(Length::Fill)
                     .padding([9, 11])
                     .style(|_t: &Theme| container::Style {
-                        background: Some(CHIP_BG.into()),
+                        background: Some(pal().chip_bg.into()),
                         border: iced::border::rounded(R_SM),
                         ..Default::default()
                     }),
@@ -6868,7 +7716,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 Element::from(
                     Container::new(col_of(
                         vec![
-                            txt_c(app.tr("t.category"), 11.0, TXT2),
+                            txt_c(app.tr("t.category"), 11.0, pal().txt2),
                             // A select that moves: the value shown is the engine's own
                             // category name, and it is the one the download is sent with.
                             Element::from(
@@ -6890,7 +7738,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 Element::from(
                     Container::new(col_of(
                         vec![
-                            txt_c(app.tr("t.save-as-2"), 11.0, TXT2),
+                            txt_c(app.tr("t.save-as-2"), 11.0, pal().txt2),
                             row_of(
                                 order(
                                     app.rtl(),
@@ -6928,7 +7776,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
 
     let description = col_of(
         vec![
-            fill(txt_c(app.tr("t.description"), 11.0, TXT2)),
+            fill(txt_c(app.tr("t.description"), 11.0, pal().txt2)),
             Element::from(
                 Container::new(input(
                     app,
@@ -6959,7 +7807,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                 ))
                                 .width(Length::Fixed(96.0)),
                             ),
-                            txt_c(if app.rtl() { "←" } else { "→" }, 12.0, TXT3),
+                            txt_c(if app.rtl() { "←" } else { "→" }, 12.0, pal().txt3),
                             Element::from(
                                 Container::new(input(
                                     app,
@@ -6980,21 +7828,21 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                                     }
                                 },
                                 10.5,
-                                TXT3,
+                                pal().txt3,
                             ),
                         ],
                     ),
                     8.0,
                 ),
-                fill(txt_c(app.tr("vi.trim_hint"), 10.5, TXT3)),
+                fill(txt_c(app.tr("vi.trim_hint"), 10.5, pal().txt3)),
             ],
             7.0,
         ))
         .width(Length::Fill)
         .padding(10)
         .style(|_t: &Theme| container::Style {
-            background: Some(CHIP_BG.into()),
-            border: iced::border::rounded(R_MD),
+            background: Some(pal().chip_bg.into()),
+            border: iced::border::rounded(r_md()),
             ..Default::default()
         }),
     );
@@ -7005,7 +7853,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
             if app.scene {
                 vec![
                     chip("MP4", None),
-                    chip("1080p", Some(ACC)),
+                    chip("1080p", Some(pal().acc)),
                     chip("128 MB", None),
                     chip(app.tr("t.resumable"), None),
                     chip("8 parts", None),
@@ -7013,7 +7861,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
             } else {
                 // Only what the probe reported for the picked format; nothing before it.
                 match app.video_formats.get(app.video_picked) {
-                    Some(f) => vec![chip(f.0.clone(), Some(ACC)), chip(f.1.clone(), None)],
+                    Some(f) => vec![chip(f.0.clone(), Some(pal().acc)), chip(f.1.clone(), None)],
                     None => Vec::new(),
                 }
             },
@@ -7047,7 +7895,7 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
                 txt_c(
                     app.tr("t.arabic-utf-8-filenames-supported-end-to-end"),
                     11.0,
-                    TXT3,
+                    pal().txt3,
                 ),
                 filler(),
                 btn_off(app.tr("t.download-later")),
@@ -7074,8 +7922,8 @@ fn video_info_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fixed(680.0))
         .padding(18)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -7143,8 +7991,8 @@ fn confirm_shell(
         .width(Length::Fixed(width))
         .padding(20)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -7170,13 +8018,15 @@ impl canvas::Program<Msg> for BigRing {
         let r = bounds.width.min(bounds.height) / 2.0 - 6.0;
         frame.stroke(
             &canvas::Path::circle(ctr, r),
-            canvas::Stroke::default().with_width(11.0).with_color(TRACK),
+            canvas::Stroke::default()
+                .with_width(11.0)
+                .with_color(pal().track),
         );
         let steps = (self.value.clamp(0.0, 1.0) * 240.0).round() as i32;
         for i in 0..steps {
             let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 240.0) * std::f32::consts::TAU;
             let p = iced::Point::new(ctr.x + r * a.cos(), ctr.y + r * a.sin());
-            frame.fill(&canvas::Path::circle(p, 5.5), ACC);
+            frame.fill(&canvas::Path::circle(p, 5.5), pal().acc);
         }
         vec![frame.into_geometry()]
     }
@@ -7192,12 +8042,12 @@ fn pd_stat(app: &App, key: &str, value: String) -> Element<'static, Msg> {
         Container::new(col_of(
             vec![
                 Element::from(
-                    Container::new(txt_c(app.tr(key), 10.5, TXT3))
+                    Container::new(txt_c(app.tr(key), 10.5, pal().txt3))
                         .width(Length::Fill)
                         .align_x(al),
                 ),
                 Element::from(
-                    Container::new(bold(ltr_run(&value), 13.5, TXT))
+                    Container::new(bold(ltr_run(&value), 13.5, pal().txt))
                         .width(Length::Fill)
                         .align_x(al),
                 ),
@@ -7214,7 +8064,7 @@ fn pd_check(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
     let boxed = Element::from(checkbox(on).size(14));
     Element::from(
         Container::new(row_of(
-            order(app.rtl(), vec![boxed, txt_c(app.tr(key), 11.5, TXT3)]),
+            order(app.rtl(), vec![boxed, txt_c(app.tr(key), 11.5, pal().txt3)]),
             8.0,
         ))
         .width(Length::Fill)
@@ -7333,10 +8183,10 @@ impl canvas::Program<Msg> for PdLine {
                 iced::border::radius(99.0),
             )
         };
-        frame.fill(&pill(0.0, w), TRACK);
+        frame.fill(&pill(0.0, w), pal().track);
         let v = self.value.clamp(0.0, 1.0);
         if v > 0.0 {
-            frame.fill(&pill(0.0, (w * v).max(h)), ACC);
+            frame.fill(&pill(0.0, (w * v).max(h)), pal().acc);
         }
         for k in 1..8 {
             let x = w * k as f32 / 8.0;
@@ -7362,11 +8212,11 @@ fn start_bar(segs: &[(i64, i64)], rtl: bool) -> Element<'static, Msg> {
             0.0
         };
         let color = if frac >= 1.0 {
-            ACC
+            pal().acc
         } else if frac > 0.0 {
             c(0xA9, 0xCB, 0xF4)
         } else {
-            TRACK
+            pal().track
         };
         cells.push(Element::from(
             Container::new(text(" "))
@@ -7403,14 +8253,14 @@ fn pd_meta(app: &App, item: &Item) -> Element<'static, Msg> {
             &item.url
         }),
         11.5,
-        ACC,
+        pal().acc,
     );
     let status = row_of(
         order(
             app.rtl(),
             vec![
-                pd_dot(7.0, ACC),
-                bold(app.tr("t.status-receiving-data"), 12.5, ACC_INK),
+                pd_dot(7.0, pal().acc),
+                bold(app.tr("t.status-receiving-data"), 12.5, pal().acc_ink),
             ],
         ),
         8.0,
@@ -7433,8 +8283,8 @@ fn pd_meta(app: &App, item: &Item) -> Element<'static, Msg> {
             .width(Length::Fill)
             .padding([11, 13])
             .style(|_t: &Theme| container::Style {
-                background: Some(SURFACE3.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().surface3.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -7453,12 +8303,12 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        fixed(bold(app.tr("t.n"), 10.5, TXT3), 44.0),
+                        fixed(bold(app.tr("t.n"), 10.5, pal().txt3), 44.0),
                         Element::from(
-                            Container::new(bold(app.tr("t.downloaded"), 10.5, TXT3))
+                            Container::new(bold(app.tr("t.downloaded"), 10.5, pal().txt3))
                                 .width(Length::Fill),
                         ),
-                        fixed(bold(app.tr("t.info"), 10.5, TXT3), 150.0),
+                        fixed(bold(app.tr("t.info"), 10.5, pal().txt3), 150.0),
                     ],
                 ),
                 10.0,
@@ -7468,18 +8318,18 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
             .padding([0, 12])
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(SURFACE3.into()),
+                background: Some(pal().surface3.into()),
                 ..Default::default()
             }),
         ),
-        rule(LINE),
+        rule(pal().line),
     ];
     if rows.is_empty() {
         table.push(Element::from(
             Container::new(txt_c(
                 app.tr("t.no-connections-reported-by-the-engine-yet"),
                 11.5,
-                TXT3,
+                pal().txt3,
             ))
             .padding([10, 12]),
         ));
@@ -7487,20 +8337,20 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
         let total = rows.len();
         for (i, (num, got, info, state)) in rows.into_iter().enumerate() {
             let ink = match state {
-                Conn::Done => GOOD_INK,
-                Conn::Active | Conn::Waiting => TXT2,
+                Conn::Done => pal().good_ink,
+                Conn::Active | Conn::Waiting => pal().txt2,
             };
             let mini = match state {
-                Conn::Done => GOOD,
-                Conn::Active => ACC,
-                Conn::Waiting => TXT3,
+                Conn::Done => pal().good,
+                Conn::Active => pal().acc,
+                Conn::Waiting => pal().txt3,
             };
             table.push(Element::from(
                 Container::new(row_of(
                     order(
                         app.rtl(),
                         vec![
-                            fixed(bold(num, 11.0, TXT3), 44.0),
+                            fixed(bold(num, 11.0, pal().txt3), 44.0),
                             fixed(mono(ltr_run(&got), 11.5, ink), 150.0),
                             Element::from(
                                 Container::new(row_of(
@@ -7522,7 +8372,7 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
                 .align_y(Alignment::Center),
             ));
             if i + 1 < total {
-                table.push(rule(LINE));
+                table.push(rule(pal().line));
             }
         }
     }
@@ -7555,8 +8405,8 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
                 Container::new(col_of(table, 0.0))
                     .width(Length::Fill)
                     .style(|_t: &Theme| container::Style {
-                        background: Some(CARD.into()),
-                        border: iced::border::rounded(10).width(1.0).color(LINE),
+                        background: Some(pal().card.into()),
+                        border: iced::border::rounded(10).width(1.0).color(pal().line),
                         ..Default::default()
                     }),
             ),
@@ -7571,7 +8421,7 @@ fn pd_details(app: &App, item: &Item) -> Element<'static, Msg> {
                     vec![
                         micro(app.tr("t.speed-last-60-s")),
                         filler(),
-                        bold(fmt_speed(item.speed_bps), 12.0, ACC_INK),
+                        bold(fmt_speed(item.speed_bps), 12.0, pal().acc_ink),
                     ],
                 ),
                 8.0,
@@ -7605,8 +8455,8 @@ fn panel_card(inner: Element<'static, Msg>) -> Element<'static, Msg> {
             .width(Length::Fill)
             .padding([10, 12])
             .style(|_t: &Theme| container::Style {
-                background: Some(SURFACE3.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().surface3.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -7623,7 +8473,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
             480.0,
             13,
             c(0xE9, 0xF1, 0xFE),
-            vec![txt_c(app.tr("pd.none"), 12.5, TXT2)],
+            vec![txt_c(app.tr("pd.none"), 12.5, pal().txt2)],
             vec![btn(app.tr("t.close"), true, Msg::CloseDialog)],
         );
     };
@@ -7656,8 +8506,8 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                 badge,
                 col_of(
                     vec![
-                        bold(ltr_run(&item.name), 14.0, TXT),
-                        txt_c(ltr_run(&item.host), 11.0, TXT3),
+                        bold(ltr_run(&item.name), 14.0, pal().txt),
+                        txt_c(ltr_run(&item.host), 11.0, pal().txt3),
                     ],
                     2.0,
                 ),
@@ -7670,22 +8520,22 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                 // which is what the button's title says it does, so it is backed rather than
                 // shipped inert.
                 Element::from(
-                    button(txt_c("–", 13.0, TXT3))
+                    button(txt_c("–", 13.0, pal().txt3))
                         .padding([4, 7])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
                 Element::from(
-                    button(txt_c("✕", 13.0, TXT3))
+                    button(txt_c("✕", 13.0, pal().txt3))
                         .padding([4, 7])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
@@ -7693,45 +8543,50 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         ),
         10.0,
     );
-    let tabs = Element::from(
-        Container::new(row_of(
-            order(
-                app.rtl(),
-                [("t.status", 0u8), ("t.speed-limit", 1), ("t.when-done", 2)]
-                    .iter()
-                    .map(|(k, i)| {
-                        let on = app.pd_tab == *i;
-                        Element::from(
-                            button(
-                                Container::new(txt_c(app.tr(k), 12.5, if on { TXT } else { TXT2 }))
+    let tabs =
+        Element::from(
+            Container::new(row_of(
+                order(
+                    app.rtl(),
+                    [("t.status", 0u8), ("t.speed-limit", 1), ("t.when-done", 2)]
+                        .iter()
+                        .map(|(k, i)| {
+                            let on = app.pd_tab == *i;
+                            Element::from(
+                                button(
+                                    Container::new(txt_c(
+                                        app.tr(k),
+                                        12.5,
+                                        if on { pal().txt } else { pal().txt2 },
+                                    ))
                                     .width(Length::Fill)
                                     .align_x(Alignment::Center),
-                            )
-                            .width(Length::Fill)
-                            .padding([8, 10])
-                            .on_press(Msg::PdTab(*i))
-                            .style(move |_t: &Theme, _s| {
-                                button::Style {
-                                    background: Some(if on { CARD } else { PILLS_BG }.into()),
+                                )
+                                .width(Length::Fill)
+                                .padding([8, 10])
+                                .on_press(Msg::PdTab(*i))
+                                .style(move |_t: &Theme, _s| button::Style {
+                                    background: Some(
+                                        if on { pal().card } else { pal().pills_bg }.into(),
+                                    ),
                                     border: iced::border::rounded(9),
-                                    text_color: TXT,
+                                    text_color: pal().txt,
                                     ..Default::default()
-                                }
-                            }),
-                        )
-                    })
-                    .collect(),
-            ),
-            4.0,
-        ))
-        .width(Length::Fill)
-        .padding(4)
-        .style(|_t: &Theme| container::Style {
-            background: Some(PILLS_BG.into()),
-            border: iced::border::rounded(R_MD),
-            ..Default::default()
-        }),
-    );
+                                }),
+                            )
+                        })
+                        .collect(),
+                ),
+                4.0,
+            ))
+            .width(Length::Fill)
+            .padding(4)
+            .style(|_t: &Theme| container::Style {
+                background: Some(pal().pills_bg.into()),
+                border: iced::border::rounded(r_md()),
+                ..Default::default()
+            }),
+        );
     let dash = "—".to_string();
     let done = if item.size > 0 {
         human_bytes((item.size as f64 * item.progress as f64) as i64)
@@ -7759,7 +8614,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                     bold(
                                         app.tr("t.enable-speed-limit-for-this-download"),
                                         11.5,
-                                        TXT,
+                                        pal().txt,
                                     ),
                                 ],
                             ),
@@ -7789,7 +8644,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                                 bold(
                                     ltr_run(&format!("{shown} MB/s")),
                                     12.0,
-                                    if capped { TXT } else { TXT3 },
+                                    if capped { pal().txt } else { pal().txt3 },
                                 ),
                             ],
                         ),
@@ -7798,7 +8653,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                     txt_c(
                         app.tr("t.opt-in-only-afraim72-never-throttles-silently-di"),
                         10.5,
-                        TXT3,
+                        pal().txt3,
                     ),
                 ],
                 10.0,
@@ -7811,7 +8666,7 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                 pd_check(app, "t.mark-file-with-zone-identifier-motw", false),
                 pd_check(app, "t.open-file-when-done", false),
                 pd_check(app, "t.open-folder-when-done", false),
-                txt_c(app.tr("pd.done_note"), 10.5, TXT3),
+                txt_c(app.tr("pd.done_note"), 10.5, pal().txt3),
             ],
             10.0,
         ),
@@ -7825,11 +8680,15 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
                     .height(Length::Fixed(138.0)),
                 ),
                 Element::from(
-                    Container::new(bold(format!("{:.0}%", item.progress * 100.0), 22.0, TXT))
-                        .width(Length::Fixed(138.0))
-                        .height(Length::Fixed(138.0))
-                        .align_x(Alignment::Center)
-                        .align_y(Alignment::Center),
+                    Container::new(bold(
+                        format!("{:.0}%", item.progress * 100.0),
+                        22.0,
+                        pal().txt,
+                    ))
+                    .width(Length::Fixed(138.0))
+                    .height(Length::Fixed(138.0))
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center),
                 ),
             ]));
             let rate = if item.speed_bps > 0 {
@@ -7960,9 +8819,9 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         Container::new(col_of(
             vec![
                 band(header, [15.0, 18.0, 13.0, 18.0]),
-                rule(LINE),
+                rule(pal().line),
                 band(col_of(vec![tabs, body], 12.0), [16.0, 18.0, 16.0, 18.0]),
-                rule(LINE),
+                rule(pal().line),
                 band(footer, [13.0, 18.0, 13.0, 18.0]),
             ],
             0.0,
@@ -7970,8 +8829,8 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fixed(640.0))
         .padding(0)
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(16).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(16).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -7979,6 +8838,35 @@ fn progress_dialog(app: &App) -> Element<'static, Msg> {
 
 fn alert_at(app: &App, i: usize) -> String {
     app.alert.get(i).cloned().unwrap_or_else(|| "—".to_string())
+}
+
+/// The engine's disk guard refused a start. `afraim72-core`'s `disk_guard::check_room` answers
+/// `disk guard: {need} needed (download {n} + floor {f}) but only {free} bytes free on {path}`,
+/// and every figure the chooser prints comes out of that sentence: nothing here guesses a size
+/// or a folder. A message that does not parse raises nothing, because a dialog with a made-up
+/// number is worse than the notice that says what happened.
+fn no_space_from_guard(app: &mut App, message: &str, name: &str) -> bool {
+    let Some(rest) = message.strip_prefix("disk guard: ") else {
+        return false;
+    };
+    let Some((head, tail)) = rest.split_once(" but only ") else {
+        return false;
+    };
+    let need = head.split_whitespace().next().unwrap_or("").to_string();
+    let Some((free, path)) = tail.split_once(" bytes free on ") else {
+        return false;
+    };
+    let (Ok(need), Ok(free)) = (need.parse::<u64>(), free.parse::<u64>()) else {
+        return false;
+    };
+    app.alert = vec![
+        name.to_string(),
+        human_bytes(need as i64),
+        human_bytes(free as i64),
+        path.to_string(),
+    ];
+    app.dialog = Some(Dialog::NoSpace);
+    true
 }
 
 fn no_space_dialog(app: &App) -> Element<'static, Msg> {
@@ -7998,17 +8886,21 @@ fn no_space_dialog(app: &App) -> Element<'static, Msg> {
         12,
         c(0xFF, 0xF3, 0xDC),
         vec![
-            bold(app.tr("t.not-enough-disk-space"), 15.5, TXT),
-            txt_c(sentence, 12.5, TXT2),
+            bold(app.tr("t.not-enough-disk-space"), 15.5, pal().txt),
+            txt_c(sentence, 12.5, pal().txt2),
             txt_c(
                 app.tr("t.checked-before-start-choose-another-folder-or-fr"),
                 10.5,
-                TXT3,
+                pal().txt3,
             ),
         ],
         vec![
-            btn(app.tr("t.choose-folder"), true, Msg::CloseDialog),
-            btn(app.tr("t.disk-cleanup"), false, Msg::CloseDialog),
+            // The folder picker writes `downloads_dir`, which is where the refused start was
+            // pointed; the dialog closes with it.
+            btn(app.tr("t.choose-folder"), true, Msg::PickOpen(4)),
+            // No engine surface opens Windows Disk Cleanup - nothing in afraim72-core launches
+            // it and no RPC reports it - so the control is painted grey rather than pretending.
+            btn_off(app.tr("t.disk-cleanup")),
             btn(app.tr("t.cancel"), false, Msg::CloseDialog),
         ],
     )
@@ -8029,24 +8921,27 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     let hero = col_dir(
         app,
         vec![
-            centered(bold("AFRAIM72", 19.0, TXT)),
-            centered(txt_c(app.tr("t.download-manager"), 9.5, TXT3)),
+            // `.about-hero .mark` is 72px (index.html:588). The logo is the same canvas the
+            // title bar draws at 26, so the two can never drift apart.
+            centered(brand_mark_sized(72.0, 15.0)),
+            centered(bold("AFRAIM72", 19.0, pal().txt)),
+            centered(txt_c(app.tr("t.download-manager"), 9.5, pal().txt3)),
             centered(txt_c(
                 tf(app, "t.version-3", &[("{0}", &app.src.version())]),
                 12.0,
-                TXT2,
+                pal().txt2,
             )),
-            centered(txt_c(app.tr("t.coded-by-afraim72"), 10.5, TXT3)),
+            centered(txt_c(app.tr("t.coded-by-afraim72"), 10.5, pal().txt3)),
         ],
         6.0,
     );
     let chip = |label: String| -> Element<'static, Msg> {
         Element::from(
-            Container::new(txt_c(label, 10.5, TXT2))
+            Container::new(txt_c(label, 10.5, pal().txt2))
                 .padding([3, 10])
                 .style(|_t: &Theme| container::Style {
-                    background: Some(c(0xF1, 0xF4, 0xFA).into()),
-                    border: iced::border::rounded(999).width(1.0).color(LINE),
+                    background: Some(pal().chip_bg.into()),
+                    border: iced::border::rounded(999).width(1.0).color(pal().line),
                     ..Default::default()
                 }),
         )
@@ -8063,33 +8958,38 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
         6.0,
     );
     // One update row per tool, with the reference's own button. Check for updates is wired to
-    // the engine's update check, so the button is live and not a placeholder.
-    let upd_row = |name: String, icon: u8| -> Element<'static, Msg> {
+    // the engine's update check, so the button is live and not a placeholder. The mark is an
+    // element rather than a kind because the app's own row carries the logo (index.html:2155),
+    // which is not in the glyph set.
+    let mark = |kind: u8| -> Element<'static, Msg> {
+        Element::from(
+            canvas::Canvas::new(Glyph { kind })
+                .width(Length::Fixed(14.0))
+                .height(Length::Fixed(14.0)),
+        )
+    };
+    let upd_row = |name: String, icon: Element<'static, Msg>| -> Element<'static, Msg> {
         row_of(
             order(
                 app.rtl(),
                 vec![
                     fixed(
                         Element::from(
-                            Container::new(Element::from(
-                                canvas::Canvas::new(Glyph { kind: icon })
-                                    .width(Length::Fixed(14.0))
-                                    .height(Length::Fixed(14.0)),
-                            ))
-                            .width(Length::Fixed(26.0))
-                            .height(Length::Fixed(26.0))
-                            .align_x(Alignment::Center)
-                            .align_y(Alignment::Center)
-                            .style(|_t: &Theme| container::Style {
-                                background: Some(c(0xE9, 0xF1, 0xFE).into()),
-                                border: iced::border::rounded(8),
-                                ..Default::default()
-                            }),
+                            Container::new(icon)
+                                .width(Length::Fixed(26.0))
+                                .height(Length::Fixed(26.0))
+                                .align_x(Alignment::Center)
+                                .align_y(Alignment::Center)
+                                .style(|_t: &Theme| container::Style {
+                                    background: Some(c(0xE9, 0xF1, 0xFE).into()),
+                                    border: iced::border::rounded(8),
+                                    ..Default::default()
+                                }),
                         ),
                         26.0,
                     ),
                     wide(col_of(
-                        vec![bold(name, 12.0, TXT), txt_c("—", 10.5, TXT3)],
+                        vec![bold(name, 12.0, pal().txt), txt_c("—", 10.5, pal().txt3)],
                         2.0,
                     )),
                     btn(app.tr("t.check-for-updates"), false, Msg::CheckUpdates),
@@ -8101,18 +9001,18 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
     let link = |label: String, url: &str| -> Element<'static, Msg> {
         btn(label, false, Msg::OpenUrl(url.to_string()))
     };
-    let micro = |key: &str| -> Element<'static, Msg> { txt_c(app.tr(key), 10.0, TXT3) };
+    let micro = |key: &str| -> Element<'static, Msg> { txt_c(app.tr(key), 10.0, pal().txt3) };
     let updates = col_dir(
         app,
         vec![
             micro("t.updates-checked-live-against-github-releases"),
-            upd_row(app.tr("t.afraim72"), 9),
-            upd_row(app.tr("t.video-downloader-yt-dlp"), 4),
-            upd_row(app.tr("t.ffmpeg"), 5),
+            upd_row(app.tr("t.afraim72"), brand_mark_sized(14.0, 15.0)),
+            upd_row(app.tr("t.video-downloader-yt-dlp"), mark(16)),
+            upd_row(app.tr("t.ffmpeg"), mark(17)),
             txt_c(
                 app.tr("t.live-github-releases-checks-results-are-never-ca"),
                 10.0,
-                TXT3,
+                pal().txt3,
             ),
         ],
         8.0,
@@ -8134,7 +9034,7 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
             vec![txt_c(
                 app.tr("t.download-afraim72-only-from-its-official-page"),
                 10.5,
-                TXT2,
+                pal().txt2,
             )],
         ),
         0.0,
@@ -8146,7 +9046,7 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
             txt_c(
                 app.tr("t.like-afraim72-you-can-support-its-development"),
                 11.0,
-                TXT2,
+                pal().txt2,
             ),
             row_of(
                 order(
@@ -8160,7 +9060,7 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
                         txt_c(
                             plain(&app.tr("t.instapay-afraim70-instapay-ipn-eg-s-afraim70")),
                             10.5,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                 ),
@@ -8177,43 +9077,68 @@ fn about_dialog(app: &App) -> Element<'static, Msg> {
             micro("t.feedback"),
             btn_off(app.tr("t.attach-log")),
             btn_off(app.tr("t.send-feedback")),
-            txt_c(app.tr("t.eng-err-feedback"), 10.0, TXT3),
+            txt_c(app.tr("t.eng-err-feedback"), 10.0, pal().txt3),
         ],
         6.0,
     );
-    Element::from(
-        Container::new(
-            Container::new(col_dir(
-                app,
+    // `.dlg-head` (index.html:456-462): a centered title with the close X on the trailing
+    // edge, over a rule, above the body. The About card is the reference's widest help
+    // screen and it was the one with no head at all.
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
                 vec![
-                    hero,
-                    txt_c(app.tr("about.engine_version"), 10.0, TXT3),
-                    chips,
-                    txt_c(app.tr("set.ffmpeg-gap"), 10.0, TXT3),
-                    hline(),
-                    updates,
-                    hline(),
-                    links,
-                    warn,
-                    hline(),
-                    support,
-                    hline(),
-                    feedback,
-                    centered(txt_c(
-                        app.tr("t.2026-afraim72-all-rights-reserved"),
-                        10.0,
-                        TXT3,
-                    )),
+                    wide(centered(bold(app.tr("t.about"), 14.0, pal().txt))),
+                    dlg_x(),
                 ],
-                12.0,
-            ))
-            .width(Length::Fill)
-            .padding(18),
-        )
+            ),
+            12.0,
+        ))
+        .width(Length::Fill)
+        .padding([15, 18]),
+    );
+    Element::from(
+        Container::new(col_dir(
+            app,
+            vec![
+                head,
+                hline(),
+                Element::from(
+                    Container::new(col_dir(
+                        app,
+                        vec![
+                            hero,
+                            txt_c(app.tr("about.engine_version"), 10.0, pal().txt3),
+                            chips,
+                            txt_c(app.tr("set.ffmpeg-gap"), 10.0, pal().txt3),
+                            hline(),
+                            updates,
+                            hline(),
+                            links,
+                            warn,
+                            hline(),
+                            support,
+                            hline(),
+                            feedback,
+                            centered(txt_c(
+                                app.tr("t.2026-afraim72-all-rights-reserved"),
+                                10.0,
+                                pal().txt3,
+                            )),
+                        ],
+                        12.0,
+                    ))
+                    .width(Length::Fill)
+                    .padding(18),
+                ),
+            ],
+            0.0,
+        ))
         .width(Length::Fixed(440.0))
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             shadow: card_shadow(),
             ..Default::default()
         }),
@@ -8242,11 +9167,15 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
      -> Element<'static, Msg> {
         let on = app.del_scope == n;
         let mut lines = vec![
-            bold(app.tr(title), 12.5, if live { TXT } else { TXT3 }),
-            txt_c(app.tr(sub), 11.0, TXT3),
+            bold(
+                app.tr(title),
+                12.5,
+                if live { pal().txt } else { pal().txt3 },
+            ),
+            txt_c(app.tr(sub), 11.0, pal().txt3),
         ];
         if let Some(r) = reason {
-            lines.push(txt_c(app.tr(r), 10.0, TXT3));
+            lines.push(txt_c(app.tr(r), 10.0, pal().txt3));
         }
         let body = col_of(lines, 2.0);
         let row = row_of(
@@ -8258,9 +9187,17 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
                             .width(Length::Fixed(13.0))
                             .height(Length::Fixed(13.0))
                             .style(move |_t: &Theme| container::Style {
-                                background: Some(if on && live { ACC.into() } else { CARD.into() }),
+                                background: Some(if on && live {
+                                    pal().acc.into()
+                                } else {
+                                    pal().card.into()
+                                }),
                                 border: iced::border::Border {
-                                    color: if on && live { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                                    color: if on && live {
+                                        pal().acc
+                                    } else {
+                                        c(0xC7, 0xD0, 0xE2)
+                                    },
                                     width: 1.0,
                                     radius: 99.0.into(),
                                 },
@@ -8281,14 +9218,14 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
                         if on && live {
                             c(0xEF, 0xF5, 0xFE)
                         } else {
-                            CARD
+                            pal().card
                         }
                         .into(),
                     ),
                     border: iced::border::rounded(12).width(1.0).color(if on && live {
-                        ACC
+                        pal().acc
                     } else {
-                        LINE
+                        pal().line
                     }),
                     ..Default::default()
                 }),
@@ -8324,8 +9261,8 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 wide(col_of(
                     vec![
-                        bold(app.tr("t.remove-download"), 15.0, TXT),
-                        txt_c(ltr_run(&name), 11.0, TXT3),
+                        bold(app.tr("t.remove-download"), 15.0, pal().txt),
+                        txt_c(ltr_run(&name), 11.0, pal().txt3),
                     ],
                     3.0,
                 )),
@@ -8376,8 +9313,8 @@ fn delete_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(520.0))
             .padding(20)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 shadow: card_shadow(),
                 ..Default::default()
             }),
@@ -8407,26 +9344,53 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
         foot.push(btn(app.tr("t.download-update"), true, Msg::OpenUrl(u)));
     }
     foot.push(btn(app.tr("t.ok"), false, Msg::CloseDialog));
+    // `.dialog.updresult`'s head (index.html:2204-2209): the refresh tile, the title with
+    // the program's name under it, and the close X. The two lines used to sit in the body,
+    // which left the card with no head and no X.
+    let head = Element::from(
+        Container::new(row_of(
+            order(
+                app.rtl(),
+                vec![
+                    bigic(13),
+                    wide(col_dir(
+                        app,
+                        vec![
+                            bold(app.tr("t.update-check"), 15.0, pal().txt),
+                            txt_c(app.tr("t.afraim72"), 11.0, pal().txt3),
+                        ],
+                        3.0,
+                    )),
+                    dlg_x(),
+                ],
+            ),
+            12.0,
+        ))
+        .width(Length::Fill)
+        .padding([15, 18]),
+    );
     let body = col_of(
         vec![
-            bold(app.tr("t.update-check"), 15.5, TXT),
-            txt_c(app.tr("t.afraim72"), 11.0, TXT3),
-            txt_c(msg.clone(), 12.0, if failed { BAD } else { TXT2 }),
+            txt_c(
+                msg.clone(),
+                12.0,
+                if failed { pal().bad } else { pal().txt2 },
+            ),
             // The raw answer gets its own element only when it carries something the
             // sentence above does not - two versions, a status, a structured reply. When the
             // engine answers with nothing but a message, that message IS the raw answer and
             // the box would print the same sentence twice, which is exactly the state a
             // failing check puts the reader in.
             if failed || raw.trim() == msg.trim() || raw.trim().is_empty() {
-                Element::from(Container::new(txt_c(" ", 1.0, TXT3)))
+                Element::from(Container::new(txt_c(" ", 1.0, pal().txt3)))
             } else {
                 Element::from(
-                    Container::new(txt_c(raw, 11.5, TXT2))
+                    Container::new(txt_c(raw, 11.5, pal().txt2))
                         .width(Length::Fill)
                         .padding(10)
                         .style(|_t: &Theme| container::Style {
-                            background: Some(c(0xFB, 0xFC, 0xFE).into()),
-                            border: iced::border::rounded(10).width(1.0).color(LINE),
+                            background: Some(pal().surface3.into()),
+                            border: iced::border::rounded(10).width(1.0).color(pal().line),
                             ..Default::default()
                         }),
                 )
@@ -8434,22 +9398,29 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
             txt_c(
                 app.tr("t.updates-checked-live-against-github-releases"),
                 10.0,
-                TXT3,
+                pal().txt3,
             ),
             row_of(order(app.rtl(), foot), 8.0),
         ],
         10.0,
     );
     Element::from(
-        Container::new(body)
-            .width(Length::Fixed(460.0))
-            .padding(20)
-            .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
-                shadow: card_shadow(),
-                ..Default::default()
-            }),
+        Container::new(col_dir(
+            app,
+            vec![
+                head,
+                hline(),
+                Element::from(Container::new(body).width(Length::Fill).padding(20)),
+            ],
+            0.0,
+        ))
+        .width(Length::Fixed(470.0))
+        .style(|_t: &Theme| container::Style {
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
+            shadow: card_shadow(),
+            ..Default::default()
+        }),
     )
 }
 
@@ -8463,9 +9434,9 @@ fn upd_dialog(app: &App) -> Element<'static, Msg> {
 /// a live log, and it is kept because it is true of this screen as well.
 ///
 /// The transcript is painted left to right in both languages: it is command output, and the
-/// reference does not mirror it either. Two pieces of the reference's chrome are not drawn —
-/// the head's 40px terminal glyph, which this build's glyph set does not have, and the close
-/// X, which none of this build's dialogs carry.
+/// reference does not mirror it either. The head carries what the reference's head carries —
+/// the terminal tile and the close X — because a dialog dismissed only by the keyboard is a
+/// dialog with a missing control.
 fn cli_dialog(app: &App) -> Element<'static, Msg> {
     let base = c(0xB9, 0xCF, 0xF0);
     let prm = c(0x7E, 0xE2, 0xA8);
@@ -8555,22 +9526,20 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
             app,
             vec![
                 Element::from(
-                    Container::new(head)
-                        .width(Length::Fill)
-                        .align_x(if app.rtl() {
-                            Alignment::End
-                        } else {
-                            Alignment::Start
-                        })
-                        .padding([14, 20])
-                        .style(|_t: &Theme| container::Style {
-                            border: iced::border::Border {
-                                color: c(0x12, 0x30, 0x5F),
-                                width: 0.0,
-                                radius: iced::border::Radius::default(),
-                            },
-                            ..Default::default()
-                        }),
+                    Container::new(row_of(
+                        order(app.rtl(), vec![bigic(15), wide(head), dlg_x()]),
+                        12.0,
+                    ))
+                    .width(Length::Fill)
+                    .padding([14, 20])
+                    .style(|_t: &Theme| container::Style {
+                        border: iced::border::Border {
+                            color: c(0x12, 0x30, 0x5F),
+                            width: 0.0,
+                            radius: iced::border::Radius::default(),
+                        },
+                        ..Default::default()
+                    }),
                 ),
                 Element::from(Container::new(term).width(Length::Fill).padding([16, 20])),
             ],
@@ -8579,12 +9548,32 @@ fn cli_dialog(app: &App) -> Element<'static, Msg> {
         .width(Length::Fixed(800.0))
         .style(|_t: &Theme| container::Style {
             background: Some(c(0x0A, 0x1E, 0x41).into()),
-            border: iced::border::rounded(R_MD)
+            border: iced::border::rounded(r_md())
                 .width(1.0)
                 .color(c(0x12, 0x30, 0x5F)),
             ..Default::default()
         }),
     )
+}
+
+/// The engine refused a resume: the transport answers 416 as "Range Not Satisfiable", which is
+/// what a server says when the bytes the partial download holds are no longer the bytes it has.
+/// No ETag and no date reaches this window - `afraim72-core` sends no conditional request and
+/// reports neither - so those rows carry the catalogue's dash and the dialog says only what is
+/// known: the partial, its size, and the choice between restarting and keeping it.
+fn changed_from_range(app: &mut App, message: &str, size: &str) -> bool {
+    if !message.contains("Range Not Satisfiable") {
+        return false;
+    }
+    app.alert = vec![
+        "\u{2014}".to_string(),
+        "\u{2014}".to_string(),
+        "\u{2014}".to_string(),
+        "\u{2014}".to_string(),
+        size.to_string(),
+    ];
+    app.dialog = Some(Dialog::Changed);
+    true
 }
 
 fn changed_dialog(app: &App) -> Element<'static, Msg> {
@@ -8594,7 +9583,7 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
                 app.rtl(),
                 vec![
                     Element::from(
-                        Container::new(txt_c(k, 11.5, TXT3))
+                        Container::new(txt_c(k, 11.5, pal().txt3))
                             .width(Length::Fixed(70.0))
                             .align_x(if app.rtl() {
                                 Alignment::End
@@ -8603,13 +9592,17 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
                             }),
                     ),
                     Element::from(
-                        Container::new(txt_c(ltr_run(&v), 11.5, if new { ACC } else { TXT }))
-                            .width(Length::Fill)
-                            .align_x(if app.rtl() {
-                                Alignment::End
-                            } else {
-                                Alignment::Start
-                            }),
+                        Container::new(txt_c(
+                            ltr_run(&v),
+                            11.5,
+                            if new { pal().acc } else { pal().txt },
+                        ))
+                        .width(Length::Fill)
+                        .align_x(if app.rtl() {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        }),
                     ),
                 ],
             ),
@@ -8627,7 +9620,7 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
         13,
         c(0xE9, 0xF1, 0xFE),
         vec![
-            bold(app.tr("t.the-file-changed-on-server"), 15.5, TXT),
+            bold(app.tr("t.the-file-changed-on-server"), 15.5, pal().txt),
             kv(app.tr("t.etag"), format!("{} →", alert_at(app, 0)), false),
             kv(app.tr("t.new"), alert_at(app, 1), true),
             kv(
@@ -8635,7 +9628,7 @@ fn changed_dialog(app: &App) -> Element<'static, Msg> {
                 format!("{} → {}", alert_at(app, 2), alert_at(app, 3)),
                 false,
             ),
-            txt_c(sentence, 12.0, TXT2),
+            txt_c(sentence, 12.0, pal().txt2),
         ],
         vec![
             btn(app.tr("t.restart"), true, Msg::CloseDialog),
@@ -8687,12 +9680,22 @@ fn add_from_dialog(app: &mut App, auto_start: bool) {
         ));
         return;
     }
-    match app.src.rpc("add", add_params(app, auto_start)) {
+    let body = add_params(app, auto_start);
+    let name = body
+        .get("fileName")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    match app.src.rpc("add", body) {
         Ok(_) => {
             app.dialog = None;
             app.refresh();
         }
-        Err(e) => app.notice = Some((true, e)),
+        Err(e) => {
+            if !no_space_from_guard(app, &e, &name) {
+                app.notice = Some((true, e));
+            }
+        }
     }
 }
 
@@ -8710,7 +9713,11 @@ fn torrent_add(app: &mut App) {
             app.dialog = None;
             app.refresh();
         }
-        Err(e) => app.notice = Some((true, e)),
+        Err(e) => {
+            if !no_space_from_guard(app, &e, &app.torrent_content.name.clone()) {
+                app.notice = Some((true, e));
+            }
+        }
     }
 }
 
@@ -8733,23 +9740,23 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                 ),
                 col_of(
                     vec![
-                        bold(app.tr("t.download-file-info"), 14.0, TXT),
+                        bold(app.tr("t.download-file-info"), 14.0, pal().txt),
                         txt_c(
                             app.tr("t.probed-link-destination-category-engine"),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     2.0,
                 ),
                 filler(),
                 Element::from(
-                    button(txt_c("✕", 13.0, TXT3))
+                    button(txt_c("✕", 13.0, pal().txt3))
                         .padding([4, 7])
                         .on_press(Msg::CloseDialog)
                         .style(|_t: &Theme, _s| button::Style {
                             background: None,
-                            text_color: TXT3,
+                            text_color: pal().txt3,
                             ..Default::default()
                         }),
                 ),
@@ -8768,8 +9775,8 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fill)
             .height(Length::Fixed(38.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_SM).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(R_SM).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     );
@@ -8807,7 +9814,7 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
                             folder.clone()
                         },
                         11.0,
-                        TXT3,
+                        pal().txt3,
                     ))
                     .width(Length::Fill)
                     .align_x(if app.rtl() {
@@ -8822,8 +9829,8 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
         .padding(10)
         .width(Length::Fill)
         .style(|_t: &Theme| container::Style {
-            background: Some(c(0xFA, 0xFB, 0xFE).into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().nav_bg.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     );
@@ -8930,8 +9937,8 @@ fn add_url_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(780.0))
             .padding(20)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.24),
                     offset: iced::Vector::new(0.0, 18.0),
@@ -9003,7 +10010,10 @@ impl canvas::Program<Msg> for Spark {
                 b.line_to(iced::Point::new(pts[0].x, h));
                 b.close();
             });
-            frame.fill(&area, Color::from_rgba(ACC.r, ACC.g, ACC.b, 0.13));
+            frame.fill(
+                &area,
+                Color::from_rgba(pal().acc.r, pal().acc.g, pal().acc.b, 0.13),
+            );
             stroke(
                 &mut frame,
                 canvas::Path::new(|b| {
@@ -9012,12 +10022,12 @@ impl canvas::Program<Msg> for Spark {
                         b.line_to(*q);
                     }
                 }),
-                ACC,
+                pal().acc,
                 2.4,
             );
             // The dot on the newest sample.
             let last = pts[n - 1];
-            frame.fill(&canvas::Path::circle(last, 3.4), ACC);
+            frame.fill(&canvas::Path::circle(last, 3.4), pal().acc);
         }
         vec![frame.into_geometry()]
     }
@@ -9033,10 +10043,10 @@ fn seg_bar(progress: f32, rtl: bool) -> Element<'static, Msg> {
             if i + 1 == filled {
                 c(0x4E, 0x96, 0xEE)
             } else {
-                ACC
+                pal().acc
             }
         } else {
-            TRACK
+            pal().track
         };
         cells.push(Element::from(
             Container::new(text(" "))
@@ -9092,14 +10102,14 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
                 fixed(brand_mark_sized(18.0, 11.0), 18.0),
                 gap(8.0),
                 wide(Element::from(
-                    Container::new(bold(name, 11.5, TXT))
+                    Container::new(bold(name, 11.5, pal().txt))
                         .width(Length::Fill)
                         .clip(true),
                 )),
                 gap(8.0),
                 Element::from(
                     mouse_area(Element::from(
-                        Container::new(txt_c("✕", 12.0, TXT3))
+                        Container::new(txt_c("✕", 12.0, pal().txt3))
                             .width(Length::Fixed(24.0))
                             .height(Length::Fixed(24.0))
                             .align_x(Alignment::Center)
@@ -9118,10 +10128,10 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
         Row::with_children(order(
             app.rtl(),
             vec![
-                bold(num, 24.0, TXT),
+                bold(num, 24.0, pal().txt),
                 gap(6.0),
-                txt_c(ltr_run(&small_txt), 11.0, TXT3),
-                txt_c(tail, 11.0, TXT3),
+                txt_c(ltr_run(&small_txt), 11.0, pal().txt3),
+                txt_c(tail, 11.0, pal().txt3),
             ],
         ))
         .spacing(0.0)
@@ -9156,8 +10166,8 @@ fn minimon_panel(app: &App) -> Element<'static, Msg> {
         )
         .width(Length::Fixed(284.0))
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(16).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(16).width(1.0).color(pal().line),
             shadow: card_shadow(),
             ..Default::default()
         }),
@@ -9202,17 +10212,20 @@ fn menu_text(
     msg: Option<Msg>,
 ) -> Element<'static, Msg> {
     let live = msg.is_some();
-    let mut parts: Vec<Element<'static, Msg>> =
-        vec![wide(txt_c(label, 12.5, if live { TXT } else { TXT3 }))];
+    let mut parts: Vec<Element<'static, Msg>> = vec![wide(txt_c(
+        label,
+        12.5,
+        if live { pal().txt } else { pal().txt3 },
+    ))];
     if let Some(s) = shortcut {
-        parts.push(txt_c(s, 10.5, TXT3));
+        parts.push(txt_c(s, 10.5, pal().txt3));
     }
     let row = row_of(order(app.rtl(), parts), 8.0);
     let card = Container::new(row)
         .width(Length::Fill)
         .padding([7, 10])
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
+            background: Some(pal().card.into()),
             border: iced::border::rounded(8),
             ..Default::default()
         });
@@ -9285,10 +10298,9 @@ fn menu_rule() -> Element<'static, Msg> {
 /// the scope the menu's own Remove states, since a menu line is not the place to choose
 /// between three scopes). The menu closes and the list is re-read.
 fn remove_item(app: &mut App, id: &str) {
-    if let Err(e) = app.src.rpc(
-        "remove",
-        serde_json::json!({ "id": id, "withFiles": false }),
-    ) {
+    // The source owns which engine call a removal takes, because only it can see that a
+    // torrent is two records (`Source::remove_download`).
+    if let Err(e) = app.src.remove_download(id) {
         app.notice = Some((true, e));
     }
     if app.dl_sel.as_deref() == Some(id) {
@@ -9327,25 +10339,25 @@ fn ctx_item(app: &App, line: CtxLine) -> Element<'static, Msg> {
     let ink = if !live {
         c(0xBC, 0xC4, 0xD4)
     } else if danger {
-        BAD_INK
+        pal().bad_ink
     } else if hl {
-        ACC_INK
+        pal().acc_ink
     } else {
-        TXT
+        pal().txt
     };
     let tint = if live && hl {
-        ACC_SOFT
+        pal().acc_soft
     } else {
         Color::TRANSPARENT
     };
     let mut cells: Vec<Element<'static, Msg>> = vec![txt_c(label, 12.5, ink)];
     if let Some(sc) = shortcut {
         cells.push(filler());
-        cells.push(txt_c(sc, 10.5, TXT3));
+        cells.push(txt_c(sc, 10.5, pal().txt3));
     }
     if chevron {
         cells.push(filler());
-        cells.push(txt_c(if app.rtl() { "‹" } else { "›" }, 12.5, TXT3));
+        cells.push(txt_c(if app.rtl() { "‹" } else { "›" }, 12.5, pal().txt3));
     }
     // A row whose only cell is the label would sit at the row's left edge in either
     // direction. The page right-aligns its menu lines under `[dir=rtl]` (index.html:333), so
@@ -9404,12 +10416,12 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
         let card = Element::from(
             Container::new(col_of(
                 vec![
-                    bold(app.tr("t.remove-download"), 12.5, TXT),
-                    txt_c(ltr_run(&name), 11.0, TXT3),
+                    bold(app.tr("t.remove-download"), 12.5, pal().txt),
+                    txt_c(ltr_run(&name), 11.0, pal().txt3),
                     txt_c(
                         app.tr("t.afraim72-forgets-the-download-files-stay-on-disk"),
                         10.5,
-                        TXT3,
+                        pal().txt3,
                     ),
                     row_of(
                         order(
@@ -9428,8 +10440,8 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(300.0))
             .padding(12)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(13).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(13).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.20),
                     offset: iced::Vector::new(0.0, 20.0),
@@ -9513,8 +10525,8 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
             .padding(6)
             .width(Length::Fixed(190.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(11).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(11).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.18),
                     offset: iced::Vector::new(0.0, 18.0),
@@ -9680,8 +10692,8 @@ fn ctx_layer(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(252.0))
             .padding(7)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(13).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(13).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.20),
                     offset: iced::Vector::new(0.0, 20.0),
@@ -9824,8 +10836,8 @@ fn menu_layer(app: &App) -> Element<'static, Msg> {
             .max_height(620.0)
             .padding(8)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(14).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(14).width(1.0).color(pal().line),
                 shadow: card_shadow(),
                 ..Default::default()
             }),
@@ -10000,7 +11012,7 @@ fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(
             vec![
-                lead(app, bold(value, 14.0, ACC_INK)),
+                lead(app, bold(value, 14.0, pal().acc_ink)),
                 lead(app, micro(app.tr(key))),
             ],
             2.0,
@@ -10008,8 +11020,8 @@ fn sess_cell(app: &App, value: String, key: &str) -> Element<'static, Msg> {
         .width(Length::Fill)
         .padding([8, 10])
         .style(|_t: &Theme| container::Style {
-            background: Some(ACC_SOFT.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().acc_soft.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -10022,11 +11034,11 @@ fn cat_row(app: &App, name: &str, n: u64, max: u64) -> Element<'static, Msg> {
             app.rtl(),
             vec![
                 fixed(
-                    txt_c(name_for(app, NameSpace::Category, name), 11.5, TXT2),
+                    txt_c(name_for(app, NameSpace::Category, name), 11.5, pal().txt2),
                     88.0,
                 ),
                 wide(pbar(n as f32 / max as f32)),
-                fixed(txt_c(n.to_string(), 11.5, ACC_INK), 28.0),
+                fixed(txt_c(n.to_string(), 11.5, pal().acc_ink), 28.0),
             ],
         ),
         8.0,
@@ -10048,14 +11060,17 @@ fn stat_card(app: &App, value: String, label_key: &str, chip_key: &str) -> Eleme
     );
     Element::from(
         Container::new(col_of(
-            vec![lead(app, bold(value, 18.0, ACC_INK)), lead(app, label)],
+            vec![
+                lead(app, bold(value, 18.0, pal().acc_ink)),
+                lead(app, label),
+            ],
             2.0,
         ))
         .width(Length::Fill)
         .padding([10, 12])
         .style(|_t: &Theme| container::Style {
-            background: Some(CARD.into()),
-            border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+            background: Some(pal().card.into()),
+            border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
             ..Default::default()
         }),
     )
@@ -10066,12 +11081,12 @@ fn chip_xs(label: String, height: f32, size: f32, rtl: bool) -> Element<'static,
     // Inside RTL the cards and the mini rows keep their chips LTR-isolated (index.html:351-352).
     let label = if rtl { ltr_run(&label) } else { label };
     Element::from(
-        Container::new(txt_c(label, size, TXT2))
+        Container::new(txt_c(label, size, pal().txt2))
             .height(Length::Fixed(height))
             .padding([0, 8])
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(CHIP_BG.into()),
+                background: Some(pal().chip_bg.into()),
                 border: iced::border::rounded(999),
                 ..Default::default()
             }),
@@ -10083,8 +11098,8 @@ fn chip_xs(label: String, height: f32, size: f32, rtl: bool) -> Element<'static,
 fn mini_row(app: &App, label_key: &str, chip_key: &str, top: f32) -> Element<'static, Msg> {
     let bar = Element::from(progress_bar(0.0..=1.0, 0.0).girth(8.0).style(|_t: &Theme| {
         progress_bar::Style {
-            background: TRACK.into(),
-            bar: ACC.into(),
+            background: pal().track.into(),
+            bar: pal().acc.into(),
             border: iced::border::rounded(99),
         }
     }));
@@ -10097,7 +11112,7 @@ fn mini_row(app: &App, label_key: &str, chip_key: &str, top: f32) -> Element<'st
                     // label needs a little more room to stay on one line.
                     fixed(micro(app.tr(label_key)), 112.0),
                     wide(bar),
-                    bold("—".to_string(), 12.0, TXT),
+                    bold("—".to_string(), 12.0, pal().txt),
                     chip_xs(app.tr(chip_key), 16.0, 9.0, app.rtl()),
                 ],
             ),
@@ -10116,7 +11131,7 @@ fn stats_panel(
     let head = row_of(
         order(
             app.rtl(),
-            vec![bold(app.tr(head_key), 12.5, TXT), filler(), right],
+            vec![bold(app.tr(head_key), 12.5, pal().txt), filler(), right],
         ),
         6.0,
     );
@@ -10127,8 +11142,8 @@ fn stats_panel(
             .width(Length::Fill)
             .padding([8, 10])
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     )
@@ -10153,7 +11168,7 @@ fn month_panel(
         return stats_panel(
             app,
             "t.this-month-volume",
-            txt_c(dash.to_string(), 11.0, TXT3),
+            txt_c(dash.to_string(), 11.0, pal().txt3),
             Vec::new(),
         );
     };
@@ -10197,7 +11212,7 @@ fn month_panel(
     stats_panel(
         app,
         "t.this-month-volume",
-        txt_c(head_right, 11.0, TXT3),
+        txt_c(head_right, 11.0, pal().txt3),
         vec![col_of(grid, 3.0)],
     )
 }
@@ -10217,7 +11232,7 @@ fn push_cell(
 /// `.cal .ch` — one weekday initial.
 fn cal_head(label: String) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(label.to_uppercase(), 9.0, TXT3))
+        Container::new(txt_c(label.to_uppercase(), 9.0, pal().txt3))
             .width(Length::FillPortion(1))
             .height(Length::Fixed(14.0))
             .align_x(Alignment::Center)
@@ -10228,15 +11243,15 @@ fn cal_head(label: String) -> Element<'static, Msg> {
 /// `.cal .cd` — a day cell: the number, then the figure or the dash that says there is none.
 fn cal_cell(day: Option<u32>, figure: Option<String>, today: bool) -> Element<'static, Msg> {
     let (bg, border, ink) = if day.is_none() {
-        (None, Color::TRANSPARENT, TXT3)
+        (None, Color::TRANSPARENT, pal().txt3)
     } else if today {
         (
-            Some(ACC_SOFT),
+            Some(pal().acc_soft),
             Color::from_rgba(0.72, 0.83, 0.97, 1.0),
-            ACC_INK,
+            pal().acc_ink,
         )
     } else {
-        (Some(CARD), LINE, TXT3)
+        (Some(pal().card), pal().line, pal().txt3)
     };
     let mut kids: Vec<Element<'static, Msg>> = Vec::new();
     if let Some(d) = day {
@@ -10268,9 +11283,9 @@ fn cal_cell(day: Option<u32>, figure: Option<String>, today: bool) -> Element<'s
 /// A filter chip at the run log's size: 20px tall, 10px type, navy when selected.
 fn chip_sm(app: &App, key: &str, on: bool) -> Element<'static, Msg> {
     let (bg, fg) = if on {
-        (NAVY, Color::WHITE)
+        (pal().navy, Color::WHITE)
     } else {
-        (CHIP_BG, TXT2)
+        (pal().chip_bg, pal().txt2)
     };
     Element::from(
         Container::new(txt_c(app.tr(key), 10.0, fg))
@@ -10326,7 +11341,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                         Container::new(Element::from(
                             canvas::Canvas::new(NavIcon {
                                 kind: 9,
-                                color: ACC,
+                                color: pal().acc,
                             })
                             .width(Length::Fixed(20.0))
                             .height(Length::Fixed(20.0)),
@@ -10346,7 +11361,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 gap(12.0),
                 wide(col_of(
                     vec![
-                        bold(app.tr("t.statistics"), 15.0, TXT),
+                        bold(app.tr("t.statistics"), 15.0, pal().txt),
                         // The shipped markup's line, now a catalogue key in all fourteen
                         // languages (i18n-v2 f657d2d), so there is no English fallback left.
                         txt_c(
@@ -10354,14 +11369,14 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                                 "t.engine-counters-all-time-totals-this-session-and-the-run-log",
                             ),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ],
                     2.0,
                 )),
                 Element::from(
                     mouse_area(Element::from(
-                        Container::new(txt_c("✕", 13.0, TXT3))
+                        Container::new(txt_c("✕", 13.0, pal().txt3))
                             .width(Length::Fixed(26.0))
                             .height(Length::Fixed(26.0))
                             .align_x(Alignment::Center)
@@ -10444,7 +11459,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                         _ => dash.clone(),
                     },
                     11.0,
-                    TXT3,
+                    pal().txt3,
                 ),
             ],
         ),
@@ -10470,8 +11485,8 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fill)
             .padding([8, 10])
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 ..Default::default()
             }),
     );
@@ -10486,7 +11501,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         rows.push(cat_row(app, name, *n, max));
     }
     if rows.is_empty() {
-        rows.push(txt_c(plain(&app.tr("t.empty-cats")), 10.5, TXT3));
+        rows.push(txt_c(plain(&app.tr("t.empty-cats")), 10.5, pal().txt3));
     }
     let by_cat = stats_panel(
         app,
@@ -10498,7 +11513,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 total.to_string()
             },
             11.0,
-            TXT3,
+            pal().txt3,
         ),
         rows,
     );
@@ -10525,9 +11540,9 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                fixed(txt_c(app.tr("t.time"), 10.5, TXT3), 62.0),
-                wide(txt_c(app.tr("t.event"), 10.5, TXT3)),
-                fixed(txt_c(app.tr("t.channel"), 10.5, TXT3), 190.0),
+                fixed(txt_c(app.tr("t.time"), 10.5, pal().txt3), 62.0),
+                wide(txt_c(app.tr("t.event"), 10.5, pal().txt3)),
+                fixed(txt_c(app.tr("t.channel"), 10.5, pal().txt3), 190.0),
             ],
         ),
         10.0,
@@ -10539,7 +11554,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             .padding([0, 12])
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(SURFACE3.into()),
+                background: Some(pal().surface3.into()),
                 border: iced::border::rounded(0).width(0.0),
                 ..Default::default()
             }),
@@ -10550,16 +11565,16 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
         order(
             app.rtl(),
             vec![
-                fixed(txt_c("—", 10.5, TXT3), 62.0),
+                fixed(txt_c("—", 10.5, pal().txt3), 62.0),
                 wide(txt_c(
                     plain(&app.tr("t.no-events-yet-they-log-as-they-really-happen"))
                         .trim_start_matches('—')
                         .trim()
                         .to_string(),
                     10.5,
-                    TXT3,
+                    pal().txt3,
                 )),
-                fixed(txt_c("", 10.5, TXT3), 190.0),
+                fixed(txt_c("", 10.5, pal().txt3), 190.0),
             ],
         ),
         10.0,
@@ -10591,7 +11606,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 txt_c(
                     app.tr("t.every-number-on-this-screen-comes-from-the-engin"),
                     11.0,
-                    TXT3,
+                    pal().txt3,
                 ),
             ],
             9.0,
@@ -10608,7 +11623,7 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
                 txt_c(
                     app.tr("t.counters-from-the-engine-empty-until-it-answers"),
                     10.5,
-                    TXT3,
+                    pal().txt3,
                 ),
                 filler(),
                 btn_off(app.tr("t.reset-session")),
@@ -10624,8 +11639,8 @@ fn stats_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(1000.0))
             .padding(16)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_LG).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(R_LG).width(1.0).color(pal().line),
                 shadow: iced::Shadow {
                     color: Color::from_rgba(15.0 / 255.0, 30.0 / 255.0, 65.0 / 255.0, 0.24),
                     offset: iced::Vector::new(0.0, 18.0),
@@ -10917,9 +11932,6 @@ pub fn run(
 // 800px page measure, all from styles-screens.css:36-54.
 // ---------------------------------------------------------------------------
 
-const SET_BG: Color = c(0xFB, 0xFC, 0xFE); // .panel, styles-ui.css:103
-const NAV_BG: Color = c(0xFA, 0xFB, 0xFE); // .set-nav, styles-screens.css:38
-
 /// The ten pages of the Options dialog, in the reference's order, with the
 /// sub line the reference shows for each.
 /// The page ids the dialog's own subtitle keys are built from (`t.set-sub-<id>`), in
@@ -10976,7 +11988,7 @@ fn vline() -> Element<'static, Msg> {
             .width(Length::Fixed(1.0))
             .height(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(LINE.into()),
+                background: Some(pal().line.into()),
                 ..Default::default()
             }),
     )
@@ -11086,7 +12098,7 @@ impl canvas::Program<Msg> for NavIcon {
                 f.fill_rectangle(
                     iced::Point::new(w * 0.14, h * 0.42),
                     iced::Size::new(w * 0.72, h * 0.06),
-                    CARD,
+                    pal().card,
                 );
                 for x in [0.34f32, 0.62] {
                     f.fill_rectangle(
@@ -11330,7 +12342,7 @@ fn pill(on: bool, live: bool) -> Element<'static, Msg> {
             .width(Length::Fixed(18.0))
             .height(Length::Fixed(18.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
+                background: Some(pal().card.into()),
                 border: iced::border::rounded(99),
                 ..Default::default()
             }),
@@ -11344,11 +12356,11 @@ fn pill(on: bool, live: bool) -> Element<'static, Msg> {
             .style(move |_t: &Theme| container::Style {
                 background: Some(
                     if on && live {
-                        ACC
+                        pal().acc
                     } else if on {
                         c(0xC3, 0xCC, 0xDE)
                     } else {
-                        TRACK
+                        pal().track
                     }
                     .into(),
                 ),
@@ -11368,13 +12380,16 @@ fn set_tgl(on: bool, live: bool, msg: Msg) -> Element<'static, Msg> {
 }
 
 fn set_box(value: String, live: bool, mono: bool, w: f32) -> Element<'static, Msg> {
-    let fg = if live { TXT } else { TXT3 };
+    let fg = if live { pal().txt } else { pal().txt3 };
     let body = if mono {
         txt_c(value, 11.0, fg)
     } else {
         // A select, so it carries the reference's chevron at the trailing edge.
         row_of(
-            vec![wide(txt_c(value, 11.5, fg)), txt_c("\u{25be}", 9.0, TXT3)],
+            vec![
+                wide(txt_c(value, 11.5, fg)),
+                txt_c("\u{25be}", 9.0, pal().txt3),
+            ],
             6.0,
         )
     };
@@ -11383,9 +12398,9 @@ fn set_box(value: String, live: bool, mono: bool, w: f32) -> Element<'static, Ms
             .width(Length::Fixed(w))
             .padding([6, 10])
             .style(move |_t: &Theme| container::Style {
-                background: Some(if live { CARD } else { CHIP_BG }.into()),
+                background: Some(if live { pal().card } else { pal().chip_bg }.into()),
                 border: iced::border::Border {
-                    color: LINE,
+                    color: pal().line,
                     width: 1.0,
                     radius: 9.0.into(),
                 },
@@ -11428,16 +12443,16 @@ fn set_row_extra(
             text(app.tr(sub))
                 .size(11.5)
                 .font(mono_face())
-                .color(TXT3)
+                .color(pal().txt3)
                 .shaping(Shaping::Advanced)
                 .wrapping(text::Wrapping::None),
         )
     } else {
-        txt_c(app.tr(sub), 11.5, TXT3)
+        txt_c(app.tr(sub), 11.5, pal().txt3)
     };
-    let mut info: Vec<Element<'static, Msg>> = vec![bold(app.tr(title), 13.0, TXT), sub_el];
+    let mut info: Vec<Element<'static, Msg>> = vec![bold(app.tr(title), 13.0, pal().txt), sub_el];
     if let Some(x) = extra.filter(|x| !x.trim().is_empty()) {
-        info.push(txt_c(x, 10.5, TXT3));
+        info.push(txt_c(x, 10.5, pal().txt3));
     }
     let info_col = Element::from(
         Container::new(col_of(info, 1.0))
@@ -11464,12 +12479,12 @@ fn set_row_extra(
         // already says why the row is empty. When the engine key lands, the control replaces
         // the chip and this branch stops firing.
         tail.push(Element::from(
-            Container::new(txt_c(app.tr(n), 10.5, TXT3))
+            Container::new(txt_c(app.tr(n), 10.5, pal().txt3))
                 .height(Length::Fixed(24.0))
                 .padding([0, 9])
                 .align_y(Alignment::Center)
                 .style(|_t: &Theme| container::Style {
-                    background: Some(CHIP_BG.into()),
+                    background: Some(pal().chip_bg.into()),
                     border: iced::border::rounded(999),
                     ..Default::default()
                 }),
@@ -11592,14 +12607,14 @@ fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
                     txt_c(
                         app.tr("set.delete-this-category-and-its-folder-mapping"),
                         11.0,
-                        TXT,
+                        pal().txt,
                     ),
                     row_of(
                         order(
                             app.rtl(),
                             vec![
-                                act("t.delete", Msg::CatDelete(i), BAD_SOFT, BAD),
-                                act("t.cancel", Msg::CatDeleteCancel, CHIP_BG, TXT2),
+                                act("t.delete", Msg::CatDelete(i), pal().bad_soft, pal().bad),
+                                act("t.cancel", Msg::CatDeleteCancel, pal().chip_bg, pal().txt2),
                             ],
                         ),
                         6.0,
@@ -11622,12 +12637,12 @@ fn cat_editor(app: &App, i: usize) -> Element<'static, Msg> {
                 f(0, 110.0),
                 f(1, 150.0),
                 f(2, 120.0),
-                act("btn.save", Msg::CatSave, ACC_SOFT, TXT2),
-                act("t.cancel", Msg::CatCancel, CHIP_BG, TXT2),
+                act("btn.save", Msg::CatSave, pal().acc_soft, pal().txt2),
+                act("t.cancel", Msg::CatCancel, pal().chip_bg, pal().txt2),
                 act(
                     "t.delete",
                     Msg::CatDeleteAsk(i),
-                    CHIP_BG,
+                    pal().chip_bg,
                     c(0xB3, 0x2C, 0x2C),
                 ),
             ],
@@ -11694,9 +12709,9 @@ fn set_panel(children: Vec<Element<'static, Msg>>) -> Element<'static, Msg> {
             .padding([12, 14])
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(SET_BG.into()),
+                background: Some(pal().set_bg.into()),
                 border: iced::border::Border {
-                    color: LINE,
+                    color: pal().line,
                     width: 1.0,
                     radius: 13.0.into(),
                 },
@@ -11892,7 +12907,7 @@ fn move_rename_dialog(app: &App) -> Element<'static, Msg> {
     let field = |label: String, value: &str, on: fn(String) -> Msg| -> Element<'static, Msg> {
         Element::from(col_of(
             vec![
-                txt_c(label, 10.5, TXT3),
+                txt_c(label, 10.5, pal().txt3),
                 Element::from(
                     text_input("", value)
                         .on_input(on)
@@ -11905,12 +12920,12 @@ fn move_rename_dialog(app: &App) -> Element<'static, Msg> {
         ))
     };
     let mut body = vec![
-        bold(app.tr("t.move-rename"), 15.5, TXT),
+        bold(app.tr("t.move-rename"), 15.5, pal().txt),
         field(app.tr("t.name"), &app.mr_name, Msg::MrName),
         field(app.tr("t.save-at"), &app.mr_folder, Msg::MrFolder),
     ];
     if let Some(err) = &app.mr_err {
-        body.push(txt_c(err.clone(), 11.0, BAD));
+        body.push(txt_c(err.clone(), 11.0, pal().bad));
     }
     body.push(row_of(
         order(
@@ -11928,8 +12943,8 @@ fn move_rename_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(460.0))
             .padding(20)
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
-                border: iced::border::rounded(R_MD).width(1.0).color(LINE),
+                background: Some(pal().card.into()),
+                border: iced::border::rounded(r_md()).width(1.0).color(pal().line),
                 shadow: card_shadow(),
                 ..Default::default()
             }),
@@ -12003,17 +13018,17 @@ fn edit_field(
 fn set_nav(app: &App, i: u8, label: &'static str, live: bool) -> Element<'static, Msg> {
     let on = app.set_page == i;
     let fg = if on {
-        ACC
+        pal().acc
     } else if live {
-        TXT2
+        pal().txt2
     } else {
-        TXT3
+        pal().txt3
     };
     let content = row_of(
         order(
             app.rtl(),
             vec![
-                nav_icon(i, if on { ACC } else { TXT3 }),
+                nav_icon(i, if on { pal().acc } else { pal().txt3 }),
                 txt_c(app.tr(label), 13.0, fg),
             ],
         ),
@@ -12023,7 +13038,14 @@ fn set_nav(app: &App, i: u8, label: &'static str, live: bool) -> Element<'static
         .width(Length::Fill)
         .padding(0)
         .style(move |_t: &Theme, _s| button::Style {
-            background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+            background: Some(
+                if on {
+                    pal().acc_soft
+                } else {
+                    Color::TRANSPARENT
+                }
+                .into(),
+            ),
             border: iced::border::Border {
                 color: if on {
                     c(0xD6, 0xE4, 0xFA)
@@ -12044,7 +13066,10 @@ fn set_nav(app: &App, i: u8, label: &'static str, live: bool) -> Element<'static
 
 fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
     col_of(
-        vec![bold(app.tr(h2), 17.0, TXT), txt_c(app.tr(sub), 12.0, TXT3)],
+        vec![
+            bold(app.tr(h2), 17.0, pal().txt),
+            txt_c(app.tr(sub), 12.0, pal().txt3),
+        ],
         6.0,
     )
 }
@@ -12054,12 +13079,12 @@ fn set_head(app: &App, h2: &str, sub: &str) -> Element<'static, Msg> {
 /// with a solid hairline in the same colour.
 fn set_dropzone(app: &App, key: &str) -> Element<'static, Msg> {
     Element::from(
-        Container::new(txt_c(app.tr(key), 12.0, TXT2))
+        Container::new(txt_c(app.tr(key), 12.0, pal().txt2))
             .width(Length::Fill)
             .padding(14)
             .align_x(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(SURFACE3.into()),
+                background: Some(pal().surface3.into()),
                 border: iced::border::rounded(12)
                     .width(1.5)
                     .color(c(0xC7, 0xD0, 0xE2)),
@@ -12122,13 +13147,13 @@ fn browser_card(
     first: &str,
 ) -> Element<'static, Msg> {
     let icon = Element::from(
-        Container::new(nav_icon(5, ACC))
+        Container::new(nav_icon(5, pal().acc))
             .width(Length::Fixed(34.0))
             .height(Length::Fixed(34.0))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC_SOFT.into()),
+                background: Some(pal().acc_soft.into()),
                 border: iced::border::rounded(10),
                 ..Default::default()
             }),
@@ -12140,8 +13165,8 @@ fn browser_card(
                 icon,
                 col_of(
                     vec![
-                        bold(app.tr(name), 13.5, TXT),
-                        txt_c(app.tr("t.connector-2-5"), 10.5, TXT3),
+                        bold(app.tr(name), 13.5, pal().txt),
+                        txt_c(app.tr("t.connector-2-5"), 10.5, pal().txt3),
                     ],
                     1.0,
                 ),
@@ -12173,16 +13198,16 @@ fn browser_card(
         head,
         line,
         acts,
-        txt_c(app.tr("set.no-backing"), 10.5, TXT3),
+        txt_c(app.tr("set.no-backing"), 10.5, pal().txt3),
     ];
     Element::from(
         Container::new(col_of(body, 10.0))
             .width(Length::Fill)
             .padding(14)
             .style(|_t: &Theme| container::Style {
-                background: Some(SURFACE3.into()),
+                background: Some(pal().surface3.into()),
                 border: iced::border::Border {
-                    color: LINE,
+                    color: pal().line,
                     width: 1.0,
                     radius: 14.0.into(),
                 },
@@ -12196,19 +13221,22 @@ fn browser_card(
 fn pill_style(app: &App) -> Element<'static, Msg> {
     let opt = |on: bool, demo: Element<'static, Msg>, cap: &str| -> Element<'static, Msg> {
         Element::from(
-            Container::new(col_of(vec![demo, txt_c(app.tr(cap), 10.5, TXT3)], 8.0))
-                .width(Length::Fill)
-                .padding(10)
-                .align_x(Alignment::Center)
-                .style(move |_t: &Theme| container::Style {
-                    background: Some(if on { ACC_SOFT } else { CARD }.into()),
-                    border: iced::border::Border {
-                        color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
-                        width: 1.0,
-                        radius: 12.0.into(),
-                    },
-                    ..Default::default()
-                }),
+            Container::new(col_of(
+                vec![demo, txt_c(app.tr(cap), 10.5, pal().txt3)],
+                8.0,
+            ))
+            .width(Length::Fill)
+            .padding(10)
+            .align_x(Alignment::Center)
+            .style(move |_t: &Theme| container::Style {
+                background: Some(if on { pal().acc_soft } else { pal().card }.into()),
+                border: iced::border::Border {
+                    color: if on { pal().acc } else { c(0xC7, 0xD0, 0xE2) },
+                    width: 1.0,
+                    radius: 12.0.into(),
+                },
+                ..Default::default()
+            }),
         )
     };
     let pill_demo = Element::from(
@@ -12230,7 +13258,7 @@ fn pill_style(app: &App) -> Element<'static, Msg> {
         .padding([0, 13])
         .align_y(Alignment::Center)
         .style(|_t: &Theme| container::Style {
-            background: Some(ACC.into()),
+            background: Some(pal().acc.into()),
             border: iced::border::rounded(99),
             ..Default::default()
         }),
@@ -12251,7 +13279,7 @@ fn pill_style(app: &App) -> Element<'static, Msg> {
         .padding([0, 13])
         .align_y(Alignment::Center)
         .style(|_t: &Theme| container::Style {
-            background: Some(ACC.into()),
+            background: Some(pal().acc.into()),
             border: iced::border::rounded(10),
             ..Default::default()
         }),
@@ -12274,17 +13302,17 @@ fn set_box_fill(value: &str) -> Element<'static, Msg> {
     Element::from(
         Container::new(row_of(
             vec![
-                wide(txt_c(value.to_string(), 11.5, TXT3)),
-                txt_c("\u{25be}", 9.0, TXT3),
+                wide(txt_c(value.to_string(), 11.5, pal().txt3)),
+                txt_c("\u{25be}", 9.0, pal().txt3),
             ],
             6.0,
         ))
         .width(Length::Fill)
         .padding([6, 10])
         .style(|_t: &Theme| container::Style {
-            background: Some(CHIP_BG.into()),
+            background: Some(pal().chip_bg.into()),
             border: iced::border::Border {
-                color: LINE,
+                color: pal().line,
                 width: 1.0,
                 radius: 9.0.into(),
             },
@@ -12334,8 +13362,11 @@ fn edit_field_fill(
 /// A labelled field that takes a third of its row (the reference's `.grid3`).
 fn field_col(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
-        Container::new(col_of(vec![txt_c(app.tr(label), 10.5, TXT3), ctl], 5.0))
-            .width(Length::Fill),
+        Container::new(col_of(
+            vec![txt_c(app.tr(label), 10.5, pal().txt3), ctl],
+            5.0,
+        ))
+        .width(Length::Fill),
     )
 }
 
@@ -12343,7 +13374,7 @@ fn field_col(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'sta
 fn field_col_full(app: &App, label: &str, ctl: Element<'static, Msg>) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(
-            vec![txt_c(app.tr(label), 10.5, TXT3), wide(ctl)],
+            vec![txt_c(app.tr(label), 10.5, pal().txt3), wide(ctl)],
             5.0,
         ))
         .width(Length::Fill),
@@ -12358,16 +13389,20 @@ fn radio_row(on: bool, label: String) -> Element<'static, Msg> {
             .width(Length::Fixed(12.0))
             .height(Length::Fixed(12.0))
             .style(move |_t: &Theme| container::Style {
-                background: Some(if on { ACC.into() } else { CARD.into() }),
+                background: Some(if on {
+                    pal().acc.into()
+                } else {
+                    pal().card.into()
+                }),
                 border: iced::border::Border {
-                    color: if on { ACC } else { c(0xC7, 0xD0, 0xE2) },
+                    color: if on { pal().acc } else { c(0xC7, 0xD0, 0xE2) },
                     width: 1.0,
                     radius: 99.0.into(),
                 },
                 ..Default::default()
             }),
     );
-    row_of(vec![mark, txt_c(label, 12.0, TXT2)], 7.0)
+    row_of(vec![mark, txt_c(label, 12.0, pal().txt2)], 7.0)
 }
 
 /// A catalogue line that carries `<b …>…</b>` in the reference (a staging path, a ladder of
@@ -12381,23 +13416,23 @@ fn rich_line(app: &App, key: &str, size: f32) -> Element<'static, Msg> {
     loop {
         let Some(a) = rest.find("<b") else {
             if !rest.is_empty() {
-                parts.push(txt_c(plain(rest), size, TXT3));
+                parts.push(txt_c(plain(rest), size, pal().txt3));
             }
             break;
         };
         let Some(gt) = rest[a..].find('>') else {
-            parts.push(txt_c(plain(rest), size, TXT3));
+            parts.push(txt_c(plain(rest), size, pal().txt3));
             break;
         };
         if a > 0 {
-            parts.push(txt_c(plain(&rest[..a]), size, TXT3));
+            parts.push(txt_c(plain(&rest[..a]), size, pal().txt3));
         }
         let tail = &rest[a + gt + 1..];
         let Some(end) = tail.find("</b>") else {
-            parts.push(txt_c(plain(tail), size, TXT3));
+            parts.push(txt_c(plain(tail), size, pal().txt3));
             break;
         };
-        parts.push(txt_c(ltr_run(&plain(&tail[..end])), size, ACC_INK));
+        parts.push(txt_c(ltr_run(&plain(&tail[..end])), size, pal().acc_ink));
         rest = &tail[end + 4..];
     }
     row_of(order(app.rtl(), parts), 4.0)
@@ -12408,7 +13443,7 @@ fn select_col(app: &App, label: &str, value: &str) -> Element<'static, Msg> {
     Element::from(
         Container::new(col_of(
             vec![
-                txt_c(app.tr(label), 10.5, TXT3),
+                txt_c(app.tr(label), 10.5, pal().txt3),
                 set_box_fill(&app.tr(value)),
             ],
             5.0,
@@ -12493,8 +13528,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         order(
                             app.rtl(),
                             vec![
-                                bold(app.tr("set.max-conn"), 13.0, TXT),
-                                txt_c(app.tr("t.1-64-dynamic-split"), 10.0, TXT3),
+                                bold(app.tr("set.max-conn"), 13.0, pal().txt),
+                                txt_c(app.tr("t.1-64-dynamic-split"), 10.0, pal().txt3),
                                 filler(),
                             ],
                         ),
@@ -12527,14 +13562,14 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                                 .unwrap_or_else(|| sv.max_segments.to_string()),
                                         ),
                                         12.0,
-                                        TXT,
+                                        pal().txt,
                                     ))
                                     .padding([4, 10])
                                     .style(|_t: &Theme| {
                                         container::Style {
-                                            background: Some(CARD.into()),
+                                            background: Some(pal().card.into()),
                                             border: iced::border::Border {
-                                                color: LINE,
+                                                color: pal().line,
                                                 width: 1.0,
                                                 radius: 9.0.into(),
                                             },
@@ -12573,7 +13608,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     txt_c(
                         app.tr("set.timeout-and-buffer-are-not-settings-the-engine-carries"),
                         10.5,
-                        TXT3,
+                        pal().txt3,
                     ),
                 ]),
                 // The proxy panel at the reference's shape. Nothing in the settings RPC
@@ -12584,7 +13619,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     // true of the engine and false of this page: settingsWrite has no proxy
                     // branch, so the row below it is inert. The note is not painted, because
                     // a card cannot claim support above a control that says it is not here.
-                    bold(app.tr("t.proxy"), 12.5, TXT),
+                    bold(app.tr("t.proxy"), 12.5, pal().txt),
                     radio_row(true, app.tr("t.none-direct-connection")),
                     row_of(
                         order(
@@ -12599,7 +13634,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         ),
                         8.0,
                     ),
-                    txt_c(app.tr("set.proxy-gap"), 10.5, TXT3),
+                    txt_c(app.tr("set.proxy-gap"), 10.5, pal().txt3),
                 ]),
                 set_panel(vec![
                     field_col_full(
@@ -12723,11 +13758,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             order(
                                 app.rtl(),
                                 vec![Element::from(
-                                    button(txt_c(app.tr("t.edit"), 11.0, TXT2))
+                                    button(txt_c(app.tr("t.edit"), 11.0, pal().txt2))
                                         .padding([5, 10])
                                         .on_press(Msg::CatEditOpen(i))
                                         .style(|_t: &Theme, _s| button::Style {
-                                            background: Some(CHIP_BG.into()),
+                                            background: Some(pal().chip_bg.into()),
                                             border: iced::border::rounded(9),
                                             ..Default::default()
                                         }),
@@ -12742,7 +13777,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             }
             if n == 0 {
                 rows.push(Element::from(
-                    Container::new(txt_c(app.tr("settings.no_catalog"), 11.5, TXT3))
+                    Container::new(txt_c(app.tr("settings.no_catalog"), 11.5, pal().txt3))
                         .padding([10, 0])
                         .width(Length::Fill),
                 ));
@@ -12754,11 +13789,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     Element::from(
                         Container::new(row_of(
                             vec![Element::from(
-                                button(txt_c(app.tr("t.add-category"), 11.5, TXT2))
+                                button(txt_c(app.tr("t.add-category"), 11.5, pal().txt2))
                                     .padding([6, 12])
                                     .on_press(Msg::CatAdd)
                                     .style(|_t: &Theme, _s| button::Style {
-                                        background: Some(CHIP_BG.into()),
+                                        background: Some(pal().chip_bg.into()),
                                         border: iced::border::rounded(9),
                                         ..Default::default()
                                     }),
@@ -12831,9 +13866,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     // enabled is the engine's own field, so a queue it has switched off is a
                     // real Paused rather than a guess. Nothing is running in a paused queue.
                     if !enabled {
-                        chip(app.tr("t.paused"), Some(WARN))
+                        chip(app.tr("t.paused"), Some(pal().warn))
                     } else if running {
-                        chip(app.tr("t.running"), Some(GOOD))
+                        chip(app.tr("t.running"), Some(pal().good))
                     } else {
                         chip(app.tr("t.idle"), None)
                     },
@@ -12888,10 +13923,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                                         .unwrap_or_default(),
                                                 ),
                                                 11.5,
-                                                TXT,
+                                                pal().txt,
                                             ),
                                             filler(),
-                                            txt_c("\u{2304}", 9.0, TXT3),
+                                            txt_c("\u{2304}", 9.0, pal().txt3),
                                         ],
                                     ),
                                     6.0,
@@ -12900,8 +13935,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 .on_press(Msg::QueueFinishAll)
                                 .style(|_t: &Theme, _s| {
                                     button::Style {
-                                        background: Some(CARD.into()),
-                                        border: iced::border::rounded(9).width(1.0).color(LINE),
+                                        background: Some(pal().card.into()),
+                                        border: iced::border::rounded(9)
+                                            .width(1.0)
+                                            .color(pal().line),
                                         ..Default::default()
                                     }
                                 }),
@@ -12951,10 +13988,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        cell(300.0, txt_c(app.tr("settings.language"), 10.0, TXT3)),
-                        cell(190.0, txt_c(app.tr("set.col-native"), 10.0, TXT3)),
-                        cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, TXT3)),
-                        cell(80.0, txt_c(app.tr("t.status"), 10.0, TXT3)),
+                        cell(300.0, txt_c(app.tr("settings.language"), 10.0, pal().txt3)),
+                        cell(190.0, txt_c(app.tr("set.col-native"), 10.0, pal().txt3)),
+                        cell(90.0, txt_c(app.tr("set.col-coverage"), 10.0, pal().txt3)),
+                        cell(80.0, txt_c(app.tr("t.status"), 10.0, pal().txt3)),
                         filler(),
                     ],
                 ),
@@ -12971,21 +14008,21 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app.rtl(),
                         vec![
                             chip(l.code.to_uppercase(), None),
-                            bold(l.name.clone(), 12.5, TXT),
+                            bold(l.name.clone(), 12.5, pal().txt),
                             filler(),
                         ],
                     ),
                     8.0,
                 );
                 let status: Element<'static, Msg> = if on {
-                    chip(app.tr("set.in-use"), Some(ACC))
+                    chip(app.tr("set.in-use"), Some(pal().acc))
                 } else {
                     Element::from(
-                        button(txt_c(app.tr("set.use"), 11.0, TXT2))
+                        button(txt_c(app.tr("set.use"), 11.0, pal().txt2))
                             .padding([5, 10])
                             .on_press(Msg::SetLanguage(l.code.clone()))
                             .style(|_t: &Theme, _s| button::Style {
-                                background: Some(CHIP_BG.into()),
+                                background: Some(pal().chip_bg.into()),
                                 border: iced::border::rounded(9),
                                 ..Default::default()
                             }),
@@ -12996,13 +14033,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         app.rtl(),
                         vec![
                             cell(300.0, name),
-                            cell(190.0, txt_c(l.native.clone(), 12.0, TXT2)),
+                            cell(190.0, txt_c(l.native.clone(), 12.0, pal().txt2)),
                             cell(
                                 90.0,
                                 if l.coverage == 0 {
-                                    txt_c("—", 12.0, TXT3)
+                                    txt_c("—", 12.0, pal().txt3)
                                 } else {
-                                    txt_c(ltr_run(&format!("{}%", l.coverage)), 12.0, TXT2)
+                                    txt_c(ltr_run(&format!("{}%", l.coverage)), 12.0, pal().txt2)
                                 },
                             ),
                             cell(80.0, status),
@@ -13031,7 +14068,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             col_of(
                 vec![
                     set_head(app, h2, &sub6),
-                    txt_c(app.tr("set.coverage-gap"), 10.5, TXT3),
+                    txt_c(app.tr("set.coverage-gap"), 10.5, pal().txt3),
                     set_panel(rows),
                     // The import drop zone and the sentence that says what dropping does
                     // (index.html:2646). iced has no toast, so that sentence is the note under
@@ -13040,7 +14077,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     txt_c(
                         app.tr("t.community-packs-are-not-installed-by-this-build"),
                         10.5,
-                        TXT3,
+                        pal().txt3,
                     ),
                     // The Community packs panel (index.html:2647-2651): a head with the
                     // not-in-this-build chip and the body sentence. The kit's table of named
@@ -13050,7 +14087,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             order(
                                 app.rtl(),
                                 vec![
-                                    bold(app.tr("t.community-packs"), 12.5, TXT),
+                                    bold(app.tr("t.community-packs"), 12.5, pal().txt),
                                     filler(),
                                     chip_xs(app.tr("t.not-in-this-build"), 20.0, 10.0, app.rtl()),
                                 ],
@@ -13060,7 +14097,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         txt_c(
                             app.tr("t.no-community-pack-is-downloaded-or-installed-by"),
                             11.0,
-                            TXT3,
+                            pal().txt3,
                         ),
                     ]),
                 ],
@@ -13072,10 +14109,10 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             // panel shows no rows because the engine stores logins but has no RPC that adds,
             // tests or removes one, and the kit's two rows are sample logins, not this user's.
             let ph = |title: &str, sub: Option<&str>| -> Element<'static, Msg> {
-                let mut parts = vec![bold(app.tr(title), 12.5, TXT)];
+                let mut parts = vec![bold(app.tr(title), 12.5, pal().txt)];
                 if let Some(s2) = sub {
                     parts.push(filler());
-                    parts.push(txt_c(app.tr(s2), 10.5, TXT3));
+                    parts.push(txt_c(app.tr(s2), 10.5, pal().txt3));
                 }
                 row_of(order(app.rtl(), parts), 8.0)
             };
@@ -13084,7 +14121,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     set_head(app, h2, sub),
                     set_panel(vec![
                         ph("t.site-logins", Some("t.encrypted-with-windows-dpapi")),
-                        txt_c(app.tr("set.site-logins-gap"), 10.5, TXT3),
+                        txt_c(app.tr("set.site-logins-gap"), 10.5, pal().txt3),
                         hline(),
                         set_row(
                             app,
@@ -13140,7 +14177,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             ),
                             8.0,
                         ),
-                        txt_c(app.tr("set.maintenance-gap"), 10.5, TXT3),
+                        txt_c(app.tr("set.maintenance-gap"), 10.5, pal().txt3),
                     ]),
                 ],
                 14.0,
@@ -13223,20 +14260,26 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                              to: Color,
                              ink: Color,
                              dot: Option<Color>,
-                             on: bool|
+                             id: &'static str|
                   -> Element<'static, Msg> {
+                // Which tile carries `.on`: the one the window is painting with, read from the
+                // same place the palette is, so the ring and the colours cannot disagree.
+                let on = match id.strip_prefix("look:") {
+                    Some(l) => look_applied().as_deref() == Some(l),
+                    None => theme_applied().as_deref() == Some(id),
+                };
                 // .thchip.on is border 1px accText plus box-shadow 0 0 0 3px accSoft
                 // (index.html:855), and a shadow does not take layout space. iced paints
                 // inside the layout box, so the ring is a 3px wrapper border and the grid
                 // gaps drop from the reference's 9 to 3, keeping its 115px pitch (106
                 // column + 9 gap) and its row pitch.
-                Element::from(
+                let tile_box = Element::from(
                     Container::new(
                         Container::new(col_of(
                             vec![
                                 swatch(from, to, ink, dot),
                                 Element::from(
-                                    Container::new(txt_c(label, 11.0, TXT2))
+                                    Container::new(txt_c(label, 11.0, pal().txt2))
                                         .width(Length::Fill)
                                         .align_x(Alignment::Center),
                                 ),
@@ -13246,9 +14289,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         .width(Length::Fill)
                         .padding(9)
                         .style(move |_t: &Theme| container::Style {
-                            background: Some(CARD.into()),
+                            background: Some(pal().card.into()),
                             border: iced::border::Border {
-                                color: if on { ACC } else { LINE },
+                                color: if on { pal().acc } else { pal().line },
                                 width: if on { 1.5 } else { 1.0 },
                                 radius: 12.0.into(),
                             },
@@ -13259,13 +14302,27 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     .padding(3)
                     .style(move |_t: &Theme| container::Style {
                         border: iced::border::Border {
-                            color: if on { ACC_SOFT } else { Color::TRANSPARENT },
+                            color: if on {
+                                pal().acc_soft
+                            } else {
+                                Color::TRANSPARENT
+                            },
                             width: 3.0,
                             radius: 15.0.into(),
                         },
                         ..Default::default()
                     }),
-                )
+                );
+                // `.thchip` is a button in the reference and every chip on this page applies
+                // what it draws: a theme chip calls `applyTheme`, a look chip `applyLook`.
+                match id.strip_prefix("look:") {
+                    Some(l) => {
+                        Element::from(mouse_area(tile_box).on_press(Msg::SetLook(l.to_string())))
+                    }
+                    None => {
+                        Element::from(mouse_area(tile_box).on_press(Msg::SetTheme(id.to_string())))
+                    }
+                }
             };
             // The reference's grid mirrors with the page: in RTL the first tile sits at the
             // right edge, so each line is reversed before it is laid out. Without this the
@@ -13299,7 +14356,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xDC, 0xE6, 0xF6),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0x1B, 0x70, 0xDB)),
-                    true,
+                    "ocean",
                 ),
                 tile(
                     app.tr("t.emerald"),
@@ -13307,7 +14364,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xD7, 0xEE, 0xE2),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0x18, 0x9A, 0x54)),
-                    false,
+                    "emerald",
                 ),
                 tile(
                     app.tr("t.teal"),
@@ -13315,7 +14372,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xD8, 0xEC, 0xEC),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0x14, 0x91, 0x9B)),
-                    false,
+                    "teal",
                 ),
                 tile(
                     app.tr("t.violet"),
@@ -13323,7 +14380,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xE4, 0xDD, 0xF7),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0x7C, 0x3A, 0xED)),
-                    false,
+                    "violet",
                 ),
                 tile(
                     app.tr("t.amber"),
@@ -13331,7 +14388,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xF6, 0xE6, 0xC8),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0xD9, 0x82, 0x0B)),
-                    false,
+                    "amber",
                 ),
                 tile(
                     app.tr("t.indigo"),
@@ -13339,7 +14396,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xDF, 0xE2, 0xF7),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0x4F, 0x46, 0xE5)),
-                    false,
+                    "indigo",
                 ),
                 tile(
                     app.tr("t.graphite"),
@@ -13347,7 +14404,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xDF, 0xE3, 0xEA),
                     c(0x1A, 0x25, 0x40),
                     Some(c(0x64, 0x74, 0x8B)),
-                    false,
+                    "graphite",
                 ),
                 tile(
                     app.tr("t.navy-dark"),
@@ -13355,7 +14412,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x0D, 0x25, 0x49),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0x4E, 0x96, 0xEE)),
-                    false,
+                    "l-sky",
                 ),
                 tile(
                     app.tr("t.teal-dark"),
@@ -13363,7 +14420,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x0A, 0x2E, 0x28),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0x2D, 0xD4, 0xBF)),
-                    false,
+                    "l-teal",
                 ),
                 tile(
                     app.tr("t.violet-dark"),
@@ -13371,7 +14428,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x24, 0x1D, 0x45),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0xA7, 0x8B, 0xFA)),
-                    false,
+                    "l-violet",
                 ),
                 tile(
                     app.tr("t.cyan-dark"),
@@ -13379,7 +14436,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x07, 0x30, 0x3F),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0x22, 0xD3, 0xEE)),
-                    false,
+                    "l-cyan",
                 ),
                 tile(
                     app.tr("t.amber-dark"),
@@ -13387,7 +14444,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x3A, 0x2A, 0x0C),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0xF5, 0x9E, 0x0B)),
-                    false,
+                    "l-amber",
                 ),
                 tile(
                     app.tr("t.indigo-dark"),
@@ -13395,7 +14452,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x1B, 0x22, 0x50),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0x81, 0x8C, 0xF8)),
-                    false,
+                    "l-indigo",
                 ),
                 tile(
                     app.tr("t.slate-dark"),
@@ -13403,7 +14460,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x23, 0x2D, 0x3F),
                     c(0xE8, 0xED, 0xF6),
                     Some(c(0x94, 0xA3, 0xB8)),
-                    false,
+                    "l-slate",
                 ),
             ];
             // Look tiles: (name, gradient start, gradient end, ink). No dot.
@@ -13414,7 +14471,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     Color::WHITE,
                     c(0x1A, 0x25, 0x40),
                     None,
-                    true,
+                    "look:flat",
                 ),
                 tile(
                     app.tr("t.soft"),
@@ -13422,7 +14479,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     Color::WHITE,
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:soft",
                 ),
                 tile(
                     app.tr("t.paper"),
@@ -13430,7 +14487,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xFA, 0xF6, 0xEE),
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:paper",
                 ),
                 tile(
                     app.tr("t.ivory"),
@@ -13438,7 +14495,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xF4, 0xED, 0xDC),
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:ivory",
                 ),
                 tile(
                     app.tr("t.slate"),
@@ -13446,7 +14503,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xD9, 0xE0, 0xEA),
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:slate",
                 ),
                 tile(
                     app.tr("t.glass"),
@@ -13454,7 +14511,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xE7, 0xEE, 0xF8),
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:glass",
                 ),
                 tile(
                     app.tr("t.3d"),
@@ -13462,7 +14519,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     Color::WHITE,
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:d3",
                 ),
                 tile(
                     app.tr("t.clay"),
@@ -13470,7 +14527,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0xE9, 0xED, 0xF5),
                     c(0x1A, 0x25, 0x40),
                     None,
-                    false,
+                    "look:clay",
                 ),
                 tile(
                     app.tr("t.neon"),
@@ -13478,7 +14535,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x0E, 0x18, 0x30),
                     c(0xE8, 0xED, 0xF6),
                     None,
-                    false,
+                    "look:neon",
                 ),
                 tile(
                     app.tr("t.carbon"),
@@ -13486,7 +14543,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     c(0x14, 0x1B, 0x28),
                     c(0xE8, 0xED, 0xF6),
                     None,
-                    false,
+                    "look:carbon",
                 ),
             ];
             let theme_rows = vec![
@@ -13494,9 +14551,17 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     order(
                         app.rtl(),
                         vec![
-                            bold(app.tr("t.themes-2"), 12.5, TXT),
+                            bold(app.tr("t.themes-2"), 12.5, pal().txt),
                             filler(),
-                            txt_c(app.tr("set.themes-gap"), 10.5, TXT3),
+                            // The reference's own line beside the heading
+                            // (index.html:2654). It used to say applying a theme was not in
+                            // this release; the sentence that says what the chip does goes in
+                            // the commit that makes the chip do it.
+                            txt_c(
+                                app.tr("t.click-to-apply-live-accent-changes-instantly"),
+                                10.5,
+                                pal().txt3,
+                            ),
                         ],
                     ),
                     8.0,
@@ -13505,7 +14570,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 txt_c(
                     format!("{}: {}", app.tr("set.theme-now"), sv.theme),
                     10.5,
-                    TXT3,
+                    pal().txt3,
                 ),
             ];
             let look_rows = vec![
@@ -13513,9 +14578,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     order(
                         app.rtl(),
                         vec![
-                            bold(app.tr("t.looks-10-appearance-modes"), 12.5, TXT),
+                            bold(app.tr("t.looks-10-appearance-modes"), 12.5, pal().txt),
                             filler(),
-                            txt_c(app.tr("set.looks-gap"), 10.5, TXT3),
+                            txt_c(
+                                app.tr("t.preview-here-apply-live-saved-with-your-profile"),
+                                10.5,
+                                pal().txt3,
+                            ),
                         ],
                     ),
                     8.0,
@@ -13529,9 +14598,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     order(
                         app.rtl(),
                         vec![
-                            bold(app.tr("t.mini-monitor"), 12.5, TXT),
+                            bold(app.tr("t.mini-monitor"), 12.5, pal().txt),
                             filler(),
-                            txt_c(app.tr("t.floating-speed-widget-idm-style"), 10.5, TXT3),
+                            txt_c(
+                                app.tr("t.floating-speed-widget-idm-style"),
+                                10.5,
+                                pal().txt3,
+                            ),
                         ],
                     ),
                     8.0,
@@ -13563,12 +14636,12 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     order(
                         app.rtl(),
                         vec![
-                            bold(app.tr("t.rtl-2"), 12.5, TXT),
+                            bold(app.tr("t.rtl-2"), 12.5, pal().txt),
                             filler(),
                             txt_c(
                                 app.tr("t.full-mirror-for-arabic-community-packs"),
                                 10.5,
-                                TXT3,
+                                pal().txt3,
                             ),
                         ],
                     ),
@@ -13577,8 +14650,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 Element::from(
                     Container::new(col_of(
                         vec![
-                            bold(app.tr("t.msg-6f7684"), 12.0, TXT),
-                            txt_c(app.tr("t.msg-59d34d"), 11.0, TXT3),
+                            bold(app.tr("t.msg-6f7684"), 12.0, pal().txt),
+                            txt_c(app.tr("t.msg-59d34d"), 11.0, pal().txt3),
                         ],
                         4.0,
                     ))
@@ -13586,7 +14659,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     .padding(12)
                     .align_x(Alignment::End)
                     .style(|_t: &Theme| container::Style {
-                        background: Some(CHIP_BG.into()),
+                        background: Some(pal().chip_bg.into()),
                         border: iced::border::rounded(10),
                         ..Default::default()
                     }),
@@ -13610,7 +14683,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                 order(
                     app.rtl(),
                     vec![
-                        bold(app.tr("t.feeds"), 12.5, TXT),
+                        bold(app.tr("t.feeds"), 12.5, pal().txt),
                         filler(),
                         btn(app.tr("t.check-now"), false, Msg::RssRefresh),
                     ],
@@ -13623,7 +14696,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     name,
                     url,
                     if *on {
-                        chip(app.tr("set.rss-on"), Some(GOOD))
+                        chip(app.tr("set.rss-on"), Some(pal().good))
                     } else {
                         chip(app.tr("set.rss-off"), None)
                     },
@@ -13633,7 +14706,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             }
             if n == 0 {
                 rows.push(Element::from(
-                    Container::new(txt_c(app.tr("set.rss-none"), 11.5, TXT3))
+                    Container::new(txt_c(app.tr("set.rss-none"), 11.5, pal().txt3))
                         .padding([10, 0])
                         .width(Length::Fill),
                 ));
@@ -13643,7 +14716,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                     Container::new(txt_c(
                         format!("{} — {}", app.tr("set.rss-unreach"), app.rss_note),
                         11.5,
-                        TXT3,
+                        pal().txt3,
                     ))
                     .padding([10, 0])
                     .width(Length::Fill),
@@ -13651,7 +14724,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             }
             let add = col_of(
                 vec![
-                    txt_c(app.tr("t.feed-url-https-rss-xml"), 10.5, TXT3),
+                    txt_c(app.tr("t.feed-url-https-rss-xml"), 10.5, pal().txt3),
                     row_of(
                         order(
                             app.rtl(),
@@ -13710,7 +14783,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 .text_size(11.5)
                                 .size(16.0),
                         ),
-                        txt_c(app.tr("set.rss-check-gap"), 10.5, TXT3),
+                        txt_c(app.tr("set.rss-check-gap"), 10.5, pal().txt3),
                     ]),
                 ],
                 14.0,
@@ -13725,7 +14798,11 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
             } else {
                 "t.bridge-unreachable-no-answer-on-127-0-0-1-7272"
             };
-            let tone = if live { GOOD } else { c(0xD9, 0x9B, 0x1C) };
+            let tone = if live {
+                pal().good
+            } else {
+                c(0xD9, 0x9B, 0x1C)
+            };
             let state = strip_dot(&app.tr(state_key));
             let card = |name: &str, first: &str| browser_card(app, name, &state, tone, first);
             col_of(
@@ -13756,7 +14833,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                     ),
                                     7.0,
                                 ),
-                                txt_c(app.tr("set.no-backing"), 10.5, TXT3),
+                                txt_c(app.tr("set.no-backing"), 10.5, pal().txt3),
                             ],
                             6.0,
                         ),
@@ -13769,8 +14846,8 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                         // column, where it wrapped into a stack and ran into the row below.
                         col_of(
                             vec![
-                                bold(app.tr("t.pairing-wizard"), 12.5, TXT),
-                                txt_c(app.tr("t.13-8-help-afraim72"), 10.5, TXT3),
+                                bold(app.tr("t.pairing-wizard"), 12.5, pal().txt),
+                                txt_c(app.tr("t.13-8-help-afraim72"), 10.5, pal().txt3),
                             ],
                             2.0,
                         ),
@@ -13782,7 +14859,7 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                                 app,
                                 vec![
                                     btn_off_dim(app.tr("t.pair-a-browser-3")),
-                                    txt_c(app.tr("set.no-backing"), 10.5, TXT3),
+                                    txt_c(app.tr("set.no-backing"), 10.5, pal().txt3),
                                 ],
                                 6.0,
                             ),
@@ -13795,9 +14872,13 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             order(
                                 app.rtl(),
                                 vec![
-                                    bold(app.tr("t.floating-button-on-videos"), 12.5, TXT),
+                                    bold(app.tr("t.floating-button-on-videos"), 12.5, pal().txt),
                                     filler(),
-                                    txt_c(app.tr("t.style-syncs-from-these-settings"), 10.5, TXT3),
+                                    txt_c(
+                                        app.tr("t.style-syncs-from-these-settings"),
+                                        10.5,
+                                        pal().txt3,
+                                    ),
                                 ],
                             ),
                             8.0,
@@ -13836,9 +14917,9 @@ fn settings_page(app: &App) -> Element<'static, Msg> {
                             order(
                                 app.rtl(),
                                 vec![
-                                    bold(app.tr("t.security"), 12.5, TXT),
+                                    bold(app.tr("t.security"), 12.5, pal().txt),
                                     filler(),
-                                    txt_c(app.tr("t.local-http-bridge"), 10.5, TXT3),
+                                    txt_c(app.tr("t.local-http-bridge"), 10.5, pal().txt3),
                                 ],
                             ),
                             8.0,
@@ -13932,7 +15013,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(|_t: &Theme| container::Style {
-            background: Some(ACC_SOFT.into()),
+            background: Some(pal().acc_soft.into()),
             border: iced::border::rounded(12),
             ..Default::default()
         }),
@@ -13945,19 +15026,19 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                     icon,
                     col_of(
                         vec![
-                            bold(app.tr("t.scheduler"), 15.0, TXT),
-                            txt_c(app.tr("dlg.scheduler-sub"), 11.5, TXT3),
+                            bold(app.tr("t.scheduler"), 15.0, pal().txt),
+                            txt_c(app.tr("dlg.scheduler-sub"), 11.5, pal().txt3),
                         ],
                         2.0,
                     ),
                     filler(),
                     Element::from(
-                        button(txt_c("✕", 13.0, TXT3))
+                        button(txt_c("✕", 13.0, pal().txt3))
                             .padding([4, 7])
                             .on_press(Msg::CloseDialog)
                             .style(|_t: &Theme, _s| button::Style {
                                 background: None,
-                                text_color: TXT3,
+                                text_color: pal().txt3,
                                 ..Default::default()
                             }),
                     ),
@@ -13988,7 +15069,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         Alignment::Start
     };
     let mut qlist: Vec<Element<'static, Msg>> = vec![Element::from(
-        Container::new(txt_c(app.tr("t.queues"), 10.5, TXT3))
+        Container::new(txt_c(app.tr("t.queues"), 10.5, pal().txt3))
             .padding([2, 8])
             .width(Length::Fill)
             .align_x(al),
@@ -14001,10 +15082,10 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             Container::new(col_dir(
                 app,
                 vec![
-                    bold(name, 13.0, TXT),
+                    bold(name, 13.0, pal().txt),
                     // The count the engine reports, with the noun form this language asks
                     // for: t.items carries one form per CLDR category.
-                    txt_c(app.tr_n("t.items", count as u64), 11.0, TXT3),
+                    txt_c(app.tr_n("t.items", count as u64), 11.0, pal().txt3),
                 ],
                 2.0,
             ))
@@ -14012,14 +15093,21 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fill)
             .align_x(al)
             .style(move |_t: &Theme| container::Style {
-                background: Some(if on { ACC_SOFT } else { Color::TRANSPARENT }.into()),
+                background: Some(
+                    if on {
+                        pal().acc_soft
+                    } else {
+                        Color::TRANSPARENT
+                    }
+                    .into(),
+                ),
                 border: iced::border::rounded(11),
                 ..Default::default()
             }),
         ));
     }
     qlist.push(Element::from(
-        Container::new(txt_c("", 1.0, TXT3)).height(Length::Fill),
+        Container::new(txt_c("", 1.0, pal().txt3)).height(Length::Fill),
     ));
     qlist.push(Element::from(
         Container::new(row_of(
@@ -14041,7 +15129,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             .height(Length::Fill)
             .padding(12)
             .style(|_t: &Theme| container::Style {
-                background: Some(c(0xFA, 0xFB, 0xFE).into()),
+                background: Some(pal().nav_bg.into()),
                 ..Default::default()
             }),
     );
@@ -14051,12 +15139,12 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         let label = app.tr(["t.schedule", "t.files-in-the-queue", "t.data-quota"][t as usize]);
         let on = app.sched_tab == t;
         tab_items.push(Element::from(
-            button(txt_c(label, 12.5, if on { TXT } else { TXT2 }))
+            button(txt_c(label, 12.5, if on { pal().txt } else { pal().txt2 }))
                 .padding([8, 18])
                 .on_press(Msg::SchedTab(t))
                 .style(move |_t: &Theme, _s| button::Style {
-                    background: Some(if on { CARD } else { Color::TRANSPARENT }.into()),
-                    text_color: if on { TXT } else { TXT2 },
+                    background: Some(if on { pal().card } else { Color::TRANSPARENT }.into()),
+                    text_color: if on { pal().txt } else { pal().txt2 },
                     border: iced::border::rounded(9),
                     ..Default::default()
                 }),
@@ -14067,7 +15155,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             .padding(4)
             .width(Length::Fill)
             .style(|_t: &Theme| container::Style {
-                background: Some(c(0xEE, 0xF1, 0xF7).into()),
+                background: Some(pal().pills_bg.into()),
                 border: iced::border::rounded(12),
                 ..Default::default()
             }),
@@ -14079,8 +15167,8 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                 .padding([12, 14])
                 .width(Length::Fill)
                 .style(|_t: &Theme| container::Style {
-                    background: Some(c(0xFB, 0xFC, 0xFE).into()),
-                    border: iced::border::rounded(13).width(1.0).color(LINE),
+                    background: Some(pal().surface3.into()),
+                    border: iced::border::rounded(13).width(1.0).color(pal().line),
                     ..Default::default()
                 }),
         )
@@ -14094,20 +15182,20 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                     order(
                         app.rtl(),
                         vec![
-                            bold(it.name.clone(), 12.0, TXT),
+                            bold(it.name.clone(), 12.0, pal().txt),
                             filler(),
-                            txt_c(human_bytes(it.size), 11.0, TXT3),
+                            txt_c(human_bytes(it.size), 11.0, pal().txt3),
                         ],
                     ),
                     8.0,
                 ));
             }
             if rows.is_empty() {
-                rows.push(txt_c(app.tr("set.sched-empty"), 11.5, TXT3));
+                rows.push(txt_c(app.tr("set.sched-empty"), 11.5, pal().txt3));
             }
             panel(rows)
         }
-        2 => panel(vec![txt_c(app.tr("set.sched-quota-gap"), 11.5, TXT3)]),
+        2 => panel(vec![txt_c(app.tr("set.sched-quota-gap"), 11.5, pal().txt3)]),
         _ => {
             let (start_hm, end_hm, days, kbps) = app
                 .sched
@@ -14126,7 +15214,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             let mut chips: Vec<Element<'static, Msg>> = Vec::new();
             for d in 0..7u8 {
                 let on = days.contains(&d);
-                let fg = if on { Color::WHITE } else { TXT3 };
+                let fg = if on { Color::WHITE } else { pal().txt3 };
                 chips.push(Element::from(
                     button(col_of(
                         vec![
@@ -14140,7 +15228,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                     .padding([4, 6])
                     .on_press(Msg::SchedDay(0, d))
                     .style(move |_t: &Theme, _s| button::Style {
-                        background: Some(if on { ACC } else { CHIP_BG }.into()),
+                        background: Some(if on { pal().acc } else { pal().chip_bg }.into()),
                         border: iced::border::rounded(11),
                         ..Default::default()
                     }),
@@ -14168,7 +15256,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
                         vec![
                             field(app, "t.speed-limit"),
                             fld(2, kbps.to_string()),
-                            txt_c(app.tr("unit.kbps"), 10.5, TXT3),
+                            txt_c(app.tr("unit.kbps"), 10.5, pal().txt3),
                             filler(),
                         ],
                     ),
@@ -14178,7 +15266,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
             // The engine's ScheduleWindow carries start, end, days and a speed cap. It has no
             // one-time or periodic plan, no retry ladder and no data quota, so those are one
             // sentence rather than controls that cannot be operated.
-            let p3 = panel(vec![txt_c(app.tr("set.sched-rail-gap"), 11.5, TXT3)]);
+            let p3 = panel(vec![txt_c(app.tr("set.sched-rail-gap"), 11.5, pal().txt3)]);
             col_of(vec![p1, p2, p3], 14.0)
         }
     };
@@ -14206,7 +15294,7 @@ fn scheduler_dialog(app: &App) -> Element<'static, Msg> {
         foot_rows.push(txt_c(
             format!("{} — {}", app.tr("set.sched-unreach"), app.sched_note),
             11.0,
-            TXT3,
+            pal().txt3,
         ));
     }
     foot_rows.push(filler());
@@ -14234,13 +15322,13 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
     let page = (app.set_page as usize).min(9);
     let sub = format!("t.set-sub-{}", SET_PAGE_IDS[page]);
     let gear = Element::from(
-        Container::new(nav_icon(0, ACC))
+        Container::new(nav_icon(0, pal().acc))
             .width(Length::Fixed(46.0))
             .height(Length::Fixed(46.0))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(|_t: &Theme| container::Style {
-                background: Some(ACC_SOFT.into()),
+                background: Some(pal().acc_soft.into()),
                 border: iced::border::rounded(13),
                 ..Default::default()
             }),
@@ -14253,19 +15341,19 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
                     gear,
                     col_of(
                         vec![
-                            bold(app.tr("t.options"), 15.0, TXT),
-                            txt_c(app.tr(&sub), 11.5, TXT3),
+                            bold(app.tr("t.options"), 15.0, pal().txt),
+                            txt_c(app.tr(&sub), 11.5, pal().txt3),
                         ],
                         2.0,
                     ),
                     filler(),
                     Element::from(
-                        button(txt_c("✕", 13.0, TXT3))
+                        button(txt_c("✕", 13.0, pal().txt3))
                             .padding([4, 7])
                             .on_press(Msg::CloseDialog)
                             .style(|_t: &Theme, _s| button::Style {
                                 background: None,
-                                text_color: TXT3,
+                                text_color: pal().txt3,
                                 ..Default::default()
                             }),
                     ),
@@ -14276,8 +15364,8 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
         .padding([16, 20])
         .width(Length::Fill),
     );
-    // Only the General page is built so far; the rest of the rail is inert and
-    // says so by its colour rather than pretending to open an empty page.
+    // Every page in the rail is built and pressable; `live` stays in the signature because
+    // the colour of an inert entry is still what a page that loses its body would need.
     let mut nav_items: Vec<Element<'static, Msg>> = Vec::new();
     for (i, (label, _)) in SET_PAGES.iter().enumerate() {
         nav_items.push(set_nav(app, i as u8, label, true));
@@ -14288,7 +15376,7 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
             .height(Length::Fill)
             .padding(12)
             .style(|_t: &Theme| container::Style {
-                background: Some(NAV_BG.into()),
+                background: Some(pal().nav_bg.into()),
                 ..Default::default()
             }),
     );
@@ -14305,7 +15393,7 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
             order(
                 app.rtl(),
                 vec![
-                    wide(txt_c(app.tr("set.foot"), 10.5, TXT3)),
+                    wide(txt_c(app.tr("set.foot"), 10.5, pal().txt3)),
                     btn(app.tr("t.ok"), true, Msg::CloseDialog),
                     btn(app.tr("t.cancel"), false, Msg::SettingsCancel),
                 ],
@@ -14320,7 +15408,7 @@ fn settings_dialog(app: &App) -> Element<'static, Msg> {
             .width(Length::Fixed(1100.0))
             .height(Length::Fixed(706.0))
             .style(|_t: &Theme| container::Style {
-                background: Some(CARD.into()),
+                background: Some(pal().card.into()),
                 border: iced::border::rounded(16),
                 shadow: card_shadow(),
                 ..Default::default()
@@ -14766,6 +15854,11 @@ mod dialog_reachability_tests {
         fn set_paused(&self, _id: &str, _p: bool) -> Result<(), String> {
             Ok(())
         }
+        /// No engine behind this double: a document cannot be read, and the interface shows
+        /// the source's words - of which there are none here.
+        fn probe_torrent_file(&self, _path: &str) -> Result<TorrentContent, String> {
+            Err(String::new())
+        }
     }
 
     /// Where a dialog is opened from in the shipped window.
@@ -14775,10 +15868,10 @@ mod dialog_reachability_tests {
         Message(&'static str, fn() -> Msg),
         /// A keystroke opens it. There is no control to press, and the handler is the route.
         Key,
-        /// Nothing opens it, for the reason written here. The old interface is the authority
-        /// on whether that is a gap: two of these are dialogs the old interface cannot open
-        /// either, and the rest are parked work with their own todo.
-        Missing(&'static str, usize),
+        /// The engine refuses a start and the window raises it, quoting what the refusal said.
+        /// The name is the prefix the refusal is recognised by; the numbers in the dialog are
+        /// the engine's own, read out of that sentence.
+        Refusal(&'static str),
     }
 
     fn route(d: Dialog) -> Route {
@@ -14808,15 +15901,13 @@ mod dialog_reachability_tests {
             // grabber's button opens this dialog, and the dialog's Start download is what
             // reaches the engine.
             Dialog::VideoInfo => Route::Message("OpenVideoInfo", || Msg::OpenVideoInfo),
-            Dialog::NoSpace => Route::Missing(
-                "parked: the engine reports no disk space yet (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
-                0,
-            ),
-            Dialog::Changed => Route::Missing(
-                "parked: the engine reports no ETag or If-Range yet \
-                 (todo-01M9FZYPTSP8S14QYZFNMPSQTP)",
-                0,
-            ),
+            // The engine's disk guard refuses the start and says what it needed and what the
+            // volume had; the window raises this dialog with those numbers.
+            Dialog::NoSpace => Route::Refusal("disk guard: "),
+            // A resume whose range no longer fits comes back from the transport as
+            // "Range Not Satisfiable" (afraim72-core/src/http_transport.rs): the bytes the
+            // partial was built from are not the bytes on the server any more.
+            Dialog::Changed => Route::Refusal("Range Not Satisfiable"),
         }
     }
 
@@ -14931,24 +16022,75 @@ mod dialog_reachability_tests {
     }
 
     #[test]
-    fn a_dialog_with_no_route_has_one_construction_site_and_it_is_the_harness() {
+    fn a_refusal_dialog_is_raised_where_the_engine_refuses() {
         for d in every_dialog() {
-            let Route::Missing(reason, sites) = route(d) else {
+            let Route::Refusal(prefix) = route(d) else {
                 continue;
             };
             assert!(
-                !reason.is_empty(),
-                "{d:?}: a dialog with no route needs a reason"
+                !prefix.is_empty(),
+                "{d:?}: a refusal route needs the words it recognises"
             );
             let site = format!("app.dialog = Some(Dialog::{d:?})");
             assert_eq!(
                 count(&source_without_the_harness(), &site),
-                sites,
-                "{d:?} has no route, so the harness must be its only construction site. \
-                 Either a route was added (classify it as Route::Message and test it) or the \
-                 harness stopped painting it."
+                1,
+                "{d:?}: a refusal route needs exactly one construction site outside the harness"
             );
         }
+    }
+
+    /// A 416 is the only thing this window is told when a resume no longer fits. The dialog
+    /// carries the catalogue's dash for the two ETags and the two dates - core reports none -
+    /// and the size of the item it is about.
+    #[test]
+    fn the_range_refusal_raises_the_changed_dialog_with_what_is_known() {
+        let mut app = fresh_app();
+        assert!(changed_from_range(
+            &mut app,
+            "Range Not Satisfiable (416)",
+            "1.23 GB"
+        ));
+        assert_eq!(app.dialog, Some(Dialog::Changed));
+        assert_eq!(app.alert[4], "1.23 GB");
+        assert!(
+            app.alert[..4].iter().all(|x| x == "\u{2014}"),
+            "a tag or a date was invented: {:?}",
+            app.alert
+        );
+        let mut app = fresh_app();
+        assert!(!changed_from_range(&mut app, "connection reset", "1.23 GB"));
+        assert!(
+            app.dialog.is_none(),
+            "an unrelated failure raised the dialog"
+        );
+    }
+
+    /// The chooser prints the engine's own figures: the sentence `disk_guard::check_room`
+    /// writes is the only place they come from, and a sentence this window cannot read raises
+    /// no dialog at all.
+    #[test]
+    fn the_disk_guard_sentence_gives_the_chooser_its_figures() {
+        let mut app = fresh_app();
+        let said = "disk guard: 5637144576 needed (download 3489660928 + floor 2147483648) \
+                    but only 1288490188 bytes free on D:\\Downloads";
+        assert!(no_space_from_guard(&mut app, said, "os-img-amd64.iso"));
+        assert_eq!(app.dialog, Some(Dialog::NoSpace));
+        assert_eq!(
+            app.alert,
+            vec![
+                "os-img-amd64.iso".to_string(),
+                human_bytes(5637144576),
+                human_bytes(1288490188),
+                "D:\\Downloads".to_string(),
+            ]
+        );
+        let mut app = fresh_app();
+        assert!(!no_space_from_guard(&mut app, "some other refusal", "x"));
+        assert!(
+            app.dialog.is_none(),
+            "an unreadable refusal raised a dialog"
+        );
     }
 
     #[test]
@@ -15105,6 +16247,9 @@ mod settings_write_tests {
                 .push((m.to_string(), p));
             Ok(serde_json::Value::Null)
         }
+        fn probe_torrent_file(&self, _path: &str) -> Result<TorrentContent, String> {
+            Err(String::new())
+        }
         fn set_paused(&self, _id: &str, _p: bool) -> Result<(), String> {
             Ok(())
         }
@@ -15122,6 +16267,33 @@ mod settings_write_tests {
         *BOOT.lock().expect("the boot cell is not poisoned") = Some(boot);
         let (app, _task) = App::boot();
         app
+    }
+
+    /// Removing a download asks the source and does not name the engine's method itself. A
+    /// torrent is two records in the engine, and only `torrentRemove` clears both; while the
+    /// interface called `remove` on its own the torrent came back on the next refresh after
+    /// the interface had already said the removal worked.
+    #[test]
+    fn removing_a_download_goes_through_the_source() {
+        let rec = Recorder::default();
+        let mut app = boot_with(Box::new(rec.clone()));
+        remove_item(&mut app, "7");
+        // Boot and the refresh after the removal both read `settings`; the removal itself is
+        // the one call that names an item.
+        let removals: Vec<_> = rec
+            .calls()
+            .into_iter()
+            .filter(|(m, _)| m.starts_with("remove") || m.starts_with("torrent"))
+            .collect();
+        assert_eq!(removals.len(), 1, "one removal, one call: {removals:?}");
+        assert_eq!(
+            removals[0].0, "remove",
+            "the trait's default keeps the old call"
+        );
+        assert_eq!(
+            removals[0].1,
+            serde_json::json!({ "id": "7", "withFiles": false })
+        );
     }
 
     /// A switch flipped in the dialog is a settingsWrite, which is what the engine saves.

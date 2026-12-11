@@ -173,10 +173,10 @@ impl view::Source for Fixture {
         }
     }
 
-    /// The content picker's fixture. It lives in fixtures/torrent-content.json so the
-    /// render harness can build the reference page's tree from the same file: one fixture
-    /// feeds both halves of the pair.
-    fn torrent_content(&self) -> view::TorrentContent {
+    /// The content picker's fixture, answered where the real adapter probes a .torrent
+    /// document. It lives in fixtures/torrent-content.json so the render harness can build the
+    /// reference page's tree from the same file: one fixture feeds both halves of the pair.
+    fn probe_torrent_file(&self, _path: &str) -> Result<view::TorrentContent, String> {
         let raw = include_str!("../fixtures/torrent-content.json");
         let v: serde_json::Value =
             serde_json::from_str(raw).expect("the content fixture is the demo's own file");
@@ -203,11 +203,11 @@ impl view::Source for Fixture {
                     .collect()
             })
             .unwrap_or_default();
-        view::TorrentContent {
+        Ok(view::TorrentContent {
             name: text("name"),
             size: text("size"),
             files,
-        }
+        })
     }
 
     fn torrents(&self) -> Vec<String> {

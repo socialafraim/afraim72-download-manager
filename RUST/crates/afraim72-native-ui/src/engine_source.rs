@@ -61,6 +61,17 @@ impl EngineSource {
 }
 
 impl view::Source for EngineSource {
+    /// Read a .torrent document and answer the content picker it describes. The bytes and the
+    /// base64 envelope are this adapter's business; the engine parses the document in
+    /// `torrentProbe` and nothing is registered until the picker is confirmed.
+    fn probe_torrent_file(&self, path: &str) -> Result<view::TorrentContent, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let v = self.rpc_call("torrentProbe", serde_json::json!({ "base64": b64 }))?;
+        Ok(content_from_probe(&v))
+    }
+
     /// The About links and the docs opener hand their address to the platform's own opener.
     /// The address is a URL string, so `open_file`'s per-platform path handling carries it:
     /// ShellExecuteW on Windows, `open` on macOS, `xdg-open` elsewhere.
@@ -127,6 +138,43 @@ impl view::Source for EngineSource {
             Some(e) => e.lock().unwrap().measured_speed_bps(),
             None => 0,
         }
+    }
+
+    /// A torrent lives in two records: the job the torrent manager owns and the download the
+    /// engine mirrors it as. `torrentRemove` clears both (browser_api.rs:2427) - it finds the
+    /// mirror by infohash - while the plain `remove` clears only the download, so a torrent
+    /// removed that way came back on the next refresh and the interface had already said the
+    /// removal worked. The engine's own item fields decide which call is used; nothing here
+    /// leaks `is_torrent` to the interface.
+    fn remove_download(&self, id: &str) -> Result<(), String> {
+        let infohash = match &self.engine {
+            Some(e) => {
+                let g = e.lock().unwrap();
+                g.list()
+                    .into_iter()
+                    .find(|i| i.id.to_string() == id)
+                    .filter(|i| i.is_torrent)
+                    .map(|i| i.infohash)
+            }
+            None => None,
+        };
+        if let Some(h) = infohash {
+            if let Some(job) = self
+                .torrents
+                .list()
+                .into_iter()
+                .find(|t| t.infohash == h)
+                .map(|t| t.id)
+            {
+                self.rpc_call("torrentRemove", serde_json::json!({ "id": job }))?;
+                return Ok(());
+            }
+        }
+        self.rpc_call(
+            "remove",
+            serde_json::json!({ "id": id, "withFiles": false }),
+        )?;
+        Ok(())
     }
 
     fn torrents(&self) -> Vec<String> {
@@ -279,6 +327,45 @@ pub fn progress_of(item: &DownloadItem) -> f32 {
     // field here would be a guess dressed as a value.
     let done = item.seg.iter().map(|s| s.received.max(0)).sum::<i64>();
     (done as f32 / item.total_size as f32).clamp(0.0, 1.0)
+}
+
+/// The content picker's rows from the engine's own probe answer: the document's name, its
+/// total size and its files. Every size is the byte count the engine reported, printed the way
+/// the interface prints every other size; nothing here invents a figure.
+fn content_from_probe(v: &serde_json::Value) -> view::TorrentContent {
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let total = v.get("totalSize").and_then(|x| x.as_i64()).unwrap_or(0);
+    let name = text("name");
+    let mut files: Vec<view::TorrentFile> = Vec::new();
+    let listed = v.get("files").and_then(|x| x.as_array());
+    // A multi-file document lists its own root first, the way the reference's tree does; a
+    // single-file document has no root row, because the file is the whole torrent.
+    let rooted = listed.map(|a| a.len()).unwrap_or(0) > 1;
+    if rooted {
+        files.push(view::TorrentFile {
+            depth: 0,
+            selected: true,
+            name: name.clone(),
+            size: view::human_bytes(total),
+        });
+    }
+    for f in listed.into_iter().flatten() {
+        files.push(view::TorrentFile {
+            depth: if rooted { 1 } else { 0 },
+            selected: true,
+            name: f
+                .get("name")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            size: view::human_bytes(f.get("size").and_then(|x| x.as_i64()).unwrap_or(0)),
+        });
+    }
+    view::TorrentContent {
+        name,
+        size: view::human_bytes(total),
+        files,
+    }
 }
 
 #[cfg(test)]
