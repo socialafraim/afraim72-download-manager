@@ -289,6 +289,87 @@ impl SourcePool {
     }
 }
 
+impl Identity {
+    /// What a source said about itself, from the probe the engine already ran on it. The
+    /// samples start empty: a source that never answers a sample request can never be
+    /// proven, and [`verify_same_file`] says so instead of guessing.
+    pub fn from_probe(probe: &crate::engine_probe::ProbeResult) -> Identity {
+        Identity {
+            length: probe.length.unwrap_or(-1),
+            accept_ranges: probe.accept_ranges,
+            content_type: probe.content_type.clone(),
+            digest: probe.header_checksum.clone(),
+            samples: Vec::new(),
+        }
+    }
+}
+
+/// Fetches the bytes of `ranges` from `url`, one ranged request per window.
+///
+/// The request carries no cookies, no referer and no credentials: a mirror is not the site
+/// the download started from, and the item's own headers are not the mirror's to see. It
+/// goes through the same client — and therefore the same proxy — as everything else.
+/// A source that answers 200 instead of 206 ignored the range, which is a refusal.
+pub fn fetch_samples(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    ranges: &[(i64, i64)],
+) -> Result<Vec<(i64, Vec<u8>)>, String> {
+    let mut samples = Vec::with_capacity(ranges.len());
+    for &(start, end) in ranges {
+        if start < 0 || end <= start {
+            return Err(format!("sample range {start}-{end} is not a range"));
+        }
+        let response = client
+            .get(url)
+            .header(
+                reqwest::header::RANGE,
+                crate::http_transport::range_header((start as u64, Some(end as u64 - 1))),
+            )
+            .send()
+            .map_err(|e| format!("sample {start}-{end} of {url} failed: {e}"))?;
+        let status = response.status().as_u16();
+        if status != 206 {
+            return Err(format!(
+                "sample {start}-{end} of {url} answered HTTP {status}, not 206"
+            ));
+        }
+        let body = response
+            .bytes()
+            .map_err(|e| format!("sample {start}-{end} of {url} could not be read: {e}"))?;
+        let want = (end - start) as usize;
+        if body.len() != want {
+            return Err(format!(
+                "sample {start}-{end} of {url} returned {} bytes, not {want}",
+                body.len()
+            ));
+        }
+        samples.push((start, body.to_vec()));
+    }
+    Ok(samples)
+}
+
+/// Probes nothing and decides nothing: it asks `url` for the sample windows its own
+/// declared length implies and returns what came back. The caller compares it.
+pub fn measure(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    probe: &crate::engine_probe::ProbeResult,
+) -> Identity {
+    let mut identity = Identity::from_probe(probe);
+    if !identity.accept_ranges {
+        return identity;
+    }
+    let ranges = sample_ranges(identity.length);
+    if ranges.is_empty() {
+        return identity;
+    }
+    if let Ok(samples) = fetch_samples(client, url, &ranges) {
+        identity.samples = samples;
+    }
+    identity
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,5 +546,119 @@ mod tests {
         pool.push(Source::new("https://b.test/f.bin", true));
         pool.record_served("https://b.test/f.bin");
         assert_eq!(pool.served_urls(), vec!["https://b.test/f.bin".to_string()]);
+    }
+
+    // ---- the samples, over a real loopback socket ----
+
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// A loopback HTTP/1.1 server: honours `Range` with a 206 when `honours_range` is set,
+    /// and otherwise answers 200 with the whole body — which is a source that ignores the
+    /// range it was asked for.
+    fn serve(body: Vec<u8>, honours_range: bool, requests: usize) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for _ in 0..requests {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let asked = head
+                    .lines()
+                    .find(|line| line.starts_with("range:"))
+                    .and_then(|line| line.split('=').nth(1))
+                    .map(|spec| spec.trim().to_string());
+                let (status, payload) = match (honours_range, asked) {
+                    (true, Some(spec)) => {
+                        let (a, b) = spec.split_once('-').unwrap_or(("0", "0"));
+                        let start: usize = a.trim().parse().unwrap_or(0);
+                        let end: usize = b.trim().parse().unwrap_or(0);
+                        ("206 Partial Content", body[start..=end].to_vec())
+                    }
+                    _ => ("200 OK", body.clone()),
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    payload.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.write_all(&payload);
+            }
+        });
+        format!("http://{addr}/f.bin")
+    }
+
+    fn probe_of(length: i64, accept_ranges: bool) -> crate::engine_probe::ProbeResult {
+        crate::engine_probe::ProbeResult {
+            url: String::new(),
+            status: 200,
+            length: Some(length),
+            content_type: Some("application/octet-stream".to_string()),
+            accept_ranges,
+            latency_ms: 0,
+            final_url: String::new(),
+            content_disposition: None,
+            www_authenticate: None,
+            header_checksum: None,
+        }
+    }
+
+    #[test]
+    fn the_samples_are_the_bytes_the_source_actually_served() {
+        let body = file_of(200_000);
+        let url = serve(body.clone(), true, 3);
+        let client = reqwest::blocking::Client::new();
+        let ranges = sample_ranges(200_000);
+        let samples = fetch_samples(&client, &url, &ranges).expect("the fixture honours ranges");
+        assert_eq!(samples.len(), 3);
+        for (start, bytes) in &samples {
+            let start = *start as usize;
+            assert_eq!(
+                bytes.as_slice(),
+                &body[start..start + SAMPLE_BYTES as usize]
+            );
+        }
+    }
+
+    #[test]
+    fn a_source_that_ignores_the_range_is_not_sampled() {
+        let body = file_of(200_000);
+        let url = serve(body, false, 1);
+        let client = reqwest::blocking::Client::new();
+        let error = fetch_samples(&client, &url, &sample_ranges(200_000))
+            .expect_err("a 200 answer is a source that ignored the range");
+        assert!(error.contains("not 206"), "{error}");
+    }
+
+    /// End to end over the socket: two sources serving the same file are the same file, and
+    /// a same-size source serving different bytes is caught before a byte of it is used.
+    #[test]
+    fn a_measured_mirror_is_admitted_or_refused_on_the_bytes_it_served() {
+        let body = file_of(200_000);
+        let same = serve(body.clone(), true, 6); // three samples for the original, three for the mirror
+        let different = {
+            let mut other = body.clone();
+            other[(200_000 / 2) as usize] ^= 0xFF;
+            serve(other, true, 3)
+        };
+        let client = reqwest::blocking::Client::new();
+        let probe = probe_of(200_000, true);
+
+        let original = measure(&client, &same, &probe);
+        assert_eq!(original.samples.len(), 3);
+        let mirror = measure(&client, &same, &probe);
+        assert_eq!(verify_same_file(&original, &mirror), Verdict::Same);
+
+        let other = measure(&client, &different, &probe);
+        assert_eq!(
+            admit(Some(&original), &other, false),
+            Admission::Refused(Verdict::BytesDiffer {
+                offset: 200_000 / 2 - SAMPLE_BYTES / 2
+            })
+        );
     }
 }
