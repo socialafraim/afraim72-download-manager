@@ -440,12 +440,19 @@ pub fn download_args_with_name(
             args.push("--write-subs".into());
             args.push("--sub-langs".into());
             args.push("all".into());
+            // The reference hands a person SRT, not whatever container the extractor
+            // happened to publish (yt-dlp's own default is VTT). Converting needs ffmpeg,
+            // which a clip and an audio extraction already need.
+            args.push("--convert-subs".into());
+            args.push("srt".into());
         }
         Subtitles::Languages(languages) => {
             if !languages.is_empty() {
                 args.push("--write-subs".into());
                 args.push("--sub-langs".into());
                 args.push(languages.join(","));
+                args.push("--convert-subs".into());
+                args.push("srt".into());
             }
         }
     }
@@ -1551,6 +1558,47 @@ esac"#,
             Some("https://v.test/1"),
             "the URL is the last argument, as yt-dlp requires"
         );
+    }
+
+    #[test]
+    fn subtitles_arrive_as_srt_and_no_subtitle_request_adds_no_conversion() {
+        let named = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                selector: Selector::Default,
+                subtitles: Subtitles::Languages(vec!["ar".into(), "en".into()]),
+                clip: None,
+                container: None,
+                client_args: Vec::new(),
+            },
+            &out_dir(),
+        );
+        let at = named.iter().position(|a| a == "--convert-subs").expect("--convert-subs");
+        assert_eq!(named[at + 1], "srt", "the reference hands a person SRT");
+        assert_eq!(
+            named[named.iter().position(|a| a == "--sub-langs").unwrap() + 1],
+            "ar,en"
+        );
+        let every = download_args(
+            "https://v.test/1",
+            &DownloadOptions {
+                selector: Selector::Default,
+                subtitles: Subtitles::All,
+                clip: None,
+                container: None,
+                client_args: Vec::new(),
+            },
+            &out_dir(),
+        );
+        assert!(every.contains(&"--convert-subs".to_string()));
+        // a request with no subtitles converts nothing: the flag is a subtitle request's
+        // own business, never a default
+        let none = download_args(
+            "https://v.test/1",
+            &DownloadOptions::default(),
+            &out_dir(),
+        );
+        assert!(!none.iter().any(|a| a == "--convert-subs" || a == "--write-subs"));
     }
 
     #[test]
