@@ -133,6 +133,8 @@ struct Palette {
     txt2: Color,
     txt3: Color,
     acc: Color,
+    /// `--accBtn`: the fill of a primary button. Amber's is darker than its accent.
+    acc_btn: Color,
     acc_soft: Color,
     on_acc: Color,
     good: Color,
@@ -167,6 +169,7 @@ impl Palette {
         txt2: c(0x4A, 0x57, 0x70),
         txt3: c(0x77, 0x84, 0x9B),
         acc: c(0x1B, 0x70, 0xDB),
+        acc_btn: c(0x1B, 0x70, 0xDB),
         acc_soft: c(0xE8, 0xF0, 0xFD),
         on_acc: Color::WHITE,
         good: c(0x18, 0x9A, 0x54),
@@ -202,6 +205,7 @@ impl Palette {
         txt2: c(0xA8, 0xB4, 0xC8),
         txt3: c(0x8A, 0x97, 0xAF),
         acc: c(0x4E, 0x96, 0xEE),
+        acc_btn: c(0x4E, 0x96, 0xEE),
         acc_soft: c(0x14, 0x26, 0x3F),
         on_acc: c(0x0B, 0x12, 0x20),
         good: c(0x6B, 0xD7, 0x9B),
@@ -388,6 +392,7 @@ fn palette_for(id: &str) -> Palette {
         Palette::LIGHT
     };
     p.acc = def.acc;
+    p.acc_btn = def.btn;
     p.on_acc = def.on;
     p.acc_soft = if def.dark {
         c(0x14, 0x26, 0x3F)
@@ -1330,13 +1335,6 @@ fn check_row(
     )
 }
 
-/// `.pbar`
-/// `.seg8`: one track per part, 8px tall, 4px apart, each part filled to its own share. The
-/// reference has a fraction per part; the source seam gives a count and one progress figure,
-/// so the figure is spread across the tracks in order - the same total in the same shape.
-/// The two tones of `.seg8 i.on.act` (index.html:447), the reference's stripe for a part that
-/// is transferring, are the palette's `seg_a`/`seg_b`.
-
 /// How one part's bar is painted, from the reference's own three states (index.html:3073).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SegFill {
@@ -1470,7 +1468,7 @@ fn btn(label: impl Into<String>, primary: bool, msg: Msg) -> Element<'static, Ms
         .padding([8, 16])
         .on_press(msg)
         .style(move |_t: &Theme, _s| button::Style {
-            background: Some(if primary { pal().acc } else { pal().chip_bg }.into()),
+            background: Some(if primary { pal().acc_btn } else { pal().chip_bg }.into()),
             text_color: if primary { Color::WHITE } else { pal().txt2 },
             border: iced::border::rounded(R_SM),
             ..Default::default()
