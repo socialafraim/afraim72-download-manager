@@ -153,9 +153,15 @@ pub fn generate_for_item(
     // the binary, measured like the product measures it (settings → managed → PATH)
     let st = crate::tools_install::detect_tool("ffmpeg", &ffmpeg_cfg, &data_dir);
     if !st.available {
+        // The detector's own reason already says "ffmpeg is not installed in this
+        // environment (...)" — wrapping it said the same thing twice and then a third time
+        // inside its own parenthesis. This text lands in the window, so it reads as one
+        // sentence: what is wrong, where it looked, and the fix.
+        let reason = st
+            .reason
+            .unwrap_or_else(|| "ffmpeg was not found on PATH".to_string());
         return Err(format!(
-            "ffmpeg is not installed in this environment ({}); install it (D4 on-demand is available via ytDlpInstall) or set its path in settings — no thumbnail element is shown",
-            st.reason.unwrap_or_default()
+            "{reason}; install it (D4 on-demand is available via ytDlpInstall) or set its path in settings — no thumbnail element is shown"
         ));
     }
     let ffmpeg = st
